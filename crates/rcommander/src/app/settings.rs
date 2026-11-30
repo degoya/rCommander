@@ -119,6 +119,8 @@ pub enum SettingsMessage {
     Theme(ThemeChoice),
     /// The stored `appearance.alternate_rows`, read at the start and after it changed.
     Stripes(bool),
+    /// The stored `appearance.inactive_cursor_outline` (RC-110-96), read like the stripes.
+    CursorOutline(bool),
     /// The font lists offer monospaced families only, or all.
     MonoOnly(bool),
     /// The fonts the settings choose, resolved; read at the start and after one changed.
@@ -260,6 +262,10 @@ impl App {
             theme::set_stripes(on);
             return Vec::new();
         }
+        if let SettingsMessage::CursorOutline(on) = message {
+            theme::set_cursor_outline(on);
+            return Vec::new();
+        }
         // The rules by file type: a rule edited, the colour dialog opened and answered.
         let message = match self.colours_message(message) {
             Ok(effects) => return effects,
@@ -381,6 +387,7 @@ impl App {
             | SettingsMessage::Keymap(_)
             | SettingsMessage::Theme(_)
             | SettingsMessage::Stripes(_)
+            | SettingsMessage::CursorOutline(_)
             | SettingsMessage::Fonts(_)
             | SettingsMessage::Themes(_)
             | SettingsMessage::Columns(_)

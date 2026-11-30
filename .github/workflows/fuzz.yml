@@ -5,7 +5,8 @@ name: Fuzz
 # nightly timer of a workstation (scripts/install-hooks.sh --timer) runs only where it is
 # installed. The corpus grows from run to run in the cache `fuzz-corpus-*` and is kept with each
 # run as an artifact; a finding fails the run and uploads its reproducer (fuzz/artifacts/), which
-# `cargo +<nightly> fuzz run <target> <file> --fuzz-dir fuzz` replays (scripts/fuzz.sh's header).
+# `cargo +<nightly> fuzz run <target> <file> --fuzz-dir fuzz --target <host>` replays
+# (scripts/fuzz.sh's header).
 #
 #   gh workflow run fuzz.yml -f seconds=60 -f targets='mcp_request ssh_config'
 on:

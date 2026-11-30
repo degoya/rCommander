@@ -25,6 +25,7 @@ pub const GROUPS: [(Group, &[&str]); 7] = [
         &[
             "cursor_fill",
             "cursor_fill_inactive",
+            "cursor_outline_inactive",
             "selected_fill",
             "cursor_text",
             "marked",
@@ -105,6 +106,7 @@ pub fn token_label(key: &str) -> &str {
         "text_secondary" => t!("theme.token.text_secondary"),
         "cursor_fill" => t!("theme.token.cursor_fill"),
         "cursor_fill_inactive" => t!("theme.token.cursor_fill_inactive"),
+        "cursor_outline_inactive" => t!("theme.token.cursor_outline_inactive"),
         "selected_fill" => t!("theme.token.selected_fill"),
         "cursor_text" => t!("theme.token.cursor_text"),
         "marked" => t!("theme.token.marked"),

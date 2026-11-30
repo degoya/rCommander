@@ -11,6 +11,10 @@ refactoring). A version without anything a user notices says only: Maintenance r
 changes only, no change in behaviour.
 -->
 
+## 0.28.0
+
+- The inactive panel's cursor row no longer has a frame, so the active side stands out again. For low vision, Settings › Lists brings the frame back; the theme editor sets its colour.
+
 ## 0.27.0
 
 - Settings › Plugins: “Remove old versions…” removes every plugin version that is not running or does not verify at once, after listing what goes. The running version, one under test and an update waiting for the next start stay.

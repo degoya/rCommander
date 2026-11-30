@@ -80,6 +80,7 @@ impl Palette {
             accent: c(self.accent),
             cursor_fill: c(self.cursor),
             cursor_fill_inactive: c(self.cursor_inactive),
+            cursor_outline_inactive: c(self.list_text_secondary),
             selected_fill: c(self.selected),
             stripe_fill: c(self.stripe),
             control: c(self.control),

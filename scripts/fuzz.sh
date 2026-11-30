@@ -23,7 +23,11 @@
 # data for its parser (seeds(), copied in once). A finding is libFuzzer's input file under
 # fuzz/artifacts/<target>/ (ignored by git); it becomes a test in the crate's tests/ with the
 # fix (docs/development.md, "Fuzzing and coverage"). `cargo +<nightly> fuzz run <target>
-# fuzz/artifacts/<target>/<file> --fuzz-dir fuzz` replays it.
+# fuzz/artifacts/<target>/<file> --fuzz-dir fuzz --target <host>` replays it.
+#
+# Every cargo-fuzz call names the host's target (`rustc -vV`): cargo-fuzz otherwise builds for
+# the platform it was compiled for, which for the prebuilt binary GitHub's runner installs is
+# x86_64-unknown-linux-musl, where the sanitizer does not build (RC-110-68).
 #
 # Holds the build lock for the whole run (scripts/lib/lock.sh - never wrap it in flock); the
 # builds use RC_JOBS jobs (scripts/lib/jobs.sh).
@@ -126,6 +130,12 @@ fi
 found="$(cargo "+$TOOLCHAIN" fuzz --version 2> /dev/null)"
 if [[ "$found" != *" $RC_CARGO_FUZZ_VERSION"* ]]; then
     echo "note: $found is installed, scripts/lib/tool-versions.sh pins $RC_CARGO_FUZZ_VERSION" >&2
+fi
+
+HOST="$(rustc -vV 2> /dev/null | sed -n 's/^host: //p')"
+if [[ -z "$HOST" ]]; then
+    echo "!! rustc -vV names no host target; nothing was run" >&2
+    exit 3
 fi
 
 FUZZ_DIR="${RC_FUZZ_DIR:-$ROOT/target/fuzz}"
@@ -249,7 +259,7 @@ if [[ "$build_only" -eq 1 ]]; then
     for target in "${build_targets[@]}"; do
         # shellcheck disable=SC2086  # an empty target is no argument: cargo-fuzz then builds all
         CARGO_BUILD_JOBS="$JOBS" cargo "+$TOOLCHAIN" fuzz build --fuzz-dir "$ROOT/fuzz" \
-            --target-dir "$FUZZ_DIR/build" --debug-assertions $target >> "$LOG/build.log" 2>&1 < /dev/null \
+            --target "$HOST" --target-dir "$FUZZ_DIR/build" --debug-assertions $target >> "$LOG/build.log" 2>&1 < /dev/null \
             || failed=1
     done
     if [[ "$failed" -eq 0 ]]; then
@@ -273,7 +283,7 @@ for target in "${targets[@]}"; do
     before="$(find "$artifacts" -type f | sort)"
     echo "==> $target"
     CARGO_BUILD_JOBS="$JOBS" cargo "+$TOOLCHAIN" fuzz run --fuzz-dir "$ROOT/fuzz" \
-        --target-dir "$FUZZ_DIR/build" --debug-assertions "$target" "$corpus" -- \
+        --target "$HOST" --target-dir "$FUZZ_DIR/build" --debug-assertions "$target" "$corpus" -- \
         -max_total_time="$seconds" -timeout="$TIMEOUT" -print_final_stats=1 \
         > "$LOG/$target.log" 2>&1 < /dev/null
     status=$?

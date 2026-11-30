@@ -88,7 +88,10 @@ pub use schema::watch::{
 pub use schema::wsl_themes::{
     MAX_WSL_THEMES, WSL_THEMES_KEY, WslTheme, parse_wsl_themes, write_wsl_themes, wsl_theme,
 };
-pub use schema::{ALTERNATE_ROWS_KEY, EDITOR_KEY, FKEY_BAR_KEY, MKDIR_PREFILL_KEY, VIEWER_KEY};
+pub use schema::{
+    ALTERNATE_ROWS_KEY, EDITOR_KEY, FKEY_BAR_KEY, INACTIVE_CURSOR_OUTLINE_KEY, MKDIR_PREFILL_KEY,
+    VIEWER_KEY,
+};
 pub use schema::{
     ARCHIVE_ENTER_KEY, Choice, FILE_ICONS_KEY, FOLLOW_PANEL_KEY, INTEGRATION_KEY, LEFT_START_KEY,
     MCP_ASK_OUTSIDE_PANELS_KEY, MCP_AUDIT_LOG_KEY, MCP_EXEC_SESSION_MINUTES_KEY,

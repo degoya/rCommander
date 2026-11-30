@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 #
 # scripts/fuzz.sh in a throwaway repository, without a nightly: the script, its libraries and
-# fuzz/Cargo.toml are copied beside a little test data, and stand-ins for cargo and rustup on
-# PATH record what they are asked. --list names the thirteen targets of fuzz/Cargo.toml; wrong
+# fuzz/Cargo.toml are copied beside a little test data, and stand-ins for cargo, rustup and rustc
+# on PATH record what they are asked. --list names the thirteen targets of fuzz/Cargo.toml; wrong
 # arguments and an unknown target are refused; a machine without the nightly or cargo-fuzz runs
 # nothing and says what to install; a run fuzzes every target (or the ones named) for the
 # seconds asked, in the build lock's jobs, from a corpus seeded with the test data, after copying
 # the main Cargo.lock in; a finding and a target that does not run fail the run and are named,
-# while the other targets still run. --build only builds - every target in one cargo call, or the
+# while the other targets still run. Every cargo-fuzz call names the host target rustc reports,
+# and a rustc that reports none runs nothing. --build only builds - every target in one cargo call, or the
 # ones named - with the run's build directory and flags, and fails when the build does.
 #
 # Pure bash: it runs in a second. check.sh --preflight runs it.
@@ -63,7 +64,13 @@ cat > "$SCRATCH/bin/rustup" << EOF
 #!/usr/bin/env bash
 printf '%s\n' "\${FAKE_TOOLCHAINS-$RC_FUZZ_NIGHTLY-x86_64-unknown-linux-gnu}" "$(rc_rust_version "$ROOT")-x86_64-unknown-linux-gnu"
 EOF
-chmod +x "$SCRATCH/bin/cargo" "$SCRATCH/bin/rustup"
+# rustc: the host target cargo-fuzz is told to build for (FAKE_NO_HOST: none).
+HOST="x86_64-fake-linux-gnu"
+cat > "$SCRATCH/bin/rustc" << EOF
+#!/usr/bin/env bash
+[[ -n "\${FAKE_NO_HOST:-}" ]] || echo "host: $HOST"
+EOF
+chmod +x "$SCRATCH/bin/cargo" "$SCRATCH/bin/rustup" "$SCRATCH/bin/rustc"
 export PATH="$SCRATCH/bin:$PATH" RC_FUZZ_DIR="$FUZZ" RC_FUZZ_LOGS="$SCRATCH/logs" \
     RC_LOCK_FILE="$SCRATCH/build.lock" RC_MIN_FREE_MB=0 RC_NO_SCCACHE=1 RC_JOBS=3
 unset RC_LOCK_HELD RC_FUZZ_TOOLCHAIN RC_FUZZ_TIMEOUT
@@ -94,12 +101,15 @@ FAKE_NO_FUZZ=1 run_status "$FUZZ_SH"
 expect_status "without cargo-fuzz nothing runs" 3
 expect_output "and it says what to install" "cargo install --locked cargo-fuzz --version $RC_CARGO_FUZZ_VERSION"
 expect_true "no target was run" '[[ ! -e "$CALLS" ]] || ! has "$CALLS" "fuzz run"'
+FAKE_NO_HOST=1 run_status "$FUZZ_SH"
+expect_status "without a host target nothing runs" 3
+expect_true "and no target was run" '[[ ! -e "$CALLS" ]] || ! has "$CALLS" "fuzz run"'
 
 rm -f "$CALLS"
 run_status "$FUZZ_SH"
 expect_status "a run without a finding passes" 0
 expect_true "every target is fuzzed 60 s on the pinned nightly, with debug assertions, in RC_JOBS jobs" \
-    '[[ "$(grep -c "fuzz run" "$CALLS")" -eq 13 ]] && has "$CALLS" "cargo +$RC_FUZZ_NIGHTLY fuzz run --fuzz-dir $REPO/fuzz --target-dir $FUZZ/build --debug-assertions tc_ini $FUZZ/corpus/tc_ini -- -max_total_time=60 -timeout=25 -print_final_stats=1 jobs=3"'
+    '[[ "$(grep -c "fuzz run" "$CALLS")" -eq 13 ]] && has "$CALLS" "cargo +$RC_FUZZ_NIGHTLY fuzz run --fuzz-dir $REPO/fuzz --target $HOST --target-dir $FUZZ/build --debug-assertions tc_ini $FUZZ/corpus/tc_ini -- -max_total_time=60 -timeout=25 -print_final_stats=1 jobs=3"'
 expect_output "each with its inputs" "ok      ftp_listing: 1234 inputs in 60 s"
 expect_true "the corpus is seeded with the test data" '[[ -e "$FUZZ/corpus/ftp_listing/seed-crates_rc-remote_tests_fixtures_ftp_list_unix.txt" && -e "$FUZZ/corpus/plugin_manifest/seed-plugins_a-viewer_manifest.toml" ]]'
 printf '\033]9;9;"C:\134Users\134me"\033\134' > "$SCRATCH/osc9"
@@ -138,7 +148,7 @@ rm -f "$CALLS"
 run_status "$FUZZ_SH" --build
 expect_status "--build passes when the targets build" 0
 expect_true "every target is built in one cargo call, with the run's build directory and flags, and none is run" \
-    '[[ "$(grep -c "fuzz build" "$CALLS")" -eq 1 ]] && has "$CALLS" "cargo +$RC_FUZZ_NIGHTLY fuzz build --fuzz-dir $REPO/fuzz --target-dir $FUZZ/build --debug-assertions jobs=3" && ! has "$CALLS" "fuzz run"'
+    '[[ "$(grep -c "fuzz build" "$CALLS")" -eq 1 ]] && has "$CALLS" "cargo +$RC_FUZZ_NIGHTLY fuzz build --fuzz-dir $REPO/fuzz --target $HOST --target-dir $FUZZ/build --debug-assertions jobs=3" && ! has "$CALLS" "fuzz run"'
 expect_output "and it says how many" "13 fuzz targets built"
 rm -f "$CALLS"
 run_status "$FUZZ_SH" --build osc tc_ini

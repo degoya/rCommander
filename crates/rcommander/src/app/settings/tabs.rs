@@ -127,6 +127,7 @@ pub const APPEARANCE: &[(Tab, &[&str])] = &[
         Tab::Lists,
         &[
             "appearance.alternate_rows",
+            "appearance.inactive_cursor_outline",
             "appearance.file_icons",
             "appearance.name_cut",
             "appearance.name_tip_delay",

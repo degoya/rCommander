@@ -5,6 +5,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-11-30
+
+### Fixed
+
+- **The weekly fuzz run on GitHub** (RC-110-68): its first run (2026-11-29) broke on every target
+  before fuzzing anything - the prebuilt cargo-fuzz the runner installs builds for
+  `x86_64-unknown-linux-musl` unless told otherwise, and the address sanitizer does not build
+  there. `scripts/fuzz.sh` now passes the host target `rustc -vV` reports to every cargo-fuzz
+  call and runs nothing when rustc names none.
+
+### Changed
+
+- **The inactive panel's cursor outline is a setting, off by default** (RC-110-96): the 1-px
+  outline RC-110-77 drew around the inactive panel's cursor row made the inactive side look more
+  active than the active one. It is off again and comes back with
+  `appearance.inactive_cursor_outline` (Settings, Lists) for low vision; its colour is the new
+  theme token `cursor_outline_inactive` (theme editor, Accent group), which defaults to the
+  theme's `list_text_secondary` - also for a theme saved before the token existed.
+
+- **Archive libraries `sevenz-rust2` 0.27 and `lzma-rust2` 0.26** (RC-110-95): 7z reading
+  recovers an archive with a zeroed start header without running long on a crafted one, and a
+  crafted files list can no longer make the header parse run long; LZMA2 rejects a chunk that
+  may not follow the one before it at once. No change in rCommander's code; `lzma-rust2` stays a
+  single version in the tree.
+- Dependencies: `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620, the AVX-512 backend's scalar
+  multiplication; rCommander never builds that backend), `suppaftp` 13.1.0, `zip` 9.9.0,
+  `ahash` 0.8.15, `arrayvec` 0.7.9, `ipnet` 2.12.3 and `zune-core` 0.5.4.
+
 ## [0.27.0] - 2026-11-27
 
 ### Added

@@ -37,7 +37,7 @@ use super::{THEME_DARK_KEY, THEME_LIGHT_KEY, stored_setting};
 
 /// Every token a theme sets, in the editor's order: the suffix of nothing, the key of a theme's
 /// `tokens` object. The window maps each to its place in its look (`theme/themes/slots.rs`).
-pub const THEME_TOKENS: [&str; 45] = [
+pub const THEME_TOKENS: [&str; 46] = [
     "window",
     "surface",
     "header",
@@ -46,6 +46,7 @@ pub const THEME_TOKENS: [&str; 45] = [
     "text_secondary",
     "cursor_fill",
     "cursor_fill_inactive",
+    "cursor_outline_inactive",
     "selected_fill",
     "cursor_text",
     "marked",

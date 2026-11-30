@@ -56,6 +56,10 @@ pub fn build(theme: &Theme, system: Color) -> Tokens {
             *place = colour;
         }
     }
+    // A theme older than the outline's token draws it in its own quieter text (RC-110-96).
+    if !theme.tokens.contains_key("cursor_outline_inactive") {
+        tokens.cursor_outline_inactive = tokens.list_text_secondary;
+    }
     // Its own backgrounds take the status colours along (RC-110-77).
     status::fit(&mut tokens);
     tokens

@@ -7,10 +7,10 @@
 use iced::{Task, system, theme::Mode as SystemMode};
 use rc_engine::Keymap;
 use rc_engine::settings::{
-    ALTERNATE_ROWS_KEY, DOS_TIGHT_LINES_KEY, KEYMAP_KEY, LIST_FONT_KEY, LIST_FONT_SIZE_KEY,
-    MACOS_CMD_AS_CTRL_KEY, MARK_HIDDEN_KEY, MENU_BAR_KEY, MENU_BAR_STYLE_KEY, NAME_CUT_KEY,
-    NAME_TIP_DELAY_KEY, TERMINAL_FONT_KEY, TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY,
-    VIEWER_FONT_SIZE_KEY, stored_bool,
+    ALTERNATE_ROWS_KEY, DOS_TIGHT_LINES_KEY, INACTIVE_CURSOR_OUTLINE_KEY, KEYMAP_KEY,
+    LIST_FONT_KEY, LIST_FONT_SIZE_KEY, MACOS_CMD_AS_CTRL_KEY, MARK_HIDDEN_KEY, MENU_BAR_KEY,
+    MENU_BAR_STYLE_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, TERMINAL_FONT_KEY,
+    TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY, VIEWER_FONT_SIZE_KEY, stored_bool,
 };
 
 use super::{SettingsMessage, save, themes_page, wrap};
@@ -24,6 +24,9 @@ impl App {
     pub(in crate::app) fn setting_changed(&mut self, key: &str) -> Vec<Effect> {
         if key == ALTERNATE_ROWS_KEY {
             return vec![Effect::Task(self.stripes_task())];
+        }
+        if key == INACTIVE_CURSOR_OUTLINE_KEY {
+            return vec![Effect::Task(self.cursor_outline_task())];
         }
         if FONT_KEYS.contains(&key) {
             return vec![Effect::Task(self.fonts_task())];
@@ -74,8 +77,20 @@ impl App {
         vec![Effect::Task(task)]
     }
 
-    /// Reads whether the lists and tables are striped, the fonts and the themes they are drawn in
-    /// and what the drive lines show (the start reads all four here).
+    /// Reads whether the inactive panel's cursor row is outlined (RC-110-96).
+    pub(in crate::app) fn cursor_outline_task(&self) -> Task<Message> {
+        let Some(db) = self.db.clone() else {
+            return Task::none();
+        };
+        Task::perform(
+            async move { stored_bool(&db, INACTIVE_CURSOR_OUTLINE_KEY).await },
+            |on| wrap(SettingsMessage::CursorOutline(on)),
+        )
+    }
+
+    /// Reads whether the lists and tables are striped, whether the inactive cursor is outlined,
+    /// the fonts and the themes they are drawn in and what the drive lines show (the start reads
+    /// all five here).
     pub(in crate::app) fn stripes_task(&self) -> Task<Message> {
         let Some(db) = self.db.clone() else {
             return Task::none();
@@ -85,6 +100,7 @@ impl App {
         });
         Task::batch([
             stripes,
+            self.cursor_outline_task(),
             self.fonts_task(),
             self.themes_task(),
             self.drive_line_task(),

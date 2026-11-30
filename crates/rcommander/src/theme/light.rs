@@ -37,6 +37,7 @@ pub(super) fn tokens(accent: Color) -> Tokens {
         list_fill: surface,
         list_text: text,
         list_text_secondary: text_secondary,
+        cursor_outline_inactive: text_secondary,
         cursor_text: text,
         marked: accent,
         syntax: syntax::LIGHT,

@@ -102,6 +102,7 @@ pub(in crate::theme) fn with_system(colours: &SystemColours) -> Tokens {
     tokens.text_secondary = text;
     tokens.list_text = text;
     tokens.list_text_secondary = text;
+    tokens.cursor_outline_inactive = text;
     tokens.accent = link;
     tokens.marked = link;
     tokens.cursor_fill = c(colours.highlight);

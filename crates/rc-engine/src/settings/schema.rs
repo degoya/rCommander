@@ -133,6 +133,9 @@ pub const FKEY_BAR_KEY: &str = "appearance.function_key_bar";
 pub const MKDIR_PREFILL_KEY: &str = "mkdir.prefill_cursor_name";
 /// Whether every other row of the file lists and tables is tinted (RC-080-08).
 pub const ALTERNATE_ROWS_KEY: &str = "appearance.alternate_rows";
+/// Whether the inactive panel's cursor row carries a 1-px outline in the theme's
+/// `cursor_outline_inactive` (RC-110-96): off, as before RC-110-77; on for low vision.
+pub const INACTIVE_CURSOR_OUTLINE_KEY: &str = "appearance.inactive_cursor_outline";
 /// The program F3 opens a file with; empty for the system's program.
 pub const VIEWER_KEY: &str = "files.viewer";
 /// The program F4 and Shift+F4 open a file with; empty for Notepad (Windows) or `$EDITOR`.
@@ -182,6 +185,15 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool { default: true },
         label: "setting.appearance.alternate_rows",
         help: "setting.appearance.alternate_rows.help",
+        protected: false,
+        restart: false,
+    },
+    SettingSpec {
+        key: INACTIVE_CURSOR_OUTLINE_KEY,
+        page: SettingPage::Appearance,
+        kind: SettingKind::Bool { default: false },
+        label: "setting.appearance.inactive_cursor_outline",
+        help: "setting.appearance.inactive_cursor_outline.help",
         protected: false,
         restart: false,
     },

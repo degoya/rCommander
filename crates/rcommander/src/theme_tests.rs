@@ -1,7 +1,9 @@
 use iced::Color;
 
 use super::{
-    ThemeChoice, dark, iced_theme, light, progress, row, scroll_slider,
+    ThemeChoice,
+    chrome::row_with,
+    dark, iced_theme, light, progress, row, scroll_slider,
     system::{DEFAULT_ACCENT, from_palette},
     thumb_fill, tokens,
 };
@@ -136,25 +138,46 @@ fn the_syntax_colours_read_on_the_surface_in_both_looks() {
     assert_ne!(tokens(false).syntax, tokens(true).syntax);
 }
 
-/// RC-110-77: the inactive panel's cursor carries a 1-px outline in the lists' quieter text; the
-/// active one and every other row none.
+/// RC-110-77, RC-110-96: while the setting is on, the inactive panel's cursor carries a 1-px
+/// outline in `cursor_outline_inactive` (the lists' quieter text in Fluent); the active one and
+/// every other row none. Off - the default - no row is outlined.
 #[test]
-fn only_the_inactive_cursor_is_outlined() {
+fn only_the_inactive_cursor_is_outlined_and_only_while_the_setting_is_on() {
     for look in [
         light::tokens(DEFAULT_ACCENT.light),
         dark::tokens(DEFAULT_ACCENT.dark),
     ] {
         let look = &look;
-        let inactive = row(look, true, false, false).border;
+        assert_eq!(look.cursor_outline_inactive, look.list_text_secondary);
+        let inactive = row_with(look, true, false, false, true).border;
         assert_eq!(inactive.width, 1.0);
-        assert_eq!(inactive.color, look.list_text_secondary);
+        assert_eq!(inactive.color, look.cursor_outline_inactive);
         for (cursor, active, selected) in [
             (true, true, false),
             (false, false, true),
             (false, false, false),
         ] {
-            assert_eq!(row(look, cursor, active, selected).border.width, 0.0);
+            assert_eq!(
+                row_with(look, cursor, active, selected, true).border.width,
+                0.0
+            );
         }
+        for (cursor, active, selected) in [
+            (true, false, false),
+            (true, true, false),
+            (false, false, true),
+        ] {
+            assert_eq!(
+                row_with(look, cursor, active, selected, false).border.width,
+                0.0,
+                "off: no outline"
+            );
+        }
+        assert_eq!(
+            row(look, true, false, false).border.width,
+            0.0,
+            "off until the setting is read"
+        );
     }
 }
 

@@ -45,7 +45,8 @@ use std::sync::{
 };
 
 pub use chrome::{
-    alternate, drive_line, drive_line_rule, header_cell, set_stripes, striped_row, tab,
+    alternate, drive_line, drive_line_rule, header_cell, row, set_cursor_outline, set_stripes,
+    striped_row, tab,
 };
 pub use layout::large_dialog;
 pub use syntax::Syntax;
@@ -76,6 +77,9 @@ pub struct Tokens {
     pub cursor_fill: Color,
     /// The cursor row of the inactive panel.
     pub cursor_fill_inactive: Color,
+    /// Its 1-px outline, while `appearance.inactive_cursor_outline` is on (RC-110-96): the lists'
+    /// quieter text unless the theme sets another.
+    pub cursor_outline_inactive: Color,
     /// A selected (marked) row.
     pub selected_fill: Color,
     /// Every other row of a list or a table, while `appearance.alternate_rows` is on; the cursor
@@ -349,35 +353,6 @@ pub fn header(tokens: &Tokens) -> container::Style {
 pub fn divider(tokens: &Tokens) -> container::Style {
     container::Style {
         background: Some(Background::Color(tokens.stroke)),
-        ..container::Style::default()
-    }
-}
-
-/// A list row: the cursor row is filled (accent-tinted in the active panel), a marked row tinted.
-/// The inactive panel's cursor carries a 1-px outline in the lists' quieter text as well: its
-/// fill alone is 1.1:1 on the list (RC-110-77).
-pub fn row(tokens: &Tokens, cursor: bool, active: bool, selected: bool) -> container::Style {
-    let fill = match (cursor, active, selected) {
-        (true, true, _) => Some(tokens.cursor_fill),
-        (true, false, _) => Some(tokens.cursor_fill_inactive),
-        (false, _, true) => Some(tokens.selected_fill),
-        _ => None,
-    };
-    let border = Border::default().rounded(4.0);
-    container::Style {
-        background: fill.map(Background::Color),
-        border: if cursor && !active {
-            border.width(1.0).color(tokens.list_text_secondary)
-        } else {
-            border
-        },
-        text_color: Some(if selected {
-            tokens.marked
-        } else if cursor {
-            tokens.cursor_text
-        } else {
-            tokens.list_text
-        }),
         ..container::Style::default()
     }
 }

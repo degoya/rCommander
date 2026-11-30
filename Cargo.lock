@@ -72,9 +72,9 @@ dependencies = [
 
 [[package]]
 name = "ahash"
-version = "0.8.14"
+version = "0.8.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54dae3d1d7b8956f3506c4e999a74e77f932a59153ccf38ab8cf96db74bb9dc0"
+checksum = "3019c0b8d883a8a17df3129e417ef463c087807d245e8881a31d583dee1c0519"
 dependencies = [
  "cfg-if",
  "getrandom 0.4.3",
@@ -265,9 +265,9 @@ checksum = "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb"
 
 [[package]]
 name = "arrayvec"
-version = "0.7.8"
+version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "as-raw-xcb-connection"
@@ -1555,9 +1555,9 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -3335,9 +3335,9 @@ dependencies = [
 
 [[package]]
 name = "ipnet"
-version = "2.12.2"
+version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
+checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "is-docker"
@@ -3848,9 +3848,9 @@ dependencies = [
 
 [[package]]
 name = "lzma-rust2"
-version = "0.25.0"
+version = "0.26.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef1d73c59a56771343712b22ea5615092c612c16ba291c0979e3105dfeec4890"
+checksum = "4c7861572250348d13073a9035c6a83f3e583ec9a76a65ce92f338fe1107d8f5"
 dependencies = [
  "sha2 0.11.2",
 ]
@@ -5506,7 +5506,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5516,7 +5516,7 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5538,7 +5538,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5556,7 +5556,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5607,7 +5607,7 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -5636,7 +5636,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5666,7 +5666,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5729,7 +5729,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5894,11 +5894,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.27.0"
+version = "0.28.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5930,14 +5930,14 @@ dependencies = [
 
 [[package]]
 name = "rc-process"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -5946,7 +5946,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -5980,7 +5980,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -5994,7 +5994,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6006,7 +6006,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6030,7 +6030,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6042,7 +6042,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6072,7 +6072,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6093,7 +6093,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vfs"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6137,7 +6137,7 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -7054,9 +7054,9 @@ dependencies = [
 
 [[package]]
 name = "sevenz-rust2"
-version = "0.25.0"
+version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e465701779cbc6d0d10cf907f175035cfdd50b8d3cb628d7f1f435ef02972f"
+checksum = "2e668242e054ba8b7360918104c30c6685bdedf847909a784cf267d002f40a6a"
 dependencies = [
  "aes",
  "bzip2",
@@ -7723,9 +7723,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "suppaftp"
-version = "13.0.0"
+version = "13.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "919688e3d2128f0c3e77f4dff7a2035f2d73ccf488851ba96ba42002e850cad5"
+checksum = "4e378a4b12a2879eb3949d64f529ca1e6039cfe9d965d0015b2f647f18843e24"
 dependencies = [
  "async-trait",
  "jiff",
@@ -10166,9 +10166,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.8.2"
+version = "9.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d8dbe089cf6b0448b78f5fc50139ab5aaa40d08ac07cdc1baf2c13add35fcce"
+checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "aes",
  "bzip2",
@@ -10231,9 +10231,9 @@ dependencies = [
 
 [[package]]
 name = "zune-core"
-version = "0.5.3"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+checksum = "c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18"
 
 [[package]]
 name = "zune-jpeg"

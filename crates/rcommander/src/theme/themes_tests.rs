@@ -48,6 +48,32 @@ fn a_theme_makes_its_look_complete_or_gappy() {
     }
 }
 
+/// A theme without the inactive cursor's outline (older than RC-110-96) draws it in its own
+/// quieter list text; one that sets it keeps its colour.
+#[test]
+fn the_outline_follows_the_quieter_text_unless_the_theme_sets_it() {
+    let older = own(
+        false,
+        &[("list_text_secondary", "#336699")],
+        ThemeAccent::System,
+    );
+    let tokens = build(&older, DEFAULT_ACCENT.light);
+    assert_eq!(
+        tokens.cursor_outline_inactive,
+        Color::from_rgb8(0x33, 0x66, 0x99)
+    );
+    let own_outline = own(
+        false,
+        &[
+            ("list_text_secondary", "#336699"),
+            ("cursor_outline_inactive", "#ff0000"),
+        ],
+        ThemeAccent::System,
+    );
+    let tokens = build(&own_outline, DEFAULT_ACCENT.light);
+    assert_eq!(tokens.cursor_outline_inactive, Color::from_rgb8(0xff, 0, 0));
+}
+
 /// An own accent replaces the system's, and the cursor's tint is made of it.
 #[test]
 fn an_own_accent_tints_the_cursor() {

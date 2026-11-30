@@ -9,7 +9,7 @@ use iced::{
     widget::{button, container},
 };
 
-use super::{Tokens, row};
+use super::Tokens;
 
 /// The setting `appearance.alternate_rows`, read at the start and on every change; on until then.
 static STRIPES: AtomicBool = AtomicBool::new(true);
@@ -17,6 +17,62 @@ static STRIPES: AtomicBool = AtomicBool::new(true);
 /// Switches the alternate colour of every other row in the lists and tables.
 pub fn set_stripes(on: bool) {
     STRIPES.store(on, Ordering::Relaxed);
+}
+
+/// The setting `appearance.inactive_cursor_outline` (RC-110-96), read at the start and on every
+/// change; off until then.
+static CURSOR_OUTLINE: AtomicBool = AtomicBool::new(false);
+
+/// Switches the outline of the inactive panel's cursor row.
+pub fn set_cursor_outline(on: bool) {
+    CURSOR_OUTLINE.store(on, Ordering::Relaxed);
+}
+
+/// A list row: the cursor row is filled (accent-tinted in the active panel), a marked row tinted.
+/// While `appearance.inactive_cursor_outline` is on, the inactive panel's cursor carries a 1-px
+/// outline in `cursor_outline_inactive` as well: its fill alone is 1.1:1 on the list (RC-110-77,
+/// RC-110-96).
+pub fn row(tokens: &Tokens, cursor: bool, active: bool, selected: bool) -> container::Style {
+    row_with(
+        tokens,
+        cursor,
+        active,
+        selected,
+        CURSOR_OUTLINE.load(Ordering::Relaxed),
+    )
+}
+
+/// [`row`] with the outline setting `outline`.
+pub(super) fn row_with(
+    tokens: &Tokens,
+    cursor: bool,
+    active: bool,
+    selected: bool,
+    outline: bool,
+) -> container::Style {
+    let fill = match (cursor, active, selected) {
+        (true, true, _) => Some(tokens.cursor_fill),
+        (true, false, _) => Some(tokens.cursor_fill_inactive),
+        (false, _, true) => Some(tokens.selected_fill),
+        _ => None,
+    };
+    let border = Border::default().rounded(4.0);
+    container::Style {
+        background: fill.map(Background::Color),
+        border: if outline && cursor && !active {
+            border.width(1.0).color(tokens.cursor_outline_inactive)
+        } else {
+            border
+        },
+        text_color: Some(if selected {
+            tokens.marked
+        } else if cursor {
+            tokens.cursor_text
+        } else {
+            tokens.list_text
+        }),
+        ..container::Style::default()
+    }
 }
 
 /// Whether row `index` of a list (`..` is row 0) is drawn on the alternate colour: the stripe

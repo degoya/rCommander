@@ -41,6 +41,7 @@ slots! {
     "text_secondary" => text_secondary,
     "cursor_fill" => cursor_fill,
     "cursor_fill_inactive" => cursor_fill_inactive,
+    "cursor_outline_inactive" => cursor_outline_inactive,
     "selected_fill" => selected_fill,
     "cursor_text" => cursor_text,
     "marked" => marked,

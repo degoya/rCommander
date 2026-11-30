@@ -97,7 +97,7 @@ fn every_builtin_reads_its_status_its_fields_and_its_inactive_cursor() {
         }
         let list = tokens.list_fill;
         for back in [list, over(tokens.cursor_fill_inactive, list)] {
-            let ratio = contrast(tokens.list_text_secondary, back);
+            let ratio = contrast(tokens.cursor_outline_inactive, back);
             assert!(
                 ratio >= MIN_BORDER_CONTRAST,
                 "{} inactive cursor outline: {ratio:.2}:1",

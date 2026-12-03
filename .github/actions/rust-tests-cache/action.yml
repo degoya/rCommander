@@ -54,6 +54,6 @@ runs:
         shared-key: rust-tests
         save-if: ${{ inputs.save == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development') }}
     # The version is RC_NEXTEST_VERSION of scripts/lib/tool-versions.sh (scripts/tests/tool-versions.sh).
-    - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+    - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
       with:
         tool: nextest@0.9.152

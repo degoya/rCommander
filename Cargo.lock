@@ -921,19 +921,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chrono"
-version = "0.4.45"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
-dependencies = [
- "iana-time-zone",
- "js-sys",
- "num-traits",
- "wasm-bindgen",
- "windows-link 0.2.1",
-]
-
-[[package]]
 name = "cipher"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1987,7 +1974,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2924,30 +2911,6 @@ dependencies = [
  "tower-service",
  "tracing",
  "windows-registry",
-]
-
-[[package]]
-name = "iana-time-zone"
-version = "0.1.65"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470"
-dependencies = [
- "android_system_properties",
- "core-foundation-sys",
- "iana-time-zone-haiku",
- "js-sys",
- "log",
- "wasm-bindgen",
- "windows-core 0.62.2",
-]
-
-[[package]]
-name = "iana-time-zone-haiku"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f"
-dependencies = [
- "cc",
 ]
 
 [[package]]
@@ -4014,6 +3977,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-dsa"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6f6d49c3f3f0e10e18ca975ffda66f8da0ec36521c1d911adcbc521bf0743f5c"
+dependencies = [
+ "crypto-common 0.2.2",
+ "ctutils",
+ "hybrid-array",
+ "module-lattice",
+ "pkcs8",
+ "shake",
+ "signature",
+ "zeroize",
+]
+
+[[package]]
 name = "ml-kem"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4026,6 +4005,7 @@ dependencies = [
  "rand_core",
  "sha3",
  "shake",
+ "zeroize",
 ]
 
 [[package]]
@@ -4037,6 +4017,7 @@ dependencies = [
  "ctutils",
  "hybrid-array",
  "num-traits",
+ "zeroize",
 ]
 
 [[package]]
@@ -4243,7 +4224,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5428,7 +5409,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5521,7 +5502,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5531,7 +5512,7 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5553,7 +5534,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5571,7 +5552,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5622,7 +5603,7 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -5651,7 +5632,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5681,7 +5662,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5744,7 +5725,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5909,11 +5890,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.28.1"
+version = "0.29.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5945,14 +5926,14 @@ dependencies = [
 
 [[package]]
 name = "rc-process"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -5961,7 +5942,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -5995,7 +5976,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -6009,7 +5990,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6021,7 +6002,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6045,7 +6026,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6057,7 +6038,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6087,7 +6068,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6108,7 +6089,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vfs"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6152,7 +6133,7 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -6526,9 +6507,9 @@ dependencies = [
 
 [[package]]
 name = "russh"
-version = "0.65.4"
+version = "0.66.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "569d8c45e20c123af2fc5ecb4803fde0a98572449ba4c24ed97741d7b02fedf7"
+checksum = "daed56b842057c1756c96e7149c7bdf2088aea1a6455ea08b68d4e4a4a24be37"
 dependencies = [
  "aes",
  "aws-lc-rs",
@@ -6596,9 +6577,9 @@ dependencies = [
 
 [[package]]
 name = "russh-cryptovec"
-version = "0.62.0"
+version = "0.66.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3aec6cb630dbe85d72ffd7bcd95f07e1bd69f9f270ee8adfa1afe443a6331438"
+checksum = "2268368917138c15d6f4105abe15662d9cf4faf02cafa72c0690ddea7e9f0351"
 dependencies = [
  "log",
  "nix 0.31.4",
@@ -6628,14 +6609,14 @@ dependencies = [
 
 [[package]]
 name = "russh-util"
-version = "0.52.0"
+version = "0.66.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "668424a5dde0bcb45b55ba7de8476b93831b4aa2fa6947e145f3b053e22c60b6"
+checksum = "39f57502a1b07a682f5591d8b3d89cccbd88c7d0984cc777d5f12295cad55603"
 dependencies = [
- "chrono",
  "tokio",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-time",
 ]
 
 [[package]]
@@ -6697,7 +6678,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6766,7 +6747,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7183,9 +7164,9 @@ dependencies = [
 
 [[package]]
 name = "signal-hook-registry"
-version = "1.4.8"
+version = "1.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
+checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
 dependencies = [
  "errno",
  "libc",
@@ -7450,6 +7431,9 @@ name = "sponge-cursor"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
+dependencies = [
+ "zeroize",
+]
 
 [[package]]
 name = "sqlx"
@@ -7635,9 +7619,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-cipher"
-version = "0.3.0"
+version = "0.4.0-rc.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d801accda99469cde6d73da741422610fdf6508a72d9a69d1b55cb241c720597"
+checksum = "10ea83b52338eaa0a55ee94b6bbb09d37c578f2d81879b4e9a80f759e11d415e"
 dependencies = [
  "aead",
  "aes",
@@ -7653,9 +7637,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-encoding"
-version = "0.3.0"
+version = "0.4.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b54d0ed0498daf3f78d82e00e28c8eec9d75a067c4cfbcc7a0f7d0f4077749e"
+checksum = "eba1ca56f98e11d505435cff13941addebb68aa2a324e74cb17101897bc4db6e"
 dependencies = [
  "base64ct",
  "bytes",
@@ -7668,9 +7652,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-key"
-version = "0.7.0-rc.12"
+version = "0.7.0-rc.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0701b552e6bd8f13a6e07bde25307c32d7daad80a79b65832d110c0416e7b638"
+checksum = "2ab2552014ed24ac5428e40ff546eb8eab78bd5107899295de1811fde40823da"
 dependencies = [
  "argon2",
  "bcrypt-pbkdf",
@@ -7678,6 +7662,7 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "hmac",
+ "ml-dsa",
  "p256",
  "p384",
  "p521",
@@ -7889,7 +7874,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8638,16 +8623,6 @@ dependencies = [
 
 [[package]]
 name = "wasm-encoder"
-version = "0.262.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4495a6f85dd94c411c749303efcbc5defade0b0cbdbc0541495241ab917a9b5a"
-dependencies = [
- "leb128fmt",
- "wasmparser 0.262.0",
-]
-
-[[package]]
-name = "wasm-encoder"
 version = "0.263.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b883a26aea02eaabe2d2c3fba7eb039ef5cdcb5d5201ae5551e73d5e251a81f"
@@ -8657,15 +8632,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "wasm-metadata"
-version = "0.262.0"
+name = "wasm-encoder"
+version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c86ff6668190d9fb70372b306b4f9fe8930f0e2f57ce72e4922bf2f117900949"
+checksum = "574848c680febb315739f766586b322da8ef271572c495ff5504c780d5de40ad"
 dependencies = [
- "anyhow",
- "indexmap",
- "wasm-encoder 0.262.0",
- "wasmparser 0.262.0",
+ "leb128fmt",
+ "wasmparser 0.264.0",
 ]
 
 [[package]]
@@ -8678,6 +8651,18 @@ dependencies = [
  "indexmap",
  "wasm-encoder 0.263.0",
  "wasmparser 0.263.0",
+]
+
+[[package]]
+name = "wasm-metadata"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7835b37c16a0fb026135e368a75fd555c75329e38650fc2fb8f39bd34e2941f3"
+dependencies = [
+ "anyhow",
+ "indexmap",
+ "wasm-encoder 0.264.0",
+ "wasmparser 0.264.0",
 ]
 
 [[package]]
@@ -8695,18 +8680,6 @@ dependencies = [
 
 [[package]]
 name = "wasmparser"
-version = "0.262.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "974d643b125b272607e2fff8012ea14a8328acd7621e4bafa7afb32500052b1b"
-dependencies = [
- "bitflags 2.13.2",
- "hashbrown 0.17.2",
- "indexmap",
- "semver",
-]
-
-[[package]]
-name = "wasmparser"
 version = "0.263.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4f5fa0a054ae153606df820eb0a84213e28cda41bbe04ba2628e71b6ba100fcb"
@@ -8716,6 +8689,18 @@ dependencies = [
  "indexmap",
  "semver",
  "serde",
+]
+
+[[package]]
+name = "wasmparser"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fef67d509e777f18cd3854c71b8ed194dec928860e306f620077d9b7c9b32224"
+dependencies = [
+ "bitflags 2.13.2",
+ "hashbrown 0.17.2",
+ "indexmap",
+ "semver",
 ]
 
 [[package]]
@@ -9345,7 +9330,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -9736,7 +9721,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -9747,9 +9732,9 @@ checksum = "9ef0ffc427f045c0cc9ebffd6f4f91153dcd2a1547b5c3c29ee3f541e16e95c6"
 
 [[package]]
 name = "wit-bindgen"
-version = "0.63.0"
+version = "0.64.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b85a987ab61d365382d25c7d47e26edd48941b3bf6e3fbf76eff918bc71dab06"
+checksum = "d21697886cf446ab875ae73f86177a988995a70b3b64f630564bcfb5a332f8e1"
 dependencies = [
  "bitflags 2.13.2",
  "wit-bindgen-rust-macro",
@@ -9757,36 +9742,36 @@ dependencies = [
 
 [[package]]
 name = "wit-bindgen-core"
-version = "0.63.0"
+version = "0.64.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "775e122e390603abfacd548027016cd0113a6e2bf2f8ce6bdd3658b013456ea8"
+checksum = "3c6867b6847414aa0a615dde361dacb9b575ea1feff3934e90a9c55b363a36d1"
 dependencies = [
  "anyhow",
  "heck",
- "wit-parser 0.262.0",
+ "wit-parser 0.264.0",
 ]
 
 [[package]]
 name = "wit-bindgen-rust"
-version = "0.63.0"
+version = "0.64.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84e26e13b9d972026778d2ffb7985736de116026fdc8d9464f966e12df2eb240"
+checksum = "94333f13cee499930e21d577ba3c7b8b223358481c33f287ff28733c30ce8037"
 dependencies = [
  "anyhow",
  "heck",
  "indexmap",
  "prettyplease",
  "syn 3.0.10",
- "wasm-metadata 0.262.0",
+ "wasm-metadata 0.264.0",
  "wit-bindgen-core",
- "wit-component 0.262.0",
+ "wit-component 0.264.0",
 ]
 
 [[package]]
 name = "wit-bindgen-rust-macro"
-version = "0.63.0"
+version = "0.64.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16a008a0d6b4840677326beb4edbeb210a2f1b7d0183fb7cc33f466b90fd7fb6"
+checksum = "0abcc527a511256e40d3f998e3cebd0bf545f155851eb8a8e0ba63d8659573eb"
 dependencies = [
  "anyhow",
  "macro-string",
@@ -9796,25 +9781,6 @@ dependencies = [
  "syn 3.0.10",
  "wit-bindgen-core",
  "wit-bindgen-rust",
-]
-
-[[package]]
-name = "wit-component"
-version = "0.262.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "078def49fdb49cab405c3006e05793b3fdaf7069126ba6b9c97d01ec8c98fe4c"
-dependencies = [
- "anyhow",
- "bitflags 2.13.2",
- "indexmap",
- "log",
- "serde",
- "serde_derive",
- "serde_json",
- "wasm-encoder 0.262.0",
- "wasm-metadata 0.262.0",
- "wasmparser 0.262.0",
- "wit-parser 0.262.0",
 ]
 
 [[package]]
@@ -9837,22 +9803,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "wit-parser"
-version = "0.262.0"
+name = "wit-component"
+version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00f0dc051466ffe46787721fca3d088536f158ae400be044f1b1c386ba9397ad"
+checksum = "098639bb161401c9ad8b97ba20203cbb016a4b11af5fdaa10c30c6801baf16e7"
 dependencies = [
  "anyhow",
- "hashbrown 0.17.2",
- "id-arena",
+ "bitflags 2.13.2",
  "indexmap",
  "log",
- "semver",
  "serde",
  "serde_derive",
  "serde_json",
- "unicode-ident",
- "wasmparser 0.262.0",
+ "wasm-encoder 0.264.0",
+ "wasm-metadata 0.264.0",
+ "wasmparser 0.264.0",
+ "wit-parser 0.264.0",
 ]
 
 [[package]]
@@ -9872,6 +9838,25 @@ dependencies = [
  "serde_json",
  "unicode-ident",
  "wasmparser 0.263.0",
+]
+
+[[package]]
+name = "wit-parser"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c62a5e118a3aa2d08948efed16b3ee18dfe5290bffdd8a6239f004e655c9e334"
+dependencies = [
+ "anyhow",
+ "hashbrown 0.17.2",
+ "id-arena",
+ "indexmap",
+ "log",
+ "semver",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "unicode-ident",
+ "wasmparser 0.264.0",
 ]
 
 [[package]]

@@ -5,6 +5,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-05
+
+### Changed
+
+- **SSH library `russh` 0.66** (RC-110-97): `russh-cryptovec` and `russh-util` 0.66, `ssh-key`
+  0.7.0-rc.13 (the version russh pins, RC-110-98). Its default features keep every algorithm 0.65
+  had; new are the ML-DSA hybrid keys and per-direction cipher negotiation. It fixes
+  GHSA-x27v-4rm5-89m6 (host and user certificates confused) and GHSA-x28r-6p66-v6mv (agent server
+  `LOCK`), neither of which rCommander uses. No change in rCommander's code; chrono leaves the
+  lock entirely.
+- **Plugin guest bindings `wit-bindgen` 0.64** (RC-110-99), in the workspace and the four SDK
+  templates: the guest side's WIT tools move from 0.262 to 0.264, one line beside the host's 0.263
+  (Wasmtime 51) as before. The WIT contract is unchanged; all 25 bundled plugins build and pass
+  `plugin conformance`. `windows` 0.101 waits for iced, russh and trash (RC-120-01).
+- Dependencies before 0.29.0: `signal-hook-registry` 1.4.9 (semver-compatible, the only one).
+
 ## [0.28.1] - 2026-12-05
 
 ### Changed

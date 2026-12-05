@@ -11,6 +11,10 @@ refactoring). A version without anything a user notices says only: Maintenance r
 changes only, no change in behaviour.
 -->
 
+## 0.29.0
+
+- Maintenance release: a newer SSH library with its security fixes and updated plugin building blocks, no change in behaviour.
+
 ## 0.28.1
 
 - Maintenance release: updated libraries and build tools, no change in behaviour.

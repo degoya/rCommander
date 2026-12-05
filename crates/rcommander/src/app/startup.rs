@@ -373,8 +373,9 @@ impl App {
         let dialogs = app.dialog_windows_task();
         // The column widths and the panel divider (RC-010-20), the folder trees (RC-100-88).
         let widths = Task::batch([app.resize_task(), app.tree_settings_task()]);
-        // Whether a plain click clears the marks (RC-010-02).
-        let clicks = app.click_clears_task();
+        // Whether a plain click clears the marks (RC-010-02), whether a slow one renames
+        // (RC-120-03).
+        let clicks = Task::batch([app.click_clears_task(), app.click_renames_task()]);
         // Whether Enter checks a checksum file (RC-020-10).
         let checksum_enter = app.checksum_enter_task();
         // Whether the dialogs' access keys are always underlined (RC-080-16), and whether their

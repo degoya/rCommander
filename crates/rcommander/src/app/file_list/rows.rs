@@ -13,7 +13,7 @@ use iced::{
     alignment::Horizontal,
     widget::{Space, container, image::Handle, row, text},
 };
-use rc_engine::{ArchiveInfo, DirSize, Entry, git::GitMark};
+use rc_engine::{ArchiveInfo, DirSize, Entry, PanelId, git::GitMark};
 
 use super::{
     columns::{Column, ICON_GAP, SPACING, name_room},
@@ -21,7 +21,7 @@ use super::{
     shown::Shown,
 };
 use crate::{
-    app::{Message, archive_view, panel},
+    app::{Message, archive_view, drag::name_area, panel},
     i18n::t,
     theme::{
         self, Tokens, fit,
@@ -40,6 +40,8 @@ pub(super) struct RowState {
     pub font: AreaFont,
     /// How a name too long for its column is shortened.
     pub names: Names,
+    /// The panel and the row, for a press on the name (RC-120-03).
+    pub at: (PanelId, usize),
 }
 
 /// The list's columns and the width of each (`columns::split_shown`), the same for all its rows.
@@ -298,7 +300,11 @@ fn list_row<'a>(
     let name = with_badge(name, cells.badge, state);
     let mut columns: Vec<Element<'a, Message>> = vec![
         pill(state, tokens),
-        named(cells.icon, cells.hidden, name, tokens),
+        name_area(
+            named(cells.icon, cells.hidden, name, tokens),
+            state.at.0,
+            state.at.1,
+        ),
     ];
     for (value, width, right, column) in cells.values {
         let colour = value_colour(column, cells.rule, state.selected, secondary);

@@ -246,11 +246,7 @@ impl App {
         // `rename.selection_dialog`); else the name is edited in the list.
         let inline = self.file_ops.rename_inline || state.selection.len() < 2;
         if kind == FileDialog::Rename && inline {
-            self.file_ops.rename = InlineRename::open(panel, &state, on_parent);
-            return match &self.file_ops.rename {
-                Some(rename) => vec![focus(RENAME_ID, Some((0, rename.selected)))],
-                None => Vec::new(),
-            };
+            return self.open_inline_rename(panel);
         }
         // A server's location as `sftp://<name>/...`, so the target keeps its backend.
         let other = self.location_text(&self.pane(panel.other()).state.path);
@@ -264,6 +260,20 @@ impl App {
         match &self.file_ops.dialog {
             Some(dialog) if dialog.has_field() => vec![focus(FIELD_ID, dialog.selection())],
             _ => Vec::new(),
+        }
+    }
+
+    /// Shift+F6's editor on the entry under the cursor of `panel`, in the list; also a slow
+    /// second click on its name (RC-120-03). Nothing over another dialog or on `..`.
+    pub(super) fn open_inline_rename(&mut self, panel: PanelId) -> Vec<Effect> {
+        if self.file_ops.modal() || self.file_ops.rename.is_some() {
+            return Vec::new();
+        }
+        let pane = self.pane(panel);
+        self.file_ops.rename = InlineRename::open(panel, &pane.state, pane.on_parent());
+        match &self.file_ops.rename {
+            Some(rename) => vec![focus(RENAME_ID, Some((0, rename.selected)))],
+            None => Vec::new(),
         }
     }
 

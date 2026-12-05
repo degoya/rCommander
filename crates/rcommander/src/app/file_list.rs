@@ -95,6 +95,7 @@ impl App {
                 alternate: theme::alternate(row),
                 font,
                 names: fonts.names,
+                at: (side, row),
             };
             let entry = pane.entry_index(row).map(|index| &pane.entries()[index]);
             let icon = self.icons.of(&pane.state.path, entry);
@@ -117,7 +118,7 @@ impl App {
                     brief_cell(entry, icon, state, mark, room, tokens)
                 }
             };
-            clickable(line, side, row)
+            clickable(line, side, row, pane.brief())
         };
         let visible = pane.visible_range();
         let rows: Element<'_, Message> = if pane.brief() {
@@ -183,10 +184,21 @@ impl App {
     }
 }
 
-/// A row that a click puts the cursor on and a double-click opens.
-fn clickable(line: Element<'_, Message>, side: PanelId, row: usize) -> Element<'_, Message> {
+/// A row that a click puts the cursor on and a double-click opens. In a cell that is all name
+/// (the brief view, a tile) the press is one on the name, which may rename (RC-120-03).
+fn clickable(
+    line: Element<'_, Message>,
+    side: PanelId,
+    row: usize,
+    all_name: bool,
+) -> Element<'_, Message> {
+    let press = if all_name {
+        Message::Drag(super::drag::DragMsg::NamePress(side, row))
+    } else {
+        Message::Click(side, row)
+    };
     mouse_area(line)
-        .on_press(Message::Click(side, row))
+        .on_press(press)
         .on_double_click(Message::Open(side, row))
         .on_right_press(Message::ContextMenu(ContextMessage::Row(side, row)))
         .into()

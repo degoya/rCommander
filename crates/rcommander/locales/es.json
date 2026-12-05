@@ -1557,6 +1557,8 @@
   "setting.selection.space_moves_down.help": "Activado: Espacio selecciona la entrada bajo el cursor y pasa a la siguiente, como hace Insert. Desactivado: el cursor se queda en la entrada. Una carpeta se calcula en cualquier caso.",
   "setting.mouse.click_clears_marks": "Un clic borra la selección (como en el Explorador)",
   "setting.mouse.click_clears_marks.help": "Desactivado: un clic en una lista de archivos solo mueve el cursor y la selección se mantiene, como en Total Commander. Activado: un clic también borra la selección, como en el Explorador de Windows. Ctrl+clic y Mayús+clic seleccionan en cualquier caso.",
+  "setting.mouse.click_twice_renames": "Dos clics lentos sobre un nombre lo renombran",
+  "setting.mouse.click_twice_renames.help": "Activado: un segundo clic sobre el nombre del archivo bajo el cursor, más lento que un doble clic, edita el nombre en la lista como Mayús+F6, como en Total Commander. Un doble clic sigue abriendo el archivo. Desactivado: un clic solo mueve el cursor.",
   "error.archive_read_only": "Los archivos comprimidos solo se modifican añadiendo (F5) y eliminando (F8); descomprima el archivo para cualquier otro cambio.",
   "error.not_an_archive": "Este archivo no es un archivo comprimido que rCommander pueda abrir.",
   "archive_ops.pack_title": "Comprimir archivos",

@@ -1557,6 +1557,8 @@
   "setting.selection.space_moves_down.help": "Activé : Espace sélectionne l'entrée sous le curseur et passe à la suivante, comme Inser. Désactivé : le curseur reste sur l'entrée. Un dossier est calculé dans tous les cas.",
   "setting.mouse.click_clears_marks": "Un clic efface la sélection (comme dans l'Explorateur)",
   "setting.mouse.click_clears_marks.help": "Désactivé : un clic dans une liste de fichiers ne fait que déplacer le curseur et la sélection reste, comme dans Total Commander. Activé : un clic efface aussi la sélection, comme dans l'Explorateur Windows. Ctrl+clic et Maj+clic sélectionnent dans tous les cas.",
+  "setting.mouse.click_twice_renames": "Deux clics lents sur un nom le renomment",
+  "setting.mouse.click_twice_renames.help": "Activé : un second clic sur le nom du fichier sous le curseur, plus lent qu'un double-clic, modifie le nom dans la liste comme Maj+F6, comme dans Total Commander. Un double-clic ouvre toujours le fichier. Désactivé : un clic ne fait que déplacer le curseur.",
   "error.archive_read_only": "Les archives ne se modifient qu'en y ajoutant (F5) et en y supprimant (F8) ; décompressez l'archive pour toute autre modification.",
   "error.not_an_archive": "Ce fichier n'est pas une archive que rCommander peut ouvrir.",
   "archive_ops.pack_title": "Compresser des fichiers",

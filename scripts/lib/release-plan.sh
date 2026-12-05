@@ -28,9 +28,13 @@
 #   package-windows      scripts/package-windows.sh, as a check: the release assets themselves are
 #   package-linux-x64    built by the public repository's release.yml from the tag; these prove
 #                        the commit packages, locked, before it is tagged. Linux arm64 is not
-#                        packaged here (owner, 2026-11-13): GitHub builds and tests it natively
+#                        packaged here (owner, 2026-11-13): GitHub builds and tests it natively.
+#                        With --push the public CI does all three (RC-120-02): ci.yml checks
+#                        every system and its `package` job builds both archives in the release
+#                        profile; --local keeps them on this machine
 #   verify-artifacts     the two archives carry VERSION.txt naming X.Y.Z, the release profile
-#                        and every bundled plugin
+#                        and every bundled plugin - with --push the ones the public CI run of the
+#                        release commit built, downloaded once that run is green
 #   merge-main           development into main, --no-ff (not for a beta: main keeps the last stable)
 #   public-ci            the result of the run public-ci-start began, then scripts/public-ci.sh
 #                        on HEAD, which a tree already green passes at once (only with --push)
@@ -56,11 +60,20 @@ RC_RELEASE_STEPS=(
 # is a line no step asks for.
 RC_RELEASE_PLAN=2
 
+# The push flag of a run, as its header records it and the functions below take it:
+#   0  no --push: everything here, nothing outward
+#   1  --push --local: the checks and packages here, then pushed (every run before RC-120-02)
+#   2  --push: the checks and packages by the public CI of the release commit, then pushed
+
 rc_release_step_skipped() {
     case "$1" in
         public-ci-start | public-ci | push | publish-public)
             [[ "$2" -eq 0 ]] || return 1
             echo "skipped: --push not given"
+            ;;
+        test | package-windows | package-linux-x64)
+            [[ "$2" -eq 2 ]] || return 1
+            echo "skipped: the public CI of the release commit checks and packages it (--local: here)"
             ;;
         merge-main)
             [[ "$3" -eq 1 ]] || return 1

@@ -140,6 +140,6 @@ impl App {
             .padding(TILE_PAD)
             .clip(true)
             .style(move |_| theme::striped_row(tokens, cursor, active, selected, false));
-        clickable(tile.into(), side, at)
+        clickable(tile.into(), side, at, true)
     }
 }

@@ -7,10 +7,12 @@
 # development; a red step stops the chain without a tag and --resume continues from it, keeping
 # the greens while the tree is unchanged and running them again after a change; a step that leaves
 # something in the tree after the release commit, and a commit made beside the chain, are red at
-# once (RC-110-31); a run of the earlier step order is not resumed; --push starts the public CI
-# right after the commit, sends main, development and the tag to origin, and a red public CI holds
-# the tag; after the tag a --resume publishes the unchanged tree and refuses a changed one; a
-# pre-release is not merged into main and skips the wiki and the website.
+# once (RC-110-31); a run of the earlier step order is not resumed; --push --local starts the
+# public CI right after the commit, sends main, development and the tag to origin, and a red public
+# CI holds the tag; --push alone leaves the test and the packages to that CI and verifies the
+# archives its run built, and a red run or a missing archive holds the tag (RC-120-02); after the
+# tag a --resume publishes the unchanged tree and refuses a changed one; a pre-release is not
+# merged into main and skips the wiki and the website.
 #
 # Pure git, bash and python: it runs in seconds. check.sh --preflight runs it.
 #
@@ -182,10 +184,10 @@ expect_status "a run of the earlier step order is not resumed" 1
 expect_output "saying why" "is a run of an earlier step order (plan 1, now 2)"
 expect_output "and what to do" "Start the release again, without --resume"
 
-# --- --push --------------------------------------------------------------------------------------------
+# --- --push --local ------------------------------------------------------------------------------------
 fresh push
 touch "$FAKE_FAIL_PUBLIC_CI"
-pipeline 9.9.9 --push
+pipeline 9.9.9 --push --local
 expect_status "a red public CI stops the chain" 1
 expect_output "before the tag" "[public-ci] failed with exit 1"
 expect_output "its output in the evidence" "ci.yml: windows red"
@@ -200,7 +202,7 @@ expect "the checkout is back on development after the failure" development \
     "$(git -C "$T" rev-parse --abbrev-ref HEAD)"
 rm "$FAKE_FAIL_PUBLIC_CI"
 : > "$FAKE_CALLS"
-pipeline 9.9.9 --resume --push
+pipeline 9.9.9 --resume --push --local
 expect_status "--resume --push after the CI is green passes" 0
 expect_output "going back onto main past merge-main" "merge-main is green in this run; back onto main"
 expect "the CI ran again on the candidate's branch, the public side staged, then pushed" \
@@ -212,7 +214,7 @@ for ref in refs/heads/main refs/heads/development refs/tags/v9.9.9; do
 done
 
 fresh green
-pipeline 9.9.9 --push
+pipeline 9.9.9 --push --local
 expect_status "--push with a green public CI passes in one run" 0
 expect "the CI on the release commit, then on HEAD, which its green covers" \
     "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)|public-ci ci/9.9.9" \
@@ -222,21 +224,54 @@ expect_output "the background run's output is in the evidence" "--- the run star
 # After the tag: what is left only publishes, so the unchanged tree resumes and a changed one is refused.
 fresh aftertag
 touch "$FAKE_FAIL_PUBLISH"
-pipeline 9.9.9 --push
+pipeline 9.9.9 --push --local
 expect_status "a refused public push stops the chain" 1
 expect_output "after the tag" "[publish-public] failed with exit 1"
 expect_true "which stands" 'git -C "$T" rev-parse -q --verify refs/tags/v9.9.9 > /dev/null'
 rm "$FAKE_FAIL_PUBLISH"
 echo "an afterthought" >> "$T/RELEASE-NOTES.md"
-pipeline 9.9.9 --resume --push
+pipeline 9.9.9 --resume --push --local
 expect_status "--resume after the tag on a changed tree is refused" 1
 expect_output "saying the tag stands" "v9.9.9 is tagged, and the tree is not the one the run left"
 git -C "$T" checkout -q -- RELEASE-NOTES.md
 : > "$FAKE_CALLS"
-pipeline 9.9.9 --resume --push
+pipeline 9.9.9 --resume --push --local
 expect_status "--resume after the tag on the unchanged tree passes" 0
 expect_output "the tag standing" "[tag] already green in this run - skipped"
 expect "only the publishing ran" "export-public 9.9.9 --push|export-wiki 9.9.9 --push|update-website 9.9.9 --push" \
+    "$(paste -sd '|' "$FAKE_CALLS")"
+
+# --- --push: the public CI checks and packages (RC-120-02) ---------------------------------------------
+fresh github
+pipeline 9.9.9 --plan --push
+expect_output "the test is the public CI's" \
+    "test (skipped: the public CI of the release commit checks and packages it (--local: here))"
+expect_output "and so is each package" "package-linux-x64 (skipped: the public CI of the release commit"
+pipeline 9.9.9 --push
+expect_status "--push passes on the public CI's green run and its archives" 0
+expect "no test and no package here, the archives verified before the merge" \
+    "preflight version-bump docs-gate archive-jobs commit public-ci-start verify-artifacts merge-main public-ci stage-public evidence-gate tag push publish-public" \
+    "$(green_order 9.9.9)"
+expect "the archives of the run on the release commit, downloaded once" \
+    "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)|gh run download 42" \
+    "$(sed -n '1,2p' "$FAKE_CALLS" | paste -sd '|')"
+expect_output "and verified there" "ok   artifacts/ci-packages-9.9.9/package-linux-x64/linux/rcommander-9.9.9-linux-x64.tar.gz"
+expect_true "none built here" '[[ ! -e "$T/artifacts/windows" && ! -e "$T/artifacts/linux" ]]'
+
+fresh nopackage
+touch "$FAKE_NO_PACKAGES"
+pipeline 9.9.9 --push
+expect_status "a run without the Linux tarball stops the chain" 1
+expect_output "at verify-artifacts" "[verify-artifacts] failed with exit 1"
+expect_output "naming what is missing" "MISS artifacts/ci-packages-9.9.9/rcommander-9.9.9-linux-x64.tar.gz"
+expect_true "so there is no tag" '! git -C "$T" rev-parse -q --verify refs/tags/v9.9.9 > /dev/null'
+
+fresh cired
+touch "$FAKE_FAIL_PUBLIC_CI"
+pipeline 9.9.9 --push
+expect_status "a red public CI stops the chain before its packages are taken" 1
+expect_output "at verify-artifacts" "its packages are not taken"
+expect "and nothing was downloaded" "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)" \
     "$(paste -sd '|' "$FAKE_CALLS")"
 
 # --- a pre-release -------------------------------------------------------------------------------------

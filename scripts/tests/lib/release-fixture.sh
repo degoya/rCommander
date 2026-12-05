@@ -11,8 +11,10 @@
 #
 # Stand-ins read FAKE_FAIL_CHECK (check.sh --full exits 3 while the file exists), FAKE_STRAY
 # (check.sh --full leaves stray.txt in the tree), FAKE_SNEAK (package-windows.sh commits a change
-# of its own), FAKE_FAIL_PUBLIC_CI (public-ci.sh exits 1 while it exists) and FAKE_FAIL_PUBLISH
-# (export-public.sh --push exits 1); every call of a publishing script is appended to $FAKE_CALLS.
+# of its own), FAKE_FAIL_PUBLIC_CI (public-ci.sh exits 1 while it exists), FAKE_NO_PACKAGES (the
+# gh stand-in's `run download` writes no Linux tarball) and FAKE_FAIL_PUBLISH (export-public.sh
+# --push exits 1); every call of a publishing script, and of `gh run download`, is appended to
+# $FAKE_CALLS.
 # shellcheck disable=SC2016  # the stand-ins' bodies are single-quoted on purpose: they expand when run
 
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test \
@@ -35,10 +37,11 @@ release_fixture() {
     done
     export FAKE_CALLS="$dir/calls" FAKE_FAIL_CHECK="$dir/fail-check" FAKE_FAIL_PUBLIC_CI="$dir/fail-ci"
     export FAKE_STRAY="$dir/stray" FAKE_SNEAK="$dir/sneak" FAKE_FAIL_PUBLISH="$dir/fail-publish"
+    export FAKE_NO_PACKAGES="$dir/no-packages"
 
     # The tools the preflight asks for, and a pgrep that sees no other cargo job.
     fake "$bin/cargo" 'case "$*" in "xwin --version") echo "cargo-xwin 0.0.0" ;; *) echo "cargo 0.0.0" ;; esac'
-    for file in cargo-nextest zip gh pgrep; do fake "$bin/$file" 'exit 0'; done
+    for file in cargo-nextest zip pgrep; do fake "$bin/$file" 'exit 0'; done
     # An archive as package-windows.sh and package-linux.sh lay it out: <stem>/VERSION.txt, the
     # documents, two plugins.
     fake "$bin/fake-package" 'python3 -I - "$@" << "PY"
@@ -60,6 +63,13 @@ else:
 print(f"wrote {path}")
 PY'
 
+    # `gh run download <id> ... --dir <dir>`: the two packages of the CI's `package` job, each in
+    # a folder of its artifact's name as gh lays them out; anything else passes.
+    fake "$bin/gh" '[[ "${1:-} ${2:-}" == "run download" ]] || exit 0
+echo "gh run download $3" >> "$FAKE_CALLS"
+dir="${!#}" v="$(scripts/set-version.sh)"
+fake-package "$dir/package-windows-x64/windows/rcommander-$v-windows-x64.zip" "$v"
+[[ -e "$FAKE_NO_PACKAGES" ]] || fake-package "$dir/package-linux-x64/linux/rcommander-$v-linux-x64.tar.gz" "$v"'
     fake "$tree/scripts/set-version.sh" 'cd "$(dirname "$0")/.."
 source scripts/lib/changelog.sh
 case "${1:-}" in
@@ -83,7 +93,8 @@ fake-package "artifacts/windows/rcommander-$v-windows-x64.zip" "$v"'
 fake-package "artifacts/linux/rcommander-$v-linux-${!#}.tar.gz" "$v"'
     fake "$tree/scripts/archive-jobs.sh" 'echo "archive-jobs $*: nothing due"'
     fake "$tree/scripts/public-ci.sh" 'echo "public-ci $*" >> "$FAKE_CALLS"; echo "public-ci $*"
-[[ ! -e "$FAKE_FAIL_PUBLIC_CI" ]] || { echo "ci.yml: windows red"; exit 1; }'
+[[ ! -e "$FAKE_FAIL_PUBLIC_CI" ]] || { echo "ci.yml: windows red"; exit 1; }
+echo "  12:00:00 run 42 completed success https://github.com/o/r/actions/runs/42 CI"'
     for file in export-public export-wiki update-website; do
         fake "$tree/scripts/$file.sh" "echo \"$file \$*\" >> \"\$FAKE_CALLS\"; echo \"$file \$*\"
 [[ ! -e \"\$FAKE_FAIL_PUBLISH\" || \"\$*\" != *--push* ]] || { echo \"the push was refused\"; exit 1; }"

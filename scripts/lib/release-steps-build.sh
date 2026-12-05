@@ -46,13 +46,14 @@ step_preflight() {
         command -v "$tool" > /dev/null || { echo "missing tool: $tool" >&2; return 1; }
     done
     cargo xwin --version > /dev/null 2>&1 || { echo "missing: cargo xwin" >&2; return 1; }
-    if [[ "$DO_PUSH" -eq 1 ]]; then
+    if [[ "$DO_PUSH" -ne 0 ]]; then
         command -v gh > /dev/null || { echo "missing tool: gh (the public CI needs it)" >&2; return 1; }
     fi
     echo "tools: $(cargo --version), $(cargo xwin --version 2>&1 | sed -n 1p)"
-    # Concurrency is the other way this machine dies: one heavy job at a time.
+    # Concurrency is the other way this machine dies: one heavy job at a time. A run whose checks
+    # and packages the public CI does builds nothing here, so another's build does not stop it.
     others="$(heavy_cargo_jobs)"
-    if [[ -n "$others" ]]; then
+    if [[ -n "$others" && "$DO_PUSH" -ne 2 ]]; then
         echo "$(wc -l <<< "$others") cargo job(s) already running; refusing to pile on" >&2
         printf '%s\n' "$others" >&2
         return 1
@@ -82,14 +83,55 @@ step_test() { scripts/check.sh --full; }
 step_package_windows() { RC_REPACK=1 scripts/package-windows.sh --profile release; }
 step_package_linux_x64() { RC_REPACK=1 scripts/package-linux.sh --profile release --arch x64; }
 
-# The archives, as the asset names of release.yml spell them, and what each must carry.
+# The archives of version $1, as the asset names of release.yml spell them: where the package
+# scripts write them, or with $2 wherever below that folder a download put them.
 rc_release_archives() {
-    printf '%s\n' "artifacts/windows/rcommander-$1-windows-x64.zip" \
-        "artifacts/linux/rcommander-$1-linux-x64.tar.gz"
+    local name found
+    for name in "windows/rcommander-$1-windows-x64.zip" "linux/rcommander-$1-linux-x64.tar.gz"; do
+        if [[ -z "${2:-}" ]]; then
+            printf 'artifacts/%s\n' "$name"
+            continue
+        fi
+        found="$(find "$2" -type f -name "${name#*/}" -print -quit 2> /dev/null)"
+        printf '%s\n' "${found:-$2/${name#*/}}"
+    done
+}
+
+# The two archives the `package` job of the public CI run of the release commit built
+# (RC-120-02), downloaded into artifacts/ci-packages-<version>/; prints that folder. Waits for the
+# run public-ci-start began and takes its packages only when it is green: its log names the run.
+rc_release_ci_packages() {
+    local base code run="" url="" repo="" dir="artifacts/ci-packages-$VERSION"
+    base="$(rc_release_ci_await)" || {
+        echo "no public CI run of the release commit to take the packages from (--local builds them here)" >&2
+        return 1
+    }
+    code="$(cat "$base.exit" 2> /dev/null || echo 1)"
+    if [[ "$code" != 0 ]]; then
+        echo "the public CI of the release commit is not green (exit $code, $base.log); its packages are not taken" >&2
+        return 1
+    fi
+    # "  <time> run <id> completed success <url> <name>", the lines scripts/public-ci.sh prints.
+    read -r run url < <(awk '$2 == "run" && $4 == "completed" && $5 == "success" { id = $3; url = $6 }
+        END { if (id != "") print id, url }' "$base.log") || true
+    [[ ! "$url" =~ ^https://github\.com/([^/]+/[^/]+)/actions/runs/ ]] || repo="${BASH_REMATCH[1]}"
+    if [[ ! "$run" =~ ^[0-9]+$ || -z "$repo" ]]; then
+        echo "$base.log names no green run (a tree green before needs no run: --local builds the packages)" >&2
+        return 1
+    fi
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    echo "the packages of run $run ($url)" >&2
+    gh run download "$run" --repo "$repo" --name package-windows-x64 \
+        --name package-linux-x64 --dir "$dir" >&2 || return 1
+    printf '%s\n' "$dir"
 }
 
 step_verify_artifacts() {
-    local expected archive failed=0 stem version_txt
+    local expected archive failed=0 stem version_txt from=""
+    if [[ "$DO_PUSH" -eq 2 ]]; then
+        from="$(rc_release_ci_packages)" || return 1
+    fi
     expected="$(scripts/build-plugins.sh --list | wc -l)" || return 1
     echo "bundled plugins expected: $expected"
     while IFS= read -r archive; do
@@ -139,6 +181,6 @@ if problems:
     sys.exit(1)
 print(f"ok   {archive}: {len(names)} entries, {len(plugins)} plugins, {lines[1] if len(lines) > 1 else ''}")
 PY
-    done < <(rc_release_archives "$VERSION")
+    done < <(rc_release_archives "$VERSION" "$from")
     [[ "$failed" -eq 0 ]]
 }

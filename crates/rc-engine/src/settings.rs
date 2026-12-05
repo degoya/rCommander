@@ -105,7 +105,9 @@ pub use schema::{
     DEFAULT_RECENT_CALLS_SHOWN, DEVELOPMENT_MODE_KEY, ENABLED_KEY as PLUGINS_ENABLED_KEY,
     OUTPUT_LIMIT_KEY, PRELOAD_VIEWERS_KEY, RECENT_CALLS_SHOWN_KEY, parse_associations,
 };
-pub use schema::{CLICK_CLEARS_MARKS_KEY, TAB_DRAG_KEY, VIEWER_TOKEN_COLORS_KEY};
+pub use schema::{
+    CLICK_CLEARS_MARKS_KEY, CLICK_RENAMES_KEY, TAB_DRAG_KEY, VIEWER_TOKEN_COLORS_KEY,
+};
 pub use schema::{
     COLOUR_KEYS, COLOUR_RULES_KEY, COLOUR_TOKENS, ColourRule, MAX_COLOUR_RULES, colour_key,
     colour_value, parse_colour_rules, write_colour_rules,

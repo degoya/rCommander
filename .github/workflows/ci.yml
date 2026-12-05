@@ -3,8 +3,9 @@ name: CI
 # The checks of every push and pull request on GitHub (RC-100-31, adapted from rDownloader's
 # ci.yml): what scripts/check.sh --preflight checks without a compiler, and clippy with
 # -D warnings and every test on each system rCommander builds for; on macOS also the app bundle
-# of both architectures (RC-100-44). scripts/check.sh stays the local gate; this is the same
-# gate on the machines a workstation does not have.
+# of both architectures (RC-100-44), and the Windows zip and the Linux x64 tarball in the release
+# profile, which the release chain takes for its candidate (RC-120-02). scripts/check.sh stays
+# the local gate; this is the same gate on the machines a workstation does not have.
 on:
   # Branches only: a release tag has release.yml. main and the exports under ci/: a pull
   # request's branch in this repository - Dependabot's - is checked by `pull_request` alone, not
@@ -180,6 +181,58 @@ jobs:
           path: artifacts/dev-plugins/*.rcplug
           if-no-files-found: error
           retention-days: 3
+
+  # The Windows zip and the Linux x64 tarball as release.yml builds them - the release profile,
+  # --locked, with `plugins`' unsigned packages (RC-120-02): the release chain's verify-artifacts
+  # takes them from the run of the release commit instead of building them on the workstation, so
+  # a release profile that does not build shows before the tag. Only in a run of every system
+  # (a wave's Windows-only run leaves them out) and not on a push to main, as `macos-package`.
+  package:
+    needs: [checks, plugins]
+    if: ${{ contains(needs.checks.outputs.platforms, 'windows-2025') && contains(needs.checks.outputs.platforms, '"ubuntu-24.04"') && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            package: scripts/package-windows.sh
+            artifact: windows-x64
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            package: scripts/package-linux.sh --arch x64
+            artifact: linux-x64
+    name: package (${{ matrix.artifact }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: ${{ matrix.target }}
+      # Into the ignored artifacts/, so the tree stays clean and VERSION.txt names the commit.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dev-plugins
+          path: artifacts/dev-plugins
+      - name: Build and package
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+          RC_JOBS: 4
+        run: |
+          read -r -a command <<< "${PACKAGE}"
+          "${command[@]}" --plugins artifacts/dev-plugins
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.artifact }}
+          path: |
+            artifacts/windows/*.zip
+            artifacts/linux/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
 
   # rCommander.app for both architectures, as release.yml builds it, with `plugins`' unsigned
   # packages (RC-100-44): the bundle's layout, Info.plist, the ad hoc signature and, on Apple Silicon, a

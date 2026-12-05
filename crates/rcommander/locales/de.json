@@ -1557,6 +1557,8 @@
   "setting.selection.space_moves_down.help": "An: die Leertaste markiert den Eintrag unter dem Cursor und geht zum nächsten, wie Einfg. Aus: der Cursor bleibt auf dem Eintrag. Ein Verzeichnis wird so oder so gezählt.",
   "setting.mouse.click_clears_marks": "Ein Klick hebt die Markierung auf (wie im Explorer)",
   "setting.mouse.click_clears_marks.help": "Aus: ein Klick in eine Dateiliste bewegt nur den Cursor und die Markierung bleibt, wie in Total Commander. An: ein Klick hebt auch die Markierung auf, wie im Windows-Explorer. Strg+Klick und Umschalt+Klick markieren so oder so.",
+  "setting.mouse.click_twice_renames": "Langsamer Doppelklick auf einen Namen benennt um",
+  "setting.mouse.click_twice_renames.help": "An: ein zweiter Klick auf den Namen der Datei unter dem Cursor, langsamer als ein Doppelklick, bearbeitet den Namen in der Liste wie Umschalt+F6, wie in Total Commander. Ein Doppelklick öffnet die Datei weiterhin. Aus: ein Klick bewegt nur den Cursor.",
   "error.archive_read_only": "Archive werden nur durch Hinzufügen (F5) und Löschen (F8) geändert; für andere Änderungen das Archiv entpacken.",
   "error.not_an_archive": "Diese Datei ist kein Archiv, das rCommander öffnen kann.",
   "archive_ops.pack_title": "Dateien packen",

@@ -5,6 +5,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-05
+
+### Added
+
+- **Rename by clicking twice slowly on a name** (RC-120-03), as Total Commander's `InplaceRename`
+  and the Explorer: a plain press on the name of the entry under the cursor of the active panel
+  opens Shift+F6's editor in the list once 500 ms passed without another press. A double-click
+  still opens; a key, another press, a drag, a press right after a double-click or the cursor on
+  another entry renames nothing. In the full view only the name column counts, in the brief view
+  and the thumbnails the whole cell. Setting `mouse.click_twice_renames` (page *Folders*, on).
+
+### Changed
+
+- **Release checks on GitHub** (RC-120-02): with `--push` the release chain leaves `test`
+  (`check.sh --full`) and the Windows and Linux x64 packages to the public CI of the release
+  commit. `ci.yml` has a `package` job that builds both archives in the release profile from the
+  unsigned bundled plugins, in a run of every system and not on a push to `main`;
+  `verify-artifacts` waits for the run, takes its archives with `gh run download` and checks them
+  as before, and a red run or a missing archive holds the tag. Such a run compiles nothing on the
+  workstation, takes no build lock and does not stop for another project's build. `--push --local`
+  (also in `release-start.sh`) keeps the checks and packages here; without `--push` everything is
+  local as before.
+- Dependencies before 0.30.0: `fontconfig-parser` 0.5.9 (drops `roxmltree` 0.20) and `sync_wrapper`
+  1.0.3 (semver-compatible).
+
 ## [0.29.0] - 2026-12-05
 
 ### Changed

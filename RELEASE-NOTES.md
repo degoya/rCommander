@@ -11,6 +11,10 @@ refactoring). A version without anything a user notices says only: Maintenance r
 changes only, no change in behaviour.
 -->
 
+## 0.30.0
+
+- Click the name of the file under the cursor once more, slowly, and it opens for renaming in the list, as in Total Commander. A quick double-click still opens it; Settings › Folders switches it off.
+
 ## 0.29.0
 
 - Maintenance release: a newer SSH library with its security fixes and updated plugin building blocks, no change in behaviour.

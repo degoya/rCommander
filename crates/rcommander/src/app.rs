@@ -304,6 +304,8 @@ impl App {
             return Vec::new();
         };
         let message = self.escape_to_dialog(message);
+        // A press on a name is the row's click, remembered for a slow one (RC-120-03).
+        let message = self.name_press(message);
         if let Some(effects) = self.intercept(&message) {
             return effects;
         }
@@ -379,7 +381,7 @@ impl App {
             Message::Viewport(panel, size) => self.viewport(panel, size),
             Message::Scroll(panel, delta) => return self.wheel(panel, delta),
             Message::ScrollTo(panel, top) => self.pane_mut(panel).scroll_to(top),
-            Message::Click(panel, row) => return vec![self.click(panel, row)],
+            Message::Click(panel, row) => return self.click(panel, row),
             Message::Open(panel, row) => return self.double_click(panel, row),
             Message::Hover(panel) => self.hovered = Some(panel),
             Message::Unhover(panel) => {

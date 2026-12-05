@@ -1557,6 +1557,8 @@
   "setting.selection.space_moves_down.help": "On: Space selects the entry under the cursor and moves on to the next one, as Insert does. Off: the cursor stays on the entry. A folder is counted either way.",
   "setting.mouse.click_clears_marks": "A click clears the selection (as in Explorer)",
   "setting.mouse.click_clears_marks.help": "Off: a click in a file list only moves the cursor and the selection stays, as in Total Commander. On: a click also clears the selection, as in Windows Explorer. Ctrl+click and Shift+click select either way.",
+  "setting.mouse.click_twice_renames": "Clicking twice slowly on a name renames it",
+  "setting.mouse.click_twice_renames.help": "On: a second click on the name of the file under the cursor, slower than a double-click, edits the name in the list as Shift+F6 does, as in Total Commander. A double-click still opens the file. Off: a click only moves the cursor.",
   "error.archive_read_only": "Archives are changed only by adding to them (F5) and deleting from them (F8); unpack an archive to change it otherwise.",
   "error.not_an_archive": "This file is not an archive rCommander can open.",
   "archive_ops.pack_title": "Pack files",

@@ -73,6 +73,10 @@ expect "the chain ends with the pipeline's exit" 0 "$(chain_exit)"
 expect "and the pipeline got the version and --push" "9.9.9 --push" "$(cat "$RC_RELEASE_RUN_DIR/pipeline-args")"
 expect_true "the chain's output is kept" 'grep -qF "chain ended with exit 0" "$RC_RELEASE_RUN_DIR/chain.log"'
 
+start_case local ':' 9.9.9 --push --local
+expect "--local goes to the pipeline as well (RC-120-02)" "9.9.9 --push --local" \
+    "$(chain_exit > /dev/null; cat "$RC_RELEASE_RUN_DIR/pipeline-args")"
+
 mkdir -p "$SCRATCH/home"
 HOME="$SCRATCH/home" PATH="/usr/local/bin:/usr/bin:/bin" start_case no-profile ':' 9.9.9
 expect "a PATH without ~/.local/bin: the chain gets it first" "$SCRATCH/home/.local/bin" \

@@ -135,19 +135,27 @@ step_public_ci_start() {
 # the CI afresh. Then scripts/public-ci.sh on HEAD, the commit the tag goes on: its tree is green
 # already when it is the release commit's (after merge-main it is, unless main carried something
 # of its own), and nothing runs; any other tree is run here.
-step_public_ci() {
-    local current base pid code
+# Waits for the run public-ci-start began while it still goes, and prints the base name of its
+# files; fails when no run is current.
+rc_release_ci_await() {
+    local current base pid
     current="$(rc_release_ci_current)"
-    if [[ -s "$current" ]]; then
-        base="$(cat "$current")"
-        pid="$(cat "$base.pid" 2> /dev/null || true)"
-        if [[ ! -f "$base.exit" && "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2> /dev/null; then
-            echo "waiting for the public CI started after the commit (PID $pid, $base.log)"
-            while [[ ! -f "$base.exit" ]] && kill -0 "$pid" 2> /dev/null; do
-                sleep "${RC_RELEASE_CI_POLL:-30}"
-            done
-        fi
-        rm -f "$current"
+    [[ -s "$current" ]] || return 1
+    base="$(cat "$current")"
+    pid="$(cat "$base.pid" 2> /dev/null || true)"
+    if [[ ! -f "$base.exit" && "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2> /dev/null; then
+        echo "waiting for the public CI started after the commit (PID $pid, $base.log)" >&2
+        while [[ ! -f "$base.exit" ]] && kill -0 "$pid" 2> /dev/null; do
+            sleep "${RC_RELEASE_CI_POLL:-30}"
+        done
+    fi
+    printf '%s\n' "$base"
+}
+
+step_public_ci() {
+    local base code
+    if base="$(rc_release_ci_await)"; then
+        rm -f "$(rc_release_ci_current)"
         if [[ -f "$base.log" ]]; then
             echo "--- the run started after the commit (${base##*/}.log) ---"
             cat "$base.log"

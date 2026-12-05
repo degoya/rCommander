@@ -14,7 +14,8 @@
 //! `drag/temp.rs`); above a size the person is asked first (`drag/view.rs`). Dropped and pasted paths are hostile input (`drag/dropped.rs`); a drop lands
 //! in the panel on its side of the divider, or in the maximized one.
 //! A drag or a drop is a gesture of the window, not a command: MCP copies with `ops_copy`.
-//! A click with Ctrl or Shift marks rows instead and starts no drag (`drag/marks.rs`).
+//! A click with Ctrl or Shift marks rows instead and starts no drag (`drag/marks.rs`); a slow
+//! second click on a name renames it (`drag/slow_rename.rs`, RC-120-03).
 
 mod clipboard;
 mod dropped;
@@ -22,6 +23,7 @@ mod fetch;
 mod gesture;
 mod marks;
 mod own;
+mod slow_rename;
 mod temp;
 mod view;
 
@@ -34,6 +36,7 @@ use iced::{
 };
 use rc_engine::{Command, FileDialog, PanelId, PanelView};
 
+pub(super) use self::slow_rename::name_area;
 use self::{
     fetch::{Fetch, FetchKey, Purpose},
     gesture::Gesture,
@@ -74,6 +77,8 @@ pub struct DragUi {
     marks: marks::ClickMarks,
     /// The system's drag of local entries, until its drop settles (`drag/own.rs`).
     own: Option<own::OwnDrag>,
+    /// A press on the name under the cursor, until it renames (`drag/slow_rename.rs`).
+    slow: slow_rename::SlowRename,
 }
 
 impl DragUi {
@@ -121,6 +126,12 @@ pub enum DragMsg {
     Pasted(Option<ClipboardFiles>),
     /// The stored `mouse.click_clears_marks` (`drag/marks.rs`).
     ClickClears(bool),
+    /// A press on the name of a row: its click, and maybe a slow one that renames.
+    NamePress(PanelId, usize),
+    /// The timer of the slow click of this press.
+    RenameDue(u64),
+    /// The stored `mouse.click_twice_renames`.
+    ClickRenames(bool),
 }
 
 fn wrap(message: DragMsg) -> Message {
@@ -157,6 +168,9 @@ impl App {
             }
             Message::Engine(event) if marks::concerns(event) => {
                 return Some(vec![Effect::Task(self.click_clears_task())]);
+            }
+            Message::Engine(event) if slow_rename::concerns(event) => {
+                return Some(vec![Effect::Task(self.click_renames_task())]);
             }
             Message::Press => {
                 self.drag.gesture.pressed();
@@ -207,6 +221,7 @@ impl App {
         match message {
             DragMsg::Moved(at) => {
                 if let Some((panel, row)) = self.drag.gesture.moved(at) {
+                    self.drag.slow.cancel();
                     self.drag.names = gesture::dragged_names(self.pane(panel), row);
                     if self.drag.names.is_empty() {
                         self.drag.gesture = Gesture::Idle;
@@ -300,6 +315,10 @@ impl App {
             DragMsg::Copied { count, cut, ok } => self.copied(count, cut, ok),
             DragMsg::Pasted(files) => return self.pasted(files),
             DragMsg::ClickClears(on) => self.set_click_clears(on),
+            DragMsg::RenameDue(turn) => return self.rename_due(turn),
+            DragMsg::ClickRenames(on) => self.set_click_renames(on),
+            // `App::name_press` made it a click before any layer saw it.
+            DragMsg::NamePress(..) => {}
         }
         Vec::new()
     }

@@ -17,7 +17,10 @@
 #
 # Usage:
 #   scripts/release-start.sh 0.9.0              # start; prints where the log and the PID are
-#   scripts/release-start.sh 0.9.0 --push       # ... and hand --push to the pipeline
+#   scripts/release-start.sh 0.9.0 --push       # ... and hand --push to the pipeline: the
+#                                               # public CI checks and packages the release
+#   scripts/release-start.sh 0.9.0 --push --local
+#                                               # ... the checks and packages here as well
 #   scripts/release-start.sh 0.9.0 --resume     # continue the stopped run, detached
 #   scripts/release-start.sh 0.9.0-beta.1       # a pre-release
 #
@@ -43,14 +46,14 @@ flags=()
 for argument in "$@"; do
     case "$argument" in
         --chain) chain=1 ;;
-        --push | --resume) flags+=("$argument") ;;
+        --push | --local | --resume) flags+=("$argument") ;;
         -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
         -*) echo "unknown argument: $argument" >&2; exit 2 ;;
         *) version="$argument" ;;
     esac
 done
 if ! rc_release_version "$version"; then
-    echo "usage: scripts/release-start.sh <X.Y.Z | X.Y.Z-beta.N> [--push] [--resume]" >&2
+    echo "usage: scripts/release-start.sh <X.Y.Z | X.Y.Z-beta.N> [--push [--local]] [--resume]" >&2
     exit 2
 fi
 

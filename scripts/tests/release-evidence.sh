@@ -91,6 +91,9 @@ expect_status "with --push the gate before the tag wants the public CI" 1
 expect "the steps the tag needs without --push" \
     "preflight version-bump docs-gate archive-jobs commit test package-windows package-linux-x64 verify-artifacts merge-main stage-public evidence-gate" \
     "$(bash -c 'source "$1"; rc_release_required_before tag 0 0 | paste -sd " "' _ "$ROOT/scripts/lib/release-plan.sh")"
+expect "with --push alone the public CI stands in for the test and the packages (RC-120-02)" \
+    "preflight version-bump docs-gate archive-jobs commit public-ci-start verify-artifacts merge-main public-ci stage-public evidence-gate" \
+    "$(bash -c 'source "$1"; rc_release_required_before tag 2 0 | paste -sd " "' _ "$ROOT/scripts/lib/release-plan.sh")"
 expect "a pre-release's gate leaves out the merge, and --push adds the public CI" \
     "verify-artifacts public-ci stage-public evidence-gate" \
     "$(bash -c 'source "$1"; rc_release_required_before tag 1 1 | sed -n "10,\$p" | paste -sd " "' _ "$ROOT/scripts/lib/release-plan.sh")"

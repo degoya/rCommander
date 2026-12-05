@@ -83,14 +83,15 @@ impl App {
     }
 
     /// A click on `row` of `panel`: the cursor goes there ([`App::pointing`]), and the marks
-    /// change as Ctrl and Shift say.
-    pub(in crate::app) fn click(&mut self, panel: PanelId, row: usize) -> Effect {
+    /// change as Ctrl and Shift say; a slow second click on the name renames (RC-120-03).
+    pub(in crate::app) fn click(&mut self, panel: PanelId, row: usize) -> Vec<Effect> {
+        let rename = self.slow_press(panel, row);
         let marks = self.click_marks(panel, row);
         let mut effect = self.pointing(panel, row, false);
         if let Effect::Dispatch(_, commands) = &mut effect {
             commands.extend(marks);
         }
-        effect
+        std::iter::once(effect).chain(rename).collect()
     }
 
     /// The commands that change the marks for a click on `row`, and the anchor it leaves.

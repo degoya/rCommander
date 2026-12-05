@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-05
+
+### Changed
+
+- **`deny.toml` no longer ignores RUSTSEC-2026-0543** (chrono unmaintained): chrono left the
+  tree of every target `cargo deny` checks; only `russh-util` still names it, for `wasm32`, which
+  rCommander does not build. `cargo deny check` warned that the exception matched nothing.
+- GitHub Actions: `EmbarkStudios/cargo-deny-action` 2.1.5 (cargo-deny 0.22.2), `taiki-e/install-action` 2.90.11, `sigstore/cosign-installer` 4.1.4 and `softprops/action-gh-release` 3.0.5 (Dependabot PR #26; every pinned SHA checked against its release tag).
+- Dependencies before 0.28.1, all semver-compatible (`cargo update`, 62 packages): among them
+  `rustls` 0.23.48, `rmcp` 3.12.1, `wasmtime` 51.0.1 with `cranelift` 0.138.1, `muda` 0.22.2,
+  `jiff` 1.1.0, `blake3` 1.8.9, `sha2` 0.11.3, `http` 1.6.0 and `clipboard-win` 5.5.0; the
+  licence records follow the new versions.
+
 ## [0.28.0] - 2026-11-30
 
 ### Fixed

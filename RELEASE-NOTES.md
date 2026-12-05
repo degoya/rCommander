@@ -11,6 +11,10 @@ refactoring). A version without anything a user notices says only: Maintenance r
 changes only, no change in behaviour.
 -->
 
+## 0.28.1
+
+- Maintenance release: updated libraries and build tools, no change in behaviour.
+
 ## 0.28.0
 
 - The inactive panel's cursor row no longer has a frame, so the active side stands out again. For low vision, Settings › Lists brings the frame back; the theme editor sets its colour.

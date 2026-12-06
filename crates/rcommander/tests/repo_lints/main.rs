@@ -19,6 +19,8 @@
 //!   alone, and a placeholder is drawn readable.
 //! * `poison` - a poisoned lock is taken only through a crate's `recover.rs`, which logs it.
 //! * `strict_params` - every MCP tool's parameter type denies unknown fields.
+//! * `no_tc_comparison` - no text a user or an agent reads (the catalogue, the MCP tools, the
+//!   registry's summaries) compares rCommander with Total Commander; its files and formats aside.
 //!
 //! `scan` is what they read of a source: the code without comments and texts, calls and the
 //! statements they stand in.
@@ -33,6 +35,7 @@ mod focus_ring;
 mod i18n_keys;
 mod no_console_window;
 mod no_german;
+mod no_tc_comparison;
 mod plugin_catalogues;
 mod poison;
 mod scan;

@@ -34,6 +34,8 @@ fn enter_opens_archives_by_extension_only() {
         "a.tar.bz2",
         "a.tar.zst",
         "notes.txt.gz",
+        "a.rar",
+        "film.part1.rar",
     ] {
         assert!(opens_on_enter(name), "{name}");
     }

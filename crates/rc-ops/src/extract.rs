@@ -288,7 +288,7 @@ impl Runner {
             Arc::clone(outer),
             archive.path.clone(),
             format,
-            self.archive.clone(),
+            self.archive.for_outer(&archive.backend),
         );
         Arc::new(match password {
             Some(password) => fs.with_password(password.clone()),

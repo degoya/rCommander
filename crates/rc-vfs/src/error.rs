@@ -79,6 +79,16 @@ pub enum VfsError {
     /// phone not set to "File transfer"), RC-100-61.
     #[error("{}: the device is not available", path.display())]
     DeviceUnavailable { path: PathBuf },
+    /// A RAR archive whose names or contents are encrypted: RAR passwords are not taken
+    /// (RC-120-08), the archive opens in WinRAR.
+    #[error("{}: the RAR archive is encrypted", path.display())]
+    RarEncrypted { path: PathBuf },
+    /// A RAR archive is only read, never changed (RC-120-08).
+    #[error("{}: RAR archives are read-only", path.display())]
+    RarReadOnly { path: PathBuf },
+    /// No UnRAR program was found to read a RAR archive with (RC-120-08).
+    #[error("{}: no UnRAR program was found", path.display())]
+    UnrarMissing { path: PathBuf },
 }
 
 impl VfsError {
@@ -103,6 +113,9 @@ impl VfsError {
         "drive_timed_out",
         "cancelled",
         "device_unavailable",
+        "rar_encrypted",
+        "rar_read_only",
+        "unrar_missing",
     ];
 
     /// Maps an I/O error on `path` to the variant that names its kind. An I/O error that wraps a
@@ -173,6 +186,9 @@ impl VfsError {
             Self::TimedOut { .. } => "drive_timed_out",
             Self::Cancelled { .. } => "cancelled",
             Self::DeviceUnavailable { .. } => "device_unavailable",
+            Self::RarEncrypted { .. } => "rar_encrypted",
+            Self::RarReadOnly { .. } => "rar_read_only",
+            Self::UnrarMissing { .. } => "unrar_missing",
         }
     }
 }

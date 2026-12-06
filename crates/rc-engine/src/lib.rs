@@ -128,6 +128,7 @@ mod test_support;
 mod transfers;
 pub mod tree;
 pub mod unpacked;
+mod unrar;
 mod updates;
 pub mod user_commands;
 pub mod viewer;

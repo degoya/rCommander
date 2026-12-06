@@ -46,6 +46,14 @@ impl Reading {
             ArchiveFormat::Single { compression } => {
                 single::serve(&source, compression, limits, first, feed);
             }
+            // A RAR entry is a process of its own (`rar::open_read`), never a session's.
+            ArchiveFormat::Rar => {
+                let path = first.wanted.path.clone();
+                first.fail(VfsError::Unsupported {
+                    path,
+                    operation: "reading a RAR archive in a reading session",
+                });
+            }
         }
     }
 }

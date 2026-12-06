@@ -17,6 +17,7 @@
 mod device_hint;
 mod dialog;
 mod fkey_bar;
+mod ignored;
 mod jobs;
 mod pace;
 mod question;
@@ -152,6 +153,11 @@ pub enum FileOpsMsg {
     /// "Compare" in the conflict dialog: the source and the target in the diff window, the
     /// question still open (RC-020-04).
     Compare(JobId),
+    /// The delete question's `names` hold `count` entries the ignore list hides (RC-100-92).
+    Ignored {
+        names: Vec<String>,
+        count: u64,
+    },
 }
 
 fn wrap(message: FileOpsMsg) -> Message {
@@ -259,7 +265,10 @@ impl App {
         }
         match &self.file_ops.dialog {
             Some(dialog) if dialog.has_field() => vec![focus(FIELD_ID, dialog.selection())],
-            _ => Vec::new(),
+            Some(dialog) => ignored::counting(self.engine.clone(), dialog)
+                .into_iter()
+                .collect(),
+            None => Vec::new(),
         }
     }
 
@@ -368,6 +377,7 @@ impl App {
                 self.refresh_queue_window();
             }
             FileOpsMsg::Compare(job) => return self.compare_question(job),
+            FileOpsMsg::Ignored { names, count } => self.ignored_counted(&names, count),
         }
         Vec::new()
     }

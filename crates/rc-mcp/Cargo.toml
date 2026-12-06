@@ -31,6 +31,11 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+# A local disk that refuses a rename, for multi_rename_apply's answer after a failed run
+# (RC-080-64): the wrapper of `rc_vfs::testing`, registered as the queue's backend.
+async-trait.workspace = true
+rc-ops = { path = "../rc-ops" }
+rc-vfs = { path = "../rc-vfs", features = ["memory"] }
 # A signed viewer package for the plugins tool's tests (RC-100-09).
 rc-plugin-host = { path = "../rc-plugin-host", features = ["test-support"] }
 # The in-process SSH server for the session tools' tests.

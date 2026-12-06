@@ -12,7 +12,7 @@ use std::path::Path;
 use rc_ops::{
     ExtractSettings, JobId, JobKind, JobOptions, JobSpec, OpsError, PackSettings, UpdateSettings,
 };
-use rc_vfs::{ArchiveFormat, ArchivePassword, BackendId, VfsPath};
+use rc_vfs::{ArchiveFormat, ArchivePassword, BackendId, VfsError, VfsPath};
 
 use super::{archive::not_an_archive, ops::sources_of, panel::resolve_path};
 use crate::{
@@ -27,6 +27,11 @@ fn check_modifiable(format: ArchiveFormat, archive: &VfsPath) -> Result<(), Engi
         ArchiveFormat::Zip | ArchiveFormat::SevenZ | ArchiveFormat::Tar { compression: None } => {
             Ok(())
         }
+        // A RAR is only read, through UnRAR (RC-120-08).
+        ArchiveFormat::Rar => Err(VfsError::RarReadOnly {
+            path: archive.path.clone(),
+        }
+        .into()),
         _ => Err(EngineError::Ops(OpsError::ArchiveNotModifiable {
             path: archive.path.clone(),
         })),
@@ -82,6 +87,8 @@ impl Engine {
         options: JobOptions,
     ) -> Result<Outcome, EngineError> {
         let list = self.tool_list().await;
+        // The queue unpacks a RAR with the UnRAR program found now (RC-120-08).
+        self.unrar_program().await;
         let id = self.resolve(panel);
         self.remember_selection(id, archives);
         let (archives, target) = {

@@ -201,7 +201,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Write checksum files as Total Commander does: for the named entries of a folder (folders included with every file inside), one file for all (default) or one per file beside it. Lines are '<hex> *<name>' (sha256sum -c and md5sum -c check them) or SFV for crc32. Never overwrites: an existing checksum file fails with already_exists before anything is read. Answers the files hashed and the files written. Keys and credential files are refused with sensitive_path, also inside a named folder; a checksum file in rCommander's data folder, an SSH folder or an autostart folder, or under one of rCommander's own file names, with protected_target."
+        description = "Write checksum files: for the named entries of a folder (folders included with every file inside), one file for all (default) or one per file beside it. Lines are '<hex> *<name>' (sha256sum -c and md5sum -c check them) or SFV for crc32. Never overwrites: an existing checksum file fails with already_exists before anything is read. Answers the files hashed and the files written. Keys and credential files are refused with sensitive_path, also inside a named folder; a checksum file in rCommander's data folder, an SSH folder or an autostart folder, or under one of rCommander's own file names, with protected_target."
     )]
     pub(crate) async fn files_checksum_create(
         &self,
@@ -283,7 +283,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Split a file into parts of part_size bytes as Total Commander does: <stem>.001, <stem>.002, ... and <stem>.crc (original name, size, CRC32), e.g. disk.iso -> disk.001 ... disk.crc. Never overwrites: an existing part fails with already_exists before anything is written; a failed or cancelled run removes its parts. Errors: split_part_size_invalid, split_too_many_parts (over 999). Keys and credential files are refused with sensitive_path; a target_dir in rCommander's data folder, an SSH folder or an autostart folder with protected_target."
+        description = "Split a file into parts of part_size bytes: <stem>.001, <stem>.002, ... and <stem>.crc (original name, size, CRC32, in the format Total Commander's Combine files reads), e.g. disk.iso -> disk.001 ... disk.crc. Never overwrites: an existing part fails with already_exists before anything is written; a failed or cancelled run removes its parts. Errors: split_part_size_invalid, split_too_many_parts (over 999). Keys and credential files are refused with sensitive_path; a target_dir in rCommander's data folder, an SSH folder or an autostart folder with protected_target."
     )]
     pub(crate) async fn files_split(
         &self,

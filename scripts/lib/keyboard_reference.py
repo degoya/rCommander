@@ -3,11 +3,12 @@
 The sources are read without compiling: the keymap (crates/rc-engine/keymap/default.json), the
 names of its rows (the `keys.` entries of crates/rcommander/locales/en.json, which the command
 palette shows too), how each command without a key is reached (reach.json of the palette), the
-comparison with Total Commander (crates/rc-engine/keymap/tc.json), the registry's commands and
-summaries (read as scripts/lib/mcp_coverage.py reads them) and the keys inside dialogs, which
+registry's commands and summaries (read as scripts/lib/mcp_coverage.py reads them) and the keys inside dialogs, which
 crates/rc-engine/keymap/contexts.md keeps by hand. The Rust tests hold the same data against the compiled
 keymap and registry (keymap_window_tests, keymap_tc_tests, palette/reach_tests, palette_tests),
-so the page cannot name a key the program does not have.
+so the page cannot name a key the program does not have. The page compares rCommander with no
+other program (RC-120-07): keymap/tc.json, the keys' reasons against Total Commander's, is the
+tests' and the developers', not the page's.
 
     python3 scripts/lib/keyboard_reference.py <repo root> <wiki dir> [--check]
 
@@ -25,7 +26,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mcp_coverage  # noqa: E402
 
 KEYMAP = "crates/rc-engine/keymap/default.json"
-TC = "crates/rc-engine/keymap/tc.json"
 REACH = "crates/rcommander/src/app/palette/reach.json"
 CATALOGUE = "crates/rcommander/locales/en.json"
 CONTEXTS = "crates/rc-engine/keymap/contexts.md"
@@ -38,11 +38,7 @@ HEADER = """# Keyboard shortcuts
 > registry; do not edit by hand. It cannot drift from what the program does: the same data is the
 > program's keymap.
 
-rCommander replaces Total Commander (TC) for its owner, so its default keys are **Total
-Commander 11's**. The keys rCommander has of its own, the ones that do something else than in TC
-and the TC keys it leaves free are listed with their reasons under
-[Total Commander](#total-commander). **Ctrl+Shift+P** opens the command palette: every action by
-name, also the ones without a key.
+**Ctrl+Shift+P** opens the command palette: every action by name, also the ones without a key.
 
 These are the standard keys. **Settings > Keyboard > Shortcuts** changes, adds or removes any of
 them; the menus, the context menus and the command palette then show your keys.
@@ -194,7 +190,6 @@ def render(root: Path) -> str:
     keymap = load(root, KEYMAP)
     names = load(root, CATALOGUE)
     reach = load(root, REACH)
-    tc = load(root, TC)
     specs = mcp_coverage.commands(root)
     summaries = {spec[0]: spec[2] for spec in specs}
     check_reach(specs, keymap, reach)
@@ -211,7 +206,7 @@ def render(root: Path) -> str:
 
     reserved = [row for row in keymap if "reserved" in row]
     if reserved:
-        page += "\n## Reserved keys\n\nKept free for the job that brings their Total Commander feature.\n\n"
+        page += "\n## Reserved keys\n\nKept free for the job that brings their feature.\n\n"
         page += "| Key | Kept for |\n| --- | --- |\n"
         for row in reserved:
             page += f"| {cell(chord(row['keys']))} | {cell(row['reserved'])} |\n"
@@ -232,24 +227,6 @@ def render(root: Path) -> str:
         f"{counts['via']} in a dialog, {counts['asked']} asked by the window, {counts['shown']} shown "
         f"by it, {counts['omitted']} without a way in, each for the reason it gives.\n"
     )
-
-    page += "\n## Total Commander\n\n"
-    page += "Every other key above does what it does in Total Commander 11, as far as TC's own\n"
-    page += "documentation records its keys (its `KEYBOARD.TXT` ships only inside its installer).\n"
-    page += "The table is `crates/rc-engine/keymap/tc.json`; a test holds it against the keymap.\n\n"
-    by_kind = {kind: [row for row in tc if row["kind"] == kind] for kind in ("own", "differs", "free")}
-    known = {row["kind"] for row in tc} - set(by_kind)
-    if known:
-        raise DataError(f"{TC}: unknown kinds {sorted(known)}")
-    page += "### rCommander's own keys\n\n| Key | Why |\n| --- | --- |\n"
-    for row in by_kind["own"]:
-        page += f"| {cell(chord(row['keys']))} | {sentence(row['why'])} |\n"
-    page += "\n### Keys that do more or something else than in TC\n\n| Key | TC | Why |\n| --- | --- | --- |\n"
-    for row in by_kind["differs"]:
-        page += f"| {cell(chord(row['keys']))} | {sentence(row['tc'])} | {sentence(row['why'])} |\n"
-    page += "\n### TC keys left free\n\n| Key | TC | Why |\n| --- | --- | --- |\n"
-    for row in by_kind["free"]:
-        page += f"| {cell(chord(row['keys']))} | {sentence(row['tc'])} | {sentence(row['why'])} |\n"
 
     page += "\n" + contexts(root)
     return page

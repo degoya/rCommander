@@ -7,9 +7,18 @@ developers too, is in [CHANGELOG.md](CHANGELOG.md).
 How a section is written: "## X.Y.Z", newest first, then one to eight "- " points in English of
 what a user notices: what is new, what works better, what is fixed. At most 200 characters each,
 ending with a full stop. No job numbers, no paths, no code, no internals (pipeline, tests,
-refactoring). A version without anything a user notices says only: Maintenance release: internal
-changes only, no change in behaviour.
+refactoring). No comparisons with other programs: a feature is described on its own. A version
+without anything a user notices says only: Maintenance release: internal changes only, no change
+in behaviour.
 -->
+
+## 0.32.0
+
+- RAR archives open like a folder: browse, view and copy out with an installed WinRAR or UnRAR, found by itself or chosen in Settings › Programs. RAR archives are read-only.
+- Ctrl+F12 opens a file filter dialog: type a mask or pick one of your saved filters, and save, rename or delete filters there.
+- Deleting a folder now says how many entries the ignore list hides inside it; “Add selected” puts the panel's selection on the ignore list.
+- When installing updates by themselves is not possible, the setting says why.
+- Help texts in the settings describe each feature on its own.
 
 ## 0.31.0
 

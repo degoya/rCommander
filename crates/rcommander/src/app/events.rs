@@ -49,6 +49,12 @@ impl App {
                 self.info = Some(t!("user_commands.admin_cancelled").to_owned());
                 Vec::new()
             }
+            // A RAR went to the system for want of an UnRAR program: where one is chosen, once
+            // per run (RC-120-08).
+            EngineEvent::UnrarMissing => {
+                self.info = Some(t!("archive.unrar_hint").to_owned());
+                Vec::new()
+            }
             // The button bars (RC-100-87): read again, their window, the keyboard into a bar.
             EngineEvent::ButtonBarsChanged
             | EngineEvent::ButtonBarWindow

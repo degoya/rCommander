@@ -24,7 +24,7 @@ use serde_json::Value;
 pub use schema::AGENT_MAX_KEYS_KEY;
 pub use schema::BUTTON_ICONS_KEY;
 pub use schema::LANGUAGE_KEY;
-pub use schema::archive::{DECODER_MEMORY_KEY, VERIFY_UPDATE_KEY};
+pub use schema::archive::{DECODER_MEMORY_KEY, UNRAR_PATH_KEY, VERIFY_UPDATE_KEY};
 pub use schema::associations::{
     ASSOCIATIONS_ALL_MATCHES_KEY, ASSOCIATIONS_ENABLED_KEY, FILE_ASSOCIATIONS_KEY,
 };
@@ -354,6 +354,10 @@ impl Engine {
         // Only a workspace there is (RC-100-68).
         if spec.key == crate::workspaces::ON_START_KEY {
             self.check_start_workspace(&value).await?;
+        }
+        // Only a program that is there (RC-120-08).
+        if spec.key == UNRAR_PATH_KEY {
+            crate::unrar::check_path(&value).await?;
         }
         let db = self.db()?;
         let number = value

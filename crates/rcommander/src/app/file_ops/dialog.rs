@@ -81,6 +81,9 @@ pub struct Dialog {
     pub queue: QueueListId,
     /// The queue's lists to choose from, as the dialog opened.
     pub lists: Vec<QueueList>,
+    /// A delete: how many entries the ignore list hides below the names, counted after the
+    /// question opened (RC-100-92, `ignored.rs`); 0 until then.
+    pub ignored: u64,
 }
 
 /// The entries an operation of `state` takes: the selection, else the entry under the cursor
@@ -183,6 +186,7 @@ impl Dialog {
             error: None,
             queue: DEFAULT_LIST,
             lists: Vec::new(),
+            ignored: 0,
         })
     }
 
@@ -227,6 +231,11 @@ impl Dialog {
             _ => None,
         };
         self.sources = names;
+    }
+
+    /// The names the dialog works on, fixed when it opened.
+    pub fn names(&self) -> &[String] {
+        &self.sources
     }
 
     /// Whether the dialog asks for text.

@@ -59,11 +59,13 @@ pub enum DialogWindow {
     DiskUsage,
     /// The button bars' window (RC-100-87).
     ButtonBar,
+    /// Ctrl+F12's user-defined file filter (RC-100-92).
+    FileFilter,
 }
 
 impl DialogWindow {
     /// Every kept place once: `Lister(0)` stands for every Lister, which share one.
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 42] = [
         Self::Settings,
         Self::Queue,
         Self::Connections,
@@ -105,6 +107,7 @@ impl DialogWindow {
         Self::SelectDuplicates,
         Self::DiskUsage,
         Self::ButtonBar,
+        Self::FileFilter,
     ];
 
     /// Whether the main window takes no input while it is open: the settings, as Total
@@ -134,7 +137,8 @@ impl DialogWindow {
             | Self::JobError
             | Self::Progress
             | Self::Tree
-            | Self::SelectDuplicates => true,
+            | Self::SelectDuplicates
+            | Self::FileFilter => true,
             Self::Queue
             | Self::Connections
             | Self::Search
@@ -231,6 +235,7 @@ impl DialogWindow {
             Self::SelectDuplicates => "window.dialog.select_duplicates",
             Self::DiskUsage => "window.dialog.disk_usage",
             Self::ButtonBar => "window.dialog.button_bar",
+            Self::FileFilter => "window.dialog.file_filter",
         }
     }
 
@@ -268,6 +273,7 @@ impl DialogWindow {
             Self::SelectDuplicates => Size::new(680.0, 600.0),
             Self::DiskUsage => Size::new(900.0, 640.0),
             Self::ButtonBar => Size::new(1000.0, 680.0),
+            Self::FileFilter => Size::new(680.0, 480.0),
         }
     }
 
@@ -305,6 +311,7 @@ impl DialogWindow {
             Self::SelectDuplicates => Size::new(560.0, 480.0),
             Self::DiskUsage => Size::new(620.0, 420.0),
             Self::ButtonBar => Size::new(760.0, 480.0),
+            Self::FileFilter => Size::new(520.0, 380.0),
         }
     }
 }

@@ -1,0 +1,68 @@
+
+UNRAR 7.12 freeware      Copyright (c) 1993-2025 Alexander Roshal
+
+Archive: enc.rar
+Details: RAR 5
+
+        Name: a.txt
+        Type: File
+        Size: 6
+ Packed size: 32
+       Ratio: 533%
+       mtime: 2026-12-06 18:18:08,620368825
+  Attributes: -rw-r--r--
+   CRC32 MAC: 4AB8AC57
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m3 -md=256k
+       Flags: encrypted 
+
+        Name: sub/big.bin
+        Type: File
+        Size: 200000
+ Packed size: 200432
+       Ratio: 100%
+       mtime: 2026-12-06 18:18:08,621248752
+  Attributes: -rw-r--r--
+   CRC32 MAC: 76559D93
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m3 -md=256k
+       Flags: encrypted 
+
+        Name: sub/b.txt
+        Type: File
+        Size: 5
+ Packed size: 16
+       Ratio: 320%
+       mtime: 2026-12-06 18:18:08,620368825
+  Attributes: -rw-r--r--
+   CRC32 MAC: 40517295
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m3 -md=256k
+       Flags: encrypted 
+
+        Name: Ünï cødé/ç.txt
+        Type: File
+        Size: 2
+ Packed size: 16
+       Ratio: 800%
+       mtime: 2026-12-06 18:18:08,620368825
+  Attributes: -rw-r--r--
+   CRC32 MAC: E3564FAA
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m3 -md=256k
+       Flags: encrypted 
+
+        Name: sub
+        Type: Directory
+       mtime: 2026-12-06 18:18:08,620368825
+  Attributes: drwxr-xr-x
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m0
+
+        Name: Ünï cødé
+        Type: Directory
+       mtime: 2026-12-06 18:18:08,620368825
+  Attributes: drwxr-xr-x
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m0
+

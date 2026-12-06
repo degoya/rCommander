@@ -257,3 +257,103 @@ async fn ctrl_shift_a_lists_the_tabs_and_reaches_their_menu() {
     harness.press("Delete").await;
     assert_eq!(harness.app.tabs.strips[0].len(), 1);
 }
+
+/// RC-100-92 through `apply`: letters typed in Alt+Down's list filter it, Escape empties the
+/// search before it closes the list, Enter takes the first folder left.
+#[tokio::test]
+async fn typing_in_the_history_list_filters_it() {
+    let root = tree();
+    let mut harness = Harness::with_db(root.path()).await;
+    navigate(&mut harness, "a").await;
+    navigate(&mut harness, "deep").await;
+    navigate(&mut harness, &root.path().display().to_string()).await;
+    harness.press("Alt+ArrowDown").await;
+    let jumps = |harness: &Harness| {
+        let popup = harness.app.tabs.popup.as_ref().expect("the history");
+        popup
+            .rows
+            .iter()
+            .filter(|row| matches!(row.action, Some(PopupAction::HistoryJump(_))))
+            .count()
+    };
+    let all = jumps(&harness);
+    assert!(all >= 3, "root, a and deep");
+    for letter in ["d", "e", "e", "p"] {
+        harness.press(letter).await;
+    }
+    assert_eq!(jumps(&harness), 1, "only the folder named deep");
+    harness.press("Escape").await;
+    assert_eq!(jumps(&harness), all, "Escape empties the search first");
+    for letter in ["d", "e", "e", "p"] {
+        harness.press(letter).await;
+    }
+    harness.press("Enter").await;
+    assert!(harness.app.tabs.popup.is_none());
+    assert_eq!(shown(&harness), root.path().join("a").join("deep"));
+}
+
+/// The place of the row of `action` in the open popup.
+fn row_of(harness: &Harness, action: PopupAction) -> usize {
+    let popup = harness.app.tabs.popup.as_ref().expect("a popup");
+    popup
+        .rows
+        .iter()
+        .position(|row| row.action.as_ref() == Some(&action))
+        .expect("the row")
+}
+
+/// RC-100-92 through `apply`: the tab menu's "Rename tab..." asks for the name in the panel and
+/// Enter gives it; "Close all tabs" asks, and keeping the locked tabs closes the others.
+#[tokio::test]
+async fn the_tab_menu_renames_a_tab_and_closes_the_others() {
+    let root = tree();
+    let mut harness = Harness::with_db(root.path()).await;
+    harness.press("Ctrl+T").await;
+    harness.press("Ctrl+T").await;
+    let strip = |harness: &Harness| harness.app.tabs.strips[0].clone();
+    let first = strip(&harness)[0].id;
+    harness
+        .send(Message::Tabs(TabsMessage::Menu(PanelId::Left, first)))
+        .await;
+    let rename = row_of(&harness, PopupAction::RenameTab(first));
+    harness.send(Message::Tabs(TabsMessage::Pick(rename))).await;
+    assert!(harness.app.prompt.is_some(), "the name asked in the panel");
+    harness.send(Message::PromptInput("Work".into())).await;
+    harness.press("Enter").await;
+    assert!(harness.app.prompt.is_none());
+    assert_eq!(strip(&harness)[0].title, "Work");
+    assert!(strip(&harness)[0].renamed);
+
+    let lock = Command::LockTab(LockTabRequest {
+        panel: Some(PanelId::Left),
+        tab: Some(first),
+        locked: Some(true),
+    });
+    harness.app.engine().dispatch(lock).await.expect("locked");
+    harness.settle().await;
+    let active = strip(&harness)
+        .iter()
+        .find(|tab| tab.active)
+        .map(|tab| tab.id)
+        .expect("the shown tab");
+    harness
+        .send(Message::Tabs(TabsMessage::Menu(PanelId::Left, active)))
+        .await;
+    let close_all = row_of(&harness, PopupAction::CloseAllTabs);
+    harness
+        .send(Message::Tabs(TabsMessage::Pick(close_all)))
+        .await;
+    // The window reads `tabs.confirm_close_all` (on) off its thread; here the answer is handed in.
+    harness
+        .send(Message::Tabs(TabsMessage::CloseAll(PanelId::Left, true)))
+        .await;
+    let question = harness.app.tabs.popup.as_ref().expect("the question");
+    assert_eq!(
+        question.rows[question.cursor].action,
+        Some(PopupAction::CloseAllNow(false)),
+        "keeping the locked tabs is the default"
+    );
+    harness.press("Enter").await;
+    let left: Vec<_> = strip(&harness).iter().map(|tab| tab.id).collect();
+    assert_eq!(left, [first, active]);
+}

@@ -23,7 +23,7 @@ use super::{
     drive_bar, multi_rename, palette, properties, quick_connect,
     resize::{self, ResizeMsg},
     search, status_bar, tabs,
-    tools::{disk_usage_view, select_duplicates_view},
+    tools::{disk_usage_view, file_filter_view, select_duplicates_view},
     tree,
 };
 use crate::theme::{self, Tokens};
@@ -167,6 +167,11 @@ impl App {
         let select = self.tools.select.as_ref().filter(|dialog| dialog.open);
         let window = match select.filter(|_| !self.windowed(DialogWindow::SelectDuplicates)) {
             Some(dialog) => stack![window, select_duplicates_view::overlay(dialog, tokens)].into(),
+            None => window,
+        };
+        let filter = self.tools.filter.as_ref();
+        let window = match filter.filter(|_| !self.windowed(DialogWindow::FileFilter)) {
+            Some(dialog) => stack![window, file_filter_view::overlay(dialog, tokens)].into(),
             None => window,
         };
         let usage = self.tools.usage.as_ref();

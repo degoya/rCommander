@@ -1,0 +1,45 @@
+
+UNRAR 7.01 freeware      Copyright (c) 1993-2024 Alexander Roshal
+
+Archive: /tmp/rc/big.part1.rar
+Details: RAR 5, volume 1
+
+        Name: big.bin
+        Type: File
+        Size: 300000
+ Packed size: 102400
+       Ratio: -->
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: -rw-r--r--
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m0 -md=128K
+       Flags: split after
+
+Archive: /tmp/rc/big.part2.rar
+Details: RAR 5, volume 2
+
+        Name: big.bin
+        Type: File
+        Size: 300000
+ Packed size: 102400
+       Ratio: <->
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: -rw-r--r--
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m0 -md=128K
+       Flags: split before, split after
+
+Archive: /tmp/rc/big.part3.rar
+Details: RAR 5, volume 3
+
+        Name: big.bin
+        Type: File
+        Size: 300000
+ Packed size: 95200
+       Ratio: <--
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: -rw-r--r--
+       CRC32: 77665544
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m0 -md=128K
+       Flags: split before

@@ -3,7 +3,8 @@
 # Fuzzes the parsers of data from outside (RC-080-72): the cargo-fuzz targets in fuzz/ - FTP
 # listings, known_hosts, archive listings, Total Commander's INI files, the terminal's OSC
 # sequences, plugin manifests, the certificate viewer's files, and (RC-110-68) an MCP request over
-# stdio with its arguments, an ssh_config, the update manifest and the multi-rename rules - each
+# stdio with its arguments, an ssh_config, the update manifest and the multi-rename rules, and
+# (RC-120-08) UnRAR's listing of a RAR archive - each
 # for a while with libFuzzer, on the nightly pinned in scripts/lib/tool-versions.sh (fuzz/ is a
 # workspace of its own; the main one stays on stable). .github/workflows/fuzz.yml runs this weekly
 # on GitHub.
@@ -154,6 +155,7 @@ seeds() {
         git_porcelain) find crates/rc-engine/tests/fixtures/git_porcelain -type f ;;
         cert_viewer) find crates/rc-cert/tests/fixtures -type f ;;
         ssh_config) find crates/rc-engine/tests/fixtures/ssh_config -type f ;;
+        rar_listing) find crates/rc-vfs/tests/fixtures/rar -type f ;;
     esac 2> /dev/null | sort
 }
 

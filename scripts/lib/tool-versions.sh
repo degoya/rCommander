@@ -44,9 +44,10 @@ RC_NFPM_SHA256="2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7
 # a nightly for libFuzzer's sanitizer flags, pinned by date so a finding reproduces; the main
 # workspace stays on rust-toolchain.toml's stable. cargo-llvm-cov runs on that stable with its
 # llvm-tools component.
-# nightly-2026-11-01 stops on russh/ssh-key with E0391 (a query cycle on async drop), 2026-11-05.
+# nightly-2026-11-01 stopped on russh/ssh-key with E0391 (a query cycle on async drop);
+# nightly-2026-12-05 builds every target again (RC-120-06, 2026-12-06).
 # shellcheck disable=SC2034
-RC_FUZZ_NIGHTLY="nightly-2026-10-01"
+RC_FUZZ_NIGHTLY="nightly-2026-12-05"
 # shellcheck disable=SC2034
 RC_CARGO_FUZZ_VERSION="0.13.2"
 # shellcheck disable=SC2034

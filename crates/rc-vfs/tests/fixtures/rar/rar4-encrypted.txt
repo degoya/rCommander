@@ -1,0 +1,17 @@
+
+UNRAR 5.61 beta 1 freeware      Copyright (c) 1993-2018 Alexander Roshal
+
+Archive: /tmp/rc/secret4.rar
+Details: RAR 4
+
+        Name: secret.doc
+        Type: File
+        Size: 1000
+ Packed size: 512
+       Ratio: 51%
+       mtime: 2011-03-04 09:15:22,000000000
+  Attributes: ..A....
+       CRC32: 9E8D7C6B
+     Host OS: Windows
+ Compression: RAR 3.0(v29) -m3 -md=4M
+       Flags: encrypted

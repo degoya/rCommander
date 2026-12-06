@@ -7,7 +7,8 @@
 //! archives are not opened. Each opens with the decoder memory of `archive.decoder_memory_mib`
 //! (RC-080-35); when the setting changes, the open ones are closed and open anew under it.
 //! Before an archive update replaces an archive file, the backends open on it let go of it
-//! ([`rc_ops::ArchiveRelease`], RC-110-05).
+//! ([`rc_ops::ArchiveRelease`], RC-110-05). A RAR opens only with an UnRAR program found and only
+//! from a file of this machine (`unrar.rs`, RC-120-08).
 
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -20,8 +21,8 @@ use std::{
 
 use rc_ops::Backend;
 use rc_vfs::{
-    ArchiveEntryInfo, ArchiveFs, ArchiveLimits, ArchiveSettings, BackendId, Vfs, VfsError, VfsPath,
-    detect_format_within,
+    ArchiveEntryInfo, ArchiveFormat, ArchiveFs, ArchiveLimits, ArchiveSettings, BackendId, Vfs,
+    VfsError, VfsPath, detect_format_within,
 };
 use serde_json::Value;
 
@@ -35,9 +36,11 @@ use crate::{
 const KEEP_OPEN: usize = 8;
 
 /// File names Enter opens as an archive while `archive.enter_opens` is on; Ctrl+PageDown opens
-/// any file whose content is one. Enter on a `.docx` or a `.jar` (zip inside) goes to the system.
+/// any file whose content is one. Enter on a `.docx` or a `.jar` (zip inside) goes to the system,
+/// and so does a `.rar` while no UnRAR program is found (RC-120-08).
 const ENTER_EXTENSIONS: &[&str] = &[
     ".zip", ".7z", ".tar", ".tgz", ".tbz", ".tbz2", ".txz", ".tzst", ".gz", ".bz2", ".xz", ".zst",
+    ".rar",
 ];
 
 /// What an archive says about the entries of one directory, by name: packed size, encrypted,
@@ -49,6 +52,8 @@ pub type ArchiveInfo = BTreeMap<String, ArchiveEntryInfo>;
 pub(crate) struct ArchiveCatalog {
     open: Mutex<VecDeque<(BackendId, Arc<ArchiveFs>)>>,
     decoder_memory: AtomicU64,
+    /// The UnRAR program RAR archives open with (RC-120-08).
+    pub(crate) unrar: crate::unrar::UnrarDesk,
 }
 
 impl Default for ArchiveCatalog {
@@ -56,12 +61,13 @@ impl Default for ArchiveCatalog {
         Self {
             open: Mutex::default(),
             decoder_memory: AtomicU64::new(ArchiveLimits::default().max_decoder_memory),
+            unrar: crate::unrar::UnrarDesk::default(),
         }
     }
 }
 
 impl ArchiveCatalog {
-    fn lock(&self) -> MutexGuard<'_, VecDeque<(BackendId, Arc<ArchiveFs>)>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, VecDeque<(BackendId, Arc<ArchiveFs>)>> {
         self.open.lock_or_recover("archives.open")
     }
 
@@ -174,10 +180,15 @@ impl Engine {
             return Err(nested(&outer.path));
         }
         let outer_vfs = self.vfs(outer)?;
+        let unrar = (*format == ArchiveFormat::Rar)
+            .then(|| self.inner.archives.unrar.program_now())
+            .flatten();
         let settings = ArchiveSettings {
             limits: self.inner.archives.limits(),
+            unrar,
             ..ArchiveSettings::default()
-        };
+        }
+        .for_outer(&outer.backend);
         let fs = Arc::new(ArchiveFs::new(
             outer_vfs,
             outer.path.clone(),
@@ -215,7 +226,8 @@ impl Engine {
         ))
     }
 
-    /// The root of the archive `file`; `None` when the file is no archive this backend reads.
+    /// The root of the archive `file`; `None` when the file is no archive this backend reads. A
+    /// RAR without an UnRAR program is `unrar_missing` (`unrar.rs`).
     pub(crate) async fn archive_root(
         &self,
         file: &VfsPath,
@@ -227,6 +239,9 @@ impl Engine {
         self.read_archive_limits().await;
         let limits = self.inner.archives.limits();
         let format = detect_format_within(&vfs, &file.path, limits).await?;
+        if format == Some(ArchiveFormat::Rar) {
+            self.rar_ready(file).await?;
+        }
         Ok(format.map(|format| VfsPath::archive(file.clone(), format, "/")))
     }
 

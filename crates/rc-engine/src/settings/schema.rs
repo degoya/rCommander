@@ -393,6 +393,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         restart: false,
     },
     git::PROGRAM,
+    archive::UNRAR_PATH,
     associations::FILE_ASSOCIATIONS,
     associations::ENABLED,
     associations::ALL_MATCHES,

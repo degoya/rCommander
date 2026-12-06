@@ -44,6 +44,7 @@ fn draft() -> Draft {
         policy: Policy::default(),
         shells: Vec::new(),
         fonts: Vec::new(),
+        unrar: None,
     })
 }
 

@@ -11,7 +11,7 @@
 use std::{path::Path, sync::Arc};
 
 use rc_vfs::{
-    ArchiveFs, ArchiveLimits, ArchiveSettings, BackendId, Vfs, VfsError, VfsPath,
+    ArchiveFormat, ArchiveFs, ArchiveLimits, ArchiveSettings, BackendId, Vfs, VfsError, VfsPath,
     detect_format_within,
 };
 
@@ -52,7 +52,11 @@ pub(super) async fn open(
     path: &Path,
     limits: ArchiveLimits,
 ) -> Result<Option<Scope>, VfsError> {
-    let Some(format) = detect_format_within(outer, path, limits).await? else {
+    // A RAR is not searched: each folder would start UnRAR (RC-120-08).
+    let Some(format) = detect_format_within(outer, path, limits)
+        .await?
+        .filter(|format| *format != ArchiveFormat::Rar)
+    else {
         return Ok(None);
     };
     let settings = ArchiveSettings {

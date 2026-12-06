@@ -7,7 +7,6 @@ dialog a change touches, then run the script.
 ## Keys inside the window's parts
 
 These keys belong to a part of the window while it has the keyboard; they are not in the keymap.
-Total Commander's keys where it has them; *rC* marks rCommander's own.
 
 ### Command palette (Ctrl+Shift+P)
 
@@ -39,7 +38,7 @@ Total Commander's keys where it has them; *rC* marks rCommander's own.
 | Esc (while folder sizes are counted) | Stop counting |
 | Tab / Shift+Tab (in a dialog) | Next / previous text field of any dialog, such as the master password and its repeat |
 | Enter (in the settings) | OK |
-| F10 (in any dialog) | *rC* What Esc does there; without a dialog F10 quits (setting `keys.f10`) |
+| F10 (in any dialog) | What Esc does there; without a dialog F10 quits (setting `keys.f10`) |
 | Alt+underlined letter (in a dialog) | The button or checkbox with that letter; the text field, pick list or option group after the caption with it gets the keyboard; the letter alone while a button or checkbox has the focus ring (underlined while Alt is held, or always: `keys.underline_access_keys`) |
 
 ### Menus and lists
@@ -51,9 +50,9 @@ The context menus, the drive menu and the lists of the tabs work as Windows menu
 | Shift+F10, Menu key | The context menu: of the selection or the file under the cursor in the file list; of the drive under the cursor in the drive menu (Alt+F1, Alt+F2); of the tab under the cursor in the list of tabs |
 | Up / Down, Home / End, Enter or Space, Esc | Choose an entry, take it, close the menu |
 | A letter | Take the one entry starting with it; with several, go to the next of them |
-| Ctrl+Shift+A | The list of the panel's tabs, all of them, also those behind `»` (TC); while the panel shows its terminal, the list of the terminal's sessions, from inside the terminal too (*rC*) |
+| Ctrl+Shift+A | The list of the panel's tabs, all of them, also those behind `»`; while the panel shows its terminal, the list of the terminal's sessions, from inside the terminal too |
 | Del (in the list of tabs or of sessions) | Close the tab or the session under the cursor |
-| Ctrl+Up, Ctrl+Down (in the list of tabs) | Move the tab under the cursor one place left or right in its row (*rC*) |
+| Ctrl+Up, Ctrl+Down (in the list of tabs) | Move the tab under the cursor one place left or right in its row |
 
 The drive menu lists every drive, also those behind the drive bar's `»`.
 
@@ -62,21 +61,21 @@ The drive menu lists every drive, also those behind the drive bar's `»`.
 | Key | Action |
 | --- | --- |
 | 1 / 2 / 3 / 4 | Text / binary / hex / image |
-| 5 | A Markdown file: preview or text (TC's 5 shows HTML formatted) |
-| 7 | A viewer plugin's document: its next view - coloured text, tree, ... (*rC*) |
+| 5 | A Markdown file: preview or text |
+| 7 | A viewer plugin's document: its next view - coloured text, tree, ... |
 | A / 6 / 8 | Windows-1252 / UTF-16 LE / UTF-8 |
-| E | Next encoding (*rC*) |
+| E | Next encoding |
 | W | Wrap lines on or off |
-| T | Tab width 8, 4 or 2 (*rC*) |
+| T | Tab width 8, 4 or 2 |
 | N / P | Next / previous file of the panel |
 | F2 | Read the file again |
 | F7, Ctrl+F | Search text (with or without case) or hex bytes |
 | F3 / Shift+F3 | Find next / previous |
-| Ctrl+G | Go to an offset (*rC*) |
+| Ctrl+G | Go to an offset |
 | Ctrl+C, Ctrl+A | Copy the selected text, select all - also in the Markdown preview |
 | Num `+` / Num `-` (also `+`, `=` / `-`) | Zoom an image in / out |
-| Ctrl+`+` / Ctrl+`-` (also Ctrl+Num `+` / Ctrl+Num `-`, Ctrl+`=`), Ctrl+wheel | Text a step larger / smaller, 6 to 72 pt; an image zooms (*rC*) |
-| Ctrl+0 | Text back to the viewer font size; an image fits the window (*rC*) |
+| Ctrl+`+` / Ctrl+`-` (also Ctrl+Num `+` / Ctrl+Num `-`, Ctrl+`=`), Ctrl+wheel | Text a step larger / smaller, 6 to 72 pt; an image zooms |
+| Ctrl+0 | Text back to the viewer font size; an image fits the window |
 | F | Image fit to the window or at 100 % |
 | R / Shift+R | Turn the image right / left |
 | Right / Left (tree) | Unfold a node or step to its first child / fold it or step to its parent, as in the Explorer |
@@ -128,13 +127,13 @@ progress window sends the running job to the background, where the queue window 
 | Tab / Shift+Tab | Through the fields |
 | Enter / Alt+U / Esc | Start / undo the last multi-rename / close |
 | F5 | Next step: the new names become the old ones, the rule goes back to <Default> |
-| Alt+M, Shift+F10 | More...: names from a file or the clipboard, edit names, next step (*rC*: F10 closes the dialog) |
+| Alt+M, Shift+F10 | More...: names from a file or the clipboard, edit names, next step (F10 closes the dialog) |
 
 ### Compare by content (Ctrl+Shift+F3) and synchronize (Alt+Shift+F2)
 
 | Key | Action |
 | --- | --- |
-| Alt+Down / Alt+Up | Next / previous difference (compare; *rC*, as WinMerge) |
+| Alt+Down / Alt+Up | Next / previous difference (compare) |
 | Enter | Compare the folders (synchronize) |
 | Space, click | Change the action of a row (synchronize) |
 | F3, double click | Compare a pair of files by content (synchronize) |
@@ -167,8 +166,8 @@ menu, beside the rows or on `..` the folder's menu.
 
 In a file list a click puts the cursor on the row, Ctrl+click selects or deselects it,
 Shift+click selects the rows from the last clicked one to it in place of the selection,
-Ctrl+Shift+click adds them; `..` is never selected. A plain click keeps the selection, as in
-Total Commander, unless *A click clears the selection* is on (Settings, page *Folders*).
+Ctrl+Shift+click adds them; `..` is never selected. A plain click keeps the selection, unless
+*A click clears the selection* is on (Settings, page *Folders*).
 
 ### Planned keys
 

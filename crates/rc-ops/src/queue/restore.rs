@@ -50,6 +50,12 @@ impl Queue {
         lock(&self.inner.config).archive.limits = limits;
     }
 
+    /// The UnRAR program the unpack and test jobs started from now on read RAR archives with
+    /// (RC-120-08); `None` reads none.
+    pub fn set_unrar(&self, program: Option<std::path::PathBuf>) {
+        lock(&self.inner.config).archive.unrar = program;
+    }
+
     /// Puts a job the store kept back into the queue, paused and resumable: `ops.resume` (or
     /// [`Queue::resume`]) continues it, a cancel discards it.
     ///

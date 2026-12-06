@@ -5,6 +5,60 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-06
+
+### Added
+
+- **Saved file filters in Ctrl+F12** (RC-100-92): Ctrl+F12 opens a dialog in place of the
+  panel's prompt - the mask (ArrowUp/ArrowDown bring back the kept masks) and the list of saved
+  filters, which a click or the arrows take into the fields and a double click shows at once;
+  Save, Rename and Delete work on `filters.*`. F8's question names the entries the ignore list
+  hides below what it deletes (`ignored_below`), and the ignore list's settings page has "Add
+  selected" for the active panel's selection or the entry under the cursor (a whole path on
+  this machine, a name elsewhere).
+- **RAR archives open like folders through an installed UnRAR** (RC-120-08): with WinRAR's
+  `UnRAR.exe` (under Program Files), `unrar` on the `PATH` (on Unix also `/opt/homebrew/bin` and
+  `/usr/local/bin`) or the program chosen in Settings, Programs (`archive.unrar_path`, protected,
+  never set over MCP), Enter opens a `.rar` - a volume set too - like a folder: subfolders, F3,
+  Quick View, F5 out and Alt+F9 read it. rCommander ships no UnRAR: the program runs as its own
+  process (`unrar lt` lists, `unrar p` prints one entry, a cancelled read kills it), with fixed
+  arguments and the archive path after `--`, only on a file of this machine. RAR stays
+  read-only (`rar_read_only`); encrypted names or entries are `rar_encrypted` ("open it in
+  WinRAR"), no RAR password is asked. Without a program Enter opens the file with the system's
+  program as before, and the status line names the setting once per run. The archive search
+  does not enter RAR archives. New fuzz target `rar_listing`.
+
+### Changed
+
+- **No comparisons with Total Commander in visible texts** (RC-120-07): 24 settings help texts
+  and the sort option "Like Windows" (all four languages), the MCP tool descriptions, parameter
+  docs and server instructions, 4 command summaries, the keys inside dialogs and the generated
+  keyboard reference (its Total Commander section and intro go; `keymap/tc.json` stays for the
+  tests), the crate descriptions of `rc-rename` and `rc-checksum`, `README.md` and `ROADMAP.md`
+  describe each feature on its own. The name stays where a feature reads Total Commander's files
+  or formats: the import (`wincmd.ini`, `wcx_ftp.ini`), `.bar` files, `cm_` names and the split's
+  `.crc` file. The repo lint `no_tc_comparison` keeps it so; `RELEASE-NOTES.md` and the release
+  skill carry the rule.
+- **Fuzzing on a current nightly** (RC-120-06): `RC_FUZZ_NIGHTLY` moves from nightly-2026-10-01
+  to nightly-2026-12-05; the query cycle (E0391) on russh/ssh-key that stopped November's
+  nightlies is gone, all 13 targets build and ran 60 s each without a finding.
+
+### Fixed
+
+- **Tests for the last small GUI fixes of the audit** (RC-080-53): the terminal's follow notice
+  clears once the shell reached the panel's folder and leaves a later message alone, a master
+  password shorter than eight characters keeps the prompt open with the engine's refusal, and
+  the import tables name every connection kind by its catalogue name - each through the app.
+- **"Install updates by themselves" is locked where it cannot work** (RC-100-07): for an
+  installation that does not install updates itself (an unknown one or a package manager's) the
+  Updates page shows the setting's reason instead of choices that would do nothing, and takes no
+  change of it.
+- **`multi_rename_apply` answers how the run ended** (RC-080-64): the tool waits up to five
+  seconds for its job and answers with it as it ended - failed or completed, whether the
+  automatic undo was on, and the `rename_stopped` report with `rolled_back` or each entry left
+  under a temporary name - so an agent needs no `ops_list` for it; a longer run answers queued as
+  before.
+
 ## [0.31.0] - 2026-12-06
 
 ### Changed

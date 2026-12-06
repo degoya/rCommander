@@ -6,8 +6,9 @@
 //! never sees another backend's paths. [`LocalFs`] covers the machine - and WSL distributions on
 //! Windows, which are plain UNC shares (`\\wsl.localhost\<distro>\...`, see [`wsl_unc_path`]);
 //! [`wsl`] finds the installed distributions. [`ArchiveFs`] is the inside of an archive file on
-//! any backend. A remote backend carries the id of its connection: FTP and FTPS
-//! ([`BackendId::Ftp`]) and SFTP ([`BackendId::Sftp`]), both served by `rc-remote`.
+//! any backend; a RAR archive's through an UnRAR program the person installed ([`find_unrar`]).
+//! A remote backend carries the id of its connection: FTP and FTPS ([`BackendId::Ftp`]) and SFTP
+//! ([`BackendId::Sftp`]), both served by `rc-remote`.
 //! Every backend passes the same [`conformance`] suite (the `conformance` feature); a read-only
 //! one, such as an archive, its read-only part. `MemoryFs` (the `memory` feature) is a whole file
 //! system in memory for the tests of crates that work against [`Vfs`]; `testing` (the same
@@ -45,10 +46,13 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// UnRAR's technical listing read into entries: public for the fuzz target `rar_listing` only.
+#[doc(hidden)]
+pub use archive::parse_rar_listing;
 pub use archive::{
     ArchiveEntryInfo, ArchiveFormat, ArchiveFs, ArchiveItem, ArchiveLimits, ArchivePassword,
     ArchiveSettings, Compression, UnsafeName, check_sevenz_block, check_sevenz_header,
-    detect_format, detect_format_within,
+    detect_format, detect_format_within, find_unrar,
 };
 pub use copy_watch::CopyWatch;
 pub use device::{DeviceFs, DeviceHub, PortableDevice, system_hub};

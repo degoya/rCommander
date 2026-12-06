@@ -1,6 +1,6 @@
 [package]
 name = "rc-rename"
-description = "The multi-rename engine: Total Commander masks, preview, conflicts, rename order and undo"
+description = "The multi-rename engine: masks, preview, conflicts, rename order and undo"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

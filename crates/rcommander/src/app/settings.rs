@@ -47,6 +47,7 @@ mod shortcuts_view;
 mod tabs;
 mod themes_page;
 mod thumbnails_page;
+mod update_lock;
 mod view;
 
 use iced::Task;
@@ -135,6 +136,8 @@ pub enum SettingsMessage {
     Picked(colours_page::PickTarget, Option<String>),
     /// An edit of the colour rule at this place of the rule list (RC-080-53).
     ColourRule(usize, colours_page::RuleOp),
+    /// "Add selected" under a list of lines: the active panel's entries join it (RC-100-92).
+    AddSelected(&'static str),
 }
 
 /// The open dialog.
@@ -191,6 +194,7 @@ impl SettingsDialog {
     pub(in crate::app) fn set_updates(&mut self, status: Box<rc_engine::UpdateStatus>) {
         self.about.set_update_facts(&status);
         self.updates = Some(status);
+        self.lock_updates();
     }
 
     /// The bytes the thumbnails' disk cache holds, measured or cleared.
@@ -266,8 +270,12 @@ impl App {
             theme::set_cursor_outline(on);
             return Vec::new();
         }
-        // The rules by file type: a rule edited, the colour dialog opened and answered.
-        let message = match self.colours_message(message) {
+        // The rules by file type: a rule edited, the colour dialog opened and answered; the
+        // ignore list's "Add selected".
+        let message = match self
+            .colours_message(message)
+            .or_else(|message| self.lines_message(message))
+        {
             Ok(effects) => return effects,
             Err(message) => message,
         };
@@ -319,6 +327,7 @@ impl App {
         match message {
             SettingsMessage::Loaded(Ok(loaded)) => {
                 dialog.draft = Some(Draft::new(*loaded));
+                dialog.lock_updates();
                 dialog.busy = false;
             }
             SettingsMessage::Loaded(Err(code)) => dialog.fail(code),
@@ -394,6 +403,7 @@ impl App {
             | SettingsMessage::Pick(_)
             | SettingsMessage::Picked(..)
             | SettingsMessage::ColourRule(..)
+            | SettingsMessage::AddSelected(_)
             | SettingsMessage::Page(_)
             | SettingsMessage::Tab(_)
             | SettingsMessage::Saved { .. }

@@ -1,6 +1,6 @@
 [package]
 name = "rc-checksum"
-description = "rCommander's checksums against Vfs: hashing, checksum files (sha256sum, md5sum, SFV) and Total Commander's split and combine"
+description = "rCommander's checksums against Vfs: hashing, checksum files (sha256sum, md5sum, SFV), and split and combine with a .crc file"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,5 +1,6 @@
 //! Which archive a file is, from its first bytes, never from its name: a `.zip` that is not a
-//! zip is not opened as one, and a file of no known format is no archive.
+//! zip is not opened as one, and a file of no known format is no archive. A RAR archive (RAR 1.5
+//! to 4 and RAR 5) is recognised here; it is read through an UnRAR program (RC-120-08).
 //!
 //! A compressed stream is unpacked far enough to see whether a tar header starts it: then it is
 //! a compressed tar, otherwise a single compressed file.
@@ -16,6 +17,8 @@ const SEVEN_Z: &[u8] = b"7z\xBC\xAF\x27\x1C";
 const GZIP: &[u8] = b"\x1F\x8B";
 const XZ: &[u8] = b"\xFD7zXZ\x00";
 const ZSTD: &[u8] = b"\x28\xB5\x2F\xFD";
+/// The marker of RAR 1.5 to 4 and of RAR 5 (`Rar!\x1A\x07\x00`, `Rar!\x1A\x07\x01\x00`).
+const RAR: &[&[u8]] = &[b"Rar!\x1A\x07\x00", b"Rar!\x1A\x07\x01\x00"];
 
 /// The format of the stream `reader` starts; `None` for anything that is no archive. An xz
 /// stream whose dictionary passes the decoder memory of `limits` cannot be looked into: its
@@ -31,6 +34,9 @@ pub(crate) fn sniff<R: Read + 'static>(
     }
     if head.starts_with(SEVEN_Z) {
         return Ok(Some(ArchiveFormat::SevenZ));
+    }
+    if RAR.iter().any(|magic| head.starts_with(magic)) {
+        return Ok(Some(ArchiveFormat::Rar));
     }
     if let Some(compression) = compression(&head) {
         let whole = Cursor::new(head).chain(reader);

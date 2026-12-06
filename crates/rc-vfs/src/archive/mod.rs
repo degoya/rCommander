@@ -16,12 +16,14 @@
 //! archive (RC-110-05, `rc-ops`' archive update job), which writes a new archive beside the old
 //! one; [`ArchiveFs::close_sessions`] lets go of the old one first. Entry names are never
 //! joined to a real path; names that climb out are cleaned and marked, links are shown and
-//! never followed, and [`ArchiveLimits`] stop archive bombs ([`safety`]).
+//! never followed, and [`ArchiveLimits`] stop archive bombs ([`safety`]). A RAR archive is
+//! listed and read by an UnRAR program the person installed, never written ([`rar`], RC-120-08).
 
 mod decode;
 mod detect;
 mod password;
 mod pipe;
+mod rar;
 mod read;
 pub(crate) mod safety;
 mod session;
@@ -44,6 +46,7 @@ use encoding_rs::Encoding;
 use serde::{Deserialize, Serialize};
 
 pub use password::ArchivePassword;
+pub use rar::{find_unrar, parse_listing as parse_rar_listing};
 pub use safety::{ArchiveLimits, UnsafeName};
 /// The 7z checks of the decoder memory, for the writer that decodes a block of an archive it
 /// changes (RC-110-05) under the same limit as a read.
@@ -77,6 +80,8 @@ pub enum ArchiveFormat {
     Single {
         compression: Compression,
     },
+    /// A RAR archive (RAR 1.5 to 5), read through an UnRAR program (RC-120-08), never written.
+    Rar,
 }
 
 /// A compressed stream around a tar or a single file.
@@ -99,6 +104,10 @@ pub struct ArchiveSettings {
     /// specification says and DOS and Windows write, or any WHATWG encoding label (`ibm866`,
     /// `shift_jis`, `gbk`, `windows-1252`, ...). An unknown label falls back to CP437.
     pub zip_legacy_encoding: String,
+    /// The UnRAR program RAR archives are read with (RC-120-08); `None` reads none. Only the
+    /// engine names it, never stored settings: [`ArchiveSettings::for_outer`].
+    #[serde(skip)]
+    pub unrar: Option<PathBuf>,
 }
 
 impl Default for ArchiveSettings {
@@ -106,6 +115,7 @@ impl Default for ArchiveSettings {
         Self {
             limits: ArchiveLimits::default(),
             zip_legacy_encoding: "cp437".to_owned(),
+            unrar: None,
         }
     }
 }
@@ -367,6 +377,7 @@ impl Scan {
             ArchiveFormat::Single { compression } => {
                 single::scan(&source, compression, &settings, &outer)
             }
+            ArchiveFormat::Rar => rar::scan(&source, &settings),
         }
     }
 }
@@ -374,10 +385,14 @@ impl Scan {
 /// The name blocking work of this backend is logged under when it panics.
 const WORK: &str = "vfs.archive_work";
 
-fn read_only(path: &Path) -> VfsError {
-    VfsError::Unsupported {
-        path: path.to_path_buf(),
-        operation: "changing an archive",
+fn read_only(format: ArchiveFormat, path: &Path) -> VfsError {
+    let path = path.to_path_buf();
+    match format {
+        ArchiveFormat::Rar => VfsError::RarReadOnly { path },
+        _ => VfsError::Unsupported {
+            path,
+            operation: "changing an archive",
+        },
     }
 }
 
@@ -406,6 +421,9 @@ impl Vfs for ArchiveFs {
     async fn open_read(&self, path: &Path) -> Result<ReadStream> {
         let (tree, stamp) = self.current().await?;
         let node = tree.find(path)?;
+        if self.format == ArchiveFormat::Rar {
+            return rar::open_read(&self.settings, &self.archive, node, path).await;
+        }
         let (index, size) = readable(node, path, &self.settings.limits, self.password.is_some())?;
         let wanted = Wanted {
             index,
@@ -425,31 +443,31 @@ impl Vfs for ArchiveFs {
     }
 
     async fn open_write(&self, path: &Path, _mode: WriteMode) -> Result<WriteStream> {
-        Err(read_only(path))
+        Err(read_only(self.format, path))
     }
 
     async fn mkdir(&self, path: &Path, _recursive: bool) -> Result<()> {
-        Err(read_only(path))
+        Err(read_only(self.format, path))
     }
 
     async fn rename(&self, from: &Path, _to: &Path) -> Result<()> {
-        Err(read_only(from))
+        Err(read_only(self.format, from))
     }
 
     async fn remove_file(&self, path: &Path) -> Result<()> {
-        Err(read_only(path))
+        Err(read_only(self.format, path))
     }
 
     async fn remove_dir(&self, path: &Path, _recursive: bool) -> Result<()> {
-        Err(read_only(path))
+        Err(read_only(self.format, path))
     }
 
     async fn set_mtime(&self, path: &Path, _modified: SystemTime) -> Result<()> {
-        Err(read_only(path))
+        Err(read_only(self.format, path))
     }
 
     async fn set_attributes(&self, path: &Path, _change: SetAttributes) -> Result<()> {
-        Err(read_only(path))
+        Err(read_only(self.format, path))
     }
 }
 

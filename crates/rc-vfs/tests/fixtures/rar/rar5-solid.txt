@@ -1,0 +1,40 @@
+
+UNRAR 6.24 freeware      Copyright (c) 1993-2023 Alexander Roshal
+
+Archive: /tmp/rc/solid.rar
+Details: RAR 5, solid
+
+        Name: a.txt
+        Type: File
+        Size: 6
+ Packed size: 18
+       Ratio: 300%
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: ..A....
+       CRC32: 5B5C7D3E
+     Host OS: Windows
+ Compression: RAR 5.0(v50) -m5 -md=32M
+
+        Name: b.txt
+        Type: File
+        Size: 6
+ Packed size: 0
+       Ratio: 0%
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: ..A....
+       CRC32: 6C6D7E4F
+     Host OS: Windows
+ Compression: RAR 5.0(v50) -m5 -md=32M
+       Flags: solid
+
+        Name: c.txt
+        Type: File
+        Size: 6
+ Packed size: 0
+       Ratio: 0%
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: ..A....
+       CRC32: 7D7E8F50
+     Host OS: Windows
+ Compression: RAR 5.0(v50) -m5 -md=32M
+       Flags: solid

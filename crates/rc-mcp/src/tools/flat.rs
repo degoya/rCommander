@@ -51,7 +51,7 @@ pub(crate) struct FeedPathsParams {
 #[tool_router(router = flat_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Total Commander's branch view (Ctrl+B) in a panel: every file below the panel's folder in one flat list, each named by its path relative to the folder, folders themselves left out; selection true lists only the selected folders and files (Ctrl+Shift+B). The list fills in the background (flat.loading in the panel state), stops at 100000 files (flat.truncated), follows the panel's sort and hidden-files switch, and the panel's copy, move, delete and open act on the real files. show false leaves the view into the folder of the entry under the cursor. Answers the panel's state; to read the files yourself use files_search with kind files."
+        description = "The branch view (Ctrl+B) in a panel: every file below the panel's folder in one flat list, each named by its path relative to the folder, folders themselves left out; selection true lists only the selected folders and files (Ctrl+Shift+B). The list fills in the background (flat.loading in the panel state), stops at 100000 files (flat.truncated), follows the panel's sort and hidden-files switch, and the panel's copy, move, delete and open act on the real files. show false leaves the view into the folder of the entry under the cursor. Answers the panel's state; to read the files yourself use files_search with kind files."
     )]
     pub(crate) async fn panel_branch_view(
         &self,

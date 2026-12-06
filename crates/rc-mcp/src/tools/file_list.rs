@@ -128,7 +128,7 @@ pub(crate) struct SelectParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MaskParams {
-    /// Total Commander masks: several separated by `;`, `*` and `?` as wildcards, masks after
+    /// Masks: several separated by `;`, `*` and `?` as wildcards, masks after
     /// `|` excluded (`*.txt;*.md|draft*`). They match files only; a mask ending in `\` matches
     /// directories. Omitted: `*.*`, every file.
     #[serde(default)]
@@ -211,7 +211,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Show the folder tree of a panel's drive in the panel's place (Total Commander's Ctrl+F8), or its files again; omitted show switches. In the window the other panel follows the tree's cursor; the panel keeps its folder, so get_panel_state and list_dir read as before. Answers the panel's state with view tree or files."
+        description = "Show the folder tree of a panel's drive in the panel's place (Ctrl+F8), or its files again; omitted show switches. In the window the other panel follows the tree's cursor; the panel keeps its folder, so get_panel_state and list_dir read as before. Answers the panel's state with view tree or files."
     )]
     pub(crate) async fn panel_show_tree(
         &self,
@@ -245,7 +245,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Select the files of a panel that a Total Commander mask matches, as Num+ does: *.txt;*.doc, several masks separated by ;, masks after | excluded, a trailing backslash for directories (files only otherwise; with the setting selection.include_folders on, a mask without a trailing backslash matches directories by the same names too, never ..). Omitted mask: every file. Adds to the selection; answers the panel's state."
+        description = "Select the files of a panel that a mask matches, as Num+ does: *.txt;*.doc, several masks separated by ;, masks after | excluded, a trailing backslash for directories (files only otherwise; with the setting selection.include_folders on, a mask without a trailing backslash matches directories by the same names too, never ..). Omitted mask: every file. Adds to the selection; answers the panel's state."
     )]
     pub(crate) async fn panel_select_by_mask(
         &self,
@@ -259,7 +259,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Deselect the files of a panel that a Total Commander mask matches, as Num- does; the same masks as panel_select_by_mask, directories included as there under selection.include_folders. Answers the panel's state."
+        description = "Deselect the files of a panel that a mask matches, as Num- does; the same masks as panel_select_by_mask, directories included as there under selection.include_folders. Answers the panel's state."
     )]
     pub(crate) async fn panel_deselect_by_mask(
         &self,

@@ -11,7 +11,7 @@ use std::{
 };
 
 use rc_vfs::{
-    ArchiveFormat, Attributes, Entry, EntryKind, VfsPath, detect_format_within, long_path,
+    ArchiveFormat, Attributes, Entry, EntryKind, VfsError, VfsPath, detect_format_within, long_path,
 };
 use tokio::sync::watch;
 
@@ -94,8 +94,11 @@ impl Runner {
         let format = detect_format_within(&self.dst, path, self.archive.limits)
             .await?
             .ok_or_else(|| OpsError::NotAnArchive { path: path.clone() })?;
-        let kind = Kind::of(format)
-            .ok_or_else(|| OpsError::ArchiveNotModifiable { path: path.clone() })?;
+        let kind = Kind::of(format).ok_or_else(|| match format {
+            // RC-120-08: a RAR is only read, through UnRAR.
+            ArchiveFormat::Rar => OpsError::Vfs(VfsError::RarReadOnly { path: path.clone() }),
+            _ => OpsError::ArchiveNotModifiable { path: path.clone() },
+        })?;
         let named = self.named(change, kind, items)?;
         let added: u64 = named
             .iter()

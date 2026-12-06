@@ -73,7 +73,7 @@ pub(crate) struct DirsSyncApplyParams {
     /// Times exactly one hour apart count as equal (a daylight saving shift).
     #[serde(default)]
     pub ignore_dst_hour: bool,
-    /// Total Commander masks, as for dirs_compare.
+    /// Masks, as for dirs_compare.
     #[serde(default)]
     pub masks: Option<String>,
     /// Start from the actions the mode proposes (default true); false: only the rows named in

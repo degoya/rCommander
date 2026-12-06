@@ -67,3 +67,7 @@ pub(super) fn view_label(view: DefaultView) -> &'static str {
         other => other,
     }
 }
+
+#[cfg(test)]
+#[path = "form_labels_tests.rs"]
+mod tests;

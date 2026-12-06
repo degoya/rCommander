@@ -234,10 +234,10 @@
   { "command": "remote_edit.skip", "asked": "Not now, Cancel or Later in the questions about a saved server file" },
   { "command": "remote_edit.upload", "asked": "Upload, Overwrite, Upload as copy or Overwrite in place in the questions about a saved server file; Upload now in the list of server files being edited" },
   { "command": "remote_edit.window", "palette": true },
-  { "command": "filters.delete", "omitted": "the saved file filters are kept and listed over MCP for now; the Ctrl+F12 prompt takes a mask, its list of saved filters is still to come (RC-100-92)" },
-  { "command": "filters.list", "omitted": "the saved file filters are kept and listed over MCP for now; the Ctrl+F12 prompt takes a mask, its list of saved filters is still to come (RC-100-92)" },
-  { "command": "filters.rename", "omitted": "the saved file filters are kept and listed over MCP for now; the Ctrl+F12 prompt takes a mask, its list of saved filters is still to come (RC-100-92)" },
-  { "command": "filters.save", "omitted": "the saved file filters are kept and listed over MCP for now; the Ctrl+F12 prompt takes a mask, its list of saved filters is still to come (RC-100-92)" },
+  { "command": "filters.delete", "via": "panel.file_filter", "how": "Delete beside the saved filters in the Ctrl+F12 dialog, on the filter chosen in the list" },
+  { "command": "filters.list", "via": "panel.file_filter", "how": "the Ctrl+F12 dialog lists the saved filters; a click or the arrows take one into the fields, a double click shows its files" },
+  { "command": "filters.rename", "via": "panel.file_filter", "how": "Rename beside the saved filters in the Ctrl+F12 dialog: the chosen filter takes the name typed" },
+  { "command": "filters.save", "via": "panel.file_filter", "how": "Save beside the saved filters in the Ctrl+F12 dialog, or Enter in its name field: the mask under the name typed" },
   { "command": "panel.toggle_ignore_list", "palette": true },
   { "command": "panel.save_selection", "palette": true },
   { "command": "panel.selection_to_file", "via": "window:menu", "how": "Mark > Save selection to file...: the system's save dialog asks for the file" },
@@ -260,7 +260,7 @@
   { "command": "button_bar.run", "via": "button_bar.focus", "how": "a click on a button, or Enter on it after Alt+Shift+F11 or Alt+Shift+F12; files dropped on a program's button" },
   { "command": "button_bar.manager", "palette": true },
   { "command": "view.toggle_bar", "listed": "a row per bar of the window, such as Show/hide the button bar - also the View menu" },
-  { "command": "panel.thumbnail_zoom", "via": "panel.set_view", "how": "Ctrl and the mouse wheel over the thumbnails view (Ctrl+Shift+F1) zoom its tiles; Total Commander has no key for it either" },
+  { "command": "panel.thumbnail_zoom", "via": "panel.set_view", "how": "Ctrl and the mouse wheel over the thumbnails view (Ctrl+Shift+F1) zoom its tiles" },
   { "command": "view.toggle_button_bar", "listed": "the row Show/hide the button bar - also the View menu's Button bar, the bar's context menu, and Total Commander's cm_VisButtonBar in an own command or a button, which a key of the Shortcuts tab can run; Total Commander has no key for it either" },
   { "command": "view.toggle_vertical_button_bar", "listed": "the row Show/hide the vertical button bar - also the View menu's Vertical button bar, the bar's context menu, and Total Commander's cm_VisButtonBar2 in an own command or a button; Total Commander has no key for it either" }
 ]

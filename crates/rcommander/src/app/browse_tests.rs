@@ -7,7 +7,7 @@ use rc_engine::{
     SETTINGS,
     settings::{
         COMPARE_TOOL_KEY, EDITOR_KEY, GIT_PROGRAM_KEY, LEFT_START_KEY, RIGHT_START_KEY,
-        SettingKind, VIEWER_KEY,
+        SettingKind, UNRAR_PATH_KEY, VIEWER_KEY,
     },
 };
 
@@ -52,6 +52,7 @@ fn fields() -> Vec<(PathField, Kind, Vec<&'static str>)> {
         (setting(VIEWER_KEY), Kind::Open, programs.clone()),
         (setting(EDITOR_KEY), Kind::Open, programs.clone()),
         (setting(GIT_PROGRAM_KEY), Kind::Open, programs.clone()),
+        (setting(UNRAR_PATH_KEY), Kind::Open, programs.clone()),
         (setting(COMPARE_TOOL_KEY), Kind::Open, programs),
         (PathField::SshConfig, Kind::Open, vec!["*.*"]),
         (PathField::Wincmd, Kind::Open, vec!["wincmd.ini", "*.*"]),

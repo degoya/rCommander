@@ -165,8 +165,7 @@ impl App {
                 let label = match prompt.kind {
                     PromptKind::Select => t!("prompt.select"),
                     PromptKind::Deselect => t!("prompt.deselect"),
-                    // RC-100-92: Ctrl+F12 and the tab menu's "Rename tab".
-                    PromptKind::FileFilter => t!("prompt.file_filter"),
+                    // RC-100-92: the tab menu's "Rename tab".
                     PromptKind::TabTitle(_) | PromptKind::Path => t!("prompt.tab_title"),
                 };
                 let field = super::path_bar::prompt_field(label, &prompt.text);

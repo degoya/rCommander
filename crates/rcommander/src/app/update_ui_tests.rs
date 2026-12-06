@@ -63,8 +63,13 @@ fn every_notice_names_its_version() {
         assert!(!action.is_empty());
         lines.push(line);
     }
-    // "Installs when quitting" says so; the plain offer does not.
+    // "Installs when quitting" says so; the plain offer does not (RC-100-07).
     assert_ne!(lines[0], lines[1]);
+    assert_eq!(
+        lines[1],
+        crate::i18n::t!("update.notice.on_quit", version = "9.1.0")
+    );
+    assert!(lines[1].contains("installs when you quit"), "{}", lines[1]);
 }
 
 /// After an update the Updates page has nothing new and "Later" means nothing: "What's new" opens

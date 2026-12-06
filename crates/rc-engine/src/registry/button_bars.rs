@@ -69,12 +69,12 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "view.toggle_button_bar",
         class: CommandClass::Read,
-        summary: "Show or hide the button bar above the panels (Total Commander's cm_VisButtonBar)",
+        summary: "Show or hide the button bar above the panels",
     },
     CommandSpec {
         id: "view.toggle_vertical_button_bar",
         class: CommandClass::Read,
-        summary: "Show or hide the vertical button bar between the panels (Total Commander's cm_VisButtonBar2)",
+        summary: "Show or hide the vertical button bar between the panels",
     },
 ];
 

@@ -1,0 +1,34 @@
+
+UNRAR 5.61 beta 1 freeware      Copyright (c) 1993-2018 Alexander Roshal
+
+Archive: C:\data\old.rar
+Details: RAR 4
+
+        Name: Report.doc
+        Type: File
+        Size: 24576
+ Packed size: 6012
+       Ratio: 24%
+       mtime: 2011-03-04 09:15:22,000000000
+  Attributes: ..A....
+       CRC32: 9E8D7C6B
+     Host OS: Windows
+ Compression: RAR 3.0(v29) -m3 -md=4M
+
+        Name: Images\logo.png
+        Type: File
+        Size: 3021
+ Packed size: 3021
+       Ratio: 100%
+       mtime: 2011-03-04 09:16:01,000000000
+  Attributes: ..A..HR
+       CRC32: 11223344
+     Host OS: Windows
+ Compression: RAR 3.0(v29) -m3 -md=4M
+
+        Name: Images
+        Type: Directory
+       mtime: 2011-03-04 09:16:01,000000000
+  Attributes: ...D...
+     Host OS: Windows
+ Compression: RAR 3.0(v29) -m0 -md=4M

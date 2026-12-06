@@ -124,8 +124,8 @@ pub(crate) struct RenameParams {
     /// The panel dir starts from and whose selection is used; the active one when omitted.
     #[serde(default)]
     pub panel: Option<PanelArg>,
-    /// The mask for the name without extension, [N] when omitted. Total Commander's
-    /// placeholders: [N] name, [N2-5] its characters 2 to 5 ([N3], [N2,5], [N2-], [N-8,5]),
+    /// The mask for the name without extension, [N] when omitted. Placeholders:
+    /// [N] name, [N2-5] its characters 2 to 5 ([N3], [N2,5], [N2-], [N-8,5]),
     /// [E] extension, [A] name with extension, [S] size, [C] counter ([C10+5:3] start 10, step
     /// 5, 3 digits; [Caa+1] letters; [C+1/100] a step of 1/100), [P] parent and [G] grandparent
     /// folder, [B0]..[B9] parent and up, [B+0]..[B+9] drive and folders from the root, [Y] [M]
@@ -361,7 +361,7 @@ impl RcMcpServer {
 #[tool_router(router = multi_rename_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Preview a multi-rename (Total Commander's multi-rename tool) without renaming anything: for each entry its old and new name, change (unchanged, rename, case_only) and conflict (duplicate, target_exists, invalid_name with a reason, no_timestamp, names_missing). Masks or new_names, case, search and replace, counter, clipboard, opened_at, changed_at and the local formats as in multi_rename_apply. Errors: rename_mask_* with the position, rename_regex_invalid, rename_replace_wildcards, rename_clipboard_empty, rename_names_too_large, rename_input_too_long, invalid_params, entry_not_found, no_sources."
+        description = "Preview a multi-rename (the multi-rename tool, Ctrl+M) without renaming anything: for each entry its old and new name, change (unchanged, rename, case_only) and conflict (duplicate, target_exists, invalid_name with a reason, no_timestamp, names_missing). Masks or new_names, case, search and replace, counter, clipboard, opened_at, changed_at and the local formats as in multi_rename_apply. Errors: rename_mask_* with the position, rename_regex_invalid, rename_replace_wildcards, rename_clipboard_empty, rename_names_too_large, rename_input_too_long, invalid_params, entry_not_found, no_sources."
     )]
     pub(crate) async fn multi_rename_preview(
         &self,
@@ -374,7 +374,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Rename entries of one folder by masks (or a list of new_names), case, search and replace and counter, as a background job of the operations queue: the plan is made again from the folder as it is, and nothing is renamed when it has a conflict (rename_plan_conflicts - run multi_rename_preview to see which). Swaps, rings and case-only changes go through temporary names; no entry is ever overwritten. When a step fails while entries are under temporary names, the job reverses its own steps with the setting rename.undo_on_failure on (the default); the failed job's report (ops_list) says rename_stopped with rolled_back, or lists each parked entry (temp, old, new). Answers with the run and its queued job (follow it with ops_list); the run is kept for multi_rename_undo. Keys and credential files, and new names that would look like one, are refused with sensitive_path; names in rCommander's data folder, an SSH folder or an autostart folder, or of a shell's start-up file, and a folder that holds rCommander's program or data folder, with protected_target. Each step is its own run: a second multi_rename_undo goes on to the run before. Errors also: rename_no_changes, rename_busy, database_unavailable."
+        description = "Rename entries of one folder by masks (or a list of new_names), case, search and replace and counter, as a background job of the operations queue: the plan is made again from the folder as it is, and nothing is renamed when it has a conflict (rename_plan_conflicts - run multi_rename_preview to see which). Swaps, rings and case-only changes go through temporary names; no entry is ever overwritten. When a step fails while entries are under temporary names, the job reverses its own steps with the setting rename.undo_on_failure on (the default); the failed job's report says rename_stopped with rolled_back, or lists each parked entry (temp, old, new). Answers with the run and its job as it ended within five seconds (state, the rename_stopped report with rolled_back or the parked entries); a longer run answers queued - follow it with ops_list; the run is kept for multi_rename_undo. Keys and credential files, and new names that would look like one, are refused with sensitive_path; names in rCommander's data folder, an SSH folder or an autostart folder, or of a shell's start-up file, and a folder that holds rCommander's program or data folder, with protected_target. Each step is its own run: a second multi_rename_undo goes on to the run before. Errors also: rename_no_changes, rename_busy, database_unavailable."
     )]
     pub(crate) async fn multi_rename_apply(
         &self,
@@ -409,7 +409,7 @@ impl RcMcpServer {
             names: plan.items.into_iter().map(|item| item.old).collect(),
             ..request
         };
-        self.run(Command::MultiRenameApply(checked)).await
+        self.apply_settled(checked).await
     }
 
     #[tool(
@@ -426,7 +426,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "List the saved multi-rename presets (Total Commander's saved settings of the multi-rename tool), sorted by name, each with its rule (name_mask, extension_mask, case, search, counter), and last: the rule of the latest multi-rename run, if any. Renames nothing."
+        description = "List the saved multi-rename presets (the saved settings of the multi-rename tool), sorted by name, each with its rule (name_mask, extension_mask, case, search, counter), and last: the rule of the latest multi-rename run, if any. Renames nothing."
     )]
     pub(crate) async fn multi_rename_preset_list(&self) -> ToolResult {
         self.run(Command::MultiRenamePresetList).await
@@ -481,6 +481,9 @@ impl RcMcpServer {
         .await
     }
 }
+
+#[path = "multi_rename_settled.rs"]
+mod settled;
 
 #[cfg(test)]
 #[path = "multi_rename_tests.rs"]

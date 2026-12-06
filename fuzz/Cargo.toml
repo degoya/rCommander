@@ -134,3 +134,10 @@ path = "fuzz_targets/rename_pattern.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "rar_listing"
+path = "fuzz_targets/rar_listing.rs"
+test = false
+doc = false
+bench = false

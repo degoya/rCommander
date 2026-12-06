@@ -2,8 +2,7 @@
 #
 # Writes the wiki's keyboard reference, reference/keyboard-shortcuts.md: every key of the keymap
 # (crates/rc-engine/keymap/default.json) by its name, how the keyboard reaches each command
-# without a key (crates/rcommander/src/app/palette/reach.json), the comparison with Total
-# Commander (crates/rc-engine/keymap/tc.json) and the keys inside dialogs
+# without a key (crates/rcommander/src/app/palette/reach.json) and the keys inside dialogs
 # (crates/rc-engine/keymap/contexts.md).
 #
 # Generated, never kept by hand. It compiles nothing - scripts/lib/keyboard_reference.py reads

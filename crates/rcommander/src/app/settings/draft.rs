@@ -23,6 +23,8 @@ pub struct Loaded {
     pub shells: Vec<String>,
     /// The font families this machine has, by name (RC-010-17).
     pub fonts: Vec<Family>,
+    /// The UnRAR program found when the dialog opened (RC-120-08).
+    pub unrar: Option<String>,
 }
 
 /// One setting as edited.
@@ -80,6 +82,9 @@ pub struct Draft {
     /// The font lists' choices - every family, monospaced ones only - built once, not on every
     /// frame (RC-080-53).
     font_choices: [Vec<FontChoice>; 2],
+    /// Settings this installation cannot use, with the reason the page shows; they take no
+    /// edit (RC-100-07).
+    locked: BTreeMap<&'static str, String>,
 }
 
 /// The four classes the policy sets, in the dialog's order.
@@ -164,7 +169,21 @@ impl Draft {
             mono_only: false,
             font_choices: fonts_page::choices(&loaded.fonts),
             loaded,
+            locked: BTreeMap::new(),
         }
+    }
+
+    /// Locks `key` with the reason the page shows, or frees it (`None`).
+    pub fn lock(&mut self, key: &'static str, reason: Option<String>) {
+        match reason {
+            Some(reason) => self.locked.insert(key, reason),
+            None => self.locked.remove(key),
+        };
+    }
+
+    /// Why `key` cannot be changed here, when it cannot.
+    pub fn locked(&self, key: &str) -> Option<&str> {
+        self.locked.get(key).map(String::as_str)
     }
 
     pub fn field(&self, key: &str) -> Option<&Field> {
@@ -179,13 +198,21 @@ impl Draft {
         &self.loaded.fonts
     }
 
+    /// The UnRAR program found when the dialog opened, for the line under its setting.
+    pub fn unrar_found(&self) -> Option<&str> {
+        self.loaded.unrar.as_deref()
+    }
+
     /// The choices of a font list: the area's default, then the families it offers now.
     pub(super) fn font_choices(&self) -> &[FontChoice] {
         &self.font_choices[usize::from(self.mono_only)]
     }
 
-    /// Changes the field `key`; a field of another type stays.
+    /// Changes the field `key`; a field of another type stays, and so does a locked one.
     pub fn edit(&mut self, key: &str, field: Field) {
+        if self.locked.contains_key(key) {
+            return;
+        }
         if let Some(current) = self.fields.get_mut(key)
             && std::mem::discriminant(current) == std::mem::discriminant(&field)
         {

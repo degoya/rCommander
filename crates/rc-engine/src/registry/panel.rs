@@ -55,7 +55,7 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "panel.deselect_by_mask",
         class: CommandClass::Read,
-        summary: "Deselect the files matching a Total Commander mask such as *.txt;*.md (directories with a trailing backslash)",
+        summary: "Deselect the files matching a mask such as *.txt;*.md (directories with a trailing backslash)",
     },
     CommandSpec {
         id: "panel.drive_menu",
@@ -120,7 +120,7 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "panel.select_by_mask",
         class: CommandClass::Read,
-        summary: "Select the files matching a Total Commander mask such as *.txt;*.md (directories with a trailing backslash)",
+        summary: "Select the files matching a mask such as *.txt;*.md (directories with a trailing backslash)",
     },
     CommandSpec {
         id: "panel.select_extension",

@@ -284,6 +284,9 @@ pub enum EngineEvent {
     /// The person said no to Windows' question for a start as administrator: nothing started,
     /// which the status line says - no error.
     RunAsAdminCancelled,
+    /// A RAR archive was to open and no UnRAR program is found (RC-120-08): the status line
+    /// names the setting, once per run; the archive went to the system as before.
+    UnrarMissing,
     /// A server file being edited through a copy changed (RC-110-01): opened, saved, asked
     /// about, uploaded, closed; `remote_edit.list` has it.
     RemoteEdit {

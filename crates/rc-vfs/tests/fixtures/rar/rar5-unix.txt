@@ -1,0 +1,64 @@
+
+UNRAR 7.01 freeware      Copyright (c) 1993-2024 Alexander Roshal
+
+Archive: /tmp/rc/tree.rar
+Details: RAR 5
+
+        Name: docs/readme.txt
+        Type: File
+        Size: 12
+ Packed size: 12
+       Ratio: 100%
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: -rw-r--r--
+       CRC32: 4A17B156
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m3 -md=128K
+
+        Name: docs/sub/deep.bin
+        Type: File
+        Size: 200000
+ Packed size: 1234
+       Ratio: 0%
+       mtime: 2024-05-17 14:34:56,123456789
+  Attributes: -r--r--r--
+       CRC32: 0B1C2D3E
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m3 -md=128K
+
+        Name: docs/sub
+        Type: Directory
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: drwxr-xr-x
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m0 -md=0K
+
+        Name: docs
+        Type: Directory
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: drwxr-xr-x
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m0 -md=0K
+
+        Name: link
+        Type: Unix symbolic link
+      Target: docs/readme.txt
+        Size: 15
+ Packed size: 15
+       Ratio: 100%
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: lrwxrwxrwx
+       CRC32: 5E6F7081
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m0 -md=0K
+
+        Name: ../escape.txt
+        Type: File
+        Size: 4
+ Packed size: 4
+       Ratio: 100%
+       mtime: 2024-05-17 14:34:56,000000000
+  Attributes: -rw-r--r--
+       CRC32: 01020304
+     Host OS: Unix
+ Compression: RAR 5.0(v50) -m3 -md=128K

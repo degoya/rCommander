@@ -5,8 +5,7 @@
   <img src="crates/rcommander/resources/brand/rCommander-logo.svg" alt="rCommander" width="480">
 </picture>
 
-A two-panel file manager in the tradition of Total Commander and Double Commander, written in
-Rust.
+A two-panel file manager written in Rust.
 
 - Two panels with tabs; each panel shows either the file list or a terminal. The lists offer a
   folder tree, thumbnails, git status, your own column sets, and refresh themselves when a
@@ -17,13 +16,13 @@ Rust.
 - A small SSH connection manager: servers, keys, credentials, login scripts and one-time codes
   for two-factor logins, stored encrypted behind an optional master password; inventory plugins
   keep connections in step with NetBox, Proxmox or another system.
-- Copying local to remote and remote to remote over SFTP and FTP/FTPS, with Total Commander's
-  rename masks; multi-rename; files on a server open for editing through a local copy whose
-  saves go back up. SSH connections can go through jump hosts, forward ports and log in with
-  OpenSSH user certificates.
-- Your own commands, a Start menu, button bars with icons (and Total Commander's .bar files) and internal
-  associations; find files inside archives and through Everything, duplicate files and a disk
-  usage view; archives changed in place.
+- Copying local to remote and remote to remote over SFTP and FTP/FTPS, with rename masks;
+  multi-rename; files on a server open for editing through a local copy whose saves go back up.
+  SSH connections can go through jump hosts, forward ports and log in with OpenSSH user
+  certificates.
+- Your own commands, a Start menu, button bars with icons (they import Total Commander's .bar
+  files) and internal associations; find files inside archives and through Everything, duplicate
+  files and a disk usage view; archives changed in place.
 - A viewer (Lister and Quick View) whose bundled plugins colour JSON (with JSONC, JSON5 and
   JSON Lines), XML, YAML, CSV, SQL, configuration files, shell, PowerShell, batch and Python
   scripts, Dockerfiles, Makefiles, server configuration (nginx, Apache, SSH), diffs, logs, web code, SVG,

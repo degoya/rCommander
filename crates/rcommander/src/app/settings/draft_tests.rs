@@ -42,6 +42,7 @@ fn loaded() -> Loaded {
         policy: Policy::default(),
         shells: vec!["pwsh".into(), "cmd".into()],
         fonts: Vec::new(),
+        unrar: None,
     }
 }
 

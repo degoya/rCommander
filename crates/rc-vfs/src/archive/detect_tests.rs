@@ -74,3 +74,17 @@ async fn a_file_named_zip_that_is_none_is_not_opened() {
     .expect("readable");
     assert!(opened.is_none());
 }
+
+/// RAR 1.5 to 4 and RAR 5 are told by their markers (RC-120-08); a marker cut short is none.
+#[test]
+fn a_rar_archive_is_told_by_its_marker() {
+    for head in [
+        &b"Rar!\x1A\x07\x00\xCF\x90\x73\x00\x00\x0D\x00"[..],
+        &b"Rar!\x1A\x07\x01\x00\x33\x92\xB5\xE5\x0A\x01\x05\x06"[..],
+    ] {
+        let format = sniff(head, &ArchiveLimits::default()).expect("rar");
+        assert_eq!(format, Some(ArchiveFormat::Rar), "{head:?}");
+    }
+    let cut = sniff(&b"Rar!\x1A\x07"[..], &ArchiveLimits::default()).expect("cut");
+    assert_eq!(cut, None);
+}

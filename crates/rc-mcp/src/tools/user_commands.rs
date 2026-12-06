@@ -62,7 +62,7 @@ impl StartRunParams {
 #[tool_router(router = user_commands_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Read the own commands (Total Commander's em_ commands) by name: each with id, name (em_..., lower case), tooltip, icon_path (a file, or rc-symbol:<name> for a symbol of rCommander's own collection; saving checks the name) and icon_index, and action - kind program (command the program, params with Total Commander's placeholders such as %P%N, %S or %UL, a leading ? asks the person for them first; folder, show normal, minimized or maximized; elevated starts it as administrator), internal (command: rows separated by commas, keymap names or Total Commander's cm_ names) or own (command: another em_ name)."
+        description = "Read the own commands (em_ commands) by name: each with id, name (em_..., lower case), tooltip, icon_path (a file, or rc-symbol:<name> for a symbol of rCommander's own collection; saving checks the name) and icon_index, and action - kind program (command the program, params with placeholders such as %P%N, %S or %UL, a leading ? asks the person for them first; folder, show normal, minimized or maximized; elevated starts it as administrator), internal (command: rows separated by commas, keymap names or Total Commander's cm_ names) or own (command: another em_ name)."
     )]
     pub(crate) async fn user_commands_list(&self) -> ToolResult {
         self.run(Command::ListUserCommands {}).await

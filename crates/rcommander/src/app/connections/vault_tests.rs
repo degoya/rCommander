@@ -54,6 +54,39 @@ async fn harness() -> (TempDir, Harness) {
     Harness::temp_with_db().await
 }
 
+/// RC-080-53: the length of a new master password is the engine's to check: the prompt sends
+/// seven characters, shows the engine's refusal and stays; eight create the vault.
+#[tokio::test]
+async fn a_short_master_password_is_refused_by_the_engine_and_the_prompt_stays() {
+    let (_root, mut harness) = harness().await;
+    harness.press("Ctrl+F").await;
+    let manager = harness.app.connections.as_mut().expect("the manager");
+    manager.ask_vault(Ask::Create, AfterVault::Nothing);
+    let send_both = |typed: &str| {
+        let typed = SecretString::from(typed);
+        [
+            ConnMsg::VaultInput(false, typed.clone()),
+            ConnMsg::VaultInput(true, typed),
+            ConnMsg::VaultSubmit,
+        ]
+    };
+    for message in send_both("1234567") {
+        harness.send(Message::Connections(message)).await;
+    }
+    let manager = harness.app.connections.as_ref().expect("the manager");
+    let prompt = manager.prompt.as_ref().expect("the prompt stays");
+    assert_eq!(prompt.ask, Ask::Create);
+    assert_eq!(prompt.error, Some(error_text("master_password_too_short")));
+    assert!(!prompt.busy);
+
+    for message in send_both("12345678") {
+        harness.send(Message::Connections(message)).await;
+    }
+    let manager = harness.app.connections.as_ref().expect("the manager");
+    assert!(manager.prompt.is_none(), "the vault is made");
+    assert_eq!(manager.vault, Some(VaultStateKind::Unlocked));
+}
+
 /// An FTP server nobody listens on, with its password stored behind a locked vault: the
 /// password is read before the connect, so the vault refuses first, and once it is open the
 /// connect fails at once, without a network.

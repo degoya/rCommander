@@ -18,6 +18,8 @@ impl App {
             }
             // "Select duplicate files" (RC-100-98), modal.
             Message::Key(chord) if self.tools.select_open() => self.select_duplicates_key(chord),
+            // Ctrl+F12's file filter (RC-100-92), modal.
+            Message::Key(chord) if self.tools.filter.is_some() => self.file_filter_key(chord),
             Message::Key(chord) if self.archive.is_some() => self.archive_key(chord),
             Message::Key(chord) if self.checksum_has_keys() => self.checksum_key(chord, false),
             Message::KeyCaptured(chord) if self.checksum_has_keys() => {

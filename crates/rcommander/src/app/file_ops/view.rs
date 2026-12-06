@@ -156,6 +156,11 @@ pub(super) fn dialog_card<'a>(dialog: &'a Dialog, tokens: &'static Tokens) -> Ca
                 .padding([6, 8]),
         );
     }
+    // What the ignore list hides below the names goes too (RC-100-92, `ignored.rs`).
+    if dialog.ignored > 0 {
+        let hidden = t!("ops.delete_ignored", count = format::count(dialog.ignored));
+        body = body.push(fit::prose(hidden).color(tokens.status.warning));
+    }
     match dialog.kind {
         FileDialog::DeletePermanent => {
             body = body

@@ -131,11 +131,6 @@ const WITHOUT_A_WAY_IN: &[&str] = &[
     "connections.set_session_prefs",
     "diagnostics.clear_error_log",
     "diagnostics.error_log",
-    // RC-100-92: the Ctrl+F12 prompt's list of saved filters is still to come; MCP has them.
-    "filters.delete",
-    "filters.list",
-    "filters.rename",
-    "filters.save",
     "queue.assign",
     "queue.move",
     "queue.remove",

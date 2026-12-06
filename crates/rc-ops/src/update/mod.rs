@@ -139,7 +139,7 @@ impl Kind {
             ArchiveFormat::Zip => Some(Self::Zip),
             ArchiveFormat::SevenZ => Some(Self::SevenZ),
             ArchiveFormat::Tar { compression: None } => Some(Self::Tar),
-            ArchiveFormat::Tar { .. } | ArchiveFormat::Single { .. } => None,
+            ArchiveFormat::Tar { .. } | ArchiveFormat::Single { .. } | ArchiveFormat::Rar => None,
         }
     }
 

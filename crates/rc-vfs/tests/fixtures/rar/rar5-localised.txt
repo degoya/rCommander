@@ -1,0 +1,23 @@
+
+UNRAR 7.01 Freeware      Copyright (c) 1993-2024 Alexander Roshal
+
+Archiv: C:\Daten\bericht.rar
+Details: RAR 5
+
+         Name: Bericht\Jänner.txt
+          Typ: Datei
+        Größe: 120
+      Gepackt: 80
+   Verhältnis: 66%
+        mtime: 2024-01-02 03:04:05,000000000
+     Attribute: ..A....
+        CRC32: 01020304
+  Betriebssys: Windows
+  Kompression: RAR 5.0(v50) -m3 -md=32M
+
+         Name: Bericht
+          Typ: Ordner
+        mtime: 2024-01-02 03:04:05,000000000
+     Attribute: ...D...
+  Betriebssys: Windows
+  Kompression: RAR 5.0(v50) -m0 -md=0K

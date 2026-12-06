@@ -12,7 +12,7 @@ use iced::{
 };
 use rc_engine::{
     SETTINGS,
-    settings::{SettingKind, SettingPage, SettingSpec},
+    settings::{SettingKind, SettingPage, SettingSpec, UNRAR_PATH_KEY},
 };
 
 use super::{
@@ -311,6 +311,9 @@ fn setting_row<'a>(
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let key = spec.key;
+    if let Some(reason) = draft.locked(key) {
+        return super::update_lock::row(spec, reason, tokens);
+    }
     let text = text_of(draft, key);
     let control: Element<'a, Message> = match spec.kind {
         SettingKind::Bool { .. } => {
@@ -398,6 +401,14 @@ fn setting_row<'a>(
         rows = rows.push(label(lookup(spec.label)));
     }
     rows = rows.push(control).push(hint(lookup(spec.help), tokens));
+    // The UnRAR program RAR archives open with, as found when the dialog opened (RC-120-08).
+    if key == UNRAR_PATH_KEY {
+        let found = draft.unrar_found().map_or_else(
+            || t!("settings.unrar.not_found").to_owned(),
+            |path| t!("settings.unrar.found", path = path),
+        );
+        rows = rows.push(hint(found, tokens));
+    }
     if spec.restart {
         rows = rows.push(hint(t!("settings.restart_note"), tokens));
     }

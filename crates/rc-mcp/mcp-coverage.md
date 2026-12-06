@@ -124,7 +124,7 @@ asks by.
 | `panel.context_menu` | read | omitted: GUI only: shell menu | Open the context menu of a panel's selection in the window |
 | `panel.cycle_separate_tree` | read | omitted: writes only panels.separate_tree; settings_set does the same | Turn the folder tree beside the panels off, to one for both, to one beside each, and off again (Ctrl+Shift+F8) |
 | `panel.deselect_all` | read | `panel_select` | Deselect every entry of a panel |
-| `panel.deselect_by_mask` | read | `panel_deselect_by_mask` | Deselect the files matching a Total Commander mask such as *.txt;*.md (directories with a trailing backslash) |
+| `panel.deselect_by_mask` | read | `panel_deselect_by_mask` | Deselect the files matching a mask such as *.txt;*.md (directories with a trailing backslash) |
 | `panel.drive_menu` | read | omitted: opens a menu in the window; drives_list and panel_change_drive do what it offers | Open a panel's drive menu in the window |
 | `panel.get_state` | read | `get_panel_state` | A panel's path, cursor, selection and entry count; which panel is active |
 | `panel.git_status` | read | `panel_git_status` | The git marks and branch a panel knows of its folder; starts no process |
@@ -137,7 +137,7 @@ asks by.
 | `panel.refresh` | read | omitted: navigate to the panel's own path reads it again | Read a panel's directory again, keeping cursor and selection where they can stay; a flat view (branch view, find results) returns to its folder |
 | `panel.restore_selection` | read | `panel_select` | Select again what was selected before the last file operation, as far as it is still there |
 | `panel.select_all` | read | `panel_select` | Select every entry of a panel, directories included |
-| `panel.select_by_mask` | read | `panel_select_by_mask` | Select the files matching a Total Commander mask such as *.txt;*.md (directories with a trailing backslash) |
+| `panel.select_by_mask` | read | `panel_select_by_mask` | Select the files matching a mask such as *.txt;*.md (directories with a trailing backslash) |
 | `panel.select_extension` | read | `panel_select` | Select or deselect every file with the extension of the entry under the cursor |
 | `panel.select_range` | read | omitted: a keyboard range from the cursor; panel_select takes masks and toggle_selection names | Move the cursor a step and give the entries passed the opposite of the cursor entry's selection |
 | `panel.set_cursor` | read | `set_cursor` | Put a panel's cursor on an entry, by index or name |
@@ -336,7 +336,7 @@ asks by.
 | `button_bar.run` | exec (gui_only when it gets files or parameters from the caller, or its command starts as administrator, asks for its parameters or runs a row stricter than exec) | `button_bars_run` | Run a button of a bar for a panel: its program, internal rows or own command; files dropped on a program's button follow its parameters |
 | `button_bar.save` | gui_only | omitted: GUI only: human decision | Save a button bar: its name and buttons, each a command or a sub-bar, or a separator |
 | `view.toggle_bar` | read | omitted: agents switch a bar with settings_set | Show or hide a bar of the window: the button bar, the vertical one, the drive bar, the command line, the status bar or the function-key bar |
-| `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels (Total Commander's cm_VisButtonBar) |
-| `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels (Total Commander's cm_VisButtonBar2) |
+| `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels |
+| `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
 
 328 commands: 216 covered, 112 omitted.

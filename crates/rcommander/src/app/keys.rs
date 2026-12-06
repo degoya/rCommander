@@ -35,8 +35,6 @@ pub enum PromptKind {
     Deselect,
     /// A directory for the panel.
     Path,
-    /// A mask for the panel's file filter (Ctrl+F12, RC-100-92).
-    FileFilter,
     /// A tab's own name (the tab menu's "Rename tab", RC-100-92); empty clears it.
     TabTitle(rc_engine::TabId),
 }
@@ -44,7 +42,7 @@ pub enum PromptKind {
 impl PromptKind {
     /// Whether the prompt asks for a mask: it starts on the kept masks and keeps what it ran.
     pub fn takes_masks(self) -> bool {
-        matches!(self, Self::Select | Self::Deselect | Self::FileFilter)
+        matches!(self, Self::Select | Self::Deselect)
     }
 }
 
@@ -147,9 +145,9 @@ impl App {
                 last: false,
                 ..
             } => return self.open_filter(active),
-            // Ctrl+F12 asks for the mask (RC-100-92).
+            // Ctrl+F12: the mask and the saved filters in a dialog (RC-100-92).
             Command::SetFileFilter { filter: None, .. } => {
-                return self.open_prompt(active, PromptKind::FileFilter);
+                return self.open_file_filter(active);
             }
             // Alt+F5 and Alt+F9 ask in their dialog first (RC-030-03, RC-030-04).
             Command::ArchivePack { target: None, .. }
@@ -204,7 +202,7 @@ impl App {
     pub(super) fn open_prompt(&mut self, panel: PanelId, kind: PromptKind) -> Vec<Effect> {
         let text = match kind {
             PromptKind::Path => self.location_text(&self.pane(panel).state.path),
-            PromptKind::Select | PromptKind::Deselect | PromptKind::FileFilter => self
+            PromptKind::Select | PromptKind::Deselect => self
                 .mask_history
                 .first()
                 .cloned()
@@ -293,13 +291,6 @@ impl App {
                     Command::SelectByMask(rc_engine::MaskRequest { panel, mask })
                 } else {
                     Command::DeselectByMask(rc_engine::MaskRequest { panel, mask })
-                }
-            }
-            PromptKind::FileFilter => {
-                mru::MASKS.remember(&mut self.mask_history, &text);
-                Command::SetFileFilter {
-                    panel: Some(panel),
-                    filter: Some(rc_engine::FileFilter::Mask(text)),
                 }
             }
             PromptKind::TabTitle(tab) => Command::RenameTab {

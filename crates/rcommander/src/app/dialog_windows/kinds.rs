@@ -11,7 +11,7 @@ use crate::{
         checksum::{self, ChecksumWindow},
         connections, database_dialog, drive_bar, file_ops, multi_rename, properties, quick_connect,
         search, settings, ssh_exec, tabs,
-        tools::{disk_usage_view, select_duplicates_view},
+        tools::{disk_usage_view, file_filter_view, select_duplicates_view},
         tree, user_commands, workspaces,
     },
     i18n::t,
@@ -92,6 +92,7 @@ impl App {
                 own && self.tools.select_open(),
             ),
             (DialogWindow::DiskUsage, own && self.tools.usage.is_some()),
+            (DialogWindow::FileFilter, own && self.tools.filter.is_some()),
             (
                 DialogWindow::ButtonBar,
                 own && self.button_bar.window.is_some(),
@@ -229,6 +230,11 @@ impl App {
                 .usage
                 .as_ref()
                 .map(|window| disk_usage_view::body(window, tokens)),
+            DialogWindow::FileFilter => self
+                .tools
+                .filter
+                .as_ref()
+                .map(|dialog| file_filter_view::body(dialog, tokens)),
             DialogWindow::ButtonBar => self
                 .button_bar
                 .window
@@ -285,6 +291,7 @@ impl App {
             DialogWindow::Associations => t!("associations.title"),
             DialogWindow::SelectDuplicates => select_duplicates_view::title(),
             DialogWindow::DiskUsage => disk_usage_view::title(),
+            DialogWindow::FileFilter => file_filter_view::title(),
             DialogWindow::ButtonBar => t!("button_bar.title"),
         };
         title.to_owned()
@@ -313,6 +320,7 @@ pub(in crate::app) fn first_field(kind: DialogWindow) -> Option<&'static str> {
         DialogWindow::Commands => Some(user_commands::FILTER_FIELD),
         DialogWindow::Associations => Some(associations::FILTER_FIELD),
         DialogWindow::ButtonBar => Some(button_bar::NAME_FIELD),
+        DialogWindow::FileFilter => Some(file_filter_view::MASK_FIELD),
         DialogWindow::Settings
         | DialogWindow::Queue
         | DialogWindow::Search

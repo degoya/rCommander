@@ -248,3 +248,7 @@ mod ring_mnemonics_tests;
 #[cfg(test)]
 #[path = "focus_ring_access_tests.rs"]
 mod ring_access_tests;
+
+#[cfg(test)]
+#[path = "focus_ring_filters_tests.rs"]
+mod ring_filters_tests;

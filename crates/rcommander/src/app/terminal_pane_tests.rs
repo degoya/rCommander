@@ -405,4 +405,62 @@ mod with_a_shell {
         );
         assert_eq!(harness.app.engine().panel_terminals(PanelId::Left).len(), 1);
     }
+
+    /// Sends the left panel, which shows `sh` without shell integration, to `sub`: its status
+    /// line says why the shell stays (RC-040-04). The shell's id.
+    async fn follow_into_sub(harness: &mut Harness) -> TermId {
+        let terminal = open_sh(harness, PanelId::Left).await;
+        let navigate = Command::Navigate {
+            panel: Some(PanelId::Left),
+            path: "sub".into(),
+        };
+        let engine = harness.app.engine().clone();
+        engine.dispatch(navigate).await.expect("navigates");
+        harness.settle().await;
+        let pane = harness.app.pane(PanelId::Left);
+        let notice = t!("terminal.follow.no_integration");
+        assert_eq!(pane.error.as_deref(), Some(notice));
+        assert_eq!(pane.follow_notice, Some(notice));
+        terminal
+    }
+
+    /// A prompt with the OSC 133 mark: the waiting `cd` goes out and the shell gets there.
+    async fn mark_the_prompt(harness: &mut Harness, terminal: TermId) {
+        let text = r#"PS1="$(printf '\033]133;A\007$ ')""#.to_owned() + "\r";
+        let engine = harness.app.engine().clone();
+        let typed = engine.dispatch(Command::SendInput { terminal, text });
+        typed.await.expect("types");
+    }
+
+    /// RC-080-53: the follow notice is known by the pane, not by its catalogue text: it clears
+    /// once the shell got to the panel's folder.
+    #[tokio::test]
+    async fn the_follow_notice_clears_once_the_shell_got_there() {
+        let root = root();
+        let mut harness = Harness::headless(root.path()).await;
+        let terminal = follow_into_sub(&mut harness).await;
+        mark_the_prompt(&mut harness, terminal).await;
+        until(&mut harness, "the notice cleared", |harness| {
+            harness.app.pane(PanelId::Left).error.is_none()
+        })
+        .await;
+        assert_eq!(harness.app.pane(PanelId::Left).follow_notice, None);
+    }
+
+    /// RC-080-53: a message shown after the follow notice is no notice: it stays when the shell
+    /// gets there.
+    #[tokio::test]
+    async fn a_message_after_the_follow_notice_outlives_it() {
+        let root = root();
+        let mut harness = Harness::headless(root.path()).await;
+        let terminal = follow_into_sub(&mut harness).await;
+        let other = "Another message".to_owned();
+        harness.app.pane_mut(PanelId::Left).error = Some(other.clone());
+        mark_the_prompt(&mut harness, terminal).await;
+        until(&mut harness, "the shell got there", |harness| {
+            harness.app.pane(PanelId::Left).follow_notice.is_none()
+        })
+        .await;
+        assert_eq!(harness.app.pane(PanelId::Left).error, Some(other));
+    }
 }

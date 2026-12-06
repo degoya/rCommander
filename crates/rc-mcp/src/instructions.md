@@ -80,12 +80,12 @@ tabs, the file list or a terminal, the active panel, the divider, a theme per mo
 `terminal_open`: the person is shown the workspace's name, tabs and terminal, and a workspace
 changed while they read fails with workspace_changed.
 
-`column_sets_list` reads the column sets - Total Commander's custom columns: each a name, its
+`column_sets_list` reads the column sets - custom columns: each a name, its
 columns (field, title, width, alignment) and the folder masks that switch a panel entering a
 matching folder to it - and `column_sets_get` one of them. `column_sets_create`,
 `column_sets_update`, `column_sets_rename`, `column_sets_move` and `column_sets_delete` keep them;
 `panel_set_view` shows a panel in one (custom with its id) or in the comments view.
-`user_commands_list` reads the own commands (Total Commander's em_ commands: a program with
+`user_commands_list` reads the own commands (em_ commands: a program with
 placeholders such as %P%N or %S, internal rows, or another own command) and `start_menu_list` the
 Start menu in menu order. `user_commands_run` and `start_menu_run` run one for a panel with what the
 person stored and are confirmed like `terminal_open`; one that starts as administrator or asks for
@@ -159,7 +159,7 @@ and a cancel or on_error cancel of one stops the others too. A link to a folder 
 ops.copy_links: contents (default) copies the folder it leads to as a plain folder, link makes the
 link anew at the target (links_unsupported where the target makes none), skip passes it over; a
 link leading back into its own path is not followed (link_loop); a move on the same drive renames
-the link itself. rename_mask renames every entry as Total Commander's copy dialog does (*.bak: each
+the link itself. rename_mask renames every entry by a mask as the copy dialog does (*.bak: each
 name with the extension bak); all names are checked first and the jobs go as one batch: two
 entries on one name are mask_collision, a name a file system refuses invalid_name, a copy into the
 sources' own folder that keeps a name mask_unchanged, a rename onto the old name of another source

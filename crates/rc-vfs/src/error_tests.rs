@@ -92,7 +92,10 @@ fn one_of_each() -> Vec<VfsError> {
             seconds: 20,
         },
         VfsError::Cancelled { path: path.clone() },
-        VfsError::DeviceUnavailable { path },
+        VfsError::DeviceUnavailable { path: path.clone() },
+        VfsError::RarEncrypted { path: path.clone() },
+        VfsError::RarReadOnly { path: path.clone() },
+        VfsError::UnrarMissing { path },
     ];
     for sample in &samples {
         match sample {
@@ -113,7 +116,10 @@ fn one_of_each() -> Vec<VfsError> {
             | VfsError::SymlinkPrivilege { .. }
             | VfsError::TimedOut { .. }
             | VfsError::Cancelled { .. }
-            | VfsError::DeviceUnavailable { .. } => {}
+            | VfsError::DeviceUnavailable { .. }
+            | VfsError::RarEncrypted { .. }
+            | VfsError::RarReadOnly { .. }
+            | VfsError::UnrarMissing { .. } => {}
         }
     }
     samples

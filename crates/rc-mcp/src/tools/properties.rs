@@ -284,7 +284,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Change attributes and times as Total Commander's Change attributes does: readonly, hidden, system, archive (Windows), mode (Unix, octal up to 775: no set-uid, set-gid, sticky or everyone-writable bit; a group-writable mode such as 664 is destructive and asks first), modified and created (Windows) as RFC 3339 or now; omitted fields stay. recursive also changes everything below a folder, apply_to picks files, dirs or both there. Answers changed, failed and the failures with codes; unsupported for what the platform cannot set (nothing changes then). Keys and credential files are refused with sensitive_path; an entry in rCommander's data folder, an SSH folder or an autostart folder, a shell's start-up file - with recursive, anywhere below - with protected_target."
+        description = "Change attributes and times: readonly, hidden, system, archive (Windows), mode (Unix, octal up to 775: no set-uid, set-gid, sticky or everyone-writable bit; a group-writable mode such as 664 is destructive and asks first), modified and created (Windows) as RFC 3339 or now; omitted fields stay. recursive also changes everything below a folder, apply_to picks files, dirs or both there. Answers changed, failed and the failures with codes; unsupported for what the platform cannot set (nothing changes then). Keys and credential files are refused with sensitive_path; an entry in rCommander's data folder, an SSH folder or an autostart folder, a shell's start-up file - with recursive, anywhere below - with protected_target."
     )]
     pub(crate) async fn files_set_attributes(
         &self,
@@ -382,7 +382,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Set the comment of a file or folder in its folder's descript.ion, as Total Commander's Ctrl+Z does (the file is kept compatible with Total Commander); an empty comment removes it, and an empty descript.ion is deleted. Only the comment's own line changes: every other line keeps its bytes, and the file keeps its encoding (UTF-8, UTF-16, or a code page read as Windows-1252); a comment with a character that encoding lacks is refused with comment_not_encodable and nothing is written. Answers the path and the comment now stored. files_properties reads comments. An entry in rCommander's data folder, an SSH folder or an autostart folder is refused with protected_target."
+        description = "Set the comment of a file or folder in its folder's descript.ion, as Ctrl+Z does; an empty comment removes it, and an empty descript.ion is deleted. Only the comment's own line changes: every other line keeps its bytes, and the file keeps its encoding (UTF-8, UTF-16, or a code page read as Windows-1252); a comment with a character that encoding lacks is refused with comment_not_encodable and nothing is written. Answers the path and the comment now stored. files_properties reads comments. An entry in rCommander's data folder, an SSH folder or an autostart folder is refused with protected_target."
     )]
     pub(crate) async fn files_set_comment(
         &self,

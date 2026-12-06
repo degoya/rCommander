@@ -106,6 +106,7 @@ impl App {
             | DialogWindow::Progress
             | DialogWindow::Tree
             | DialogWindow::SelectDuplicates
+            | DialogWindow::FileFilter
             // A question's window takes its input before (`questions.rs`).
             | DialogWindow::Question(_) => None,
         };

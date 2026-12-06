@@ -52,12 +52,18 @@ pub async fn load(engine: Engine, db: Db) -> Result<Loaded, &'static str> {
         Ok(Outcome::Terminals { shells, .. }) => shells.into_iter().map(|shell| shell.id).collect(),
         _ => Vec::new(),
     };
+    // The line under the UnRAR setting (RC-120-08).
+    let unrar = engine
+        .unrar_found()
+        .await
+        .map(|program| program.display().to_string());
     Ok(Loaded {
         values,
         retention,
         policy,
         shells,
         fonts: installed_fonts().await,
+        unrar,
     })
 }
 

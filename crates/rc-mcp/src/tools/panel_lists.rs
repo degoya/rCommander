@@ -138,7 +138,7 @@ fn filter(kind: FilterKind, mask: Option<String>) -> FileFilter {
 #[tool_router(router = panel_lists_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Set a panel's file filter as Total Commander's Ctrl+F10 (kind all, which also lifts the quick filter), Ctrl+F11 (programs) or Ctrl+F12 (mask): only the files it takes show, folders always. Unlike panel_filter it stays when the panel goes to another folder, and it belongs to the shown tab (with tabs.filter_per_tab off, to every tab of the panel). Selected files it hides are deselected. Answers the panel's state. Errors: filter_invalid."
+        description = "Set a panel's file filter as Ctrl+F10 (kind all, which also lifts the quick filter), Ctrl+F11 (programs) or Ctrl+F12 (mask): only the files it takes show, folders always. Unlike panel_filter it stays when the panel goes to another folder, and it belongs to the shown tab (with tabs.filter_per_tab off, to every tab of the panel). Selected files it hides are deselected. Answers the panel's state. Errors: filter_invalid."
     )]
     pub(crate) async fn panel_file_filter(
         &self,
@@ -212,7 +212,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Keep a panel's selection in its memory (Total Commander's Save selection); panel_select with restore (Num /) brings it back. Answers the panel's state."
+        description = "Keep a panel's selection in its memory (Save selection); panel_select with restore (Num /) brings it back. Answers the panel's state."
     )]
     pub(crate) async fn panel_save_selection(
         &self,
@@ -254,7 +254,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Select the entries a text names, one per line, as Total Commander's Load selection from clipboard; the selection grows. Answers the panel, selected and missing. Errors: list_file_too_large."
+        description = "Select the entries a text names, one per line, as Load selection from clipboard does; the selection grows. Answers the panel, selected and missing. Errors: list_file_too_large."
     )]
     pub(crate) async fn panel_selection_from_text(
         &self,
@@ -268,7 +268,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Show the absolute paths of a list file on this machine (one per line, a path in double quotes allowed) in a panel as a flat view below their common folder, as Total Commander's LOADLIST; paths that are not there are skipped and counted in the flat view's skipped. Answers the panel's state. Errors: list_file_empty, list_file_too_large, list_file_not_local, not_found."
+        description = "Show the absolute paths of a list file on this machine (one per line, a path in double quotes allowed) in a panel as a flat view below their common folder; paths that are not there are skipped and counted in the flat view's skipped. Answers the panel's state. Errors: list_file_empty, list_file_too_large, list_file_not_local, not_found."
     )]
     pub(crate) async fn panel_load_list(
         &self,
@@ -282,7 +282,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Give a tab its own name (Total Commander's Rename tab), kept in every folder it shows and with the tabs; omitted or blank shows the folder's name again. Answers the panel's tabs. Errors: tab_title_invalid, tab_not_found."
+        description = "Give a tab its own name (Rename tab), kept in every folder it shows and with the tabs; omitted or blank shows the folder's name again. Answers the panel's tabs. Errors: tab_title_invalid, tab_not_found."
     )]
     pub(crate) async fn tab_rename(
         &self,

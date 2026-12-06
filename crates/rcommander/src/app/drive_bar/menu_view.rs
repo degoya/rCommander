@@ -4,7 +4,7 @@
 //! "Disconnect" under the connection (RC-110-38).
 
 use iced::{
-    Alignment, Element, Length, Padding, Size,
+    Alignment, Background, Border, Element, Length, Padding, Size,
     mouse::Interaction,
     widget::{column, container, mouse_area, row, scrollable, stack},
 };
@@ -84,10 +84,11 @@ fn menu_card<'a>(
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let drives = &app.drive_bar.drives;
+    let current = compact.then(|| app.current_drive(menu.panel).map(|drive| &drive.id));
     let mut items: Vec<Element<'a, Message>> = lines(drives, menu)
         .into_iter()
         .map(|line| match line {
-            MenuLine::Group(group) => group_header(group, tokens),
+            MenuLine::Group(group) => group_header(group, compact, tokens),
             MenuLine::Folder(folder) => folder_header(folder, tokens),
             MenuLine::Entry {
                 stop,
@@ -99,7 +100,9 @@ fn menu_card<'a>(
                 stop == menu.cursor,
                 indent,
                 app.drive_bar.is_open(&drives[drive].id),
-                compact,
+                current.map_or(Look::Popup, |current| Look::Dock {
+                    current: current == Some(&drives[drive].id),
+                }),
                 tokens,
             ),
             MenuLine::Disconnect { stop, drive } => {
@@ -127,22 +130,54 @@ fn menu_card<'a>(
     } else {
         MENU_SCROLL_ID
     };
-    container(scrollable(column(items).padding(4)).id(scroll_id))
-        .width(size.width)
-        .max_height(size.height)
-        .style(move |_| card_style(tokens))
-        .into()
+    let card = container(scrollable(column(items).padding(4)).id(scroll_id)).width(size.width);
+    // The docked list fills the column's height; the popup is as tall as its lines.
+    let card = if compact {
+        card.height(Length::Fill)
+    } else {
+        card.max_height(size.height)
+    };
+    card.style(move |_| {
+        if compact {
+            sidebar_style(tokens)
+        } else {
+            card_style(tokens)
+        }
+    })
+    .into()
 }
 
-fn group_header<'a>(group: DriveGroup, tokens: &'static Tokens) -> Element<'a, Message> {
+/// The docked list: flat on the window's tone, a quiet outline, no shadow.
+fn sidebar_style(tokens: &Tokens) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(tokens.window)),
+        border: Border::default()
+            .rounded(8.0)
+            .width(1.0)
+            .color(tokens.stroke),
+        text_color: Some(tokens.text),
+        ..container::Style::default()
+    }
+}
+
+fn group_header<'a>(
+    group: DriveGroup,
+    compact: bool,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
     let title = match group {
         DriveGroup::Drives => t!("drives.group_drives"),
         DriveGroup::Devices => t!("drives.group_devices"),
         DriveGroup::Wsl => t!("drives.group_wsl"),
         DriveGroup::Servers => t!("drives.group_servers"),
     };
+    let padding = if compact {
+        Padding::from([4, 8]).top(14.0)
+    } else {
+        Padding::from([4, 8])
+    };
     container(small(title).color(tokens.text_secondary))
-        .padding([4, 8])
+        .padding(padding)
         .into()
 }
 
@@ -155,22 +190,36 @@ fn folder_header<'a>(folder: &[String], tokens: &'static Tokens) -> Element<'a, 
         .into()
 }
 
+/// Where a menu row is drawn: the popup, or the docked list with whether it is the panel's drive.
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Popup,
+    Dock { current: bool },
+}
+
 fn menu_row<'a>(
     drive: &'a Drive,
     panel: PanelId,
     cursor: bool,
     indent: bool,
     open: bool,
-    compact: bool,
+    look: Look,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
+    let compact = look != Look::Popup;
+    let current = look == Look::Dock { current: true };
     let (symbol, info) = if open {
         (CONNECTED, t!("drives.connected").to_owned())
     } else {
         (kind_symbol(drive.kind), line_text(drive))
     };
+    let symbol = fit::line(symbol).width(22);
     let mut line = row![
-        fit::line(symbol).width(22),
+        if compact {
+            symbol.color(tokens.accent)
+        } else {
+            symbol
+        },
         fit::line(display_name(drive)).width(Length::Fill),
     ];
     if !compact {
@@ -180,12 +229,17 @@ fn menu_row<'a>(
         .spacing(6)
         .padding(Padding::from([0, 8]).left(if indent { 8.0 + FOLDER_INDENT } else { 8.0 }))
         .align_y(Alignment::Center);
+    let height = if compact {
+        theme::ROW_HEIGHT + 6.0
+    } else {
+        theme::ROW_HEIGHT
+    };
     let face = container(line)
-        .height(theme::ROW_HEIGHT)
+        .height(height)
         .width(Length::Fill)
         .align_y(Alignment::Center)
         .clip(true)
-        .style(move |_| theme::row(tokens, cursor, true, false));
+        .style(move |_| theme::row(tokens, cursor, true, current));
     // focus-ring: pointer only (the popup's keyboard runs its rows as one list; the docked list has none)
     let row = mouse_area(face)
         .on_press(Message::Drive(DriveMessage::Pick(panel, drive.id.clone())))

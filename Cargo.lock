@@ -392,9 +392,9 @@ dependencies = [
 
 [[package]]
 name = "async-process"
-version = "2.5.0"
+version = "2.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc50921ec0055cdd8a16de48773bfeec5c972598674347252c0399676be7da75"
+checksum = "9d70bec07044e0c42fcd4189783da1f378c3664e63145570fe43599b76a7dfba"
 dependencies = [
  "async-channel",
  "async-io",
@@ -421,9 +421,9 @@ dependencies = [
 
 [[package]]
 name = "async-signal"
-version = "0.2.14"
+version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "52b5aaafa020cf5053a01f2a60e8ff5dccf550f0f77ec54a4e47285ac2bab485"
+checksum = "779776577c3b472c39320a898d999b19e3d31f416bfb5818df71c2f50dc5b17b"
 dependencies = [
  "async-io",
  "async-lock",
@@ -434,7 +434,7 @@ dependencies = [
  "rustix 1.1.6",
  "signal-hook-registry",
  "slab",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3715,9 +3715,9 @@ dependencies = [
 
 [[package]]
 name = "lofty"
-version = "0.25.5"
+version = "0.26.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35d45c446382e04663705aa8e786157f64ef1fa85755d410121ffbf08f54b0db"
+checksum = "2250c05c4266e8c4cae84aa40a4cb278d6b87f9929e2eefea18277a66115fb95"
 dependencies = [
  "byteorder",
  "data-encoding",
@@ -3730,9 +3730,9 @@ dependencies = [
 
 [[package]]
 name = "lofty_attr"
-version = "0.13.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fdbca1b60ba7cea959ffc84ac27f3dbdbacd6dfda168c7eabbc00e48654bb9fd"
+checksum = "17297e92bad0040ec2bea62ee1ff7059ff9fdbaf29adbae5a3e402274bc163e6"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3877,9 +3877,9 @@ checksum = "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c"
 
 [[package]]
 name = "memchr"
-version = "2.8.3"
+version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "memfd"
@@ -5502,7 +5502,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5512,7 +5512,7 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5534,7 +5534,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5552,7 +5552,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5603,7 +5603,7 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -5632,7 +5632,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5662,7 +5662,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5725,7 +5725,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5793,7 +5793,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-media-viewer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kamadak-exif",
  "lofty",
@@ -5890,11 +5890,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.30.0"
+version = "0.31.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5926,14 +5926,14 @@ dependencies = [
 
 [[package]]
 name = "rc-process"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -5942,7 +5942,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -5976,7 +5976,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -5990,7 +5990,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6002,7 +6002,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6026,7 +6026,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6038,7 +6038,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6068,7 +6068,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6089,7 +6089,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vfs"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6133,7 +6133,7 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -6501,9 +6501,9 @@ dependencies = [
 
 [[package]]
 name = "russh"
-version = "0.66.0"
+version = "0.66.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "daed56b842057c1756c96e7149c7bdf2088aea1a6455ea08b68d4e4a4a24be37"
+checksum = "05a1adeb032888903134d04e957178e8a961aa1978d9d964133712097e339563"
 dependencies = [
  "aes",
  "aws-lc-rs",

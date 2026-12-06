@@ -18,7 +18,7 @@ macro_rules! arms {
             Command::CloseAllTabs {
                 panel,
                 include_locked,
-            } => Ok($self.close_all_tabs(panel, include_locked)),
+            } => Ok($self.close_all_tabs(panel, include_locked).await),
             Command::SwapPanels(request) => Ok($self.swap_panels(request.with_tabs)),
             Command::TransferDir(request) => $self.transfer_dir(request).await,
         } }

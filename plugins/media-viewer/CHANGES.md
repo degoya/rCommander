@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.1
+
+Built with lofty 0.26: an MP3 now also lists its Lyrics3 tags, a FLAC's undersized comment or
+picture block is skipped and the rest of the file shown, and an AAC stream with a frame shorter
+than its header no longer loops until the plugin's limits stop it. Everything else shows as before.
+
 ## 0.1.0
 
 The first release: the duration, codecs, tracks and tags of audio files (MP3, FLAC, Ogg, Opus,

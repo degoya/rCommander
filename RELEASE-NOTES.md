@@ -11,6 +11,12 @@ refactoring). A version without anything a user notices says only: Maintenance r
 changes only, no change in behaviour.
 -->
 
+## 0.31.0
+
+- Each folder tab now keeps its own terminals: clicking another tab shows that tab's files or its own shell, so several SSH sessions can sit in tabs side by side.
+- Closing a tab ends the terminals that run in it; a new tab always starts on its files.
+- The media viewer also shows Lyrics3 tags of MP3 files and reads some damaged FLAC and AAC files it gave up on before.
+
 ## 0.30.0
 
 - Click the name of the file under the cursor once more, slowly, and it opens for renaming in the list, as in Total Commander. A quick double-click still opens it; Settings › Folders switches it off.

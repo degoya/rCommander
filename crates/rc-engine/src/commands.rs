@@ -80,6 +80,7 @@ mod ssh_terminal;
 mod tc_import;
 pub(crate) mod terminal;
 mod terminal_image;
+mod terminal_owner;
 mod terminal_sync;
 mod terminal_view;
 mod terminal_watch;

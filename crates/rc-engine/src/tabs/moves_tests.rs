@@ -194,3 +194,38 @@ async fn ctrl_left_and_right_show_the_cursor_folder_in_a_panel() {
         VfsPath::local(root.path().join("a"))
     );
 }
+
+/// RC-120-04: Ctrl+U swaps only the folders, each panel keeps its terminal; Ctrl+Shift+U swaps
+/// the tab rows, each tab with its view and its sessions.
+#[cfg(unix)]
+#[tokio::test]
+async fn ctrl_shift_u_takes_the_terminals_along_and_ctrl_u_leaves_them() {
+    let (_root, engine) = engine().await;
+    let outcome = run(
+        &engine,
+        Command::OpenTerminal {
+            panel: Some(PanelId::Left),
+            shell: Some("sh".into()),
+            distro: None,
+            cwd: None,
+            size: None,
+        },
+    )
+    .await;
+    let shell = test_support::expect_terminal(outcome).terminal;
+    let looks = |panel| (engine.panel(panel).view, engine.shown_terminal(panel));
+    let swap = |with_tabs| Command::SwapPanels(SwapRequest { with_tabs });
+
+    run(&engine, swap(false)).await;
+    assert_eq!(looks(PanelId::Left), (PanelView::Terminal, Some(shell)));
+    assert_eq!(looks(PanelId::Right), (PanelView::Files, None));
+    assert_eq!(engine.panel_terminals(PanelId::Left).len(), 1);
+
+    run(&engine, swap(true)).await;
+    assert_eq!(looks(PanelId::Left), (PanelView::Files, None));
+    assert_eq!(looks(PanelId::Right), (PanelView::Terminal, Some(shell)));
+    assert!(engine.panel_terminals(PanelId::Left).is_empty());
+    let moved = engine.panel_terminals(PanelId::Right);
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!((moved[0].terminal, moved[0].panel), (shell, PanelId::Right));
+}

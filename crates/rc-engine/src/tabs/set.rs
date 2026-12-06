@@ -1,15 +1,16 @@
 //! The tabs of both panels as engine state: pure data, changed under the engine's state lock.
 //!
 //! The panel's [`PanelState`] is the active tab's live state; the tab keeps its own copy of
-//! folder, sort and mode only while another tab is shown, and [`Tabs::sync`] brings it up to date
-//! before the panel moves to another tab. So every command that works on a panel works on the
-//! active tab without knowing tabs exist.
+//! folder, sort, mode, view and shown terminal session only while another tab is shown, and
+//! [`Tabs::sync`] brings it up to date before the panel moves to another tab. So every command
+//! that works on a panel works on the active tab without knowing tabs exist.
 
+use rc_term::TermId;
 use rc_vfs::VfsPath;
 use serde::{Deserialize, Serialize};
 
 use super::{frequent::FrequentFolder, history::History, title::titles};
-use crate::{ListMode, PanelId, PanelState, SortOrder, file_filter::FileFilter};
+use crate::{ListMode, PanelId, PanelState, PanelView, SortOrder, file_filter::FileFilter};
 
 /// A tab's id: unique among both panels' tabs while the engine runs, never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -34,6 +35,12 @@ pub struct Tab {
     /// Its file filter (Ctrl+F10, Ctrl+F11, Ctrl+F12; RC-100-92); the panel's own while the tab is
     /// active.
     pub file_filter: FileFilter,
+    /// What it shows - files, its terminal or the tree (RC-120-04); the panel's own while the tab
+    /// is active.
+    pub view: PanelView,
+    /// The terminal session it shows in its terminal view, kept while it shows its files; the
+    /// panel's own while the tab is active. The sessions belong to their tab (RC-120-04).
+    pub shown: Option<TermId>,
 }
 
 /// A tab as a command reports it.
@@ -152,14 +159,19 @@ impl Tabs {
             cursor: None,
             title: None,
             file_filter: FileFilter::All,
+            view: PanelView::Files,
+            shown: None,
         }
     }
 
-    /// A copy of `tab` under a new id, unlocked as Total Commander copies a tab.
+    /// A copy of `tab` under a new id, unlocked as Total Commander copies a tab; it shows its
+    /// files, the terminal sessions stay with `tab` (RC-120-04).
     pub fn copy_tab(&mut self, tab: &Tab) -> Tab {
         Tab {
             id: TabId(self.next_id_take()),
             locked: false,
+            view: PanelView::Files,
+            shown: None,
             ..tab.clone()
         }
     }
@@ -170,12 +182,27 @@ impl Tabs {
         id
     }
 
-    /// Replaces a panel's tabs with ones read back, under new ids.
+    /// Replaces a panel's tabs with ones read back, under new ids; a tab the panel has already
+    /// keeps its id, and with it its terminal sessions (RC-120-04).
     pub fn replace(&mut self, panel: PanelId, mut set: TabSet) {
+        let open: Vec<TabId> = self.set(panel).tabs.iter().map(|tab| tab.id).collect();
+        let mut kept = Vec::new();
         for tab in &mut set.tabs {
-            tab.id = TabId(self.next_id_take());
+            if open.contains(&tab.id) && !kept.contains(&tab.id) {
+                kept.push(tab.id);
+            } else {
+                tab.id = TabId(self.next_id_take());
+            }
         }
         self.sets[panel.index()] = set;
+    }
+
+    /// The panel whose row has tab `tab`.
+    #[must_use]
+    pub fn panel_of(&self, tab: TabId) -> Option<PanelId> {
+        PanelId::BOTH
+            .into_iter()
+            .find(|panel| self.set(*panel).index_of(tab).is_some())
     }
 
     /// Exchanges the two panels' tabs (Ctrl+Shift+U).
@@ -195,14 +222,16 @@ impl Tabs {
     }
 
     /// Copies the panel's live state into its active tab, before the panel shows another tab or
-    /// the tabs are read or stored.
-    pub fn sync(&mut self, panel: PanelId, state: &PanelState) {
+    /// the tabs are read or stored; `shown` is the session the panel shows in its terminal view.
+    pub fn sync(&mut self, panel: PanelId, state: &PanelState, shown: Option<TermId>) {
         let tab = self.set_mut(panel).active_tab_mut();
         tab.path.clone_from(&state.path);
         tab.sort = state.sort;
         tab.mode = state.mode;
         tab.cursor = state.cursor_entry().map(|entry| entry.name.clone());
         tab.file_filter.clone_from(&state.filter.files);
+        tab.view = state.view;
+        tab.shown = shown;
     }
 
     /// Adds `tab` right after the active one and makes it active; its index.
@@ -297,16 +326,28 @@ impl Tabs {
         }
     }
 
+    /// The tabs [`Tabs::close_all`] closes: every tab of `panel` but the active one, the locked
+    /// ones only with `include_locked`.
+    #[must_use]
+    pub fn closing_all(&self, panel: PanelId, include_locked: bool) -> Vec<TabId> {
+        let set = self.set(panel);
+        let shown = set.tabs[set.active].id;
+        set.tabs
+            .iter()
+            .filter(|tab| tab.id != shown && (!tab.locked || include_locked))
+            .map(|tab| tab.id)
+            .collect()
+    }
+
     /// Closes every tab of `panel` but the active one, the locked ones only with
     /// `include_locked`; how many closed.
     pub fn close_all(&mut self, panel: PanelId, include_locked: bool) -> usize {
+        let closing = self.closing_all(panel, include_locked);
         let set = self.set_mut(panel);
         let shown = set.tabs[set.active].id;
-        let before = set.tabs.len();
-        set.tabs
-            .retain(|tab| tab.id == shown || (tab.locked && !include_locked));
+        set.tabs.retain(|tab| !closing.contains(&tab.id));
         set.active = set.index_of(shown).unwrap_or(0);
-        before - set.tabs.len()
+        closing.len()
     }
 
     /// The most visited folders, most first, as last read.

@@ -1,4 +1,4 @@
-//! ISO base media and Matroska files built byte by byte for the tests: an M4A lofty 0.25 reads
+//! ISO base media and Matroska files built byte by byte for the tests: an M4A lofty 0.26 reads
 //! (an audio track and an iTunes list), an MP4 with a video and an audio track, tags, a cover and
 //! a phone's location (`moov` before or after `mdat`), and a Matroska file with `Info` and two
 //! tracks.

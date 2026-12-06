@@ -22,9 +22,7 @@ use super::{
 };
 use crate::file_filter::FileFilter;
 use crate::recover::LogPanic as _;
-use crate::{
-    DETAIL_TIMEOUT, Engine, EngineError, EngineEvent, ListMode, PanelChange, PanelId, SortOrder,
-};
+use crate::{DETAIL_TIMEOUT, Engine, EngineError, ListMode, PanelId, PanelView, SortOrder};
 
 /// A stored tab whose folder was gone at the start, and the folder it shows instead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +114,9 @@ fn tab_from_row(row: &StoredTab) -> Option<Tab> {
             .as_deref()
             .and_then(|title| checked_title(title).ok().flatten()),
         file_filter: FileFilter::from_stored(&row.file_filter),
+        // Terminals are not stored: a tab read back shows its files (RC-120-04).
+        view: PanelView::Files,
+        shown: None,
     })
 }
 
@@ -183,8 +184,7 @@ impl Engine {
             let mut guard = self.state();
             let state = &mut *guard;
             for panel in PanelId::BOTH {
-                let (live, tabs) = split(state, panel);
-                tabs.sync(panel, live);
+                state.sync_tab(panel);
             }
             stored_rows(&state.tabs)
         };
@@ -274,7 +274,10 @@ impl Engine {
         Ok(relocated)
     }
 
-    /// Panel `panel` takes `set` as its tabs and shows its active tab.
+    /// Panel `panel` takes `set` as its tabs and shows its active tab, with that tab's view: a
+    /// new tab shows its files. The terminal sessions of a tab that is no longer in the row go to
+    /// the active tab, so no session ends unasked (RC-120-04); the one the panel showed stays
+    /// the one its terminal view returns to.
     pub(crate) async fn show_tab_set(
         &self,
         panel: PanelId,
@@ -285,27 +288,35 @@ impl Engine {
         let (path, entries, archive) = self
             .list_nearest(&shown.path, shown.sort, show_hidden)
             .await?;
-        {
+        let (turned, gone, heir) = {
             let mut guard = self.state();
             let state = &mut *guard;
+            let before = state.looks(panel);
             let (live, tabs) = split(state, panel);
+            let old: Vec<TabId> = tabs.set(panel).tabs().iter().map(|tab| tab.id).collect();
+            let was_active = tabs.set(panel).active_tab().id;
             tabs.replace(panel, set);
-            tabs.set_mut(panel).active_tab_mut().path.clone_from(&path);
-            *live = tab_state(
-                live,
-                path,
-                entries,
-                (shown.sort, shown.mode),
-                show_hidden,
-                None,
-            );
+            let active = tabs.set_mut(panel).active_tab_mut();
+            active.path.clone_from(&path);
+            let (heir, view, terminal) = (active.id, active.view, active.shown);
+            let listing = (shown.sort, shown.mode);
+            *live = tab_state(live, path, entries, listing, view, show_hidden, None);
             live.set_file_filter(shown.file_filter.clone());
             live.archive = archive;
-        }
-        self.publish(EngineEvent::Panel {
-            panel,
-            change: PanelChange::Navigated,
-        });
+            let row = tabs.set(panel);
+            let gone: Vec<TabId> = old
+                .into_iter()
+                .filter(|tab| row.index_of(*tab).is_none())
+                .collect();
+            // The session the panel showed stays the one to return to when its tab went.
+            let kept = before
+                .1
+                .filter(|_| terminal.is_none() && gone.contains(&was_active));
+            state.shown[panel.index()] = terminal.or(kept);
+            (state.looks(panel) != before, gone, heir)
+        };
+        self.hand_down_sessions(&gone, heir);
+        self.tab_shown(panel, turned);
         self.columns_follow(panel, false).await;
         Ok(())
     }

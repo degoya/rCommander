@@ -71,11 +71,7 @@ impl App {
                 .into_iter()
                 .any(|panel| self.shown_terminal(panel) == Some(terminal)),
         };
-        let info = PanelId::BOTH
-            .into_iter()
-            .flat_map(|panel| self.engine.panel_terminals(panel))
-            .find(|info| info.terminal == terminal);
-        let Some(info) = info else {
+        let Some(info) = self.engine.terminal_info(terminal) else {
             return Vec::new();
         };
         let remote = info.connection_id.is_some();

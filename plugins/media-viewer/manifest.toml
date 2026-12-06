@@ -6,7 +6,7 @@ plugin_type = "viewer"
 api_version = "0.6.0"
 id = "01a1b720-fdcc-7b78-bca0-da328630ad19"
 name = "Media viewer"
-version = "0.1.0"
+version = "0.1.1"
 
 [match]
 # Audio (lofty), video (our own ISO base media and Matroska readers) and the photos whose EXIF

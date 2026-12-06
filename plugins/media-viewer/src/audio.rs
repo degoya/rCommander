@@ -1,4 +1,4 @@
-//! Audio through lofty (0.25): duration, bitrate, sample rate, channels, bit depth, the format,
+//! Audio through lofty (0.26): duration, bitrate, sample rate, channels, bit depth, the format,
 //! every tag with its common fields first, and the pictures, the front cover as artwork.
 //!
 //! lofty reads through [`SourceReader`], which fetches at most [`READ_BUDGET`] bytes in all, and
@@ -134,6 +134,8 @@ fn format_name(file_type: FileType) -> String {
         FileType::Aac => "AAC (ADTS)".to_owned(),
         FileType::Aiff => "AIFF".to_owned(),
         FileType::Ape => "Monkey's Audio (APE)".to_owned(),
+        FileType::Dff => "DSDIFF (DFF)".to_owned(),
+        FileType::Dsf => "DSD stream (DSF)".to_owned(),
         FileType::Flac => "FLAC".to_owned(),
         FileType::Mpeg => "MPEG audio (MP3)".to_owned(),
         FileType::Mp4 => "MP4 audio".to_owned(),
@@ -157,6 +159,9 @@ fn tag_name(tag_type: TagType) -> String {
         TagType::VorbisComments => "Vorbis comments".to_owned(),
         TagType::RiffInfo => "RIFF INFO".to_owned(),
         TagType::AiffText => "AIFF text".to_owned(),
+        TagType::DffText => "DFF text".to_owned(),
+        TagType::Lyrics3 => "Lyrics3".to_owned(),
+        TagType::Lyrics3v2 => "Lyrics3 v2".to_owned(),
         other => format!("{other:?}"),
     }
 }

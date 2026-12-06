@@ -5,6 +5,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-06
+
+### Changed
+
+- **A terminal belongs to its folder tab** (RC-120-04): each tab has its own view (files,
+  terminal or tree) and its own terminal sessions; a click on another tab shows that tab's files
+  or its own shell instead of keeping the panel's terminal under another tab's path bar. The
+  terminal bar and Ctrl+Shift+A list the shown tab's sessions; a new tab (Ctrl+T) and a tab
+  copied to the other panel show their files; closing a tab (also "Close all tabs") ends its
+  sessions without a question; a session that ends in a tab not shown turns only that tab to its
+  files. Ctrl+U keeps each panel's terminal, Ctrl+Shift+U moves the terminals with the tab rows;
+  `terminal.show` of a session in another tab shows that tab. Workspaces keep their panel-level
+  view and terminal (the active tab's); a tab row a workspace or an import replaces hands its
+  sessions to the panel's active tab. MCP: `terminal_list` names a session's panel through its
+  tab, `shown` is whether its tab shows it.
+- **lofty 0.26 in the media viewer** (RC-120-05): `plugins/media-viewer` (0.1.1) reads audio
+  with lofty 0.26 (and `lofty_attr` 0.14). The API the viewer uses is unchanged; MP3 files now
+  also list their Lyrics3 and Lyrics3 v2 tags, which 0.25 skipped, a FLAC's undersized comment or
+  picture block is skipped with the rest of the file read, and an ADTS frame shorter than its
+  header no longer loops until the plugin's fuel runs out. DSF and DFF get names should a file of
+  another extension hold one.
+- Dependencies before 0.31.0, all semver-compatible (`cargo update`, 4 packages): `russh` 0.66.1,
+  `async-process` 2.6.0, `async-signal` 0.2.15 and `memchr` 2.8.4; the russh patch is verified
+  against the live servers (RC-110-69).
+
 ## [0.30.0] - 2026-12-05
 
 ### Added

@@ -225,6 +225,58 @@ mod with_a_shell {
         );
     }
 
+    /// RC-120-04, the owner's report: a click on another folder tab shows that tab's files,
+    /// a click back shows the first tab's shell again - the window is asked to show it.
+    #[tokio::test]
+    async fn a_click_on_another_tab_switches_the_panel_body() {
+        let root = root();
+        let mut harness = Harness::headless(root.path()).await;
+        let first = harness.app.engine().tabs(PanelId::Left)[0].id;
+        let shell = open_sh(&mut harness, PanelId::Left).await;
+        assert_eq!(view(&harness, PanelId::Left), PanelView::Terminal);
+        harness
+            .app
+            .engine()
+            .clone()
+            .dispatch(Command::OpenTab(rc_engine::OpenTabRequest::default()))
+            .await
+            .expect("a new tab");
+        harness.settle().await;
+        assert_eq!(view(&harness, PanelId::Left), PanelView::Files);
+        let second = harness.app.engine().tabs(PanelId::Left)[1].id;
+
+        let shown_before = harness.terminals_shown.len();
+        harness
+            .send(Message::Tabs(crate::app::tabs::TabsMessage::Select(
+                PanelId::Left,
+                first,
+            )))
+            .await;
+        assert_eq!(view(&harness, PanelId::Left), PanelView::Terminal);
+        assert_eq!(harness.app.shown_terminal(PanelId::Left), Some(shell));
+        assert!(
+            harness.terminals_shown[shown_before..].contains(&PanelId::Left),
+            "the window shows the tab's terminal"
+        );
+
+        harness
+            .send(Message::Tabs(crate::app::tabs::TabsMessage::Select(
+                PanelId::Left,
+                second,
+            )))
+            .await;
+        assert_eq!(view(&harness, PanelId::Left), PanelView::Files);
+        assert_eq!(harness.app.shown_terminal(PanelId::Left), None);
+        assert!(
+            harness
+                .app
+                .engine()
+                .panel_terminals(PanelId::Left)
+                .is_empty(),
+            "the second tab has no session"
+        );
+    }
+
     #[tokio::test]
     async fn two_terminals_in_a_panel_switch_and_close_one_by_one() {
         let root = root();

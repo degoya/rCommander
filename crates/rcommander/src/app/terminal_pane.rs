@@ -222,7 +222,8 @@ impl App {
         None
     }
 
-    /// A session changed: an ended one is closed, its exit code in its panel's status line; a
+    /// A session changed: an ended one is closed, its exit code in its panel's status line when
+    /// it belongs to the tab the panel shows (RC-120-04: another tab's ends without a word); a
     /// closed one loses its widget.
     pub(super) fn terminal_changed(
         &mut self,
@@ -232,22 +233,23 @@ impl App {
         match change {
             TerminalChange::Exited => {
                 self.forget(terminal);
-                let ended = PanelId::BOTH.into_iter().find_map(|panel| {
-                    self.engine
-                        .panel_terminals(panel)
-                        .into_iter()
-                        .find(|info| info.terminal == terminal)
-                        .map(|info| (panel, info.state))
-                });
-                let Some((panel, state)) = ended else {
+                let Some(info) = self.engine.terminal_info(terminal) else {
                     return Vec::new();
                 };
-                self.pane_mut(panel).error = Some(match state {
-                    SessionState::Exited { code: Some(code) } => {
-                        t!("terminal.exited", code = code)
-                    }
-                    _ => t!("terminal.ended").to_owned(),
-                });
+                let panel = info.panel;
+                let in_view = self
+                    .engine
+                    .panel_terminals(panel)
+                    .iter()
+                    .any(|shown| shown.terminal == terminal);
+                if in_view {
+                    self.pane_mut(panel).error = Some(match info.state {
+                        SessionState::Exited { code: Some(code) } => {
+                            t!("terminal.exited", code = code)
+                        }
+                        _ => t!("terminal.ended").to_owned(),
+                    });
+                }
                 vec![Effect::Dispatch(
                     panel,
                     vec![Command::CloseTerminal { terminal }],
@@ -309,10 +311,9 @@ impl App {
     /// A login script began a step or ended: the status line says so, and a run that did not
     /// get through says it in the terminal too.
     fn login_script_changed(&mut self, terminal: TermId) {
-        let run = PanelId::BOTH
-            .into_iter()
-            .flat_map(|panel| self.engine.panel_terminals(panel))
-            .find(|info| info.terminal == terminal)
+        let run = self
+            .engine
+            .terminal_info(terminal)
             .and_then(|info| info.login_script);
         let Some(run) = run else {
             return;

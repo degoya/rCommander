@@ -70,9 +70,16 @@ impl Engine {
     }
 
     /// `tabs.close_all`: every tab of the panel but the active one, the locked ones only with
-    /// `include_locked`. The panel keeps showing what it shows.
-    pub(crate) fn close_all_tabs(&self, panel: Option<PanelId>, include_locked: bool) -> Outcome {
+    /// `include_locked`, and their terminal sessions (RC-120-04). The panel keeps showing what
+    /// it shows.
+    pub(crate) async fn close_all_tabs(
+        &self,
+        panel: Option<PanelId>,
+        include_locked: bool,
+    ) -> Outcome {
         let id = self.resolve(panel);
+        let closing = self.state().tabs.closing_all(id, include_locked);
+        self.end_tab_sessions(&closing).await;
         let closed = self.state().tabs.close_all(id, include_locked);
         if closed > 0 {
             self.publish(EngineEvent::Panel {

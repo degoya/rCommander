@@ -95,6 +95,15 @@ fn a_cancel_ends_the_read() {
 }
 
 #[test]
+fn the_formats_and_tags_new_in_lofty_0_26_have_names() {
+    assert_eq!(format_name(FileType::Dsf), "DSD stream (DSF)");
+    assert_eq!(format_name(FileType::Dff), "DSDIFF (DFF)");
+    assert_eq!(tag_name(TagType::Lyrics3), "Lyrics3");
+    assert_eq!(tag_name(TagType::Lyrics3v2), "Lyrics3 v2");
+    assert_eq!(tag_name(TagType::DffText), "DFF text");
+}
+
+#[test]
 fn keys_read_as_words() {
     assert_eq!(key_label(ItemKey::EncoderSoftware), "Encoder software");
     assert_eq!(split_words("CoverFront"), "Cover front");

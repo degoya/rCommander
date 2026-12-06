@@ -46,8 +46,8 @@ impl Engine {
         {
             let mut guard = self.state();
             let state = &mut *guard;
+            state.sync_tab(panel);
             let (live, all) = split(state, panel);
-            all.sync(panel, live);
             for (path, locked) in tabs {
                 let mut tab = all.new_tab(path, live.sort, live.mode);
                 tab.locked = locked;

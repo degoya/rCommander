@@ -1,5 +1,5 @@
 //! Small files built byte by byte for the tests: an MP3 with an ID3v2.4 tag, a FLAC with tags and
-//! a picture, and TIFFs with EXIF and GPS in either byte order. Each is the least lofty 0.25 and
+//! a picture, and TIFFs with EXIF and GPS in either byte order. Each is the least lofty 0.26 and
 //! kamadak-exif 0.6 accept; the MP4, M4A and Matroska builders are in `fixtures_video.rs`.
 
 /// The eight bytes of the PNG signature and a few more: what a cover starts with.

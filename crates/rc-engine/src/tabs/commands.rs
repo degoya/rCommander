@@ -14,7 +14,8 @@ use super::{
 };
 use crate::{
     ArchiveInfo, Engine, EngineError, EngineEvent, ListMode, Outcome, PanelChange, PanelId,
-    PanelState, SortOrder, State, commands::resolve_path, drives::drive_key, state::list_sorted,
+    PanelState, PanelView, SortOrder, State, commands::resolve_path, drives::drive_key,
+    state::list_sorted,
 };
 
 /// The panel `id` and the tabs, borrowed apart.
@@ -26,19 +27,36 @@ pub(super) fn split(state: &mut State, id: PanelId) -> (&mut PanelState, &mut Ta
     (panel, &mut state.tabs)
 }
 
-/// The state of a panel that shows `path` in another tab: view and remembered selection stay
-/// the panel's, sort and mode are the tab's (`entries` are listed in `sort` order), the cursor
-/// returns to `cursor` when that entry is still there.
+impl State {
+    /// Copies the live state of panel `id` into its active tab: its folder, list, view and the
+    /// terminal session it shows (RC-120-04).
+    pub(crate) fn sync_tab(&mut self, id: PanelId) {
+        let shown = self.shown[id.index()];
+        let (panel, tabs) = split(self, id);
+        tabs.sync(id, panel, shown);
+    }
+
+    /// What panel `id` shows: its view and the session of its terminal view.
+    pub(crate) fn looks(&self, id: PanelId) -> (PanelView, Option<rc_term::TermId>) {
+        (self.panel(id).view, self.shown[id.index()])
+    }
+}
+
+/// The state of a panel that shows `path` in another tab: the remembered selection stays the
+/// panel's; sort, mode and `view` are the tab's (`entries` are listed in `sort` order; each tab
+/// shows its own files or terminal, RC-120-04), the cursor returns to `cursor` when that entry
+/// is still there.
 pub(super) fn tab_state(
     previous: &PanelState,
     path: VfsPath,
     entries: Vec<Entry>,
     (sort, mode): (SortOrder, ListMode),
+    view: PanelView,
     show_hidden: bool,
     cursor: Option<&str>,
 ) -> PanelState {
     let mut next = PanelState::showing(path, entries);
-    next.view = previous.view;
+    next.view = view;
     next.sort = sort;
     next.mode = mode;
     next.show_hidden = show_hidden;
@@ -101,7 +119,8 @@ impl Engine {
     }
 
     /// Panel `id` shows `path` in a new tab after its active one, with the active tab's sort
-    /// and mode. A locked tab sends every new folder here.
+    /// and mode, on its files: a terminal stays with the tab it belongs to (RC-120-04). A locked
+    /// tab sends every new folder here.
     pub(crate) async fn open_tab_at(
         &self,
         id: PanelId,
@@ -121,33 +140,59 @@ impl Engine {
         let entries = list_sorted(&vfs, &path, sort, show_hidden).await?;
         let archive = self.archive_info(&path).await;
         let drive = drive_key(&path, &self.inner.drives.roots());
-        {
+        let turned = {
             let mut guard = self.state();
             let state = &mut *guard;
             if let Some(drive) = drive {
                 state.last_shown.insert(drive.clone(), path.clone());
                 state.last_dirs[id.index()].insert(drive, path.clone());
             }
+            state.sync_tab(id);
+            let before = state.looks(id);
             let (panel, tabs) = split(state, id);
-            tabs.sync(id, panel);
             let mut tab = tabs.new_tab(path.clone(), sort, mode);
             // A new tab shows the files the panel shows (RC-100-92).
             tab.file_filter.clone_from(&files);
             tabs.insert_active(id, tab);
-            *panel = tab_state(panel, path, entries, (sort, mode), show_hidden, None);
+            let listing = (sort, mode);
+            *panel = tab_state(
+                panel,
+                path,
+                entries,
+                listing,
+                PanelView::Files,
+                show_hidden,
+                None,
+            );
             panel.set_file_filter(files);
             panel.archive = archive;
-        }
-        self.publish(EngineEvent::Panel {
-            panel: id,
-            change: PanelChange::Navigated,
-        });
+            state.shown[id.index()] = None;
+            state.looks(id) != before
+        };
+        self.tab_shown(id, turned);
         self.columns_follow(id, false).await;
         Ok(self.tabs_outcome(id))
     }
 
+    /// Panel `id` shows another tab: announced as navigated and, when the tab shows another
+    /// view or terminal session (`turned`), as a new view too, so the window shows the tab's
+    /// terminal or its files (RC-120-04).
+    pub(super) fn tab_shown(&self, id: PanelId, turned: bool) {
+        self.publish(EngineEvent::Panel {
+            panel: id,
+            change: PanelChange::Navigated,
+        });
+        if turned {
+            self.publish(EngineEvent::Panel {
+                panel: id,
+                change: PanelChange::View,
+            });
+        }
+    }
+
     /// `tabs.select`: the panel shows tab `tab`, in its folder or, when that is gone, the
-    /// nearest folder above it that is still there.
+    /// nearest folder above it that is still there - its files or its own terminal, as the tab
+    /// was left (RC-120-04). A tab switch sends no shell anywhere: each stays where it is.
     pub(crate) async fn select_tab(
         &self,
         panel: Option<PanelId>,
@@ -170,15 +215,17 @@ impl Engine {
         let (path, entries, archive) = self
             .list_nearest(&target.path, target.sort, show_hidden)
             .await?;
-        {
+        let turned = {
             let mut guard = self.state();
             let state = &mut *guard;
-            let (panel, tabs) = split(state, id);
-            let index = tabs
+            let index = state
+                .tabs
                 .set(id)
                 .index_of(tab)
                 .ok_or(TabsError::TabNotFound { tab })?;
-            tabs.sync(id, panel);
+            state.sync_tab(id);
+            let before = state.looks(id);
+            let (panel, tabs) = split(state, id);
             tabs.activate(id, index);
             if path != target.path {
                 tabs.visited(id, &path);
@@ -188,21 +235,22 @@ impl Engine {
             let listing = (shown.sort, shown.mode);
             let cursor = shown.cursor.take();
             let files = shown.file_filter.clone();
+            let (view, terminal) = (shown.view, shown.shown);
             *panel = tab_state(
                 panel,
                 path,
                 entries,
                 listing,
+                view,
                 show_hidden,
                 cursor.as_deref(),
             );
             panel.set_file_filter(files);
             panel.archive = archive;
-        }
-        self.publish(EngineEvent::Panel {
-            panel: id,
-            change: PanelChange::Navigated,
-        });
+            state.shown[id.index()] = terminal;
+            state.looks(id) != before
+        };
+        self.tab_shown(id, turned);
         self.columns_follow(id, false).await;
         Ok(self.tabs_outcome(id))
     }
@@ -225,7 +273,8 @@ impl Engine {
     }
 
     /// `tabs.close`: the last tab of a panel stays. Closing the active tab shows its right
-    /// neighbour, or its left one at the end.
+    /// neighbour, or its left one at the end. The tab's terminal sessions end with it, without a
+    /// question (owner, 2026-12-06, RC-120-04).
     pub(crate) async fn close_tab(&self, request: TabRequest) -> Result<Outcome, EngineError> {
         let id = self.resolve(request.panel);
         let (closing, neighbour) = {
@@ -251,6 +300,7 @@ impl Engine {
         if let Some(neighbour) = neighbour {
             self.select_tab(Some(id), neighbour).await?;
         }
+        self.end_tab_sessions(&[closing]).await;
         {
             let mut state = self.state();
             let index = state
@@ -287,16 +337,16 @@ impl Engine {
         Ok(self.tabs_outcome(id))
     }
 
-    /// `tabs.copy_to_other`: a copy of the tab, unlocked, after the other panel's last tab; the
-    /// other panel keeps showing its own.
+    /// `tabs.copy_to_other`: a copy of the tab, unlocked and on its files, after the other
+    /// panel's last tab; the other panel keeps showing its own.
     pub(crate) fn copy_tab_to_other(&self, request: TabRequest) -> Result<Outcome, EngineError> {
         let id = self.resolve(request.panel);
         let other = id.other();
         {
             let mut guard = self.state();
             let state = &mut *guard;
-            let (panel, tabs) = split(state, id);
-            tabs.sync(id, panel);
+            state.sync_tab(id);
+            let tabs = &mut state.tabs;
             let set = tabs.set(id);
             let index = match request.tab {
                 Some(tab) => set.index_of(tab).ok_or(TabsError::TabNotFound { tab })?,
@@ -366,3 +416,7 @@ impl Engine {
 #[cfg(test)]
 #[path = "commands_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "commands_terminal_tests.rs"]
+mod terminal_tests;

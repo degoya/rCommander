@@ -78,10 +78,61 @@ fn sync_copies_the_live_state_into_the_active_tab() {
     let mut tabs = tabs();
     let mut live = state("/elsewhere");
     live.mode = ListMode::Brief;
-    tabs.sync(PanelId::Left, &live);
+    live.view = PanelView::Terminal;
+    tabs.sync(PanelId::Left, &live, Some(TermId(7)));
     let tab = tabs.set(PanelId::Left).active_tab();
     assert_eq!(tab.path, VfsPath::local("/elsewhere"));
     assert_eq!(tab.mode, ListMode::Brief);
+    // RC-120-04: the view and the shown session are the tab's too.
+    assert_eq!(tab.view, PanelView::Terminal);
+    assert_eq!(tab.shown, Some(TermId(7)));
+}
+
+/// RC-120-04: a copied tab shows its files; the terminal stays with the tab copied.
+#[test]
+fn a_copy_shows_files() {
+    let mut tabs = tabs();
+    let mut live = state("/left");
+    live.view = PanelView::Terminal;
+    tabs.sync(PanelId::Left, &live, Some(TermId(7)));
+    let source = tabs.set(PanelId::Left).active_tab().clone();
+    let copy = tabs.copy_tab(&source);
+    assert_eq!((copy.view, copy.shown), (PanelView::Files, None));
+}
+
+/// RC-120-04: a tab row read back keeps the ids of the panel's own tabs, so their terminal
+/// sessions stay theirs; every other tab gets a new id. A tab's panel is found by its id.
+#[test]
+fn a_replaced_row_keeps_the_panels_own_ids() {
+    let mut tabs = tabs();
+    let own = tabs.set(PanelId::Left).active_tab().clone();
+    let other = tabs.set(PanelId::Right).active_tab().clone();
+    let set = TabSet::from_tabs(vec![own, other], 0).expect("two tabs");
+    tabs.replace(PanelId::Left, set);
+    assert_eq!(
+        ids(&tabs, PanelId::Left),
+        [1, 3],
+        "the right panel's id is not taken"
+    );
+    assert_eq!(tabs.panel_of(TabId(1)), Some(PanelId::Left));
+    assert_eq!(tabs.panel_of(TabId(2)), Some(PanelId::Right));
+    assert_eq!(tabs.panel_of(TabId(9)), None);
+}
+
+/// `closing_all` names the tabs `close_all` closes: not the active one, a locked one only when
+/// asked.
+#[test]
+fn closing_all_names_the_tabs_close_all_closes() {
+    let mut tabs = tabs();
+    for path in ["/a", "/b"] {
+        let tab = tabs.new_tab(VfsPath::local(path), SortOrder::default(), ListMode::Full);
+        tabs.push(PanelId::Left, tab);
+    }
+    tabs.set_mut(PanelId::Left).tabs_mut()[1].locked = true;
+    assert_eq!(tabs.closing_all(PanelId::Left, false), [TabId(4)]);
+    assert_eq!(tabs.closing_all(PanelId::Left, true), [TabId(3), TabId(4)]);
+    assert_eq!(tabs.close_all(PanelId::Left, false), 1);
+    assert_eq!(ids(&tabs, PanelId::Left), [1, 3]);
 }
 
 #[test]

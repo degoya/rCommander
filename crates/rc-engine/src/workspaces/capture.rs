@@ -87,11 +87,7 @@ impl Engine {
             let mut guard = self.state();
             let state = &mut *guard;
             let panels = PanelId::BOTH.map(|panel| {
-                let live = match panel {
-                    PanelId::Left => &state.left,
-                    PanelId::Right => &state.right,
-                };
-                state.tabs.sync(panel, live);
+                state.sync_tab(panel);
                 let set = state.tabs.set(panel);
                 let mut tabs = Vec::new();
                 let mut active_tab = 0;
@@ -116,7 +112,7 @@ impl Engine {
                 PanelNow {
                     tabs,
                     active_tab,
-                    view: live.view,
+                    view: state.panel(panel).view,
                 }
             });
             (panels, state.active)

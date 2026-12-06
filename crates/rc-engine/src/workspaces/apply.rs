@@ -60,6 +60,9 @@ fn new_tab(tab: &TabSpec, (sort, mode): (SortOrder, ListMode)) -> Tab {
             .as_deref()
             .and_then(|title| crate::tabs::checked_title(title).ok().flatten()),
         file_filter: crate::FileFilter::All,
+        // A workspace's view is the panel's (`apply_view`): a tab starts on its files.
+        view: crate::PanelView::Files,
+        shown: None,
     }
 }
 
@@ -227,11 +230,7 @@ impl Engine {
         }
         let mut guard = self.state();
         let state = &mut *guard;
-        let live = match panel {
-            PanelId::Left => &state.left,
-            PanelId::Right => &state.right,
-        };
-        state.tabs.sync(panel, live);
+        state.sync_tab(panel);
         state
             .tabs
             .set(panel)

@@ -2,7 +2,7 @@
 name = "rc-plugin-media-viewer"
 description = "rCommander's bundled media viewer plugin: duration, codecs and tags of audio and video files, and the EXIF of TIFF, HEIC and camera raw photos"
 # The plugin's own version (manifest.toml, CHANGES.md), not the workspace's.
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 # Plugins are MIT, as rDownloader's (docs/plugins.md, "SDK").
@@ -10,13 +10,13 @@ license = "MIT"
 publish = false
 
 # lofty reads the audio formats and their tags (MIT/Apache-2.0, pure Rust; its default feature,
-# ID3v2 frame decompression through flate2, stays on: 0.25.5 does not build without it);
+# ID3v2 frame decompression through flate2, stays on: a compressed ID3v2 frame reads only with it);
 # the video containers (ISO-BMFF, Matroska) have readers of their own here; kamadak-exif reads the
 # EXIF of TIFF, HEIC and raw files. The guest binding (src/guest.rs) needs wit-bindgen on wasm32
 # only, against `crates/rc-plugin-api/wit`.
 [dependencies]
 kamadak-exif.workspace = true
-lofty = "0.25"
+lofty = "0.26"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen.workspace = true

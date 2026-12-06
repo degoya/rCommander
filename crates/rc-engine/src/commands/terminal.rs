@@ -1,6 +1,7 @@
 //! The `terminal.*` commands: local, WSL and SSH shells in sessions the engine owns, each
-//! belonging to a panel. Which session a panel shows is `terminal_view.rs`; the SSH shells and
-//! their login scripts are `ssh_terminal.rs` and `ssh_login.rs` (RC-060-03).
+//! belonging to a folder tab (`terminal_owner.rs`, RC-120-04). Which session a panel shows is
+//! `terminal_view.rs`; the SSH shells and their login scripts are `ssh_terminal.rs` and
+//! `ssh_login.rs` (RC-060-03).
 
 use std::{
     collections::BTreeMap,
@@ -21,21 +22,22 @@ use super::{
     panel::resolve_path,
     ssh_login::{LoginRunCell, LoginScriptRun},
     ssh_terminal::{server_path, ssh_connection_of},
+    terminal_owner::Owner,
 };
 use crate::recover::LockOrRecover as _;
 use crate::recover::LogPanic as _;
 use crate::{
-    ConnectionId, Engine, EngineError, EngineEvent, Outcome, PanelId, PanelView, TerminalChange,
+    ConnectionId, Engine, EngineError, EngineEvent, Outcome, PanelId, TabId, TerminalChange,
     settings::{END_PROGRAMS_KEY, INTEGRATION_KEY},
 };
 
 /// How long `terminal.close` waits for the program to end before it answers anyway.
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
-/// A session and the panel it belongs to.
+/// A session and the folder tab it belongs to.
 pub(crate) struct Terminal {
     pub(super) session: Arc<TermSession>,
-    pub(super) panel: PanelId,
+    pub(super) tab: TabId,
     /// What a shell on an SSH server has besides.
     pub(super) remote: Option<Remote>,
     /// The clipboard images pasted as paths (`terminal_image.rs`), removed when it goes.
@@ -52,7 +54,7 @@ pub(crate) struct Remote {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalInfo {
     pub terminal: TermId,
-    /// The panel that shows it.
+    /// The panel of the folder tab it belongs to (RC-120-04).
     pub panel: PanelId,
     pub title: String,
     /// The shell id it runs (`terminal.list` names them).
@@ -72,18 +74,20 @@ pub struct TerminalInfo {
     /// WSL shell starts in its home and not in the folder (`terminal.wsl.home_*`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
-    /// Whether it is the session its panel shows in its terminal view (or will show again when
-    /// the panel turns from its files back to its terminal).
+    /// Whether it is the session its tab shows in its terminal view (or will show again when the
+    /// tab turns from its files back to its terminal, or is shown again; RC-120-04).
     pub shown: bool,
 }
 
 impl TerminalInfo {
-    fn of(entry: &Terminal, shown: bool) -> Self {
+    /// `entry` as its tab `owner` holds it; a session whose tab is gone - only while the tab's
+    /// close ends it - counts as the left panel's, not shown.
+    fn of(entry: &Terminal, owner: Option<Owner>) -> Self {
         let info = entry.session.info();
         let remote = entry.remote.as_ref();
         Self {
             terminal: info.id,
-            panel: entry.panel,
+            panel: owner.map_or(PanelId::Left, |owner| owner.panel),
             title: info.title,
             shell: info.shell,
             cwd: info.cwd,
@@ -93,7 +97,7 @@ impl TerminalInfo {
             connection_id: remote.map(|remote| remote.connection),
             login_script: remote.and_then(|remote| remote.login.get()),
             notice: None,
-            shown,
+            shown: owner.is_some_and(|owner| owner.shown == Some(info.id)),
         }
     }
 }
@@ -292,7 +296,7 @@ impl Engine {
         }
     }
 
-    /// Keeps a started session for `panel` and announces it.
+    /// Keeps a started session for the tab `panel` shows, shows it there and announces it.
     pub(super) fn adopt(
         &self,
         session: Arc<TermSession>,
@@ -302,35 +306,38 @@ impl Engine {
     ) -> Outcome {
         self.watch_terminal(&session);
         let terminal = session.id();
+        let tab = self.active_tab_of(panel);
         let entry = Terminal {
             session: Arc::clone(&session),
-            panel,
+            tab,
             remote,
             images: Vec::new(),
         };
-        let info = TerminalInfo::of(&entry, false);
+        let info = TerminalInfo::of(&entry, None);
         self.terminals().insert(terminal, entry);
         self.publish_terminal(terminal, TerminalChange::Opened);
-        self.set_view(panel, PanelView::Terminal, Some(terminal));
+        self.show_in_tab(tab, terminal);
         if session.state().is_exited() {
             // It ended before the watcher could find it in the list.
             self.terminal_ended(terminal);
         }
+        let owner = self.state().owner(tab);
         Outcome::Terminal(TerminalInfo {
             notice,
             state: session.state(),
-            shown: self.shown_terminal(panel) == Some(terminal),
+            panel: owner.map_or(panel, |owner| owner.panel),
+            shown: owner.is_some_and(|owner| owner.shown == Some(terminal)),
             ..info
         })
     }
 
-    /// `terminal.close`: ends the program, waits a moment for it, forgets the session. A panel
+    /// `terminal.close`: ends the program, waits a moment for it, forgets the session. A tab
     /// that showed it shows its next running session, or its files.
     pub(crate) async fn close_terminal(&self, terminal: TermId) -> Result<Outcome, EngineError> {
         let removed = self.terminals().remove(&terminal);
         let mut entry = removed.ok_or(TermError::NotFound(terminal))?;
         self.remove_images(std::mem::take(&mut entry.images));
-        self.session_gone(terminal, entry.panel);
+        self.session_gone(terminal, entry.tab);
         entry.session.shutdown();
         if tokio::time::timeout(CLOSE_WAIT, entry.session.wait_exit())
             .await
@@ -338,7 +345,10 @@ impl Engine {
         {
             tracing::warn!(%terminal, "the terminal's program did not end in time");
         }
-        let info = TerminalInfo::of(&entry, false);
+        let info = TerminalInfo {
+            shown: false,
+            ..TerminalInfo::of(&entry, self.state().owner(entry.tab))
+        };
         self.publish_terminal(terminal, TerminalChange::Closed);
         Ok(Outcome::Terminal(info))
     }
@@ -388,28 +398,33 @@ impl Engine {
         Outcome::Terminals { terminals, shells }
     }
 
-    /// The sessions of the panels `wanted` accepts, oldest first.
-    pub(super) fn infos(&self, wanted: impl Fn(PanelId) -> bool) -> Vec<TerminalInfo> {
+    /// The sessions of the tabs `wanted` accepts, oldest first.
+    pub(super) fn infos(&self, wanted: impl Fn(&Owner) -> bool) -> Vec<TerminalInfo> {
         // Read first: the state and the sessions are never locked together.
-        let shown = self.state().shown;
+        let owners = self.state().owners();
         self.terminals()
             .values()
-            .filter(|entry| wanted(entry.panel))
-            .map(|entry| {
-                let terminal = entry.session.id();
-                let shown = shown[entry.panel.index()] == Some(terminal);
-                TerminalInfo::of(entry, shown)
+            .filter_map(|entry| {
+                let owner = owners.get(&entry.tab)?;
+                wanted(owner).then(|| TerminalInfo::of(entry, Some(*owner)))
             })
             .collect()
     }
 
-    /// A session as commands answer it.
-    fn info(&self, terminal: TermId) -> Result<TerminalInfo, EngineError> {
+    /// A session as commands answer it, any tab's (RC-120-04: the window finds an ended
+    /// session of a tab it does not show).
+    #[must_use]
+    pub fn terminal_info(&self, terminal: TermId) -> Option<TerminalInfo> {
         // Read first: the state and the sessions are never locked together.
-        let shown = self.state().shown;
+        let owners = self.state().owners();
         self.terminals()
             .get(&terminal)
-            .map(|entry| TerminalInfo::of(entry, shown[entry.panel.index()] == Some(terminal)))
+            .map(|entry| TerminalInfo::of(entry, owners.get(&entry.tab).copied()))
+    }
+
+    /// A session as commands answer it.
+    fn info(&self, terminal: TermId) -> Result<TerminalInfo, EngineError> {
+        self.terminal_info(terminal)
             .ok_or_else(|| TermError::NotFound(terminal).into())
     }
 
@@ -417,13 +432,14 @@ impl Engine {
         self.inner.terminals.lock_or_recover("terminal.terminals")
     }
 
+    /// A session and the tab it belongs to.
     pub(super) fn terminal(
         &self,
         terminal: TermId,
-    ) -> Result<(Arc<TermSession>, PanelId), EngineError> {
+    ) -> Result<(Arc<TermSession>, TabId), EngineError> {
         self.terminals()
             .get(&terminal)
-            .map(|entry| (Arc::clone(&entry.session), entry.panel))
+            .map(|entry| (Arc::clone(&entry.session), entry.tab))
             .ok_or_else(|| TermError::NotFound(terminal).into())
     }
 

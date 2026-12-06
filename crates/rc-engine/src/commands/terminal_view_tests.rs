@@ -254,6 +254,69 @@ mod with_a_shell {
         assert_eq!(engine.panel_terminals(panel).len(), 1, "no second shell");
     }
 
+    /// RC-120-04: the terminal bar of a panel lists the sessions of the tab it shows; `exit` in
+    /// the shell of a tab the panel does not show turns only that tab to its files - the panel
+    /// keeps showing its own terminal, nothing is announced for it.
+    #[tokio::test]
+    async fn an_exit_in_a_tab_not_shown_resets_only_that_tab() {
+        let (_root, engine) = engine().await;
+        let panel = PanelId::Left;
+        let first = engine.state().active_tab(panel);
+        let hidden = open_sh(&engine, panel).await;
+        engine
+            .dispatch(Command::OpenTab(crate::OpenTabRequest::default()))
+            .await
+            .expect("a new tab");
+        let shown = open_sh(&engine, panel).await;
+        let listed: Vec<TermId> = engine
+            .panel_terminals(panel)
+            .iter()
+            .map(|info| info.terminal)
+            .collect();
+        assert_eq!(listed, [shown], "only the shown tab's session");
+
+        let mut events = engine.subscribe();
+        engine
+            .dispatch(Command::SendInput {
+                terminal: hidden,
+                text: "exit\r".into(),
+            })
+            .await
+            .expect("input");
+        let kept = || {
+            let state = engine.state();
+            let tab = &state.tabs.set(panel).tabs()[0];
+            (tab.view, tab.shown)
+        };
+        for _ in 0..1000 {
+            if kept() == (PanelView::Files, None) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(kept(), (PanelView::Files, None), "the hidden tab's files");
+        assert_eq!(engine.panel(panel).view, PanelView::Terminal);
+        assert_eq!(engine.shown_terminal(panel), Some(shown));
+        let turned = EngineEvent::Panel {
+            panel,
+            change: PanelChange::View,
+        };
+        assert!(
+            !announced(&mut events).contains(&turned),
+            "the panel did not change"
+        );
+
+        engine
+            .dispatch(Command::SelectTab(crate::SelectTabRequest {
+                panel: Some(panel),
+                tab: first,
+            }))
+            .await
+            .expect("the first tab");
+        assert_eq!(engine.panel(panel).view, PanelView::Files);
+        assert_eq!(engine.shown_terminal(panel), None);
+    }
+
     /// The view changes and the window's requests announced so far; a session's own events
     /// (its folder, its follow status) are left out.
     fn announced(events: &mut tokio::sync::broadcast::Receiver<EngineEvent>) -> Vec<EngineEvent> {

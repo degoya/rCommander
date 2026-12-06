@@ -12,7 +12,7 @@ nothing. Three views of one document, switched like the viewer's own modes:
 
 | Files | Read by | Facts |
 | --- | --- | --- |
-| `mp3`, `flac`, `ogg`, `opus`, `m4a`, `wav`, `aiff`, `aif`, `ape`, `wv`, `aac` | lofty 0.25 | format, duration, bitrate, sample rate, channels, bit depth; every tag (title, artist, album, album artist, date, track, genre, comment first, then the rest); the pictures; for `m4a` the tracks' codecs |
+| `mp3`, `flac`, `ogg`, `opus`, `m4a`, `wav`, `aiff`, `aif`, `ape`, `wv`, `aac` | lofty 0.26 | format, duration, bitrate, sample rate, channels, bit depth; every tag (title, artist, album, album artist, date, track, genre, comment first, then the rest); the pictures; for `m4a` the tracks' codecs |
 | `mp4`, `m4v`, `mov`, `3gp` | our own ISO base media reader | container, duration; per track kind, codec, resolution or channels and sample rate, duration, language; iTunes and QuickTime tags (a phone's make, model, location); the cover |
 | `mkv`, `webm` | our own Matroska reader | container, duration, title, applications; per track kind, codec, name, resolution or sample rate and channels, language |
 | `tif`, `tiff`, `dng`, `cr2`, `nef`, `arw`, `heic`, `heif` | kamadak-exif 0.6 | make, model, lens, time taken, exposure, f-number, ISO, focal length, dimensions, orientation, GPS position in decimal degrees, then every field |

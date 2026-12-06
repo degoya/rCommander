@@ -2,7 +2,9 @@
 //! `secret_sources` table (migration 0017, RC-100-34).
 //!
 //! Only the reference is stored - the source (`plugin:<id>` or `wincred`), the entry's id in it
-//! and a label to show - never a value. Which source answers and how is the engine's.
+//! and a label to show - never a value. Which source answers and how is the engine's. A
+//! reference of kind `totp_seed` (migration 0034, RC-060-08) names the entry whose current
+//! one-time code a password manager makes; only a plugin source holds one.
 
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;

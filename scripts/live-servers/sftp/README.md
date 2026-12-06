@@ -5,7 +5,9 @@ SFTP panel, copies in both directions and between servers, resume after a droppe
 and after a restart, the `sudo -i` login script, `ssh.exec`, a locked vault; vim and htop in
 the SSH terminal through `terminal.send_input`/`read_screen` (RC-060-03), keepalive and
 reconnect after a hang and a restart (RC-060-01), a folder of 100 000 entries (RC-060-02; its times and memory for `docs/performance.md`), and
-servers paused, killed or stopped mid-listing, mid-upload and mid-terminal (RC-080-04). Beside
+servers paused, killed or stopped mid-listing, mid-upload and mid-terminal (RC-080-04), a file
+opened with F4, saved in its copy and uploaded again - its mode kept, a link to it still a link
+(RC-110-01). Beside
 them `crates/rcommander/tests/live_mcp.rs` starts the binary as `rcommander mcp`, headless, with a
 data folder of its own: the connection tree, a listing of the server, a copy up and one down byte
 for byte, `ssh_exec` refused without a person and run with a confirmation code, a server whose

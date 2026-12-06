@@ -54,6 +54,7 @@ impl App {
             || (self.user_commands.window.is_some() && self.has_keys(DialogWindow::Commands))
             || (self.button_bar.window.is_some() && self.has_keys(DialogWindow::ButtonBar))
             || self.user_commands.ask.is_some()
+            || self.vault_password.is_some()
             || (self.associations.is_some() && self.has_keys(DialogWindow::Associations))
             || self.ssh_exec_has_keys()
             || self.login_scripts_have_keys()

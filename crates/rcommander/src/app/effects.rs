@@ -92,6 +92,9 @@ impl App {
             Effect::Tree(call) => {
                 Task::perform(call.run(self.engine.clone()), std::convert::identity)
             }
+            Effect::VaultPassword(change) => {
+                Task::perform(change.run(self.engine.clone()), std::convert::identity)
+            }
         }
     }
 

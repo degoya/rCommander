@@ -127,7 +127,7 @@
   { "command": "terminal.read_screen", "shown": "the terminal itself; MCP reads it as text" },
   { "command": "terminal.send_input", "omitted": "no key needed: typing in a terminal goes to its shell directly" },
   { "command": "terminal.show", "via": "window:tab_list", "how": "a session of the list of the terminal's sessions (Ctrl+Shift+A in a terminal); Ctrl+Ö shows the panel's terminal" },
-  { "command": "vault.change_password", "omitted": "no dialog to change the master password yet, a feature of its own; GUI only, so MCP cannot run it either" },
+  { "command": "vault.change_password", "via": "window:settings", "how": "the settings' Vault page: Change master password..., and the command palette's row Change the master password, both while a master password is set; GUI only, so MCP cannot run it" },
   { "command": "vault.create", "asked": "the question for a master password when the first secret is stored" },
   { "command": "vault.lock", "palette": true },
   { "command": "vault.remove", "asked": "the offer to remove the vault once the last stored secret is gone" },

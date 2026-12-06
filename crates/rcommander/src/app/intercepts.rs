@@ -49,6 +49,10 @@ impl App {
         if let Some(effects) = self.ask_intercept(message) {
             return Some(effects);
         }
+        // Changing the master password, over the settings too (RC-080-68).
+        if let Some(effects) = self.vault_password_intercept(message) {
+            return Some(effects);
+        }
         // F10's quit and its question (RC-080-17).
         if let Some(effects) = self.quit_intercept(message) {
             return Some(effects);

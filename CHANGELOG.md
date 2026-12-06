@@ -5,6 +5,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-06
+
+### Added
+
+- **One-time code from a password manager** (RC-060-08): the secret source panel of an SSH
+  connection gets a row "One-time code from" beside the seed field; picking an entry of a
+  password-manager plugin (Bitwarden, say) maps the connection's `totp_seed` slot to it
+  (migration 0034 lets `secret_sources` hold the kind, for plugin sources only - never the
+  Windows credential manager). At the login and in a login script's "Send one-time code" the
+  plugin hands out the current code (field `totp`, checked to be 4-10 letters or digits, else
+  `plugin_bad_output`); the seed stays in the manager. The reference comes before a seed in the
+  vault; without a licence the plugin answers `unlicensed` (`secret_source_unlicensed`). Mapping
+  stays `GuiOnly`.
+- **Changing the master password** (RC-080-68): a small dialog - current password, new password,
+  repeated, all masked - on the settings' Vault page ("Change master password...") and as the
+  command palette's row "Change the master password", both only while a master password is set.
+  A mismatch or a new password under the engine's minimum (`MIN_MASTER_PASSWORD_LEN`) is refused
+  in the dialog; a wrong current password shows the engine's refusal. `vault.change_password`
+  runs off the window's thread; done, the dialog says that backups made before the change still
+  open only with the old password, and the status line says the password changed. A small
+  question with a window of its own (`window.dialog.vault_password`); the command stays GUI
+  only, no MCP tool.
+- **Access keys on the settings rows** (RC-080-16): every row of the settings pages built from
+  the settings schema answers to Alt with its underlined letter - a switch toggles, a field, a
+  pick list or an option group gets the keyboard - with the letters planned per page and tab in
+  English, German, French and Spanish; the Folders page has more rows than letters and leaves
+  its last rows without. The connection manager's form fields stay without letters.
+
+### Changed
+
+- **Dependencies**: `serde_json` 1.0.156 and `ctutils` 0.4.9 (semver-compatible, `cargo update`;
+  `cargo deny check` clean).
+
 ## [0.32.0] - 2026-12-06
 
 ### Added

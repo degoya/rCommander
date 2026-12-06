@@ -50,12 +50,12 @@ fn a_via_must_lead_to_a_key() {
         .find(|row| row.command == "hotlist.open")
         .expect("a row");
     row.reach = Reach::Via {
-        target: "vault.change_password".into(),
+        target: "workspaces.create".into(),
         how: "the comparison dialog".into(),
     };
     assert_eq!(
         problems_of(&rows),
-        ["hotlist.open: vault.change_password is not reached by a key"]
+        ["hotlist.open: workspaces.create is not reached by a key"]
     );
     let row = rows
         .iter_mut()
@@ -135,7 +135,6 @@ const WITHOUT_A_WAY_IN: &[&str] = &[
     "queue.move",
     "queue.remove",
     "terminal.send_input",
-    "vault.change_password",
     // RC-100-68: the window makes a workspace of the panels as they are (`workspaces.capture`);
     // one from a whole spec is for agents over MCP.
     "workspaces.create",

@@ -15,6 +15,7 @@ use crate::{
     theme::{
         Tokens,
         fit::{hint, label},
+        mnemonic::Label,
     },
 };
 
@@ -40,7 +41,7 @@ impl SettingsDialog {
 }
 
 /// A locked setting's row: its label and the reason, without a control - a disabled control is
-/// no stop of the focus ring.
+/// no stop of the focus ring, so the label shows without its access key (RC-080-16).
 pub(super) fn row<'a>(
     spec: &'static SettingSpec,
     reason: &'a str,
@@ -48,7 +49,7 @@ pub(super) fn row<'a>(
 ) -> Element<'a, Message> {
     Column::new()
         .spacing(4)
-        .push(label(lookup(spec.label)))
+        .push(label(Label::parse(lookup(spec.label)).text.into_owned()))
         .push(hint(reason, tokens))
         .into()
 }

@@ -32,7 +32,7 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "secrets.source_map",
         class: CommandClass::GuiOnly,
-        summary: "Take a connection's password, key or passphrase from an entry of a secret source instead of the vault",
+        summary: "Take a connection's password, key, passphrase or one-time code from an entry of a secret source instead of the vault",
     },
     CommandSpec {
         id: "secrets.source_search",

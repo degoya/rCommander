@@ -43,6 +43,7 @@ fn loaded() -> Loaded {
         shells: vec!["pwsh".into(), "cmd".into()],
         fonts: Vec::new(),
         unrar: None,
+        vault: false,
     }
 }
 

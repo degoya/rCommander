@@ -264,6 +264,22 @@ impl rc_vfs::testing::Forward for Server {
     }
 }
 
+/// Puts the edit folders of `engine` under `root`, the test's own; the watch still runs as in the
+/// window (the live tests, `remote/ftp_live_edit_tests.rs`).
+pub(crate) fn edit_root(engine: &Engine, root: &Path) {
+    engine.edits().root = Some(root.to_path_buf());
+}
+
+/// The local copy of the edit `id` of `engine`.
+pub(crate) fn copy_of(engine: &Engine, id: RemoteEditId) -> PathBuf {
+    engine
+        .edits()
+        .edits
+        .get(&id)
+        .map(|edit| edit.file.clone())
+        .expect("an edit")
+}
+
 /// An engine with a database whose left panel shows the server's `/etc`, the edit folders under
 /// a root of the test's own.
 pub(crate) struct Rig {
@@ -323,12 +339,7 @@ impl Rig {
 
     /// The local copy of `id`.
     pub(crate) fn copy(&self, id: RemoteEditId) -> PathBuf {
-        self.engine
-            .edits()
-            .edits
-            .get(&id)
-            .map(|edit| edit.file.clone())
-            .expect("an edit")
+        copy_of(&self.engine, id)
     }
 
     /// Saves `text` into the copy of `id`, as an editor would, and lets two reads see it.

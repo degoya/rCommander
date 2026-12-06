@@ -1,6 +1,6 @@
 use rc_engine::{
     Command, Connection, ConnectionId, Outcome, SecretKind, SecretSourceRef, SecretSourcesOutcome,
-    secret_sources::{SecretSourceInfo, SourceEntry},
+    secret_sources::{SecretSourceInfo, SourceEntry, WINCRED_SOURCE},
 };
 use serde_json::json;
 
@@ -296,4 +296,65 @@ fn an_asked_reason_shows_the_field() {
     assert!(!manager.sources.wants_reason());
     manager.sources.reason_asked = Some(ConnectionId(7));
     assert!(manager.sources.wants_reason());
+}
+
+/// An SSH connection's one-time code comes from a password manager alone (RC-060-08): the
+/// credential manager is not offered for it, and with no other source the row stays away.
+#[test]
+fn the_one_time_code_is_offered_from_a_password_manager_alone() {
+    let mut manager = manager();
+    let form = Form::of(&stored(), false);
+    assert_eq!(
+        manager.sources.kinds(&form),
+        vec![SecretKind::Password, SecretKind::TotpSeed]
+    );
+    manager.sources.sources.insert(
+        0,
+        SecretSourceInfo {
+            source: WINCRED_SOURCE.to_owned(),
+            name: "Windows Credential Manager".to_owned(),
+            state: "ready".to_owned(),
+            code: None,
+            lends: false,
+        },
+    );
+    let offered = |kind| {
+        manager
+            .sources
+            .offered(kind)
+            .map(|info| info.source.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offered(SecretKind::TotpSeed), vec![SOURCE.to_owned()]);
+    assert_eq!(
+        offered(SecretKind::Password),
+        vec![WINCRED_SOURCE.to_owned(), SOURCE.to_owned()]
+    );
+    manager
+        .sources
+        .sources
+        .retain(|info| info.source == WINCRED_SOURCE);
+    assert_eq!(manager.sources.kinds(&form), vec![SecretKind::Password]);
+}
+
+/// Picking an entry for the one-time code maps the kind `totp_seed` to it.
+#[test]
+fn an_entry_picked_for_the_code_maps_it() {
+    let mut manager = manager();
+    manager.on_source(SourceMsg::From(
+        SecretKind::TotpSeed,
+        Some(SOURCE.to_owned()),
+    ));
+    manager.on_source(SourceMsg::Search);
+    manager.source_answer(Then::SourceFound(1), entries(SOURCE, "7c17"));
+    assert_eq!(
+        commands(manager.on_source(SourceMsg::Pick(0))),
+        vec![(
+            Then::SourceMapped,
+            Command::MapSecretSource(SecretSourceRef {
+                kind: SecretKind::TotpSeed,
+                ..reference("7c17")
+            })
+        )]
+    );
 }

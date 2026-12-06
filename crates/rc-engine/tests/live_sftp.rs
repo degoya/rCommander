@@ -3,7 +3,8 @@
 //! panel, copies in both directions and between servers, resume after a dropped connection and
 //! after a restart, the `sudo -i` login script, `ssh.exec`, a locked vault; full-screen programs
 //! in the SSH terminal (RC-060-03), keepalive and reconnect (RC-060-01), a folder of 100 000
-//! entries (RC-060-02), servers that hang, drop or die mid-work (RC-080-04).
+//! entries (RC-060-02), servers that hang, drop or die mid-work (RC-080-04), a server file edited
+//! through a watched copy and uploaded again (RC-110-01).
 //!
 //! Every test is `#[ignore]` and needs the servers: `scripts/live-servers/sftp/run.sh` starts
 //! them, runs `cargo nextest run --cargo-profile release-test -p rc-engine --test live_sftp
@@ -21,6 +22,10 @@ mod panel;
 mod reconnect;
 #[path = "live/remote.rs"]
 mod remote;
+// The test's editor is a shell script it writes; the live servers run on Linux.
+#[cfg(unix)]
+#[path = "live/remote_edit.rs"]
+mod remote_edit;
 #[path = "live/resume.rs"]
 mod resume;
 #[path = "live/session.rs"]

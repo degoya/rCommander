@@ -9,7 +9,6 @@ use rc_plugin_host::{
     test_support::{secrets_package_with, signing_key},
     testbed::secrets::{LENT, SecretsBed},
 };
-use rc_vault::ExposeSecret as _;
 
 use super::*;
 use crate::{Command, ConnectionId, EngineEvent, Outcome, SecretRef, test_support};

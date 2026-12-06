@@ -81,6 +81,7 @@ mod update_ui;
 mod user_commands;
 mod vault_ask;
 mod vault_offer;
+mod vault_password;
 mod view;
 mod viewer;
 mod window_state;
@@ -188,6 +189,8 @@ pub struct App {
     cert_attempts: cert_trust::Attempts,
     /// The offer to remove the vault, open after the last secret went (RC-050-03).
     vault_offer: bool,
+    /// Changing the master password, while its dialog is open (RC-080-68).
+    vault_password: Option<vault_password::VaultPassword>,
     /// A checksum dialog or the result list of checks, while one is open (RC-020-05).
     pub checksum: Option<checksum::ChecksumWindow>,
     /// The multi-rename dialog, while it is open or its run has not ended (RC-020-02).
@@ -274,6 +277,7 @@ impl App {
             cert_trust: cert_trust::CertTrustDialogs::default(),
             cert_attempts: cert_trust::Attempts::default(),
             vault_offer: false,
+            vault_password: None,
             checksum: None,
             multi_rename: None,
             drag: drag::DragUi::default(),
@@ -475,6 +479,7 @@ impl App {
             Message::SshExec(message) => return self.on_ssh_exec(message),
             Message::CertTrust(message) => return self.on_cert_trust(message),
             Message::VaultOffer(message) => return self.on_vault_offer(message),
+            Message::VaultPassword(message) => return self.on_vault_password(message),
             Message::Quit(message) => return self.on_quit(message),
             Message::DialogWindows(own) => self.dialog_windows.own = own,
             Message::DialogWindow(message) => return self.on_dialog_window(message),

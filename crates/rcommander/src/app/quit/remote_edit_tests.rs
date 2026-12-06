@@ -1,13 +1,13 @@
 //! The window's side of the server files edited through copies (RC-110-01): one question at a
 //! time, the box going with Upload, the safe defaults of Escape and Enter, Done's question, the
-//! list and the quit's question naming the copies.
+//! list, the status bar's count and the quit's question naming the copies.
 
 use rc_engine::{
-    BackendId, Command, EngineEvent, RemoteEditId, RemoteEditInfo, RemoteEditQuestion,
-    RemoteEditState, UploadChoice, VfsPath,
+    BackendId, Command, EngineEvent, RemoteEditChange, RemoteEditId, RemoteEditInfo,
+    RemoteEditQuestion, RemoteEditState, UploadChoice, VfsPath,
 };
 
-use super::{RemoteEditMsg, named, wrap};
+use super::{RemoteEditMsg, named, view::status_text, wrap};
 use crate::app::{Effect, Message, harness::Harness, quit::QuitMsg};
 
 fn edit(
@@ -213,6 +213,41 @@ async fn the_list_and_done() {
     );
     harness.app.apply(key("Escape"));
     assert_eq!(harness.app.quit.remote.list, None, "Escape closes the list");
+}
+
+/// The status bar: "Server files open: N" while copies are edited, nothing without one; a click
+/// on it opens the list; the engine's event reads the edits again, so the last Done takes the
+/// count away.
+#[tokio::test]
+async fn the_status_bar_counts_the_copies_and_opens_the_list() {
+    let (_root, mut harness) = harness_with(Vec::new()).await;
+    assert_eq!(status_text(&harness.app.quit.remote), None, "no copy");
+    harness.app.quit.remote.edits = vec![
+        edit(1, "a.conf", RemoteEditState::Unchanged, None),
+        edit(2, "b.conf", RemoteEditState::Changed, None),
+    ];
+    let shown = status_text(&harness.app.quit.remote).expect("shown");
+    assert!(shown.contains('2') && !shown.contains('{'), "{shown}");
+    assert_eq!(harness.app.quit.remote.list, None);
+    harness.send(wrap(RemoteEditMsg::OpenList)).await;
+    assert_eq!(
+        harness.app.quit.remote.list,
+        Some(0),
+        "the click opens the list"
+    );
+    harness.send(key("Escape")).await;
+    assert_eq!(harness.app.quit.remote.list, None);
+
+    // The engine holds no copy any more: its event after the last Done empties the count.
+    harness.app.quit.remote.edits = vec![edit(1, "a.conf", RemoteEditState::Unchanged, None)];
+    harness
+        .send(Message::Engine(EngineEvent::RemoteEdit {
+            id: RemoteEditId(1),
+            change: RemoteEditChange::Closed,
+        }))
+        .await;
+    assert!(harness.app.quit.remote.edits.is_empty());
+    assert_eq!(status_text(&harness.app.quit.remote), None, "gone with it");
 }
 
 /// Quitting with a changed copy asks, naming it with its server; Cancel quits nothing; without

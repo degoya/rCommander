@@ -107,6 +107,8 @@ fn every_name_is_in_the_catalogue_and_back() {
     }
     let mut names: BTreeSet<String> = entries.iter().map(|entry| entry.name.clone()).collect();
     names.insert(OPEN_KEY.to_owned());
+    // The row while a master password is set (RC-080-68, `vault_password_tests.rs`).
+    names.insert(VAULT_PASSWORD.to_owned());
     for key in catalogue.keys() {
         if let Some(name) = key.strip_prefix("keys.") {
             assert!(

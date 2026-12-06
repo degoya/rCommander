@@ -9,6 +9,7 @@ use super::{Changes, SettingsMessage, save, wrap};
 use crate::{
     app::{App, Effect},
     i18n::{error_text, t},
+    theme::mnemonic::Label,
 };
 
 impl App {
@@ -22,7 +23,8 @@ impl App {
         let changes = match draft.changes() {
             Ok(changes) => changes,
             Err(invalid) => {
-                let field = crate::i18n::lookup(invalid.label);
+                // The setting's name as a sentence reads it, without its access key (RC-080-16).
+                let field = Label::parse(crate::i18n::lookup(invalid.label)).text;
                 dialog.note = Some((t!("settings.invalid", field = field), true));
                 return Vec::new();
             }

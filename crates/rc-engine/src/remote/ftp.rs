@@ -348,6 +348,10 @@ mod live_ops_tests;
 mod live_s2s_tests;
 
 #[cfg(test)]
+#[path = "ftp_live_edit_tests.rs"]
+mod live_edit_tests;
+
+#[cfg(test)]
 #[path = "ftp_race_tests.rs"]
 mod race_tests;
 

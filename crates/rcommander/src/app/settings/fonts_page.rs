@@ -72,9 +72,11 @@ impl fmt::Display for FontChoice {
     }
 }
 
-/// The control of the font setting `key`: the list of families, the sample, and the note.
+/// The control of the font setting `key`: the list of families - answering to the access key of
+/// its caption `name` (RC-080-16) -, the sample, and the note.
 pub(super) fn control<'a>(
     key: &'static str,
+    name: &str,
     draft: &'a Draft,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
@@ -84,7 +86,7 @@ pub(super) fn control<'a>(
     let edit = move |choice: FontChoice| wrap(SettingsMessage::Edit(key, choice.0));
     let moves = focus::moves(options, Some(&current), &edit);
     let picker = pick_list(options, Some(current), edit).width(280);
-    let picker = focus::Stop::pick(picker, key, moves).into();
+    let picker = layout::keyed(focus::Stop::pick(picker, key, moves), name);
     let mut rows = Column::new().spacing(4);
     rows = rows.push(if key == LIST_FONT_KEY {
         let filter = layout::check(

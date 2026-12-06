@@ -22,6 +22,7 @@ use super::{
     update_ui::UpdateMsg,
     user_commands::UcMsg,
     vault_offer::VaultOfferMsg,
+    vault_password::{self, VaultPasswordMsg},
     viewer,
     window_state::WindowChange,
     workspaces,
@@ -133,6 +134,8 @@ pub enum Message {
     CertTrust(cert_trust::CertTrustMsg),
     /// The offer to remove an unused vault: remove or keep (RC-050-03).
     VaultOffer(VaultOfferMsg),
+    /// The dialog that changes the master password and the engine's answer (RC-080-68).
+    VaultPassword(VaultPasswordMsg),
     /// The multi-rename dialog: its fields, buttons and the engine's answers (RC-020-02).
     MultiRename(multi_rename::MrMsg),
     /// Drag and drop, files dropped onto the window, files on the clipboard (RC-080-01).
@@ -248,6 +251,9 @@ pub enum Effect {
     Plugins(settings::PluginsCall),
     /// A folder tree's level to read, or the folder a panel follows to (RC-100-88).
     Tree(tree::TreeCall),
+    /// A change of the master password; the engine's answer comes back to its dialog
+    /// (RC-080-68).
+    VaultPassword(vault_password::Change),
 }
 
 /// Commands queued for the engine on a panel's behalf.

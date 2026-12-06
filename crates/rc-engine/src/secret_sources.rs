@@ -19,6 +19,11 @@
 //!
 //! A PAM system lends its secret instead (`[secrets] checkout = true`, RC-100-38): checked out at
 //! connect, held for the session and given back when it ends (`secret_sources/leases.rs`).
+//!
+//! A one-time code comes from a password manager the same way (kind `totp_seed`, the plugin
+//! field `totp`, RC-060-08): the manager makes the current code, its seed never reaches
+//! rCommander ([`Engine::code_from_source`]). The licence is the plugin's own check (RC-100-36):
+//! without one its `status` is `unlicensed` and the code is refused as every secret it holds.
 
 mod commands;
 mod error;
@@ -35,10 +40,11 @@ use std::{
 
 use rc_plugin_api::secrets::{SecretEntry, SecretField, SourceState};
 use rc_plugin_host::{
-    ExecutionLog, InstalledPlugin, Lease, PluginType, SecretsOptions, SecretsPlugin, installed,
+    ExecutionLog, InstalledPlugin, Lease, PluginType, SecretsOptions, SecretsPlugin, codes,
+    installed,
 };
 use rc_plugin_types::{Failure, FailureKind};
-use rc_vault::SecretString;
+use rc_vault::{ExposeSecret as _, SecretString};
 
 pub(crate) use commands::check_reference;
 pub use commands::{SecretSourceInfo, SecretSourcesOutcome, SourceEntry};
@@ -84,8 +90,8 @@ fn field(kind: SecretKind) -> SecretField {
         SecretKind::Password => SecretField::Password,
         SecretKind::Key => SecretField::PrivateKey,
         SecretKind::Passphrase => SecretField::Passphrase,
-        // Never asked: a reference for a seed is refused (`commands.rs`). A manager hands out
-        // the code, not the seed - the licensed path of RC-060-08, still open.
+        // The current one-time code, made by the manager: its seed never reaches rCommander
+        // (RC-060-08, `Engine::code_from_source`).
         SecretKind::TotpSeed => SecretField::Totp,
     }
 }
@@ -166,6 +172,12 @@ impl LoadedSource {
     }
 }
 
+/// Whether `text` is a one-time code as a manager makes it: 4 to 10 ASCII letters or digits
+/// (six digits as a rule; Steam's five letters and digits).
+fn is_code(text: &str) -> bool {
+    (4..=10).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
 /// `call` on the blocking pool: the credential functions are system calls.
 async fn blocking<T: Send + 'static>(
     call: impl FnOnce() -> Result<T, Failure> + Send + 'static,
@@ -199,6 +211,49 @@ impl Engine {
         if source.lends() {
             return Box::pin(self.checkout_secret(reference, source, announce)).await;
         }
+        Box::pin(self.ask_source(source, reference)).await
+    }
+
+    /// The current one-time code of the entry `reference` (kind `totp_seed`) points to, made by
+    /// the password manager (field `totp`, RC-060-08): the seed stays there. Asked with `get` when
+    /// the server wants the code - never checked out or held, a code lives for seconds. A source
+    /// without a licence answers `unlicensed` (RC-100-36), as for every secret it holds.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::secret_from_source`] fails with; an answer that is no code
+    /// ([`codes::PLUGIN_BAD_OUTPUT`]).
+    pub(crate) async fn code_from_source(
+        &self,
+        reference: &SecretSourceRef,
+    ) -> Result<SecretString, EngineError> {
+        let source = self.load_source(&reference.source).await?;
+        let name = source.name.clone();
+        let value = Box::pin(self.ask_source(source, reference)).await?;
+        let code = value.expose_secret().trim();
+        if !is_code(code) {
+            tracing::debug!(
+                connection = %reference.connection_id,
+                "a secret source answered no one-time code"
+            );
+            return Err(SecretSourceError::Failed {
+                name,
+                code: codes::PLUGIN_BAD_OUTPUT.to_owned(),
+            }
+            .into());
+        }
+        let code = SecretString::from(code.to_owned());
+        self.remember_secret(&code);
+        Ok(code)
+    }
+
+    /// The secret `reference` points to, asked from `source` with `get` and remembered for the
+    /// scrub list; a failure says why by the source's state.
+    async fn ask_source(
+        &self,
+        source: LoadedSource,
+        reference: &SecretSourceRef,
+    ) -> Result<SecretString, EngineError> {
         match source.get(&reference.entry_id, reference.kind).await {
             Ok(value) => {
                 self.remember_secret(&value);
@@ -378,3 +433,7 @@ mod wincred_seam_tests;
 #[cfg(test)]
 #[path = "secret_sources_lease_tests.rs"]
 mod lease_tests;
+
+#[cfg(test)]
+#[path = "secret_sources_totp_tests.rs"]
+mod totp_tests;

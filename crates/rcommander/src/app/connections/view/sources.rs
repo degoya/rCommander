@@ -1,6 +1,7 @@
 //! Under the form of a stored connection: for each secret it uses, "from" the vault or a secret
-//! source, the entry it is mapped to, and the search that maps it (`connections/sources.rs`); for
-//! a PAM system that lends, the reason the next checkout hands over (RC-100-38).
+//! source, the entry it is mapped to, and the search that maps it (`connections/sources.rs`) -
+//! an SSH connection's one-time code from a password manager among them (RC-060-08); for a PAM
+//! system that lends, the reason the next checkout hands over (RC-100-38).
 
 use std::fmt;
 
@@ -53,27 +54,10 @@ pub(super) fn panel<'a>(
     if panel.sources.is_empty() {
         return None;
     }
-    let mut kinds = Vec::new();
-    if form.uses_password() {
-        kinds.push(SecretKind::Password);
-    }
-    if form.uses_key() {
-        kinds.extend([SecretKind::Key, SecretKind::Passphrase]);
-    }
+    let kinds = panel.kinds(form);
     if kinds.is_empty() {
         return None;
     }
-    let mut options = vec![From(None, t!("connections.source.vault").to_owned())];
-    options.extend(panel.sources.iter().map(|info| {
-        From(
-            Some(info.source.clone()),
-            t!(
-                "connections.source.option",
-                name = info.name,
-                state = state_label(&info.state)
-            ),
-        )
-    }));
     let mut lines = Column::new()
         .spacing(6)
         .push(label(t!("connections.source.title")).font(theme::UI_FONT_STRONG));
@@ -86,12 +70,12 @@ pub(super) fn panel<'a>(
         let current = searching
             .map(|search| Some(search.source.clone()))
             .unwrap_or_else(|| mapped.map(|mapping| mapping.source.clone()));
-        let selected = options.iter().find(|option| option.0 == current).cloned();
+        let choices = options(panel, kind);
+        let selected = choices.iter().find(|option| option.0 == current).cloned();
         let id = choice_id(kind);
         let pick = move |picked: From| source(SourceMsg::From(kind, picked.0));
-        let moves = focus::moves(&options, selected.as_ref(), &pick);
-        // Each kind's list holds its own copy: one list for up to three rows.
-        let list = pick_list(options.clone(), selected, pick)
+        let moves = focus::moves(&choices, selected.as_ref(), &pick);
+        let list = pick_list(choices, selected, pick)
             .text_size(theme::TEXT_SIZE)
             .width(260);
         let choice = focus::Stop::pick(list, id, moves).id(id);
@@ -112,6 +96,23 @@ pub(super) fn panel<'a>(
         lines = lines.push(reason_row(panel));
     }
     Some(lines.into())
+}
+
+/// The choices of the secret `kind`: the vault, then each source offered for it by its name and
+/// state.
+fn options(panel: &SourcePanel, kind: SecretKind) -> Vec<From> {
+    let mut options = vec![From(None, t!("connections.source.vault").to_owned())];
+    options.extend(panel.offered(kind).map(|info| {
+        From(
+            Some(info.source.clone()),
+            t!(
+                "connections.source.option",
+                name = info.name,
+                state = state_label(&info.state)
+            ),
+        )
+    }));
+    options
 }
 
 /// The reason a PAM system is given at the next checkout, and Set, which hands it over.
@@ -185,7 +186,7 @@ fn choice_id(kind: SecretKind) -> &'static str {
         SecretKind::Password => "rcommander.connections.source_password",
         SecretKind::Key => "rcommander.connections.source_key",
         SecretKind::Passphrase => "rcommander.connections.source_passphrase",
-        // Never listed: a seed is kept in the vault only (RC-060-08).
+        // The one-time code a password manager makes (RC-060-08).
         SecretKind::TotpSeed => "rcommander.connections.source_totp_seed",
     }
 }
@@ -195,7 +196,7 @@ fn kind_label(kind: SecretKind) -> &'static str {
         SecretKind::Password => t!("connections.source.password"),
         SecretKind::Key => t!("connections.source.key"),
         SecretKind::Passphrase => t!("connections.source.passphrase"),
-        SecretKind::TotpSeed => t!("connections.field.totp_seed"),
+        SecretKind::TotpSeed => t!("connections.source.totp"),
     }
 }
 

@@ -77,10 +77,11 @@ restore "$CATALOGUE"
 
 # Access-key marks (RC-080-16) as the window reads them: gone before a letter, `&&` one `&`, an `&`
 # before anything else kept - in labels and titles; a help text is shown as written.
-sed -i -e 's/"setting.appearance.theme": "Theme"/"setting.appearance.theme": "\&Overwrite"/' \
-    -e 's/"setting.appearance.function_key_bar": "Show the function-key bar"/"setting.appearance.function_key_bar": "S\&kip"/' \
-    -e 's/"setting.appearance.alternate_rows": "Alternate row colours"/"setting.appearance.alternate_rows": "A \&\& B"/' \
-    -e 's/"setting.appearance.menu_bar": "Menu bar"/"setting.appearance.menu_bar": "\& x"/' \
+# The labels carry their own marks since RC-080-16: each is replaced whatever it says now.
+sed -i -e 's/"setting.appearance.theme": "[^"]*"/"setting.appearance.theme": "\&Overwrite"/' \
+    -e 's/"setting.appearance.function_key_bar": "[^"]*"/"setting.appearance.function_key_bar": "S\&kip"/' \
+    -e 's/"setting.appearance.alternate_rows": "[^"]*"/"setting.appearance.alternate_rows": "A \&\& B"/' \
+    -e 's/"setting.appearance.menu_bar": "[^"]*"/"setting.appearance.menu_bar": "\& x"/' \
     -e 's/"settings.page.folders": "Folders"/"settings.page.folders": "F\&olders"/' \
     -e 's/"setting.appearance.menu_bar.help": "The menu bar/"setting.appearance.menu_bar.help": "\&Keep the menu bar/' \
     "$CATALOGUE"

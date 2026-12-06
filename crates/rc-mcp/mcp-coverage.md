@@ -184,7 +184,7 @@ asks by.
 | `panel.select_duplicates` | read | `panel_select_duplicates` | Select files of a duplicate search result in a panel by mask, date, size or folder, leaving one per group if asked |
 | `secrets.checkout_reason` | gui_only | omitted: GUI only: human decision | The reason a PAM system is given when the connection's next login checks out its secret |
 | `secrets.import_key` | gui_only | omitted: GUI only: human decision | Take a private key file (OpenSSH, PEM, PKCS#8, PuTTY ppk) and its passphrase into the vault |
-| `secrets.source_map` | gui_only | omitted: GUI only: human decision | Take a connection's password, key or passphrase from an entry of a secret source instead of the vault |
+| `secrets.source_map` | gui_only | omitted: GUI only: human decision | Take a connection's password, key, passphrase or one-time code from an entry of a secret source instead of the vault |
 | `secrets.source_search` | read | `credential_sources_search` | Search a secret source: entry ids, titles, users and addresses, never a value |
 | `secrets.source_unmap` | gui_only | omitted: GUI only: human decision | Take a connection's secret from the vault again instead of a secret source |
 | `secrets.sources` | read | `credential_sources_list` | The installed secret sources and whether each answers; with a connection, its references |

@@ -64,7 +64,8 @@ the login and at a start folder with the Rights column, upload/list/download, a 
 byte for byte both ways); for FTPS `live_ftp_tls_*` (unknown certificate, accept once, trust,
 a changed certificate refused); for plain FTP `live_ftp_ops_*` (`.rcpart` and cancel, F6 move,
 time stamps, disconnect, the per-server transfer limit, resume after a dropped connection and
-a server without `REST`) and `live_ftp_s2s_*` (F5 from one FTP session to another - the slow
+a server without `REST`, a file opened with F4, saved in its copy and uploaded again -
+`ftp_live_edit_tests.rs`, RC-110-01) and `live_ftp_s2s_*` (F5 from one FTP session to another - the slow
 instance - then FTP to SFTP and SFTP back to FTP, byte for byte).
 
 ## Environment the tests read

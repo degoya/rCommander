@@ -96,3 +96,31 @@ async fn deleting_a_connection_deletes_its_references() {
     db.delete_connection(id).await.expect("delete");
     assert_eq!(db.secret_sources(id).await.expect("read"), Vec::new());
 }
+
+/// A one-time code from a password manager (RC-060-08, migration 0034): a plugin holds the
+/// reference, the credential manager - a fixed value, no code - does not.
+#[tokio::test]
+async fn a_code_reference_is_a_plugin_s_alone() {
+    let (db, id) = with_connection().await;
+    db.set_secret_source(&reference(id, SecretKind::TotpSeed, "t"))
+        .await
+        .expect("a plugin's code");
+    assert_eq!(
+        db.secret_source(id, SecretKind::TotpSeed)
+            .await
+            .expect("read"),
+        Some(reference(id, SecretKind::TotpSeed, "t"))
+    );
+    let wincred = SecretSourceRef {
+        source: "wincred".to_owned(),
+        ..reference(id, SecretKind::TotpSeed, "t")
+    };
+    assert!(db.set_secret_source(&wincred).await.is_err());
+    assert_eq!(
+        db.secret_source(id, SecretKind::TotpSeed)
+            .await
+            .expect("read")
+            .map(|kept| kept.source),
+        Some(SOURCE.to_owned())
+    );
+}

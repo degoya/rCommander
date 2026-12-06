@@ -147,6 +147,7 @@ async fn ask(harness: &mut Harness, question: Question) -> Option<JoinHandle<Mcp
             }));
         }
         Question::LargeFetch => panic!("drag_tests.rs asks the large fetch"),
+        Question::VaultPassword => panic!("vault_password_tests.rs opens the change"),
         Question::SyncConfirm => {
             let left = harness.app.pane(PanelId::Left).state.path.clone();
             let right = harness.app.pane(PanelId::Right).state.path.clone();
@@ -462,7 +463,11 @@ fn every_question_has_a_place_and_a_first_control() {
         assert_eq!(kind.modal(), question != Question::SyncConfirm);
         let expected = matches!(
             question,
-            Question::Mcp | Question::Unlock | Question::ArchivePassword | Question::AskParams
+            Question::Mcp
+                | Question::Unlock
+                | Question::ArchivePassword
+                | Question::AskParams
+                | Question::VaultPassword
         );
         assert_eq!(first_field(kind).is_some(), expected, "{question:?}");
     }

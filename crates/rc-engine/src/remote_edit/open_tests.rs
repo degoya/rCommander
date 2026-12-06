@@ -200,6 +200,31 @@ async fn enter_on_a_program_is_refused_unless_allowed() {
     assert_eq!(rig.list().len(), 2);
 }
 
+/// On Windows the fetched copy carries the internet's zone in its `Zone.Identifier` stream, so
+/// SmartScreen and Office's protected view treat it as a download (RC-110-56); its data stays.
+#[cfg(windows)]
+#[tokio::test]
+async fn on_windows_the_copy_is_marked_as_from_the_internet() {
+    let rig = Rig::new(&[("/etc/report.docm", "PK")]).await;
+    rig.engine
+        .edit_remote(Rig::at("/etc/report.docm"), editor("vi"))
+        .await
+        .expect("opened");
+    let copy = rig.copy(rig.edit("report.docm").id);
+    let stream = rc_ops::zone::read(&copy)
+        .expect("the stream reads")
+        .expect("a Zone.Identifier stream beside the copy");
+    assert_eq!(
+        rc_ops::zone::Zone::parse(&stream).id,
+        rc_ops::zone::INTERNET
+    );
+    assert_eq!(
+        std::fs::read(&copy).expect("the copy"),
+        b"PK",
+        "the data untouched"
+    );
+}
+
 /// At most 32 copies; the 33rd is refused. Done removes a copy with its folder.
 #[tokio::test]
 async fn the_thirty_third_is_refused_and_done_removes_the_copy() {

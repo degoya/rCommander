@@ -13,7 +13,8 @@
 //! The menu bar (`menu_bar.rs`, RC-080-18) runs the palette's rows by their names. The colour
 //! themes are rows too, one per theme and mode (RC-100-55, `themes.rs`), and so are the
 //! workspaces, one each (RC-100-68, `workspaces.rs`), and the own commands and the Start menu's
-//! entries, one each (RC-100-86, `user_commands.rs`).
+//! entries, one each (RC-100-86, `user_commands.rs`). "Change the master password" is a row
+//! while one is set (RC-080-68).
 
 mod column_sets;
 pub mod lists;
@@ -36,6 +37,7 @@ use super::{
     drive_bar::{DriveMessage, actions::DriveAction},
     resize::{ResizeMsg, Target},
     settings::{Page, SettingsMessage},
+    vault_password::{self, VaultPasswordMsg},
 };
 use crate::i18n;
 
@@ -59,6 +61,8 @@ pub enum Surface {
     About,
     /// The network drive dialogs (RC-010-16), where the platform maps network drives.
     Network(DriveAction),
+    /// Changing the master password, while one is set (RC-080-68).
+    VaultPassword,
 }
 
 /// What running a row does.
@@ -218,6 +222,9 @@ pub fn toggle_name(bar: BarKind) -> String {
     bar.toggle_row()
 }
 
+/// The row that changes the master password, there while one is set (RC-080-68).
+pub const VAULT_PASSWORD: &str = "change_master_password";
+
 fn entry(name: &str, keys: String, action: Action) -> Entry {
     Entry {
         name: name.to_owned(),
@@ -332,6 +339,11 @@ impl App {
             super::user_commands::known::start_menu(),
         );
         user_commands::add_rows(&mut entries, &commands, &items);
+        if vault_password::master_password_set(&self.engine) {
+            let open = Action::Open(Surface::VaultPassword);
+            entries.push(entry(VAULT_PASSWORD, String::new(), open));
+            entries.sort_by_key(|entry| entry.label.to_lowercase());
+        }
         self.palette = Some(Palette::new(entries));
         vec![Effect::Task(operation::focus(Id::new(FIELD_ID)))]
     }
@@ -402,6 +414,9 @@ impl App {
             }
             Action::Open(Surface::About) => {
                 self.apply(Message::Settings(SettingsMessage::OpenPage(Page::About)))
+            }
+            Action::Open(Surface::VaultPassword) => {
+                self.apply(Message::VaultPassword(VaultPasswordMsg::Open))
             }
             Action::Open(Surface::Network(action)) => {
                 self.apply(Message::Drive(DriveMessage::Run(self.active, action, None)))

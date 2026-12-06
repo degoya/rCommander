@@ -12,6 +12,12 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.33.0
+
+- You can change your master password in Settings › Vault or from the command palette. Stored passwords and keys are re-encrypted; older backups still open with the old password.
+- The one-time code for a two-factor SSH login can come from a password manager entry, such as Bitwarden, instead of a seed stored in rCommander.
+- Every setting in the settings window now has an underlined letter: hold Alt and press it to switch an option or jump into its field.
+
 ## 0.32.0
 
 - RAR archives open like a folder: browse, view and copy out with an installed WinRAR or UnRAR, found by itself or chosen in Settings › Programs. RAR archives are read-only.

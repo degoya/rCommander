@@ -14,7 +14,6 @@ use rc_plugin_host::{
         secrets::{CANARY, Export, LOCKED, SecretsBed},
     },
 };
-use rc_vault::ExposeSecret as _;
 
 use super::*;
 use crate::{Command, ConnectionId, Outcome, SecretRef, test_support};

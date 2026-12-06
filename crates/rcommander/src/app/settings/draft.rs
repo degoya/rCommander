@@ -25,6 +25,8 @@ pub struct Loaded {
     pub fonts: Vec<Family>,
     /// The UnRAR program found when the dialog opened (RC-120-08).
     pub unrar: Option<String>,
+    /// A master password is set: the Vault page offers to change it (RC-080-68).
+    pub vault: bool,
 }
 
 /// One setting as edited.
@@ -201,6 +203,11 @@ impl Draft {
     /// The UnRAR program found when the dialog opened, for the line under its setting.
     pub fn unrar_found(&self) -> Option<&str> {
         self.loaded.unrar.as_deref()
+    }
+
+    /// Whether a master password was set when the dialog opened (RC-080-68).
+    pub fn has_vault(&self) -> bool {
+        self.loaded.vault
     }
 
     /// The choices of a font list: the area's default, then the families it offers now.

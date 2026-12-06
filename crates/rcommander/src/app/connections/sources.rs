@@ -6,6 +6,10 @@
 //! The panel shows only while a source is installed; the sources and their state are read when
 //! the manager opens, a connection's references when its form shows.
 //!
+//! An SSH connection's one-time code can come from a password manager too (RC-060-08): a row
+//! beside the seed field's own, offering the plugin sources alone. The manager makes the code
+//! at each login; the seed stays there.
+//!
 //! A PAM system lends a secret for a session and may want a reason (RC-100-38): for a connection
 //! mapped to such a source, or one the engine asked a reason for
 //! (`EngineEvent::CheckoutReasonNeeded`), the panel shows a reason field; Set hands it over
@@ -14,10 +18,10 @@
 use rc_db::MAX_SOURCE_LABEL_CHARS;
 use rc_engine::{
     Command, ConnectionId, Outcome, SecretKind, SecretSourceRef, SecretSourcesOutcome, TreeItem,
-    secret_sources::{SecretSourceInfo, SourceEntry},
+    secret_sources::{SecretSourceInfo, SourceEntry, WINCRED_SOURCE},
 };
 
-use super::{ConnectionManager, jobs::Then, run};
+use super::{ConnectionManager, form::Form, jobs::Then, run};
 use crate::{
     app::{App, Effect},
     i18n::{error_text, t},
@@ -77,6 +81,30 @@ impl SourcePanel {
     /// Where the secret `kind` comes from: the source's name, `None` for the vault.
     pub fn mapping(&self, kind: SecretKind) -> Option<&SecretSourceRef> {
         self.mappings.iter().find(|mapping| mapping.kind == kind)
+    }
+
+    /// The secrets `form` uses that a source can stand in for, in the panel's order. The
+    /// one-time code of an SSH connection only while a source makes codes (RC-060-08).
+    pub fn kinds(&self, form: &Form) -> Vec<SecretKind> {
+        let mut kinds = Vec::new();
+        if form.uses_password() {
+            kinds.push(SecretKind::Password);
+        }
+        if form.uses_key() {
+            kinds.extend([SecretKind::Key, SecretKind::Passphrase]);
+        }
+        if form.uses_totp() && self.offered(SecretKind::TotpSeed).next().is_some() {
+            kinds.push(SecretKind::TotpSeed);
+        }
+        kinds
+    }
+
+    /// The sources offered for the secret `kind`: every one, but for the one-time code a
+    /// password manager alone - the credential manager keeps a fixed value, no code.
+    pub fn offered(&self, kind: SecretKind) -> impl Iterator<Item = &SecretSourceInfo> {
+        self.sources
+            .iter()
+            .filter(move |info| kind != SecretKind::TotpSeed || info.source != WINCRED_SOURCE)
     }
 
     /// Whether the shown connection takes a secret from a source that lends, or the engine asked

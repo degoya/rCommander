@@ -45,6 +45,7 @@ fn draft() -> Draft {
         shells: Vec::new(),
         fonts: Vec::new(),
         unrar: None,
+        vault: false,
     })
 }
 

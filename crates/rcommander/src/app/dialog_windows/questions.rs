@@ -3,7 +3,8 @@
 //! to remove the unused vault, quitting while jobs run, a server file edited through a copy
 //! (RC-110-01), the unlock prompt a connection asked for alone, an archive's password, the
 //! question before a large fetch, the confirmation before a synchronization and the parameters
-//! of a program asked before it starts (`?`, RC-100-86). While `appearance.dialog_windows` is on each is a window of the system with
+//! of a program asked before it starts (`?`, RC-100-86), and the change of the master password
+//! (RC-080-68). While `appearance.dialog_windows` is on each is a window of the system with
 //! its title, its place (`window.dialog.<name>`) and the app's icon; off, they stay the cards they
 //! were (`dialog_windows.rs`, `question_layers`).
 //!
@@ -32,7 +33,7 @@ use super::{DialogWindow, own::is_input};
 use crate::{
     app::{
         App, Effect, Message, archive_ops, archive_ops::ArchiveDialog, connections, mcp_confirm,
-        user_commands::ASK_FIELD,
+        user_commands::ASK_FIELD, vault_password,
     },
     i18n::t,
     theme::{Tokens, layout},
@@ -64,13 +65,15 @@ pub enum Question {
     SyncConfirm,
     /// A program's parameters before it starts (`?`, RC-100-86).
     AskParams,
+    /// The master password changed: the current one, the new one twice (RC-080-68).
+    VaultPassword,
 }
 
 impl Question {
     /// Every question, the top one first - the order their cards take the keys in
     /// (`intercepts.rs`): a call or a connection waits for a person, the person's own questions
     /// come after.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Mcp,
         Self::HostKey,
         Self::Certificate,
@@ -82,6 +85,7 @@ impl Question {
         Self::LargeFetch,
         Self::SyncConfirm,
         Self::AskParams,
+        Self::VaultPassword,
     ];
 
     /// Whether the main window takes no input while it is open: every question but the
@@ -105,6 +109,7 @@ impl Question {
             Self::LargeFetch => "window.dialog.large_fetch",
             Self::SyncConfirm => "window.dialog.sync_confirm",
             Self::AskParams => "window.dialog.user_command_params",
+            Self::VaultPassword => "window.dialog.vault_password",
         }
     }
 
@@ -122,6 +127,7 @@ impl Question {
             Self::LargeFetch => Size::new(layout::SMALL_DIALOG_WIDTH, 220.0),
             Self::SyncConfirm => Size::new(layout::SMALL_DIALOG_WIDTH, 320.0),
             Self::AskParams => Size::new(layout::SMALL_DIALOG_WIDTH, 220.0),
+            Self::VaultPassword => Size::new(layout::SMALL_DIALOG_WIDTH, 380.0),
         }
     }
 
@@ -139,6 +145,7 @@ impl Question {
             Self::LargeFetch => Size::new(400.0, 180.0),
             Self::SyncConfirm => Size::new(420.0, 240.0),
             Self::AskParams => Size::new(400.0, 180.0),
+            Self::VaultPassword => Size::new(420.0, 320.0),
         }
     }
 
@@ -152,6 +159,7 @@ impl Question {
             Self::Unlock => Some(connections::VAULT_FIELD),
             Self::ArchivePassword => Some(archive_ops::PASSWORD_FIELD),
             Self::AskParams => Some(ASK_FIELD),
+            Self::VaultPassword => Some(vault_password::CURRENT_FIELD),
             Self::HostKey
             | Self::Certificate
             | Self::VaultOffer
@@ -196,6 +204,7 @@ impl App {
                 .as_ref()
                 .is_some_and(|dialog| dialog.confirm.is_some()),
             Question::AskParams => self.user_commands.ask.is_some(),
+            Question::VaultPassword => self.vault_password.is_some(),
         }
     }
 
@@ -240,6 +249,7 @@ impl App {
             Question::LargeFetch => self.drag_intercept(message),
             Question::SyncConfirm => self.compare_intercept(message),
             Question::AskParams => self.ask_intercept(message),
+            Question::VaultPassword => self.vault_password_intercept(message),
         };
         Some(taken.unwrap_or_default())
     }
@@ -283,6 +293,7 @@ impl App {
             Question::LargeFetch => (self.drag_question_body(tokens), false),
             Question::SyncConfirm => (self.sync_confirm_body(), false),
             Question::AskParams => (self.ask_body(), false),
+            Question::VaultPassword => (self.vault_password_body(tokens), false),
         };
         body.map(|body| layout::warning_window_body(body, warning, tokens))
             .into_iter()
@@ -307,6 +318,7 @@ impl App {
             Question::LargeFetch => t!("drag.fetch_title"),
             Question::SyncConfirm => t!("sync.confirm_title"),
             Question::AskParams => t!("user_commands.ask.title"),
+            Question::VaultPassword => t!("vault_password.title"),
         };
         title.to_owned()
     }

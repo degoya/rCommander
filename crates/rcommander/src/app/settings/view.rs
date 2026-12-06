@@ -2,35 +2,30 @@
 //! (`tabs.rs`) - the buttons and the last note. A schema page draws its rows by their type, so a
 //! new setting needs no code here.
 
-use std::fmt;
+mod setting_row;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{
-        Column, button, checkbox, column, container, pick_list, radio, row, scrollable, text_input,
-    },
+    widget::{Column, button, column, container, row, scrollable, text_input},
 };
-use rc_engine::{
-    SETTINGS,
-    settings::{SettingKind, SettingPage, SettingSpec, UNRAR_PATH_KEY},
-};
+use rc_engine::{SETTINGS, settings::SettingPage};
 
+use self::setting_row::setting_row;
 use super::{
     Page, SettingsDialog, SettingsMessage, columns_page,
-    draft::{Draft, Field, Limit},
-    fonts_page, host_keys_view, mcp_log_view, mcp_page, plugins_view, shortcuts_view,
+    draft::{Draft, Limit},
+    host_keys_view, mcp_log_view, mcp_page, plugins_view, shortcuts_view,
     tabs::{self, Tab, Tabs},
     themes_page, wrap,
 };
 use crate::{
     app::{
         Message,
-        associations::AssocMsg,
-        browse::{self, PathField},
         connections::{ConnMsg, TcImportMsg},
         database_dialog::{DatabaseMsg, DialogMode},
+        vault_password,
     },
-    i18n::{lookup, t},
+    i18n::t,
     theme::{self, Tokens, fit, focus, icon::Icon, layout},
 };
 
@@ -267,6 +262,7 @@ pub(super) fn page_view<'a>(
         Page::Retention => rows = rows.push(retention(draft, tokens)),
         Page::Mcp => rows = rows.push(mcp_page::view(draft, tokens)),
         Page::Import => rows = rows.push(import(draft, tokens)),
+        Page::Vault => rows = rows.push(vault_password::settings_row(draft.has_vault(), tokens)),
         _ => {}
     }
     rows
@@ -302,133 +298,6 @@ fn import<'a>(draft: &Draft, tokens: &'static Tokens) -> Element<'a, Message> {
     ]
     .spacing(6)
     .into()
-}
-
-/// One setting: its label, its control by type, its help and whether it waits for a restart.
-fn setting_row<'a>(
-    spec: &'static SettingSpec,
-    draft: &'a Draft,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let key = spec.key;
-    if let Some(reason) = draft.locked(key) {
-        return super::update_lock::row(spec, reason, tokens);
-    }
-    let text = text_of(draft, key);
-    let control: Element<'a, Message> = match spec.kind {
-        SettingKind::Bool { .. } => {
-            let on = matches!(draft.field(key), Some(Field::Bool(true)));
-            let check = checkbox(on)
-                .label(lookup(spec.label))
-                .on_toggle(move |on| wrap(SettingsMessage::Toggle(key, on)));
-            focus::toggle(check, key, Some(wrap(SettingsMessage::Toggle(key, !on))))
-        }
-        SettingKind::Choice { choices, .. } => {
-            let current = choices
-                .iter()
-                .find(|choice| choice.value == text)
-                .map(|choice| choice.value);
-            let radios = choices.iter().map(|choice| {
-                radio(lookup(choice.label), choice.value, current, move |value| {
-                    wrap(SettingsMessage::Edit(key, value.to_owned()))
-                })
-                .into()
-            });
-            // The group is one stop; the arrows choose, as in Windows.
-            let values: Vec<&'static str> = choices.iter().map(|choice| choice.value).collect();
-            focus::pick(
-                Column::with_children(radios).spacing(6),
-                key,
-                &values,
-                current.as_ref(),
-                move |value| wrap(SettingsMessage::Edit(key, value.to_owned())),
-            )
-        }
-        SettingKind::Id { .. } => {
-            let mut options = vec![ShellChoice(String::new())];
-            options.extend(draft.shells().iter().cloned().map(ShellChoice));
-            let chosen = ShellChoice(text.to_owned());
-            let edit = move |choice: ShellChoice| wrap(SettingsMessage::Edit(key, choice.0));
-            let moves = focus::moves(&options, Some(&chosen), &edit);
-            let list = pick_list(options, Some(chosen), edit).width(240);
-            focus::Stop::pick(list, key, moves).into()
-        }
-        // field-label: the setting's label in its row, as every control here
-        SettingKind::Int { .. } => text_input("", text)
-            .on_input(move |text| wrap(SettingsMessage::Edit(key, text)))
-            .width(120)
-            .into(),
-        SettingKind::Path { .. } => row![
-            // field-label: the setting's label in its row; the placeholder is a hint
-            text_input(path_placeholder(spec.page), text)
-                .style(theme::text_field)
-                .on_input(move |text| wrap(SettingsMessage::Edit(key, text)))
-                .width(Length::Fill),
-            browse::button(PathField::Setting(spec), text, true),
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center)
-        .into(),
-        SettingKind::Font { .. } => fonts_page::control(key, draft, tokens),
-        SettingKind::ColourRules { .. } => super::colours_page::rules(draft, tokens),
-        // The rules are the window's to edit, beside the settings (RC-100-91).
-        SettingKind::FileAssociations { .. } => layout::secondary_icon_button(
-            Icon::Edit,
-            t!("settings.associations.edit"),
-            Some(Message::Associations(AssocMsg::Open)),
-        ),
-        // The ignore list, a field per line (RC-100-92).
-        SettingKind::MaskLines { .. } => super::lines_field::lines(key, text),
-        // The keymap's deviations are the Shortcuts tab's table (`tabs::shows`), never drawn here;
-        // the themes and RC-100-43's colours are the Themes tab's (`themes_page.rs`).
-        SettingKind::Colour { .. }
-        | SettingKind::Theme { .. }
-        | SettingKind::WslThemes { .. }
-        | SettingKind::Extensions { .. }
-        | SettingKind::Associations { .. }
-        | SettingKind::Source { .. }
-        | SettingKind::Proxy { .. }
-        | SettingKind::Arguments { .. }
-        | SettingKind::Drives { .. }
-        // field-label: the setting's label in its row
-        | SettingKind::Keymap { .. } => text_input("", text)
-            .on_input(move |text| wrap(SettingsMessage::Edit(key, text)))
-            .width(240)
-            .into(),
-    };
-    let mut rows = Column::new().spacing(4);
-    if !matches!(spec.kind, SettingKind::Bool { .. }) {
-        rows = rows.push(label(lookup(spec.label)));
-    }
-    rows = rows.push(control).push(hint(lookup(spec.help), tokens));
-    // The UnRAR program RAR archives open with, as found when the dialog opened (RC-120-08).
-    if key == UNRAR_PATH_KEY {
-        let found = draft.unrar_found().map_or_else(
-            || t!("settings.unrar.not_found").to_owned(),
-            |path| t!("settings.unrar.found", path = path),
-        );
-        rows = rows.push(hint(found, tokens));
-    }
-    if spec.restart {
-        rows = rows.push(hint(t!("settings.restart_note"), tokens));
-    }
-    rows.into()
-}
-
-/// What an empty path field shows: the home folder, or for a program that none is set.
-fn path_placeholder(page: SettingPage) -> &'static str {
-    match page {
-        SettingPage::Programs => t!("settings.not_set"),
-        _ => t!("settings.home_folder"),
-    }
-}
-
-/// The text of a field; empty for a switch.
-fn text_of<'a>(draft: &'a Draft, key: &str) -> &'a str {
-    match draft.field(key) {
-        Some(Field::Text(text)) => text.as_str(),
-        _ => "",
-    }
 }
 
 /// The limits of each table that grows with use.
@@ -481,18 +350,4 @@ fn retention<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a, Messa
         );
     }
     rows.into()
-}
-
-/// A shell id in the list, the empty one for "the first shell found".
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct ShellChoice(String);
-
-impl fmt::Display for ShellChoice {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.0.is_empty() {
-            formatter.write_str(t!("settings.shell_auto"))
-        } else {
-            formatter.write_str(&self.0)
-        }
-    }
 }

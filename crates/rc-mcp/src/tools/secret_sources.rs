@@ -34,7 +34,7 @@ pub(crate) struct SearchParams {
 #[tool_router(router = secret_sources_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "List the secret sources (password-manager plugins, and on Windows the Credential Manager) a connection's password, private key or passphrase can come from instead of the vault: source (plugin:<id> or wincred), name, state (ready, locked, unreachable, unlicensed, or failed with the plugin's code). With connection_id: that connection's references too (kind, source, entry_id, entry_label) - never a value. Which secret comes from which source is set only by the person in rCommander. Errors: connection_not_found."
+        description = "List the secret sources (password-manager plugins, and on Windows the Credential Manager) a connection's password, private key, passphrase or one-time code (kind totp_seed: a password manager's current code) can come from instead of the vault: source (plugin:<id> or wincred), name, state (ready, locked, unreachable, unlicensed, or failed with the plugin's code). With connection_id: that connection's references too (kind, source, entry_id, entry_label) - never a value. Which secret comes from which source is set only by the person in rCommander. Errors: connection_not_found."
     )]
     pub(crate) async fn credential_sources_list(
         &self,

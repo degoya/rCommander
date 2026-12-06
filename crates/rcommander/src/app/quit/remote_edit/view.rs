@@ -308,13 +308,18 @@ fn state_text(state: &RemoteEditState) -> String {
     }
 }
 
+/// The status bar's text while copies are edited; `None` without one.
+pub(super) fn status_text(ui: &RemoteEditUi) -> Option<String> {
+    let count = ui.edits.len();
+    (count > 0).then(|| t!("status.remote_edits", count = count))
+}
+
 /// "3 server files open" while copies are edited, a click opens their list; nothing otherwise.
 pub fn status<'a>(app: &App, tokens: &'static Tokens) -> Element<'a, Message> {
-    let count = app.quit.remote.edits.len();
-    if count == 0 {
+    let Some(shown) = status_text(&app.quit.remote) else {
         return Space::new().into();
-    }
-    let face = label_or_glyph(t!("status.remote_edits", count = count))
+    };
+    let face = label_or_glyph(shown)
         .size(theme::STATUS_SIZE)
         .color(tokens.text_secondary)
         .wrapping(text::Wrapping::None);

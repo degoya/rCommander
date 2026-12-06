@@ -2,7 +2,7 @@
 //! marks; the letter of a caption gives its text field the keyboard and types nothing, so the
 //! next key is the field's; a pick list or an option group gets the ring and sends nothing. In
 //! the dialogs: find files, properties and the Shortcuts tab, whose letters go to the recording
-//! while a key is recorded.
+//! while a key is recorded; the settings' schema rows, a switch and a field.
 
 use iced::{
     Element,
@@ -21,10 +21,11 @@ use crate::{
         search::SearchMsg,
         settings::{Page, SettingsMessage, Tab},
     },
+    i18n::lookup,
     theme::{
         self, focus,
         layout::{self, Head},
-        mnemonic::Scope,
+        mnemonic::{Label, Scope},
     },
 };
 
@@ -193,4 +194,66 @@ async fn the_shortcuts_tabs_letters_go_to_the_recording_while_it_records() {
     );
     harness.press("F6").await;
     assert!(!harness.app.records_shortcut(), "F6 is recorded");
+}
+
+/// The access key a settings row's label marks in the interface's language.
+fn row_letter(label: &'static str) -> char {
+    Label::parse(lookup(label))
+        .letter
+        .unwrap_or_else(|| panic!("{label} has an access key"))
+}
+
+/// The settings' schema rows (RC-080-16): Alt with a switch's letter toggles it, and the window
+/// takes the toggle - the same letter then turns it back; Alt with a field's letter gives the
+/// field the keyboard, types nothing, and the next key is typed into it.
+#[tokio::test]
+async fn a_settings_rows_letter_toggles_its_switch_and_gives_its_field_the_keyboard() {
+    let (_root, mut harness) = settings_open().await;
+    for message in [
+        SettingsMessage::Page(Page::Plugins),
+        SettingsMessage::Tab(Tab::PluginSettings),
+    ] {
+        harness.send(Message::Settings(message)).await;
+    }
+    let run = row_letter("setting.plugins.enabled");
+    let toggled = |messages: &[Message]| match messages {
+        [Message::Settings(SettingsMessage::Toggle("plugins.enabled", on))] => Some(*on),
+        _ => None,
+    };
+    let first = {
+        let mut screen = Screen::new(settings_window(&harness)).await;
+        walk_round(&mut screen, "the plugins' settings");
+        let (messages, taken) = screen.type_letter(run, true);
+        assert!(taken, "Alt+{run} is the switch's");
+        messages
+    };
+    let on = toggled(&first).unwrap_or_else(|| panic!("the switch toggles: {first:?}"));
+    for message in first {
+        harness.send(message).await;
+    }
+    let mut screen = Screen::new(settings_window(&harness)).await;
+    let stops = walk_round(&mut screen, "the plugins' settings, toggled");
+    let (again, _) = screen.type_letter(run, true);
+    assert_eq!(toggled(&again), Some(!on), "the window took it: {again:?}");
+
+    let limit = row_letter("setting.plugins.crash_limit");
+    let field = stops
+        .iter()
+        .position(|seen| seen.letter == Some(limit))
+        .expect("the field answers to its caption's letter");
+    assert_eq!(stops[field].kind, None, "a text field");
+    let (messages, taken) = screen.type_letter(limit, true);
+    assert!(taken && messages.is_empty(), "{messages:?}");
+    assert_eq!(screen.at(), Some(field));
+    let (typed, _) = screen.type_letter('7', false);
+    assert!(
+        matches!(
+            &typed[..],
+            [Message::Settings(SettingsMessage::Edit(
+                "plugins.crash_limit",
+                _
+            ))]
+        ),
+        "{typed:?}"
+    );
 }

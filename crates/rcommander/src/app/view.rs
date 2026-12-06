@@ -75,6 +75,27 @@ impl App {
             Some(beside) => row![beside, panels].height(Length::Fill).into(),
             None => panels,
         };
+        // The docked favorites and Quick View columns stand outside the two panels' area.
+        let panels = match (drive_bar::dock(self, tokens), self.quick_dock_body(tokens)) {
+            (None, None) => panels,
+            (favorites, preview) => {
+                let mut line = row![].spacing(4).height(Length::Fill);
+                if let Some(favorites) = favorites {
+                    line = line.push(favorites);
+                }
+                line = line.push(panels);
+                if let Some(preview) = preview {
+                    line = line.push(
+                        container(preview)
+                            .width(380)
+                            .height(Length::Fill)
+                            .clip(true)
+                            .style(move |_| theme::panel(tokens, false)),
+                    );
+                }
+                line.into()
+            }
+        };
         let shows = self.button_bar.settings;
         let mut bottom = column![].spacing(4);
         if shows.command_line {

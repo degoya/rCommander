@@ -386,7 +386,7 @@ impl App {
         // Whether a plugin document's text shows its colours (RC-100-10).
         let token_colors = app.token_colors_task();
         // How long Quick View waits for the cursor on a server (RC-110-28).
-        let quick_pause = app.quick_pause_task();
+        let quick_pause = Task::batch([app.quick_pause_task(), app.dock_task()]);
         // Whether tabs are dragged and the menus show their keys (RC-010-24).
         let tabs = app.tabs_settings_task();
         // How the terminals copy their selection (RC-040-07).

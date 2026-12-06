@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Optional favorites column and docked preview** (Settings, Lists): `panels.favorites_column`
+  shows the drive menu's drives, locations and servers as a standing column left of the panels;
+  `panels.preview_column` docks Quick View as a column right of them, following the active
+  panel. Both are off by default, so the layout is unchanged unless switched on. Ctrl+Q opens
+  Quick View docked while the preview column is on.
+
 ## [0.36.0] - 2026-12-09
 
 ### Changed
@@ -116,6 +124,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Dependencies: block-buffer 0.12.2, crypto-bigint 0.7.12, getrandom 0.4.4, hayro-cmap 0.1.2,
   hyper 1.13.1, r-efi 7.2.0, rcgen 0.14.12, serde_json 1.0.157, simd_cesu8 1.2.1.
+||||||| parent of 4f39401 (feat: optional docked favorites and preview columns)
 
 ## [0.33.0] - 2026-12-06
 

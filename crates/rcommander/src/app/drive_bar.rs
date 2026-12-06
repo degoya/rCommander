@@ -49,6 +49,7 @@ use rc_engine::{
 use serde::{Deserialize, Serialize};
 
 pub(super) use self::line::concerns as line_concerns;
+pub(super) use self::menu_view::dock;
 pub(super) use self::network_view::{body as network_body, title as network_title};
 pub(super) use self::view::{above_panel, above_panels, with_menu};
 // The button bars draw their buttons and tooltips alike (RC-100-87).
@@ -67,6 +68,8 @@ pub const LAYOUT_KEY: &str = "drive_bar.layout";
 
 /// The id of the drive menu's scrollable, which keeps the menu's cursor in view.
 const MENU_SCROLL_ID: &str = "drive-bar.menu";
+/// The docked favorites list scrolls on its own, apart from the popup menu.
+const DOCK_SCROLL_ID: &str = "drive-bar.dock";
 
 /// How often the drives are read again, for a stick plugged in or a share connected.
 const POLL: Duration = Duration::from_secs(3);

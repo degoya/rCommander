@@ -236,6 +236,8 @@ pub const SETTINGS: &[SettingSpec] = &[
     layout::PANEL_SPLIT,
     tree::SEPARATE_TREE,
     tree::TREE_WIDTH,
+    tree::FAVORITES_COLUMN,
+    tree::PREVIEW_COLUMN,
     drive_line::VOLUME,
     drive_line::BUTTONS,
     thumbnails::SIZE,

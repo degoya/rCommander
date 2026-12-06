@@ -130,6 +130,36 @@ async fn ctrl_q_shows_the_cursor_in_the_other_panel_and_follows_it() {
     assert!(harness.app.viewers.quick.is_none());
 }
 
+/// A docked Quick View fills a column of its own and follows the active panel.
+#[tokio::test]
+async fn a_docked_quick_view_has_a_column_and_follows_the_active_panel() {
+    let root = tree();
+    let mut harness = Harness::headless(root.path()).await;
+    harness.press("Ctrl+Q").await;
+    let tokens = crate::theme::tokens(false);
+    assert!(
+        harness
+            .app
+            .quick_view_body(PanelId::Right, tokens)
+            .is_some()
+    );
+    assert!(harness.app.quick_dock_body(tokens).is_none());
+    harness.app.viewers.quick.as_mut().expect("on").docked = true;
+    assert!(
+        harness
+            .app
+            .quick_view_body(PanelId::Right, tokens)
+            .is_none()
+    );
+    assert!(harness.app.quick_view_body(PanelId::Left, tokens).is_none());
+    assert!(harness.app.quick_dock_body(tokens).is_some());
+    harness.press("Tab").await;
+    let quick = harness.app.viewers.quick.as_ref().expect("on");
+    assert_eq!(quick.source, PanelId::Right, "follows the active panel");
+    harness.press("Ctrl+Q").await;
+    assert!(harness.app.viewers.quick.is_none());
+}
+
 /// RC-020-11: Quick View opens an `.nfo` as Lister does - in CP437 and without wrapping.
 #[tokio::test]
 async fn ctrl_q_shows_an_nfo_in_cp437_unwrapped() {

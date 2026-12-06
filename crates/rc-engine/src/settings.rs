@@ -67,7 +67,10 @@ pub use schema::thumbnails::{
     THUMBNAIL_DISK_CACHE_KEY, THUMBNAIL_EXPLORER_KEY, THUMBNAIL_REMOTE_KEY, THUMBNAIL_SIZE_KEY,
 };
 pub use schema::totp::TOTP_AUTOFILL_KEY;
-pub use schema::tree::{SEPARATE_TREE_KEY, TREE_OPEN_ON_ENTER_KEY, TREE_WIDTH_KEY};
+pub use schema::tree::{
+    FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY, SEPARATE_TREE_KEY, TREE_OPEN_ON_ENTER_KEY,
+    TREE_WIDTH_KEY,
+};
 pub use schema::viewer::EXIF_KEY as VIEWER_EXIF_KEY;
 pub use schema::viewer::STEP_THROUGH_SELECTION_KEY;
 pub use schema::viewer::{

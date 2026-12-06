@@ -12,7 +12,7 @@ use rc_vfs::BackendId;
 use tempfile::TempDir;
 
 use super::super::{QuickShown, ViewerMessage, wrap};
-use super::{QuickPause, concerns, load};
+use super::{DockSettings, QuickPause, concerns, dock_concerns, load};
 use crate::app::{
     Message,
     harness::{self, Harness},
@@ -254,4 +254,38 @@ async fn the_pause_is_the_setting_s_and_a_change_is_read() {
         harness.app.viewers.quick_pause.0,
         Duration::from_millis(750)
     );
+}
+
+/// The column switches open the docked Quick View once, close it with the switch, and are read
+/// again when either key changes.
+#[tokio::test]
+async fn the_preview_column_setting_opens_and_closes_the_docked_quick_view() {
+    assert!(dock_concerns("panels.favorites_column"));
+    assert!(dock_concerns("panels.preview_column"));
+    assert!(!dock_concerns("panels.tree_width"));
+    let root = files();
+    let mut harness = Harness::headless(root.path()).await;
+    let on = DockSettings {
+        favorites: true,
+        preview: true,
+        started: false,
+    };
+    harness.send(wrap(ViewerMessage::Dock(on))).await;
+    let quick = harness.app.viewers.quick.as_ref().expect("opened");
+    assert!(quick.docked, "in its column");
+    assert!(harness.app.viewers.dock.favorites);
+    // Closed with Ctrl+Q, it stays closed when the setting is read again.
+    harness.press("Ctrl+Q").await;
+    harness.send(wrap(ViewerMessage::Dock(on))).await;
+    assert!(harness.app.viewers.quick.is_none());
+    // Ctrl+Q opens it docked while the switch is on; switching off closes it.
+    harness.press("Ctrl+Q").await;
+    assert!(harness.app.viewers.quick.as_ref().is_some_and(|q| q.docked));
+    let off = DockSettings {
+        preview: false,
+        ..on
+    };
+    harness.send(wrap(ViewerMessage::Dock(off))).await;
+    assert!(harness.app.viewers.quick.is_none());
+    assert!(harness.app.viewers.dock.favorites && !harness.app.viewers.dock.preview);
 }

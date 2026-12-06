@@ -11,8 +11,8 @@ use iced::{
 use rc_engine::{Drive, DriveGroup, PanelId};
 
 use super::{
-    DriveMenu, DriveMessage, MENU_SCROLL_ID,
-    menu::{MenuLine, lines},
+    DOCK_SCROLL_ID, DriveMenu, DriveMessage, MENU_SCROLL_ID,
+    menu::{MenuLine, Scope, lines},
     network_view,
     place::{self, Anchor},
     view::{CONNECTED, card_style, display_name, kind_symbol, line_text, small},
@@ -44,21 +44,43 @@ pub(super) fn menu_layer<'a>(
             let count = lines(&app.drive_bar.drives, menu).len();
             let size = Size::new(MENU_WIDTH, place::card_height(count, MENU_MAX_HEIGHT));
             place::layer(button, size, move |at| {
-                menu_card(app, menu, at.size(), tokens)
+                menu_card(app, menu, at.size(), false, tokens)
             })
         }
         Anchor::Fixed => {
             let size = Size::new(MENU_WIDTH, MENU_MAX_HEIGHT);
-            place::fixed(menu.panel, menu_card(app, menu, size, tokens))
+            place::fixed(menu.panel, menu_card(app, menu, size, false, tokens))
         }
     };
     stack![base, layer].into()
+}
+
+/// The favorites column's width: the drive menu's list, standing beside the panels.
+const DOCK_WIDTH: f32 = 240.0;
+
+/// The drive menu's list as a column that stays open, picking into the active panel.
+pub(in crate::app) fn dock<'a>(
+    app: &'a App,
+    tokens: &'static Tokens,
+) -> Option<Element<'a, Message>> {
+    if !app.viewers.dock.favorites {
+        return None;
+    }
+    let menu = DriveMenu {
+        panel: app.active,
+        cursor: usize::MAX,
+        actions: Vec::new(),
+        scope: Scope::All,
+    };
+    let card = menu_card(app, &menu, Size::new(DOCK_WIDTH, 100_000.0), true, tokens);
+    Some(container(card).height(Length::Fill).into())
 }
 
 fn menu_card<'a>(
     app: &'a App,
     menu: &DriveMenu,
     size: Size,
+    compact: bool,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let drives = &app.drive_bar.drives;
@@ -77,6 +99,7 @@ fn menu_card<'a>(
                 stop == menu.cursor,
                 indent,
                 app.drive_bar.is_open(&drives[drive].id),
+                compact,
                 tokens,
             ),
             MenuLine::Disconnect { stop, drive } => {
@@ -99,7 +122,12 @@ fn menu_card<'a>(
                 .into(),
         );
     }
-    container(scrollable(column(items).padding(4)).id(MENU_SCROLL_ID))
+    let scroll_id = if compact {
+        DOCK_SCROLL_ID
+    } else {
+        MENU_SCROLL_ID
+    };
+    container(scrollable(column(items).padding(4)).id(scroll_id))
         .width(size.width)
         .max_height(size.height)
         .style(move |_| card_style(tokens))
@@ -133,6 +161,7 @@ fn menu_row<'a>(
     cursor: bool,
     indent: bool,
     open: bool,
+    compact: bool,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let (symbol, info) = if open {
@@ -140,29 +169,37 @@ fn menu_row<'a>(
     } else {
         (kind_symbol(drive.kind), line_text(drive))
     };
-    let line = row![
+    let mut line = row![
         fit::line(symbol).width(22),
         fit::line(display_name(drive)).width(Length::Fill),
-        fit::line(info).color(tokens.text_secondary),
-    ]
-    .spacing(6)
-    .padding(Padding::from([0, 8]).left(if indent { 8.0 + FOLDER_INDENT } else { 8.0 }))
-    .align_y(Alignment::Center);
+    ];
+    if !compact {
+        line = line.push(fit::line(info).color(tokens.text_secondary));
+    }
+    let line = line
+        .spacing(6)
+        .padding(Padding::from([0, 8]).left(if indent { 8.0 + FOLDER_INDENT } else { 8.0 }))
+        .align_y(Alignment::Center);
     let face = container(line)
         .height(theme::ROW_HEIGHT)
         .width(Length::Fill)
         .align_y(Alignment::Center)
         .clip(true)
         .style(move |_| theme::row(tokens, cursor, true, false));
-    // focus-ring: pointer only (a row of the menu, which the keyboard runs as one list)
-    mouse_area(face)
+    // focus-ring: pointer only (the popup's keyboard runs its rows as one list; the docked list has none)
+    let row = mouse_area(face)
         .on_press(Message::Drive(DriveMessage::Pick(panel, drive.id.clone())))
-        .on_right_press(Message::Drive(DriveMessage::Context(
+        .interaction(Interaction::Pointer);
+    // The context menu anchors at a drive-bar button, so the docked list leaves it out.
+    if compact {
+        row.into()
+    } else {
+        row.on_right_press(Message::Drive(DriveMessage::Context(
             panel,
             drive.id.clone(),
         )))
-        .interaction(Interaction::Pointer)
         .into()
+    }
 }
 
 /// "Disconnect" under an open connection in its context menu: its session ends.

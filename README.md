@@ -32,6 +32,8 @@ A two-panel file manager written in Rust.
   details of pictures, audio and video. Built in: certificates and keys with their checks (no
   private key is ever shown), coloured .env and other credential files that no plugin sees, and
   a Markdown preview with coloured code.
+- An optional favorites column (drives, locations and servers) left of the panels and a docked
+  Quick View preview right of them, each switched on in Settings.
 - Colour themes for the whole window and the terminal, built in or your own, switched from the
   command palette or a key, and a theme per connection or WSL distribution so each server's
   panel and terminal stand out.

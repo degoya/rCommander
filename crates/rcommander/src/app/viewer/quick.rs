@@ -17,6 +17,8 @@ use super::{lister::Lister, quick_follow::Running};
 pub struct Quick {
     /// The panel whose cursor it follows; the other one shows it.
     pub source: PanelId,
+    /// Shown in a column of its own, following the active panel, instead of in the other panel.
+    pub docked: bool,
     pub shown: QuickShown,
     /// The text size the files are shown at while the cursor moves on; `None` for the
     /// settings' (RC-020-12).
@@ -31,6 +33,7 @@ impl Quick {
     pub fn new(source: PanelId) -> Self {
         Self {
             source,
+            docked: false,
             shown: QuickShown::Nothing,
             text_size: None,
             turn: 0,

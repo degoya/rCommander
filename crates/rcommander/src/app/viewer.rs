@@ -73,7 +73,7 @@ use self::{
     markdown::PreviewMessage,
     plugin::{PluginOpened, Plugins},
     quick::{DirSummary, Quick, QuickShown},
-    quick_follow::QuickPause,
+    quick_follow::{DockSettings, QuickPause},
     text_size::{TextSizeMsg, TextZoom},
     views::TokenColors,
     walk::Walk,
@@ -97,6 +97,8 @@ pub struct Viewers {
     pub token_colors: TokenColors,
     /// `viewer.quick_view_pause_ms` (RC-110-28).
     pub quick_pause: QuickPause,
+    /// `panels.favorites_column` and `panels.preview_column`.
+    pub dock: DockSettings,
     /// The viewer plugins, loaded when first needed (RC-100-13).
     plugins: Plugins,
     /// The files N and P step through, by Lister; a Lister not here steps through the panel's.
@@ -167,6 +169,8 @@ pub enum ViewerMessage {
     QuickRested(u64),
     /// `viewer.quick_view_pause_ms` read.
     QuickPause(QuickPause),
+    /// `panels.favorites_column` and `panels.preview_column` read.
+    Dock(DockSettings),
     Preview(u64, PreviewMessage),
     TextSize(TextSizeMsg),
     /// A plugin document's answers and inputs (RC-100-10).
@@ -202,6 +206,11 @@ impl App {
             Message::Engine(EngineEvent::SettingChanged { key }) if quick_follow::concerns(key) => {
                 Some(vec![Effect::Task(self.quick_pause_task())])
             }
+            Message::Engine(EngineEvent::SettingChanged { key })
+                if quick_follow::dock_concerns(key) =>
+            {
+                Some(vec![Effect::Task(self.dock_task())])
+            }
             Message::Engine(EngineEvent::SettingChanged { key }) if plugin::concerns(key) => {
                 // Loaded again for the next file; documents open keep their sessions.
                 self.viewers.plugins = Plugins::default();
@@ -211,6 +220,21 @@ impl App {
                 // Installed, switched, rolled back or resumed (RC-100-09): the same.
                 self.viewers.plugins = Plugins::default();
                 None
+            }
+            Message::Engine(event @ EngineEvent::ActivePanel { panel })
+                if self
+                    .viewers
+                    .quick
+                    .as_ref()
+                    .is_some_and(|q| q.docked && q.source != *panel) =>
+            {
+                let panel = *panel;
+                let mut effects = self.on_engine(event.clone());
+                if let Some(quick) = self.viewers.quick.as_mut() {
+                    quick.source = panel;
+                }
+                effects.extend(self.quick_follow());
+                Some(effects)
             }
             Message::Engine(event @ EngineEvent::Panel { panel, .. })
                 if self
@@ -277,6 +301,7 @@ impl App {
                 self.viewers.quick_pause = *pause;
                 return Vec::new();
             }
+            ViewerMessage::Dock(read) => return self.dock_settings(*read),
             ViewerMessage::Plugin(id, opened) => return self.on_plugin(*id, opened.clone()),
             ViewerMessage::Preview(id, _) | ViewerMessage::Document(id, _) => *id,
             ViewerMessage::Summary(path, summary) => {
@@ -346,6 +371,7 @@ impl App {
             ViewerMessage::Summary(..)
             | ViewerMessage::QuickRested(_)
             | ViewerMessage::QuickPause(_)
+            | ViewerMessage::Dock(_)
             | ViewerMessage::TextSize(_)
             | ViewerMessage::TokenColors(_)
             | ViewerMessage::Plugin(..) => Vec::new(),
@@ -416,7 +442,7 @@ impl App {
         let QuickShown::File(lister) = &quick.shown else {
             return None;
         };
-        if quick.target() != self.active || self.prompt.is_some() {
+        if quick.docked || quick.target() != self.active || self.prompt.is_some() {
             return None;
         }
         let key = keys::action(chord)?;

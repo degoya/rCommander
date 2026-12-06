@@ -164,7 +164,7 @@ impl App {
             .viewers
             .quick
             .as_ref()
-            .is_some_and(|quick| matches!(quick.shown, QuickShown::File(_)));
+            .is_some_and(|quick| !quick.docked && matches!(quick.shown, QuickShown::File(_)));
         self.viewers.text_zoom.enabled
             && self.modifiers_held().ctrl
             && (quick_file || !self.viewers.open.is_empty())

@@ -31,7 +31,7 @@ use super::{
     ViewerMessage, copy,
     find::{BarKind, FindOption},
     lister::{Lister, Shown, Zoom},
-    quick::{DirSummary, QuickShown},
+    quick::{DirSummary, Quick, QuickShown},
     spans::{self, SpanHighlighter},
     tree_view, wrap,
 };
@@ -85,14 +85,28 @@ impl App {
         side: PanelId,
         tokens: &'static Tokens,
     ) -> Option<Element<'_, Message>> {
-        let quick = self.viewers.quick.as_ref().filter(|q| q.target() == side)?;
-        Some(match &quick.shown {
-            QuickShown::File(lister) => container(lister_view(lister, tokens, false))
-                .padding(4)
-                .into(),
-            QuickShown::Dir { path, summary } => dir_view(path, summary.as_ref(), tokens),
-            QuickShown::Nothing => center(line(t!("viewer.quick_nothing"))).into(),
-        })
+        let quick = self
+            .viewers
+            .quick
+            .as_ref()
+            .filter(|q| !q.docked && q.target() == side)?;
+        Some(quick_content(quick, tokens))
+    }
+
+    /// The Quick View in a column of its own, while it is docked.
+    pub(crate) fn quick_dock_body(&self, tokens: &'static Tokens) -> Option<Element<'_, Message>> {
+        let quick = self.viewers.quick.as_ref().filter(|q| q.docked)?;
+        Some(quick_content(quick, tokens))
+    }
+}
+
+fn quick_content<'a>(quick: &'a Quick, tokens: &'static Tokens) -> Element<'a, Message> {
+    match &quick.shown {
+        QuickShown::File(lister) => container(lister_view(lister, tokens, false))
+            .padding(4)
+            .into(),
+        QuickShown::Dir { path, summary } => dir_view(path, summary.as_ref(), tokens),
+        QuickShown::Nothing => center(line(t!("viewer.quick_nothing"))).into(),
     }
 }
 

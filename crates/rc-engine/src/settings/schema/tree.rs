@@ -9,6 +9,10 @@ use super::{Choice, SettingKind, SettingPage, SettingSpec};
 pub const SEPARATE_TREE_KEY: &str = "panels.separate_tree";
 /// The separate tree's width, in pixels at the default list font size; one for both trees.
 pub const TREE_WIDTH_KEY: &str = "panels.tree_width";
+/// Whether the drive menu's list stands open as a column left of the panels.
+pub const FAVORITES_COLUMN_KEY: &str = "panels.favorites_column";
+/// Whether Quick View stands in a column right of the panels, following the active panel.
+pub const PREVIEW_COLUMN_KEY: &str = "panels.preview_column";
 /// Whether a panel shows the folder under a tree's cursor only after Enter, not after a pause.
 pub const TREE_OPEN_ON_ENTER_KEY: &str = "tree.open_on_enter";
 
@@ -63,6 +67,28 @@ pub(super) const OPEN_ON_ENTER: SettingSpec = SettingSpec {
     kind: SettingKind::Bool { default: false },
     label: "setting.tree.open_on_enter",
     help: "setting.tree.open_on_enter.help",
+    protected: false,
+    restart: false,
+};
+
+/// Off by default: the panels fill the window as before.
+pub(super) const FAVORITES_COLUMN: SettingSpec = SettingSpec {
+    key: FAVORITES_COLUMN_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.panels.favorites_column",
+    help: "setting.panels.favorites_column.help",
+    protected: false,
+    restart: false,
+};
+
+/// Off by default; Ctrl+Q then opens Quick View in its column, not in the other panel.
+pub(super) const PREVIEW_COLUMN: SettingSpec = SettingSpec {
+    key: PREVIEW_COLUMN_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.panels.preview_column",
+    help: "setting.panels.preview_column.help",
     protected: false,
     restart: false,
 };

@@ -23,7 +23,10 @@ use iced::{Task, task};
 use rc_db::Db;
 use rc_engine::{
     Command, Outcome, PanelId, VfsPath,
-    settings::{QUICK_VIEW_PAUSE_DEFAULT_MS, QUICK_VIEW_PAUSE_KEY, stored_setting},
+    settings::{
+        FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY, QUICK_VIEW_PAUSE_DEFAULT_MS,
+        QUICK_VIEW_PAUSE_KEY, stored_bool, stored_setting,
+    },
 };
 use rc_vfs::BackendId;
 
@@ -63,6 +66,29 @@ pub async fn load(db: Db) -> QuickPause {
         .map_or_else(QuickPause::default, |ms| {
             QuickPause(Duration::from_millis(ms))
         })
+}
+
+/// `panels.favorites_column` and `panels.preview_column`: the columns beside the panels.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DockSettings {
+    pub favorites: bool,
+    pub preview: bool,
+    /// The preview column was opened once for this run, so a later close stays closed.
+    pub started: bool,
+}
+
+/// Whether a changed setting is one of the columns.
+pub fn dock_concerns(key: &str) -> bool {
+    key == FAVORITES_COLUMN_KEY || key == PREVIEW_COLUMN_KEY
+}
+
+/// The stored switches of the columns.
+pub async fn load_dock(db: Db) -> DockSettings {
+    DockSettings {
+        favorites: stored_bool(&db, FAVORITES_COLUMN_KEY).await,
+        preview: stored_bool(&db, PREVIEW_COLUMN_KEY).await,
+        started: false,
+    }
 }
 
 /// The request behind what Quick View shows.
@@ -110,12 +136,45 @@ impl App {
         Task::perform(load(db), |pause| wrap(ViewerMessage::QuickPause(pause)))
     }
 
+    /// Reads the switches of the favorites and preview columns.
+    pub(in crate::app) fn dock_task(&self) -> Task<Message> {
+        let Some(db) = self.db.clone() else {
+            return Task::none();
+        };
+        Task::perform(load_dock(db), |dock| wrap(ViewerMessage::Dock(dock)))
+    }
+
+    /// The switches were read: the preview column opens with the window, and closes with its
+    /// switch.
+    pub(in crate::app) fn dock_settings(&mut self, read: DockSettings) -> Vec<Effect> {
+        let started = self.viewers.dock.started;
+        self.viewers.dock = DockSettings {
+            started: started || read.preview,
+            ..read
+        };
+        let docked = self
+            .viewers
+            .quick
+            .as_ref()
+            .is_some_and(|quick| quick.docked);
+        match (read.preview, docked, self.viewers.quick.is_some()) {
+            (true, _, false) if !started => self.toggle_quick(self.active),
+            (false, true, _) => {
+                self.viewers.quick = None;
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// Ctrl+Q from `panel`: Quick View of its cursor in the other panel, or off again.
-    pub(super) fn toggle_quick(&mut self, panel: PanelId) -> Vec<Effect> {
+    pub(in crate::app) fn toggle_quick(&mut self, panel: PanelId) -> Vec<Effect> {
         if self.viewers.quick.take().is_some() {
             return Vec::new();
         }
-        self.viewers.quick = Some(Quick::new(panel));
+        let mut quick = Quick::new(panel);
+        quick.docked = self.viewers.dock.preview;
+        self.viewers.quick = Some(quick);
         self.quick_show()
     }
 

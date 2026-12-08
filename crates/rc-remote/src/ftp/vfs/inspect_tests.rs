@@ -212,3 +212,42 @@ async fn links_are_looked_up_in_the_listing_when_asked() {
         );
     }
 }
+
+/// A listing of more entries than the cap fails as a protocol failure, counted across chunks,
+/// in both dialects; one at the cap passes.
+#[test]
+fn a_listing_past_the_entry_cap_fails() {
+    use super::Parser;
+    use crate::ftp::{encoding::Wire, listing::Dialect};
+
+    for (dialect, line) in [
+        (Dialect::Mlsd, "type=file; a\r\n"),
+        (Dialect::List, "-rw-r--r-- 1 u g 1 Jan 01 2020 a\r\n"),
+    ] {
+        let mut parser = Parser::new(Wire::Utf8, dialect, 3);
+        let two = line.repeat(2);
+        assert_eq!(parser.parse(two.as_bytes()).expect("two").len(), 2);
+        assert_eq!(parser.parse(line.as_bytes()).expect("three").len(), 1);
+        let failure = parser.parse(line.as_bytes()).expect_err("four");
+        assert_eq!(
+            failure.code(),
+            crate::ftp::error::FTP_PROTOCOL,
+            "{dialect:?}"
+        );
+    }
+}
+
+/// The complete lines come out of the chunks as they arrive, a line split across chunks whole.
+#[test]
+fn complete_lines_keep_a_split_line_whole() {
+    use super::complete_lines;
+
+    let mut partial = Vec::new();
+    assert_eq!(complete_lines(&mut partial, b"one\ntw"), b"one\n");
+    assert_eq!(complete_lines(&mut partial, b"o-"), b"");
+    assert_eq!(
+        complete_lines(&mut partial, b"two\nthree\nfo"),
+        b"two-two\nthree\n"
+    );
+    assert_eq!(partial, b"fo");
+}

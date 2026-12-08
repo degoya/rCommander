@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.34.0
+
+- New Code Mode for AI agents (off by default): an agent can send one small program that reads many folders and returns only the answer.
+- F7 on a file offers its name without the extension as the new folder's name; a setting keeps the extension.
+- Renaming in the list and the copy, move and delete dialogs no longer act on another folder when the panel changes folder while they are open.
+- On Windows, a link or junction deleted to the recycle bin goes there itself, never its target, and long non-Latin file names copy and unpack.
+- A move resumed after a restart keeps its source when a different file of the same size already sits at the target.
+- A silent SSH server no longer keeps a terminal, a file panel or a forwarding waiting forever; it gives up after 30 seconds.
+- SFTP servers on Windows open in their home folder from a Windows client.
+- AI agents connected over MCP can no longer write a selection list into protected places or open network shares named in a list file.
+
 ## 0.33.0
 
 - You can change your master password in Settings › Vault or from the command palette. Stored passwords and keys are re-encrypted; older backups still open with the old password.

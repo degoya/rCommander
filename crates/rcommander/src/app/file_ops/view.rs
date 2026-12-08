@@ -90,7 +90,10 @@ impl App {
     ) -> Option<Element<'_, Message>> {
         let rename = self.file_ops.rename.as_ref()?;
         let index = self.pane(side).entry_index(row)?;
-        if rename.panel != side || rename.index != index {
+        if rename.panel != side
+            || rename.index != index
+            || self.pane(side).state.path != rename.folder
+        {
             return None;
         }
         // field-label: the file's own row - an in-place rename, as Explorer's

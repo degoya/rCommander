@@ -54,11 +54,15 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
         let lines = self.read_list_file(id, path).await?;
+        let from_mcp = crate::read_guard::from_mcp();
         let mut seen = std::collections::HashSet::new();
         let paths: Vec<PathBuf> = lines
             .iter()
             .map(PathBuf::from)
             .filter(|path| path.is_absolute() && path.parent().is_some())
+            // A share named in a file an agent loads is never opened: looking at it signs in to
+            // that server with the person's credentials (RC-080-10, as RC-110-58's import).
+            .filter(|path| !(from_mcp && crate::network_path(&path.to_string_lossy()).is_some()))
             .filter(|path| seen.insert(path.clone()))
             .collect();
         if paths.is_empty() {

@@ -200,6 +200,8 @@ pub enum Stage {
     Connect,
     Handshake,
     Auth,
+    /// Opening a channel, or starting its terminal and shell, on a session that is up.
+    Channel,
 }
 
 impl fmt::Display for Stage {
@@ -208,6 +210,7 @@ impl fmt::Display for Stage {
             Self::Connect => "connect",
             Self::Handshake => "handshake",
             Self::Auth => "authentication",
+            Self::Channel => "channel setup",
         })
     }
 }

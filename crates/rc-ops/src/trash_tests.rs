@@ -40,6 +40,26 @@ async fn a_file_goes_into_the_recycle_bin() {
     assert!(!file.exists());
 }
 
+/// A link goes into the recycle bin itself; what it points to stays where it is. Creating a
+/// link needs the privilege (or developer mode): without it there is nothing to test.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_link_goes_into_the_recycle_bin_and_its_target_stays() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let target = dir.path().join("kept");
+    std::fs::create_dir(&target).expect("target");
+    std::fs::write(target.join("inside.txt"), b"stays").expect("write");
+    let link = dir.path().join("rc-ops-trash-link");
+    if std::os::windows::fs::symlink_dir(&target, &link).is_err() {
+        return;
+    }
+    let trashed = SystemTrash.trash(&link).await;
+    assert!(target.join("inside.txt").is_file(), "{trashed:?}");
+    if trashed.is_ok() {
+        assert!(std::fs::symlink_metadata(&link).is_err());
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn a_file_goes_into_the_trash() {

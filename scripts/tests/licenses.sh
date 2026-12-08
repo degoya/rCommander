@@ -7,7 +7,8 @@
 # exit 2 until an override names one - as is an override for no locked crate.
 # THIRD-PARTY-LICENSES (RC-110-72): each text once, headed by every crate it covers; a crate
 # without a licence file is refused until its override names a crate to take the texts from or a
-# standard text (MIT's with the authors' copyright line); --check fails on a stale text file; and
+# standard text (MIT's with the authors' copyright line), and `bundled` adds the texts of code a
+# crate vendors; --check fails on a stale text file; and
 # scripts/lib/license_dep5.py turns the file into a DEP-5 copyright file.
 #
 # Pure python3 and bash, no cargo: it runs in a second. check.sh --preflight runs it.
@@ -121,6 +122,18 @@ printf '{"iced_core@0.14.0": {"standard": "Apache-2.0", "source": "wrong"}}\n' >
 run_status python3 -B "$SCRIPT" "$TREE" "$METADATA" "$LINKED"
 expect_status "a standard text of another licence is refused" 2
 expect_output "and named" "standard Apache-2.0 is not a licence of 'MIT'"
+
+mkdir -p "$CRATES/iced_core/vendor"
+printf 'Copyright (c) Vendored C authors\n\nPermission is hereby granted.\n' > "$CRATES/iced_core/vendor/LICENSE"
+printf '{"iced_core@0.14.0": {"texts_from": "iced@0.14.0", "bundled": ["vendor/LICENSE"], "source": "same repository"}}\n' > "$OVERRIDES"
+run_status python3 -B "$SCRIPT" "$TREE" "$METADATA" "$LINKED"
+expect_status "bundled adds the vendored code's texts" 0
+expect_true "under its own heading, saying so" \
+    'grep -qx "iced_core 0.14.0 (MIT): vendor/LICENSE (code the crate bundles)" "$TEXTS" && grep -qx "Copyright (c) Vendored C authors" "$TEXTS"'
+printf '{"iced_core@0.14.0": {"texts_from": "iced@0.14.0", "bundled": ["vendor/NOPE"], "source": "same repository"}}\n' > "$OVERRIDES"
+run_status python3 -B "$SCRIPT" "$TREE" "$METADATA" "$LINKED"
+expect_status "a bundled file that is not there is refused" 2
+expect_output "and named" "bundled names vendor/NOPE"
 
 printf '{"iced@0.14.0": {"standard": "MIT", "source": "needless"}}\n' > "$OVERRIDES"
 run_status python3 -B "$SCRIPT" "$TREE" "$METADATA" "$LINKED"

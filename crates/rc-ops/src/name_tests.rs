@@ -51,6 +51,20 @@ fn paths_and_names_windows_refuses_are_invalid() {
     }
 }
 
+/// A name's length is counted as the platform's file system counts it: 90 CJK characters are 90
+/// UTF-16 units, which NTFS holds, but 270 bytes, which a Unix file system refuses.
+#[test]
+fn a_name_is_as_long_as_the_platform_counts_it() {
+    let cjk = "\u{6f22}".repeat(90);
+    assert_eq!(check_name(&cjk).is_ok(), cfg!(windows));
+    assert_eq!(
+        check_target(Path::new(&format!("dir/{cjk}")), true).is_ok(),
+        cfg!(windows)
+    );
+    assert!(check_name(&"\u{6f22}".repeat(85)).is_ok(), "255 bytes");
+    assert!(check_name(&"\u{6f22}".repeat(256)).is_err(), "256 units");
+}
+
 /// A listed name a join would turn into a way out of its directory is refused; on Windows also
 /// a backslash or a colon, which Windows reads as a separator, a drive or a stream.
 #[test]

@@ -23,6 +23,8 @@ rc-update = { path = "../rc-update" }
 rc-vault = { path = "../rc-vault" }
 reqwest.workspace = true
 rmcp.workspace = true
+# The programs of Code Mode (RC-120-10).
+rquickjs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

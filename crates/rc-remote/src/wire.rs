@@ -62,16 +62,19 @@ pub(crate) fn child(dir: &str, name: &str) -> String {
 
 /// The backend path of an absolute path the server named; `None` for one that is relative or
 /// holds NUL, `\`, `.` or `..` as a name.
+///
+/// Spelled as text once rather than pushed name by name: on Windows `PathBuf::push("C:")`
+/// replaces the whole path, so Win32-OpenSSH's home `/C:/Users/me` would become `C:Users\me`.
 pub(crate) fn from_wire(wire: &str) -> Option<PathBuf> {
     let rest = wire.strip_prefix('/')?;
-    let mut path = PathBuf::from("/");
+    let mut names = Vec::new();
     for name in rest.split('/').filter(|name| !name.is_empty()) {
         if matches!(name, "." | "..") || name.contains(['\0', '\\']) {
             return None;
         }
-        path.push(name);
+        names.push(name);
     }
-    Some(path)
+    Some(PathBuf::from(format!("/{}", names.join("/"))))
 }
 
 /// The home directory a server named (SFTP's `realpath(".")`, FTP's `PWD`), where a panel

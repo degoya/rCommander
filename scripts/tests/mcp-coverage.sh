@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
 # scripts/lib/mcp_coverage.py against a copy of the Rust tables in a temp directory: the page
-# is written (a command's stricter class from ESCALATIONS shown), --check passes on it, a summary
-# edit makes --check fail as stale, and a command without a coverage row, a row for an unknown
-# command, a command with rows in two group files or a missing escalation table is refused with
-# exit 2 - the preflight catches a new command before anything compiles.
+# is written (a command's stricter class from ESCALATIONS shown, the server's own tools below the
+# commands), --check passes on it, a summary edit makes --check fail as stale, and a command
+# without a coverage row, a row for an unknown command, a command with rows in two group files or
+# a missing escalation table is refused with exit 2 - the preflight catches a new command before
+# anything compiles.
 #
 # Pure python3 and bash: it runs in a second. check.sh --preflight runs it.
 #
@@ -32,6 +33,7 @@ cp "$ROOT"/crates/rc-mcp/src/coverage/*.rs "$COVERAGE/"
 run_status python3 "$SCRIPT" "$TREE"
 expect_status "the page is written" 0
 expect_true "the page lists navigate" 'grep -qF "| \`panel.navigate\` | read | \`navigate\` |" "$TREE/crates/rc-mcp/mcp-coverage.md"'
+expect_true "the page lists a server tool" 'grep -qF "| \`code_execute\` | read |" "$TREE/crates/rc-mcp/mcp-coverage.md"'
 expect "the page equals the committed one" "$(cat "$ROOT/crates/rc-mcp/mcp-coverage.md")" "$(cat "$TREE/crates/rc-mcp/mcp-coverage.md")"
 expect_true "the page shows a stricter class" 'grep -qF "| \`ops.copy\` | write (destructive when on_conflict overwrites) |" "$TREE/crates/rc-mcp/mcp-coverage.md"'
 run_status python3 "$SCRIPT" "$TREE" --check

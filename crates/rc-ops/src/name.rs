@@ -2,24 +2,27 @@
 //! must be one plain name that every backend - Windows first - can hold, and nothing that
 //! leaves the target directory. The same rules hold for every name a copy gives a local folder
 //! on Windows ([`check_target`]): what a server listed or an archive stored included. The rule
-//! itself is `rc-rename`'s, the one every crate holds a name to (RC-080-43).
+//! itself is `rc-rename`'s, the one every crate holds a name to (RC-080-43); its length is
+//! counted as this platform's file system counts it.
 
 use std::path::{Component, Path};
 
-use rc_rename::{InvalidName, check_plain};
+use rc_rename::{FsRules, InvalidName};
 use rc_vfs::BackendId;
 
 use crate::OpsError;
 
-/// Accepts `name` as one plain file name - the one name rule, [`rc_rename::check_plain`].
+/// Accepts `name` as one plain file name - the one name rule, [`rc_rename::check_name`], with
+/// the length counted by this platform's rules ([`FsRules::native`]): 255 UTF-16 units on
+/// Windows, as NTFS counts them, 255 bytes elsewhere.
 ///
 /// # Errors
 ///
-/// `invalid_name` with the reason: empty, `.` or `..`, too long (255 bytes), a separator or
-/// another character Windows refuses (`:` an NTFS stream among them), a control character, a
-/// character that turns the reading direction, a trailing dot or space, a device name.
+/// `invalid_name` with the reason: empty, `.` or `..`, too long, a separator or another
+/// character Windows refuses (`:` an NTFS stream among them), a control character, a character
+/// that turns the reading direction, a trailing dot or space, a device name.
 pub fn check_name(name: &str) -> Result<(), OpsError> {
-    match check_plain(name) {
+    match rc_rename::check_name(name, "", &FsRules::native()) {
         None => Ok(()),
         Some(problem) => Err(OpsError::InvalidName {
             name: name.to_owned(),

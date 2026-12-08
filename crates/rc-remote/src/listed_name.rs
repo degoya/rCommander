@@ -1,6 +1,10 @@
 //! A name a server listed, judged before it becomes an entry: a server's listing is hostile
 //! input (RC-060-05, RC-070-03).
 
+/// How many names one directory may list, over SFTP and FTP alike: a server that lists more is
+/// broken or hostile, and its listing is refused before it fills the memory.
+pub(crate) const MAX_ENTRIES: usize = 500_000;
+
 /// Whether a listed name is one entry of the listed directory: not empty, not `.` or `..`,
 /// without a path separator (either kind: a Windows client splits at `\`) or a control character,
 /// and not starting with a drive (`C:x`). A server that lists `../../x`, `a/b` or `C:x` is not

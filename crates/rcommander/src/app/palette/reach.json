@@ -160,7 +160,7 @@
   { "command": "multi_rename.preset_list", "via": "multi_rename.open_dialog", "how": "the preset list of the multi-rename dialog (Ctrl+M)" },
   { "command": "multi_rename.preset_rename", "via": "multi_rename.open_dialog", "how": "the preset menu of the multi-rename dialog (Ctrl+M)" },
   { "command": "multi_rename.preset_save", "via": "multi_rename.open_dialog", "how": "Save in the preset menu of the multi-rename dialog (Ctrl+M)" },
-  { "command": "ssh.exec", "via": "connections.manager", "how": "Run command... at an SSH connection, or the command line on an SFTP panel" },
+  { "command": "ssh.exec", "via": "connections.manager", "how": "Run command... at an SSH connection" },
   { "command": "terminal.open_ssh", "via": "connections.manager", "how": "Terminal at an SSH connection, or the terminal key on an SFTP panel" },
   { "command": "queue.clear_finished", "via": "queue.window", "how": "Clear finished in the queue window (Ctrl+Shift+Q)" },
   { "command": "queue.list", "shown": "the queue window lists every job of the queue (Ctrl+Shift+Q)" },

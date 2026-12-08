@@ -24,6 +24,15 @@ pub const ALL_CODES: &[&str] = &[
     "too_many_questions",
     "workspace_changed",
     "answer_unmaskable",
+    // Code Mode (RC-120-10): switched off, a call a program may not make, and how a run ends.
+    "code_mode_off",
+    "code_mode_read_only",
+    "code_mode_nested",
+    "code_limit_time",
+    "code_limit_calls",
+    "code_limit_result",
+    "code_limit_memory",
+    "code_error",
     // Engine codes a tool answers before the engine is asked: an archive test without archives
     // (`OpsError`), a property argument the tool cannot take (`EngineError`).
     "no_sources",

@@ -174,7 +174,8 @@ impl Runner {
 
     /// A restored job meeting the part of a file it was writing before the restart: continued
     /// while the source is unchanged ([`crate::FileMark`]), else started over - in both cases
-    /// without asking, as the job had decided. `None` for every other file.
+    /// without asking, as the job had decided. An unmarked part (a small file) has no mark to
+    /// hold the source to, so it starts over. `None` for every other file.
     pub(crate) async fn restored_placement(
         &self,
         item: &Item,
@@ -188,13 +189,13 @@ impl Runner {
             .as_ref()
             .filter(|mark| mark.is_of(&item.path, dest));
         if mark.is_none() {
-            // An unmarked file (a small one): continued where its target is still free.
+            // An unmarked file (a small one), where its target is still free: started over, as
+            // nothing tells whether its source changed since the part was written.
             return match self.dst.stat(dest).await {
-                Err(VfsError::NotFound { .. }) => Ok(Some(Placement {
-                    dest: dest.to_path_buf(),
-                    mode: WriteMode::CreateNew,
-                    resume: true,
-                })),
+                Err(VfsError::NotFound { .. }) => Ok(Some(Placement::new(
+                    dest.to_path_buf(),
+                    WriteMode::CreateNew,
+                ))),
                 Ok(_) => Ok(None),
                 Err(error) => Err(error.into()),
             };
@@ -212,20 +213,22 @@ impl Runner {
     }
 
     /// Whether a restored job finds `item` already copied: a file of the source's size, and of
-    /// its modification time where the job keeps times. Counted as done, never asked about.
+    /// its modification time where the job keeps times. Counted as done, never asked about. A
+    /// move removes the source of such a file, so there it takes both times known and the same:
+    /// a foreign file of the same size is met as a conflict.
     pub(crate) fn already_complete(&self, item: &Item, existing: &Entry) -> bool {
         if existing.is_dir_like() || existing.size != item.entry.size {
             return false;
         }
         if !self.options.keep_attributes {
-            return true;
+            return !self.moving;
         }
         match (existing.modified, item.entry.modified) {
             (Some(a), Some(b)) => {
                 let apart = a.duration_since(b).or_else(|_| b.duration_since(a));
                 apart.is_ok_and(|apart| apart < SAME_TIME)
             }
-            _ => true,
+            _ => !self.moving,
         }
     }
 

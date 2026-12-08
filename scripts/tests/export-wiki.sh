@@ -99,6 +99,14 @@ rm -rf "$RC_PUBLIC_WIKI_DIR"
 export_wiki
 expect_status "a well-formed handbook is exported" 0
 expect "without --push nothing is pushed" "" "$(remote_head)"
+printf '\nWritten after the staging.\n' >> "$RC_WIKI/home.md"
+commit_wiki
+run_status "$TOOLS/scripts/export-wiki.sh" 1.0.0 --push
+expect_true "--push publishes the staged handbook, not the wiki's newer HEAD" \
+    '! git -C "$RC_PUBLIC_WIKI_REMOTE" grep -q "after the staging" master'
+write_wiki
+commit_wiki
+export_wiki
 run_status "$TOOLS/scripts/export-wiki.sh" 1.0.0 --push
 expect_status "--push publishes it" 0
 expect "the public wiki carries the clone's commit" "$(git -C "$RC_PUBLIC_WIKI_DIR" rev-parse HEAD)" "$(remote_head)"

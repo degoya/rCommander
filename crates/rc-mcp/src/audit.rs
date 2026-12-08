@@ -97,13 +97,18 @@ pub(crate) async fn record(
         Decision::Asked => "confirmation_required".to_owned(),
         _ => code_of(answer),
     };
+    // A run of Code Mode keeps its count of calls and its id beside a cut of its program.
+    let arguments = match crate::code_mode::audit::run_of(tool, answer) {
+        Some(run) => crate::code_mode::audit::logged_run(context, arguments, &run),
+        None => logged_arguments(context, arguments),
+    };
     let entry = NewMcpAuditEntry {
         session: session.to_owned(),
         tool: readable(tool),
         class: audit.class.map(|class| class.as_str().to_owned()),
         decision: audit.decision.as_str().to_owned(),
         code,
-        arguments: logged_arguments(context, arguments),
+        arguments,
     };
     if let Err(error) = context.db.record_mcp_call(&entry).await {
         tracing::warn!(%error, "an MCP call was not written to the audit log");
@@ -134,13 +139,26 @@ pub(crate) fn logged_arguments(
     context: &McpContext,
     arguments: Option<&Map<String, Value>>,
 ) -> String {
+    cut_logged(rendered_arguments(context, arguments))
+}
+
+/// The arguments masked, without the code and spelled out, as JSON: [`logged_arguments`] before
+/// the cut.
+pub(crate) fn rendered_arguments(
+    context: &McpContext,
+    arguments: Option<&Map<String, Value>>,
+) -> String {
     let mut value = Value::Object(arguments.cloned().unwrap_or_default());
     if let Some(map) = value.as_object_mut() {
         map.remove(CODE_ARGUMENT);
     }
     let engine = &context.engine;
     mask::mask_value_with(&mut value, &|text: &str| engine.scrub_secrets(text));
-    let text = spelled_out(value).to_string();
+    spelled_out(value).to_string()
+}
+
+/// `text` cut with `...` at [`MCP_AUDIT_ARGUMENTS_MAX_BYTES`].
+pub(crate) fn cut_logged(text: String) -> String {
     if text.len() <= MCP_AUDIT_ARGUMENTS_MAX_BYTES {
         return text;
     }

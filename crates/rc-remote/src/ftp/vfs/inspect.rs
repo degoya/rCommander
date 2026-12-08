@@ -5,6 +5,9 @@
 //! one is stat-ed, remembered for the next listing (`links.rs`); with
 //! [`crate::ftp::FtpConfig::resolve_links`] they are held back until the listing ended and the
 //! connection is free to look up what they point at, then sent last.
+//!
+//! Both listings end in an `ftp_protocol` failure past [`MAX_ENTRIES`] entries, as an SFTP
+//! listing does: the byte cap alone still lets 64 MiB of short lines become millions of entries.
 
 use std::{path::Path, sync::atomic::Ordering, time::SystemTime};
 
@@ -16,12 +19,68 @@ use super::{
     links::{link_kind, resolve_links, unresolved_link},
     not_found,
 };
-use crate::ftp::{
-    error::Failure,
-    listing::{Dialect, parse_facts, parse_line},
-    pool::{Lease, Listing},
-    time::parse_stamp,
+use crate::{
+    ftp::{
+        encoding::Wire,
+        error::{Failure, FtpError},
+        listing::{Dialect, parse_facts, parse_line},
+        pool::{Lease, Listing},
+        time::parse_stamp,
+    },
+    listed_name::MAX_ENTRIES,
 };
+
+/// Turns a listing's lines into entries and counts them: past `max` in all, the listing fails.
+struct Parser {
+    wire: Wire,
+    dialect: Dialect,
+    now: SystemTime,
+    max: usize,
+    listed: usize,
+}
+
+impl Parser {
+    fn new(wire: Wire, dialect: Dialect, max: usize) -> Self {
+        Self {
+            wire,
+            dialect,
+            now: SystemTime::now(),
+            max,
+            listed: 0,
+        }
+    }
+
+    /// The entries `lines` name; an `ftp_protocol` failure once the listing passes `max`.
+    fn parse(&mut self, lines: &[u8]) -> std::result::Result<Vec<Entry>, FtpError> {
+        let mut entries = Vec::new();
+        for line in lines.split(|&byte| byte == b'\n') {
+            if let Some(entry) = parse_line(&self.wire.decode(line), self.dialect, self.now) {
+                self.listed += 1;
+                if self.listed > self.max {
+                    return Err(FtpError::Protocol(format!(
+                        "the directory lists more than {} entries",
+                        self.max
+                    )));
+                }
+                entries.push(entry);
+            }
+        }
+        Ok(entries)
+    }
+}
+
+/// Appends `chunk` to `partial` and takes out the complete lines; only `chunk` is searched for
+/// the last line end, as `partial` holds none.
+fn complete_lines(partial: &mut Vec<u8>, chunk: &[u8]) -> Vec<u8> {
+    let start = partial.len();
+    partial.extend_from_slice(chunk);
+    let complete = chunk
+        .iter()
+        .rposition(|&byte| byte == b'\n')
+        .map_or(0, |at| start + at + 1);
+    let rest = partial.split_off(complete);
+    std::mem::replace(partial, rest)
+}
 
 /// An entry built from the name alone, for what `SIZE`/`CWD` reveal.
 fn bare_entry(name: String, kind: EntryKind, size: u64, modified: Option<SystemTime>) -> Entry {
@@ -61,12 +120,10 @@ impl FtpVfs {
         };
         let bytes = bytes.map_err(|failure| failure.into_vfs(dir))?;
 
-        let now = SystemTime::now();
         let wire = self.pool.wire;
-        let mut entries: Vec<Entry> = bytes
-            .split(|&byte| byte == b'\n')
-            .filter_map(|line| parse_line(&wire.decode(line), dialect, now))
-            .collect();
+        let mut entries = Parser::new(wire, dialect, MAX_ENTRIES)
+            .parse(&bytes)
+            .map_err(|error| error.into_vfs(dir))?;
         if self.pool.config.resolve_links {
             resolve_links(&mut lease, wire, &wire_dir, &mut entries, &self.links).await;
         } else {
@@ -93,14 +150,8 @@ impl FtpVfs {
             .open_listing(&mut lease)
             .await
             .map_err(|failure| failure.into_vfs(dir))?;
-        let now = SystemTime::now();
         let wire = self.pool.wire;
-        let parse = |lines: &[u8]| -> Vec<Entry> {
-            lines
-                .split(|&byte| byte == b'\n')
-                .filter_map(|line| parse_line(&wire.decode(line), dialect, now))
-                .collect()
-        };
+        let mut parser = Parser::new(wire, dialect, MAX_ENTRIES);
         let resolving = self.pool.config.resolve_links;
         let mut links = Vec::new();
         let mut partial = Vec::new();
@@ -110,16 +161,17 @@ impl FtpVfs {
                 .await
                 .map_err(|failure| failure.into_vfs(dir))?;
             let done = chunk.is_none();
-            let entries = match chunk {
-                Some(chunk) => {
-                    partial.extend_from_slice(&chunk);
-                    let complete = partial
-                        .iter()
-                        .rposition(|&byte| byte == b'\n')
-                        .map_or(0, |at| at + 1);
-                    parse(&partial.drain(..complete).collect::<Vec<u8>>())
+            let lines = match chunk {
+                Some(chunk) => complete_lines(&mut partial, &chunk),
+                None => std::mem::take(&mut partial),
+            };
+            let entries = match parser.parse(&lines) {
+                Ok(entries) => entries,
+                Err(error) => {
+                    // The transfer is left unfinished: the connection is not reused.
+                    lease.discard();
+                    return Err(error.into_vfs(dir));
                 }
-                None => parse(&std::mem::take(&mut partial)),
             };
             let ready = if resolving {
                 let (held, ready): (Vec<Entry>, Vec<Entry>) =

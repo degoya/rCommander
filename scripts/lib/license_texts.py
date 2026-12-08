@@ -13,6 +13,9 @@ crates/rcommander/resources/licenses/overrides.json:
   one the crate's licence expression names; MIT's gets the copyright line from the crate's
   `authors` (or the entry's `"copyright"`).
 
+`"bundled": ["<path>", ...]` adds the licence files of code a crate vendors below its top
+(rquickjs-sys's `quickjs/LICENSE`, RC-120-10), paths inside the crate's source, after its own.
+
 Each distinct text is written once, headed by the crates it covers. Line ends, trailing blanks,
 form feeds and a byte-order mark are dropped, so two copies of a licence that differ only there
 are one text. `parse` reads the file back (scripts/lib/license_dep5.py; the About page has its own
@@ -92,7 +95,22 @@ def _names(expression: str, identifier: str) -> bool:
 
 
 def texts_of(key: str, package: dict, locked: dict, override: dict, expression: str, root: Path) -> tuple[list, str | None]:
-    """[(where it was read, the text)] for crate `key`, or the reason there is none."""
+    """[(where it was read, the text)] for crate `key`, or the reason there is none: its own
+    texts, then those of the code it vendors (`bundled`)."""
+    texts, problem = own_texts(key, package, locked, override, expression, root)
+    if problem:
+        return texts, problem
+    directory = Path(package["manifest_path"]).parent
+    for relative in override.get("bundled") or []:
+        path = directory / relative
+        if not path.is_file():
+            return [], f"{key}: bundled names {relative}, which is not in the crate's source"
+        texts.append((f"{relative} (code the crate bundles)", normalise(path.read_bytes())))
+    return texts, None
+
+
+def own_texts(key: str, package: dict, locked: dict, override: dict, expression: str, root: Path) -> tuple[list, str | None]:
+    """[(where it was read, the text)] of the crate itself, or the reason there is none."""
     files = crate_files(Path(package["manifest_path"]).parent, package.get("license_file"))
     source, standard = override.get("texts_from"), override.get("standard")
     if files:

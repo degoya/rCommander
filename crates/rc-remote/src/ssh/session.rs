@@ -45,6 +45,11 @@ pub struct SshSession {
 /// a chain is this program's own.
 const OWN_ORIGINATOR: (&str, u32) = ("127.0.0.1", 0);
 
+/// How long opening a channel, or a terminal's `pty-req` and `shell`, may wait for the server:
+/// russh waits without a deadline, and the keepalives keep a session alive that answers nothing
+/// else.
+const CHANNEL_TIMEOUT: Duration = Duration::from_secs(30);
+
 impl SshSession {
     /// Connects to `target`, checks its host key with `gate` and logs in with the methods of
     /// `options`, asking `credentials` for a secret only when its method's turn comes. Ends
@@ -221,12 +226,18 @@ impl SshSession {
     /// # Errors
     ///
     /// [`SshError::ConnectionLost`] once the connection is gone, a protocol failure when the
-    /// server refuses the channel.
+    /// server refuses the channel, [`SshError::Timeout`] when it does not answer in time.
     pub async fn open_channel(&self) -> Result<SshChannel, SshError> {
         if self.is_closed() {
             return Err(SshError::ConnectionLost);
         }
-        self.handle.channel_open_session().await.map_err(|error| {
+        let opened = step(
+            Stage::Channel,
+            CHANNEL_TIMEOUT,
+            self.handle.channel_open_session(),
+        )
+        .await?;
+        opened.map_err(|error| {
             if self.is_closed() {
                 SshError::ConnectionLost
             } else {
@@ -243,7 +254,8 @@ impl SshSession {
     /// # Errors
     ///
     /// [`SshError::ConnectionLost`] once the connection is gone; [`SshError::Unreachable`] when
-    /// the server refuses the channel or cannot connect; a protocol failure.
+    /// the server refuses the channel or cannot connect; a protocol failure;
+    /// [`SshError::Timeout`] when the server does not answer in time.
     pub async fn open_direct_tcpip(
         &self,
         host: &str,
@@ -254,18 +266,26 @@ impl SshSession {
         if self.is_closed() {
             return Err(SshError::ConnectionLost);
         }
-        self.handle
-            .channel_open_direct_tcpip(host, u32::from(port), originator, originator_port)
-            .await
-            .map_err(|error| match error {
-                _ if self.is_closed() => SshError::ConnectionLost,
-                russh::Error::ChannelOpenFailure(reason) => SshError::Unreachable {
-                    host: host.to_owned(),
-                    port,
-                    reason: format!("the server could not connect ({reason:?})"),
-                },
-                other => SshError::transport(&other),
-            })
+        let opened = step(
+            Stage::Channel,
+            CHANNEL_TIMEOUT,
+            self.handle.channel_open_direct_tcpip(
+                host,
+                u32::from(port),
+                originator,
+                originator_port,
+            ),
+        )
+        .await?;
+        opened.map_err(|error| match error {
+            _ if self.is_closed() => SshError::ConnectionLost,
+            russh::Error::ChannelOpenFailure(reason) => SshError::Unreachable {
+                host: host.to_owned(),
+                port,
+                reason: format!("the server could not connect ({reason:?})"),
+            },
+            other => SshError::transport(&other),
+        })
     }
 
     /// The jump host this session runs through; `None` for a direct one.
@@ -327,8 +347,8 @@ impl SshSession {
 ///
 /// # Errors
 ///
-/// The server refuses the terminal or the shell ([`SshError::Protocol`]), or the connection is
-/// gone.
+/// The server refuses the terminal or the shell ([`SshError::Protocol`]), does not answer within
+/// 30 s ([`SshError::Timeout`]), or the connection is gone.
 pub async fn open_pty_shell(
     mut channel: SshChannel,
     term: &str,
@@ -347,6 +367,27 @@ pub async fn open_pty_shell(
 ///
 /// As [`open_pty_shell`].
 pub async fn start_pty_shell(
+    channel: &mut SshChannel,
+    term: &str,
+    cols: u32,
+    rows: u32,
+) -> Result<(), SshError> {
+    start_pty_shell_within(channel, term, cols, rows, CHANNEL_TIMEOUT).await
+}
+
+/// [`start_pty_shell`] with both answers due within `limit`.
+async fn start_pty_shell_within(
+    channel: &mut SshChannel,
+    term: &str,
+    cols: u32,
+    rows: u32,
+    limit: Duration,
+) -> Result<(), SshError> {
+    step(Stage::Channel, limit, pty_shell(channel, term, cols, rows)).await?
+}
+
+/// The `pty-req` and the `shell` request, each confirmed.
+async fn pty_shell(
     channel: &mut SshChannel,
     term: &str,
     cols: u32,

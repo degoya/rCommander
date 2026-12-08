@@ -1,15 +1,15 @@
 //! The settings the gate reads for a call, in one query (RC-080-54): the policy, whether a
 //! person allowed confirmation codes without a window, and the minutes an executing tool may be
-//! allowed on its target, whether a path outside the panels asks, and whether the call is written
-//! to the audit log (RC-080-66). Each decodes as it would alone: a policy that does not read refuses
-//! the call (`policy_unavailable`), the two others fall back to their schema default with a
-//! warning, as `rc_engine::settings::stored_setting` does.
+//! allowed on its target, whether a path outside the panels asks, whether the call is written to
+//! the audit log (RC-080-66) and whether Code Mode is on (RC-120-10). Each decodes as it would
+//! alone: a policy that does not read refuses the call (`policy_unavailable`), the others fall
+//! back to their schema default with a warning, as `rc_engine::settings::stored_setting` does.
 
 use std::collections::BTreeMap;
 
 use rc_db::{Db, DbError};
 use rc_engine::settings::{
-    MCP_ASK_OUTSIDE_PANELS_KEY, MCP_AUDIT_LOG_KEY, MCP_EXEC_SESSION_MINUTES_KEY,
+    MCP_ASK_OUTSIDE_PANELS_KEY, MCP_AUDIT_LOG_KEY, MCP_CODE_MODE_KEY, MCP_EXEC_SESSION_MINUTES_KEY,
     MCP_HEADLESS_CODE_KEY, setting,
 };
 use serde_json::Value;
@@ -28,6 +28,8 @@ pub(crate) struct GateSettings {
     pub(crate) ask_outside_panels: bool,
     /// The call is written to the audit log (`mcp_audit_log`); yes by default.
     pub(crate) audit_log: bool,
+    /// Code Mode's tools are served (RC-120-10); no by default.
+    pub(crate) code_mode: bool,
 }
 
 impl GateSettings {
@@ -44,6 +46,7 @@ impl GateSettings {
                 MCP_EXEC_SESSION_MINUTES_KEY,
                 MCP_ASK_OUTSIDE_PANELS_KEY,
                 MCP_AUDIT_LOG_KEY,
+                MCP_CODE_MODE_KEY,
             ])
             .await?;
         let policy: Policy = match stored.get(POLICY_KEY) {
@@ -66,12 +69,16 @@ impl GateSettings {
         let audit_log = effective(&stored, MCP_AUDIT_LOG_KEY)
             .and_then(|value| value.as_bool())
             .unwrap_or(true);
+        let code_mode = effective(&stored, MCP_CODE_MODE_KEY)
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
         Ok(Self {
             policy,
             headless_codes,
             exec_minutes,
             ask_outside_panels,
             audit_log,
+            code_mode,
         })
     }
 }

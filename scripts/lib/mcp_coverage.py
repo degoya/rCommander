@@ -3,8 +3,9 @@ compiling.
 
 The sources are the command groups of crates/rc-engine/src/registry.rs (`command_groups!`, in
 the order `COMMANDS` assembles them, each group's `COMMANDS` table in registry/<group>.rs), the
-`ESCALATIONS` table of registry/escalation.rs and the `ROWS`
-table of every file in crates/rc-mcp/src/coverage/, read with regular expressions; the files keep their rows in the
+`ESCALATIONS` table of registry/escalation.rs, the `ROWS`
+table of every file in crates/rc-mcp/src/coverage/ and the server's own tools (`SERVER_TOOLS` in
+coverage/server.rs), read with regular expressions; the files keep their rows in the
 shape their module comments name. The page is the same text `rc_mcp::coverage::render_markdown`
 builds, and crates/rc-mcp/tests/mcp_coverage.rs fails when the two differ - so a parser that
 misreads a row cannot go unnoticed.
@@ -31,6 +32,11 @@ SPEC = re.compile(
 GROUPS = "macro_rules! command_groups"
 GROUP = re.compile(r"^\s*(\w+),$", re.M)
 ROW = re.compile(r'\(\s*"([^"]+)",\s*Coverage::(Covered|Omitted)\(\s*"([^"]*)",?\s*\),?\s*\)')
+SERVER_TOOLS = "crates/rc-mcp/src/coverage/server.rs"
+SERVER_TOOL = re.compile(
+    r'ServerTool\s*\{\s*tool:\s*"([^"]+)",\s*class:\s*CommandClass::(\w+),'
+    r'\s*summary:\s*"([^"]*)",?\s*\}'
+)
 ESCALATIONS = "crates/rc-engine/src/registry/escalation.rs"
 ESCALATION = re.compile(
     r'Escalation\s*\{\s*id:\s*"([^"]+)",\s*class:\s*CommandClass::(\w+),'
@@ -49,6 +55,16 @@ asks by.
 
 | Command | Class | MCP tool | Summary |
 | --- | --- | --- | --- |
+"""
+
+SERVER_HEADER = """
+## The server's own tools
+
+Tools that wrap no engine command (`SERVER_TOOLS` in
+`crates/rc-mcp/src/coverage/server.rs`); the class is the one the MCP gate holds them to.
+
+| MCP tool | Class | Summary |
+| --- | --- | --- |
 """
 
 
@@ -145,6 +161,13 @@ def render(root: Path) -> str:
             shown += f" ({escalated} when {when})"
         page += f"| `{command}` | {shown} | {tool} | {summary} |\n"
     page += f"\n{len(specs)} commands: {covered} covered, {omitted} omitted.\n"
+    own = SERVER_TOOL.findall(table(root / SERVER_TOOLS, "pub const SERVER_TOOLS"))
+    if not own:
+        raise ValueError(f"{SERVER_TOOLS}: no ServerTool rows found")
+    page += SERVER_HEADER
+    for tool, kind, summary in own:
+        page += f"| `{tool}` | {class_name(kind)} | {summary} |\n"
+    page += f"\n{len(own)} server tools.\n"
     return page
 
 

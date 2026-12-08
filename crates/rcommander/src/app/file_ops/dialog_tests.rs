@@ -442,3 +442,27 @@ async fn a_delete_question_deletes_the_names_it_showed_after_a_reading() {
         "{command:?}"
     );
 }
+
+/// RC-120-11: F7 offers a file's name without its extension, a folder's whole; switched off it
+/// offers the name as it is, and without the cursor name nothing.
+#[tokio::test]
+async fn f7_leaves_out_a_file_s_extension_until_switched_off() {
+    let offer = |cursor: &'static str, prefill: MkdirPrefill| async move {
+        let (_root, state) = state(cursor, &[]).await;
+        let mut dialog = Dialog::open(FileDialog::Mkdir, PanelId::Left, &state, false, other())
+            .expect("a dialog");
+        dialog.prefill(prefill, &state, false);
+        dialog.text
+    };
+    assert_eq!(offer("a.txt", MkdirPrefill::Stem).await, "a");
+    assert_eq!(offer("b.tar.gz", MkdirPrefill::Stem).await, "b.tar");
+    assert_eq!(offer("docs", MkdirPrefill::Stem).await, "docs");
+    assert_eq!(offer("a.txt", MkdirPrefill::Name).await, "a.txt");
+    assert_eq!(offer("a.txt", MkdirPrefill::Blank).await, "");
+    assert_eq!(MkdirPrefill::from_settings(true, true), MkdirPrefill::Stem);
+    assert_eq!(MkdirPrefill::from_settings(true, false), MkdirPrefill::Name);
+    assert_eq!(
+        MkdirPrefill::from_settings(false, true),
+        MkdirPrefill::Blank
+    );
+}

@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*", "plugins/json-viewer", "plugins/xml-viewer", "plugins/yaml-viewer", "plugins/csv-viewer", "plugins/batch-viewer", "plugins/shell-viewer", "plugins/diff-viewer", "plugins/config-viewer", "plugins/powershell-viewer", "plugins/python-viewer", "plugins/log-viewer", "plugins/web-viewer", "plugins/svg-viewer", "plugins/dockerfile-viewer", "plugins/sql-viewer", "plugins/make-viewer", "plugins/server-config-viewer", "plugins/c-family-viewer", "plugins/hcl-viewer", "plugins/schema-viewer", "plugins/script-viewer", "plugins/markup-viewer", "plugins/office-viewer", "plugins/media-viewer", "plugins/pdf-viewer"]
 
 [workspace.package]
-version = "0.33.0"
+version = "0.34.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -95,6 +95,11 @@ reqwest = { version = "0.13", default-features = false, features = ["json"] }
 resvg = { version = "0.50", default-features = false, features = ["raster-images", "text"] }
 # rmcp 3.2+: the server macros, stdio, Streamable HTTP server and (for the stdio proxy) client.
 rmcp = { version = "3.2", default-features = false, features = ["client", "macros", "server", "transport-io", "transport-streamable-http-client-reqwest", "transport-streamable-http-server"] }
+# MCP Code Mode (rc-mcp, RC-120-10, docs/adr/0005-mcp-code-mode.md): QuickJS in process, its
+# hard memory and stack limits and an interrupt handler; `futures` for the async `rc.call`. No
+# loader, no std/os modules, no custom allocator (it would turn the memory limit off); the
+# bindings ship pre-generated for every release target, so no bindgen.
+rquickjs = { version = "0.15", default-features = false, features = ["futures", "std"] }
 # The import from Remote Desktop Manager (rc-engine, RC-050-11) and the SVG viewer plugin, at
 # usvg's version: a read-only XML tree (one dependency, memchr) that refuses DTDs by
 # default, so no entity is ever expanded or fetched (0.20 stays in the tree through fontdb).

@@ -101,6 +101,21 @@ async fn quoted_names_and_missing_files() {
     assert_eq!(error.code(), "list_file_empty");
 }
 
+/// A share in a list file an agent loads is left out, never looked at (RC-080-10).
+#[tokio::test]
+async fn an_agent_s_list_file_names_no_share() {
+    let (root, engine) = test_support::engine(&[]).await;
+    fs::write(root.path().join("list.txt"), "//server/share/x.txt\n").expect("list");
+    let load = engine.dispatch(Command::LoadList {
+        panel: None,
+        path: "list.txt".into(),
+    });
+    let error = crate::read_guard::as_mcp(load)
+        .await
+        .expect_err("nothing to show");
+    assert_eq!(error.code(), "list_file_empty");
+}
+
 fn bak_list() -> Option<Arc<IgnoreList>> {
     Some(Arc::new(IgnoreList::parse("*.bak")))
 }

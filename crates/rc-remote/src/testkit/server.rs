@@ -437,6 +437,9 @@ impl server::Handler for Handler {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         self.channels.remove(&channel);
+        if self.options.silent_pty {
+            return Ok(());
+        }
         session.channel_success(channel)
     }
 

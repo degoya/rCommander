@@ -21,8 +21,8 @@ use rc_engine::{
     Command, JobId, JobState, QueueEntry,
     settings::{
         DEVICE_TRANSFER_HINT_KEY, FKEY_BAR_KEY, HIDE_SINGLE_LANE_KEY, MKDIR_PREFILL_KEY,
-        RENAME_SELECTION_DIALOG_KEY, SHOW_AT_ONCE_KEY, STRIP_ROWS_KEY, TOTAL_SPEED_KEY,
-        stored_bool, stored_setting,
+        MKDIR_STRIP_EXTENSION_KEY, RENAME_SELECTION_DIALOG_KEY, SHOW_AT_ONCE_KEY, STRIP_ROWS_KEY,
+        TOTAL_SPEED_KEY, stored_bool, stored_setting,
     },
 };
 
@@ -48,6 +48,8 @@ pub struct Stored {
     pub bar: bool,
     /// `mkdir.prefill_cursor_name`: F7 offers the name under the cursor.
     pub prefill: bool,
+    /// `mkdir.prefill_without_extension`: a file's name without its extension (RC-120-11).
+    pub prefill_stem: bool,
     /// `queue.strip_rows`.
     pub rows: usize,
     /// `queue.show_at_once`: the queue window lists the jobs run at once.
@@ -69,6 +71,7 @@ impl Default for Stored {
         Self {
             bar: true,
             prefill: true,
+            prefill_stem: true,
             rows: DEFAULT_ROWS,
             at_once: true,
             total_speed: true,
@@ -84,6 +87,7 @@ pub fn concerns(key: &str) -> bool {
     [
         FKEY_BAR_KEY,
         MKDIR_PREFILL_KEY,
+        MKDIR_STRIP_EXTENSION_KEY,
         STRIP_ROWS_KEY,
         SHOW_AT_ONCE_KEY,
         TOTAL_SPEED_KEY,
@@ -179,6 +183,7 @@ impl App {
                 let switches = [
                     (&mut stored.bar, FKEY_BAR_KEY),
                     (&mut stored.prefill, MKDIR_PREFILL_KEY),
+                    (&mut stored.prefill_stem, MKDIR_STRIP_EXTENSION_KEY),
                     (&mut stored.at_once, SHOW_AT_ONCE_KEY),
                     (&mut stored.total_speed, TOTAL_SPEED_KEY),
                     (&mut stored.hide_single_lane, HIDE_SINGLE_LANE_KEY),

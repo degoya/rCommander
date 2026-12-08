@@ -16,8 +16,8 @@ use crate::support::{
 };
 use async_trait::async_trait;
 use rc_ops::{
-    Backend, DeleteMode, FileMark, JobKind, JobOptions, JobSpec, JobState, OpsError, Reconnect,
-    RetryPolicy, SavedJob, TransferStore,
+    Backend, ConflictChoice, DeleteMode, FileMark, JobKind, JobOptions, JobSpec, JobState,
+    OpsError, Reconnect, RetryPolicy, SavedJob, TransferStore,
 };
 use rc_vfs::{BackendId, MemoryFs, Vfs, VfsPath};
 
@@ -238,6 +238,73 @@ async fn a_restored_move_removes_the_sources_of_files_already_complete() {
     );
     assert_eq!(read(&server.fs, "/up/a.txt").await, b"alpha");
     assert_eq!(read(&server.fs, "/up/big.bin").await, data);
+}
+
+/// A restored move that does not keep times cannot tell its own copy from a foreign file of the
+/// same size: it meets a conflict, and the source stays (the answer here is skip).
+#[tokio::test]
+async fn a_restored_move_never_removes_a_source_for_a_foreign_file_of_its_size() {
+    let (harness, _store, local, server, _data) = start().await;
+    write(&local, "/home/a.txt", b"alpha").await;
+    write(&server.fs, "/up/a.txt", b"bravo").await;
+    let restored = harness
+        .queue
+        .restore(SavedJob {
+            record: 9,
+            spec: JobSpec {
+                kind: JobKind::Move {
+                    sources: vec![mem(2, "/home/a.txt")],
+                    target: on_server("/up"),
+                },
+                options: JobOptions {
+                    keep_attributes: false,
+                    on_conflict: Some(ConflictChoice::Skip),
+                    ..JobOptions::default()
+                },
+            },
+            mark: None,
+        })
+        .expect("restored");
+    harness.queue.resume(restored.id).expect("resume");
+    let job = harness.finish(restored.id).await;
+    assert_eq!(job.state, JobState::Completed, "{:?}", job.failures);
+    assert_eq!(job.skipped, 1, "asked, and skipped");
+    assert_eq!(
+        read(&local, "/home/a.txt").await,
+        b"alpha",
+        "the source stays"
+    );
+    assert_eq!(read(&server.fs, "/up/a.txt").await, b"bravo");
+}
+
+/// An unmarked part (a small file) has nothing to hold the source to: a source edited to the
+/// same length before the part's last bytes is copied whole, never spliced onto the old part.
+#[tokio::test]
+async fn an_unmarked_part_starts_over() {
+    let (harness, _store, local, server, _data) = start().await;
+    let new = payload(300 * 1024, 3);
+    let mut old = new.clone();
+    old[0] ^= 0xff;
+    write(&local, "/home/small.bin", &new).await;
+    write(&server.fs, "/up/small.bin.rcpart", &old[..200 * 1024]).await;
+    let restored = harness
+        .queue
+        .restore(SavedJob {
+            record: 9,
+            spec: upload(&["/home/small.bin"]),
+            mark: None,
+        })
+        .expect("restored");
+    harness.queue.resume(restored.id).expect("resume");
+    let job = harness.finish(restored.id).await;
+    assert_eq!(job.state, JobState::Completed, "{:?}", job.failures);
+    assert_eq!(
+        read(&server.fs, "/up/small.bin").await,
+        new,
+        "never spliced"
+    );
+    assert!(!exists(&server.fs, "/up/small.bin.rcpart").await);
+    assert_eq!(server.link().written, new.len() as u64, "copied whole");
 }
 
 #[tokio::test]

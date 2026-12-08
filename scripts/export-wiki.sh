@@ -35,6 +35,9 @@
 #     an unclosed, nested or unopened marker, a page marker below the first line, and any marker
 #     text left in the converted tree.
 #
+# --push publishes the handbook a run without it staged for the same version, even when the
+# private wiki has moved on since (a release's stage-public, then its publish-public).
+#
 # Nothing leaves this machine without --push, and every push is the owner's word. A pre-release
 # (`X.Y.Z-beta.N`) is refused: the public handbook describes the stable release and follows the
 # next one.
@@ -92,6 +95,17 @@ fi
 
 SOURCE_COMMIT="$(git -C "$WIKI_SRC" rev-parse --verify --quiet HEAD)" \
     || { echo "$WIKI_SRC is not a git checkout with a commit" >&2; exit 1; }
+# --push exports the handbook the run without it staged for this version, not a HEAD a commit to
+# the private wiki has moved since (the release's publish-public after its stage-public). The
+# record stays in the clone's local config; nothing of it is pushed.
+if [[ "$DO_PUSH" -eq 1 ]]; then
+    staged="$(git -C "$WIKI_DIR" config --get rc-export.handbook 2> /dev/null || true)"
+    if [[ "${staged%% *}" == "$VERSION" && -n "${staged#* }" ]]; then
+        SOURCE_COMMIT="$(git -C "$WIKI_SRC" rev-parse --verify --quiet "${staged#* }^{commit}")" \
+            || { echo "the handbook staged for $VERSION (${staged#* }) is not in $WIKI_SRC" >&2; exit 1; }
+        echo "==> publishing the handbook staged for $VERSION; a run without --push stages a newer one"
+    fi
+fi
 rc_public_find_gitleaks
 rc_public_find_author "$ROOT"
 
@@ -99,7 +113,7 @@ STAGE="$(mktemp -d "${TMPDIR:-/tmp}/rc-wiki-export.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
 echo "==> exporting the handbook at ${SOURCE_COMMIT:0:12} to a staging tree"
-git -C "$WIKI_SRC" archive --format=tar HEAD | tar -x -C "$STAGE"
+git -C "$WIKI_SRC" archive --format=tar "$SOURCE_COMMIT" | tar -x -C "$STAGE"
 rm -rf "${STAGE:?}/.gitlab"
 
 echo "==> converting to GitHub-wiki form"
@@ -321,6 +335,7 @@ else
         -m "Handbook for $VERSION"
     echo "==> committed $(pub rev-parse --short HEAD) on $WIKI_BRANCH"
 fi
+pub config rc-export.handbook "$VERSION $SOURCE_COMMIT"
 
 if [[ "$DO_PUSH" -eq 1 ]]; then
     rc_public_verify_push HEAD

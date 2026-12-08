@@ -5,6 +5,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-08
+
+### Added
+
+- **F7 offers a file's name without its extension** (RC-120-11): on `README.md` the new folder
+  dialog starts with `README`, a folder's name stays whole. New setting
+  `mkdir.prefill_without_extension` (Settings, Transfers, on); it acts while
+  `mkdir.prefill_cursor_name` is on.
+- **MCP Code Mode** (RC-120-10, ADR 0005): with the protected setting `mcp.code_mode` on (off by
+  default, the settings dialog only), `code_execute` runs one JavaScript program in QuickJS
+  (`rquickjs`) that calls the read tools itself with `await rc.call(tool, args)` - each call
+  through the server's own gate, guards, mask and audit log - and answers only its result;
+  `code_api` lists the read tools with compact signatures. Stage 1 reads only
+  (`code_mode_read_only`); limits 10 s, 500 calls, 1 MiB result, 64 MiB memory, 64 KiB code
+  (`code_limit_*`, `code_error` with the line). The tool snapshot `crates/rc-mcp/tests/tools.json`
+  gains the two tools.
+
+### Fixed
+
+- **MCP: `panel_selection_to_file` passes the write guard** (RC-120-09): the file it writes is
+  judged before the dispatch, so an agent cannot put names of its choosing into `.ssh`, an
+  autostart folder or rCommander's own places (`protected_target`).
+- **MCP: list files are read through the read guard** (RC-120-09): `panel_load_list` and
+  `panel_selection_from_file` judge the list file as any file an agent reads; a share
+  (`\\server\share\...`) named in an agent's list is left out, never looked at (RC-080-10).
+- **The rename editor and the F5/F6/F7/F8 dialogs belong to their folder** (RC-120-09): once the
+  panel shows another folder (a click on `..`, the watcher, an MCP `cd`), Enter in the editor
+  renames nothing and OK in a dialog says `folder_changed` instead of acting on namesakes there.
+- **Windows: the recycle bin takes a link or junction itself** (RC-120-09), never what it points
+  to; only its parent is resolved.
+- **A resumed move keeps a source whose target was a foreign file of the same size**
+  (RC-120-09): an existing target counts as already copied only with both modification times
+  known and equal; a small file's part without a mark is copied again from the start.
+- **Windows: names up to 255 UTF-16 units** (RC-120-09): the name check counts length as the
+  platform's file system does, so a long non-ASCII name copies and unpacks.
+- **FTP: at most 500,000 entries per listing** (RC-120-09), as over SFTP (`ftp_protocol`
+  past it); a split line end is searched only in the new piece.
+- **SSH: opening a channel, a terminal or a forwarding times out after 30 s** (RC-120-09,
+  `ssh_timeout`, stage "channel setup") instead of waiting forever on a silent server.
+- **SFTP: a Windows server's home `/C:/Users/me`** stays an absolute path on a Windows client
+  (RC-120-09).
+- **Release: `export-wiki.sh --push` publishes the handbook staged for the version**
+  (RC-120-09), not a newer HEAD of the private wiki.
+
+### Changed
+
+- Dependencies: block-buffer 0.12.2, crypto-bigint 0.7.12, getrandom 0.4.4, hayro-cmap 0.1.2,
+  hyper 1.13.1, r-efi 7.2.0, rcgen 0.14.12, serde_json 1.0.157, simd_cesu8 1.2.1.
+
 ## [0.33.0] - 2026-12-06
 
 ### Added

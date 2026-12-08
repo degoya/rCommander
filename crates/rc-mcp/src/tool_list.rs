@@ -22,12 +22,13 @@ use rmcp::{
 
 use crate::{
     RcMcpServer,
-    coverage::{COVERAGE, Coverage},
+    coverage::{COVERAGE, Coverage, SERVER_TOOLS},
     policy::{Policy, Rule},
 };
 
 /// Each served tool with a class, from `class_of(command id, the command's class)` for every
-/// command it covers; a tool that covers two commands is held to the stricter class.
+/// command it covers - a tool that covers two commands is held to the stricter class - and the
+/// server's own tools with theirs.
 fn classes_by(
     class_of: impl Fn(&str, CommandClass) -> CommandClass,
 ) -> HashMap<String, CommandClass> {
@@ -39,6 +40,11 @@ fn classes_by(
             }
             Coverage::Omitted(_) => None,
         })
+        .chain(
+            SERVER_TOOLS
+                .iter()
+                .map(|row| (row.tool.to_owned(), row.class)),
+        )
         .fold(HashMap::new(), |mut classes, (tool, class)| {
             classes
                 .entry(tool)

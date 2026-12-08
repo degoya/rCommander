@@ -30,7 +30,7 @@ use crate::{
     confirm::{CODE_ARGUMENT, Confirmations},
     gate_settings::GateSettings,
     mask,
-    policy::{Policy, Rule},
+    policy::Rule,
     tools::{connections::refuse_secrets, paging::ListPages, with_call_cancel},
 };
 
@@ -178,6 +178,7 @@ impl RcMcpServer {
             + Self::remote_edit_router()
             + Self::panel_lists_router()
             + Self::button_bars_router()
+            + Self::code_router()
     }
 
     /// Every tool, sorted by name, with its schema and hints, whatever the policy: what the
@@ -194,6 +195,11 @@ impl RcMcpServer {
             .into_iter()
             .map(|tool| tool.name.into_owned())
             .collect()
+    }
+
+    /// Every tool of this server's router, whatever the policy and the settings.
+    pub(crate) fn served_tools(&self) -> Vec<Tool> {
+        self.tool_router.list_all()
     }
 
     /// The session a question belongs to: the transport's MCP session id over HTTP (one key
@@ -276,7 +282,17 @@ impl RcMcpServer {
                 }
             };
             audit.enabled = Some(settings.audit_log);
+            // Code Mode's tools exist only while the person switched it on (RC-120-10).
+            if crate::code_mode::is_code_tool(&tool) && !settings.code_mode {
+                return Ok(crate::code_mode::refuse_off().into());
+            }
             let mut rule = settings.policy.decide(class);
+            // Inside a program: only read tools, never another program, nobody asked first.
+            if rule != Rule::Deny
+                && let Some(refusal) = crate::code_mode::refuse_inner(&tool, class)
+            {
+                return Ok(refusal.into());
+            }
             // Outside the panels' folders a reading or writing tool asks, where the person
             // switched that on (`mcp.ask.outside_panels`, the audit's H2).
             if rule == Rule::Allowed
@@ -373,7 +389,8 @@ impl ServerHandler for RcMcpServer {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, rmcp::ErrorData> {
         let engine = &self.context.engine;
-        let session = self.session(&context);
+        // An inner call of a program is logged under its run (RC-120-10).
+        let session = crate::code_mode::logged_session(self.session(&context));
         let tool = request.name.to_string();
         let arguments = request.arguments.clone();
         let mut audit = Audit::default();
@@ -392,18 +409,22 @@ impl ServerHandler for RcMcpServer {
     }
 
     /// The tools the policy in force allows, read anew with each request (RC-110-60); an
-    /// unreadable policy lists them all, and the gate refuses as it does with every call.
+    /// unreadable policy lists them all, and the gate refuses as it does with every call. Code
+    /// Mode's tools only while `mcp.code_mode` is on (RC-120-10), never with an unreadable one.
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, rmcp::ErrorData> {
         let tools = self.tool_router.list_all();
-        let tools = match Policy::load(&self.context.db).await {
-            Ok(policy) => crate::tool_list::listed(tools, &self.context.classes, &policy),
+        let tools = match GateSettings::load(&self.context.db).await {
+            Ok(settings) => crate::code_mode::listed(
+                crate::tool_list::listed(tools, &self.context.classes, &settings.policy),
+                settings.code_mode,
+            ),
             Err(error) => {
                 tracing::warn!(%error, "the MCP policy cannot be read");
-                tools
+                crate::code_mode::listed(tools, false)
             }
         };
         let mut listed = ListToolsResult::with_all_items(tools);

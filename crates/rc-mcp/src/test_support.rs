@@ -19,7 +19,7 @@ use rc_engine::{
 };
 use rc_vault::{KdfParams, ManualClock, Vault, VaultOptions};
 use rmcp::{RoleClient, ServiceExt as _, model::CallToolRequestParams, service::RunningService};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::{McpContext, RcMcpServer};
@@ -213,4 +213,51 @@ pub(crate) async fn call(
         .map(|text| text.text.clone())
         .expect("text");
     serde_json::from_str(&text).expect("json")
+}
+
+/// Every write tool aimed at the protected `folder` or `file` (a path below a folder): the list
+/// the write guard's acceptance (RC-080-09) and Code Mode's parity test (RC-120-10) both call.
+pub(crate) fn write_guard_calls(folder: &str, file: &str) -> Vec<(&'static str, Value)> {
+    let (parent, name) = file.rsplit_once('/').expect("a folder and a name");
+    vec![
+        (
+            "ops_copy",
+            json!({ "sources": ["a.txt"], "target": folder }),
+        ),
+        (
+            "ops_move",
+            json!({ "sources": ["a.txt"], "target": folder }),
+        ),
+        ("ops_mkdir", json!({ "path": folder })),
+        (
+            "archives_pack",
+            json!({ "sources": ["a.txt"], "target": file }),
+        ),
+        (
+            "archives_extract",
+            json!({ "archives": ["a.zip"], "target": folder }),
+        ),
+        (
+            "files_combine",
+            json!({ "path": "p.001", "target_dir": parent, "target_name": name }),
+        ),
+        (
+            "files_checksum_create",
+            json!({ "names": ["a.txt"], "algorithm": "md5", "dir": parent, "file_name": name }),
+        ),
+        (
+            "files_split",
+            json!({ "path": "a.txt", "part_size": 1, "target_dir": folder }),
+        ),
+        (
+            "files_set_attributes",
+            json!({ "paths": [folder], "readonly": true, "recursive": true }),
+        ),
+        ("files_set_comment", json!({ "path": file, "comment": "x" })),
+        ("panel_selection_to_file", json!({ "path": file })),
+        (
+            "files_create_link",
+            json!({ "target": "a.txt", "link": file }),
+        ),
+    ]
 }

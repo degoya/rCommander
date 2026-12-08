@@ -9,6 +9,7 @@ mod button_bars;
 mod certificates;
 mod checksum;
 mod classify;
+mod code;
 mod column_sets;
 mod compare;
 pub(crate) mod connections;

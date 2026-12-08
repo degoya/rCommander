@@ -86,7 +86,7 @@ pub use language::LANGUAGE_KEY;
 pub use lookup::{is_protected, setting};
 pub use macos::{MACOS_CMD_AS_CTRL_KEY, MACOS_LOOK_KEY};
 pub use mcp::{
-    MCP_ASK_OUTSIDE_PANELS_KEY, MCP_AUDIT_LOG_KEY, MCP_EXEC_SESSION_MINUTES_KEY,
+    MCP_ASK_OUTSIDE_PANELS_KEY, MCP_AUDIT_LOG_KEY, MCP_CODE_MODE_KEY, MCP_EXEC_SESSION_MINUTES_KEY,
     MCP_HEADLESS_CODE_KEY, MCP_TOKEN_ROTATE_ON_START_KEY,
 };
 pub use mouse::{CLICK_CLEARS_MARKS_KEY, CLICK_RENAMES_KEY, TAB_DRAG_KEY};
@@ -131,6 +131,8 @@ pub const FILE_ICONS_KEY: &str = "appearance.file_icons";
 pub const FKEY_BAR_KEY: &str = "appearance.function_key_bar";
 /// Whether F7 offers the name under the cursor as the new folder's name (owner, 2026-10-19).
 pub const MKDIR_PREFILL_KEY: &str = "mkdir.prefill_cursor_name";
+/// Whether that name is a file's without its extension (owner, 2026-12-08, RC-120-11).
+pub const MKDIR_STRIP_EXTENSION_KEY: &str = "mkdir.prefill_without_extension";
 /// Whether every other row of the file lists and tables is tinted (RC-080-08).
 pub const ALTERNATE_ROWS_KEY: &str = "appearance.alternate_rows";
 /// Whether the inactive panel's cursor row carries a 1-px outline in the theme's
@@ -361,6 +363,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     mcp::ASK_OUTSIDE_PANELS,
     mcp::TOKEN_ROTATE_ON_START,
     mcp::AUDIT_LOG,
+    mcp::CODE_MODE,
     // Protected: the program that runs on F3 and F4 is a person's choice, never an agent's.
     SettingSpec {
         key: VIEWER_KEY,
@@ -416,6 +419,15 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Bool { default: true },
         label: "setting.mkdir.prefill_cursor_name",
         help: "setting.mkdir.prefill_cursor_name.help",
+        protected: false,
+        restart: false,
+    },
+    SettingSpec {
+        key: MKDIR_STRIP_EXTENSION_KEY,
+        page: SettingPage::Transfers,
+        kind: SettingKind::Bool { default: true },
+        label: "setting.mkdir.prefill_without_extension",
+        help: "setting.mkdir.prefill_without_extension.help",
         protected: false,
         restart: false,
     },

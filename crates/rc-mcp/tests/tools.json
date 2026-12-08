@@ -616,6 +616,32 @@
       "type": "object"
     }
   },
+  "code_api": {
+    "class": "read",
+    "input_schema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  "code_execute": {
+    "class": "read",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "input": {
+          "default": null
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    }
+  },
   "column_sets_create": {
     "class": "write",
     "input_schema": {

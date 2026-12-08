@@ -225,18 +225,34 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Write the names of a panel's selection to a new text file on this machine, UTF-8, one per line in the panel's order (in a flat view the path below its folder). An existing file is never overwritten. Answers the file and the number of names. Errors: file_exists, list_file_not_local, permission_denied."
+        description = "Write the names of a panel's selection to a new text file on this machine, UTF-8, one per line in the panel's order (in a flat view the path below its folder). An existing file is never overwritten. Answers the file and the number of names. A file in rCommander's data folder, an SSH folder or an autostart folder is refused with protected_target. Errors: file_exists, list_file_not_local, permission_denied, protected_target."
     )]
     pub(crate) async fn panel_selection_to_file(
         &self,
         Parameters(params): Parameters<ListFileParams>,
     ) -> ToolResult {
-        self.run(Command::SelectionToFile {
-            panel: params.panel.map(Into::into),
-            path: params.path,
-            overwrite: false,
-        })
-        .await
+        let engine = &self.context.engine;
+        engine
+            .pin_mcp_panels(async {
+                let panel = Some(
+                    params
+                        .panel
+                        .map_or_else(|| engine.active_panel(), Into::into),
+                );
+                // The file passes the write guard (RC-080-09): names of the agent's choosing
+                // must not land in an autostart folder, `.ssh` or rCommander's own places.
+                let at = engine.resolve_target(panel, &params.path);
+                if let Some(refusal) = self.write_guard().refuse(&at).await {
+                    return Ok(refusal);
+                }
+                self.run(Command::SelectionToFile {
+                    panel,
+                    path: params.path,
+                    overwrite: false,
+                })
+                .await
+            })
+            .await
     }
 
     #[tool(

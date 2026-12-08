@@ -65,3 +65,12 @@ fn the_home_is_a_plain_absolute_path_or_the_root() {
     }
     assert_eq!(home(None), PathBuf::from("/"));
 }
+
+/// Win32-OpenSSH names its home `/C:/Users/me`: it stays one absolute path whose wire path is
+/// the same text, on Windows too, where pushing `C:` would replace the path.
+#[test]
+fn a_drive_named_home_stays_absolute() {
+    let home = home(Some("/C:/Users/me"));
+    assert!(home.has_root(), "{home:?}");
+    assert_eq!(wire(&home).expect("wire path"), "/C:/Users/me");
+}

@@ -29,6 +29,8 @@ pub struct ServerOptions {
     /// The CA whose user certificates are accepted, as `TrustedUserCAKeys` does (RC-060-09):
     /// signed by it, valid now and naming the user among its principals.
     pub user_ca: Option<PublicKey>,
+    /// Leave every `pty-req` unanswered while the session lives on, as a server that hangs.
+    pub silent_pty: bool,
 }
 
 impl ServerOptions {
@@ -50,6 +52,7 @@ impl ServerOptions {
             second_factor: None,
             direct_tcpip: false,
             user_ca: None,
+            silent_pty: false,
         }
     }
 }

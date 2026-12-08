@@ -22,7 +22,8 @@ fn literal(text: &str) -> Option<&str> {
 }
 
 /// Every code a source hands out - `code: "..."` in a refusal, the first argument of
-/// `error_result("...", ...)` - is in `ALL_CODES`, and every listed code is used.
+/// `error_result("...", ...)` or of Code Mode's `ended`, `error_reply` and `Finish::failed` - is
+/// in `ALL_CODES`, and every listed code is used.
 #[test]
 fn all_codes_matches_the_sources() {
     let mut files = Vec::new();
@@ -33,7 +34,14 @@ fn all_codes_matches_the_sources() {
     let mut used = Vec::new();
     for path in files {
         let text = std::fs::read_to_string(&path).expect("source is UTF-8");
-        for marker in ["code: ", "error_result("] {
+        // Code Mode's answers (RC-120-10): a run's end, a reply to its program, a failure.
+        for marker in [
+            "code: ",
+            "error_result(",
+            "ended(",
+            "error_reply(",
+            "Finish::failed(",
+        ] {
             for (at, _) in text.match_indices(marker) {
                 if let Some(code) = literal(&text[at + marker.len()..]) {
                     used.push((code.to_owned(), path.display().to_string()));

@@ -4,7 +4,8 @@
 //! `coverage/<group>.rs` holds the rows of `registry/<group>.rs`, sorted by id, and `COVERAGE`
 //! is all of them in the registry's order of groups (`rc_engine::command_groups!`).
 //! `tests/mcp_coverage.rs` fails when one is missing in either direction or a `Covered` tool is
-//! not served. The rows are also the source of `crates/rc-mcp/mcp-coverage.md`:
+//! not served; the server's own tools, which wrap no command, are `server.rs`'s
+//! [`SERVER_TOOLS`]. The rows are also the source of `crates/rc-mcp/mcp-coverage.md`:
 //! `scripts/mcp-coverage.sh` reads every file of `coverage/` without compiling, so a row keeps
 //! this exact shape - `("<id>", Coverage::Covered("<tool>")),` or
 //! `("<id>", Coverage::Omitted("<reason>")),`, with no escaped quotes in the reason - inside a
@@ -47,6 +48,7 @@ mod remote_edit;
 mod render;
 mod search;
 mod secrets;
+mod server;
 mod sessions;
 mod settings;
 mod ssh_exec;
@@ -62,6 +64,7 @@ mod workspaces;
 mod wsl;
 
 pub use render::{command_of, render_markdown};
+pub use server::{SERVER_TOOLS, ServerTool};
 
 /// How a command reaches MCP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -34,7 +34,7 @@ use rc_engine::{
     Answer, Chord, Command, ConflictChoice, ErrorChoice, FileDialog, JobId, PanelId, check_name,
 };
 
-pub use self::dialog::{Dialog, FollowUp, InlineRename, Preset};
+pub use self::dialog::{Dialog, FollowUp, InlineRename, MkdirPrefill, Preset};
 use self::jobs::Jobs;
 pub use self::strip::concerns as settings_concern;
 pub use self::submit::{Submit, Submitted};
@@ -78,8 +78,8 @@ pub struct FileOps {
     pub queue_target: rc_engine::QueueListId,
     /// `checksum.enter_verifies` is off: Enter opens a checksum file as any other (RC-020-10).
     pub enter_opens_checksums: bool,
-    /// `mkdir.prefill_cursor_name` is off: F7 starts with an empty name.
-    pub mkdir_blank: bool,
+    /// What F7 offers: the name under the cursor, without a file's extension, or nothing.
+    pub mkdir_prefill: MkdirPrefill,
     /// `rename.selection_dialog` is off: Shift+F6 always edits in the list (RC-110-04).
     pub rename_inline: bool,
     /// `panels.device_transfer_hint` is off: no panel says that a device takes a transfer.
@@ -259,9 +259,7 @@ impl App {
         self.file_ops.dialog = Dialog::open(kind, panel, &state, on_parent, &other);
         if let Some(dialog) = &mut self.file_ops.dialog {
             dialog.offer_lists(self.engine.ops().lists(), self.file_ops.queue_target);
-            if kind == FileDialog::Mkdir && self.file_ops.mkdir_blank {
-                dialog.text.clear();
-            }
+            dialog.prefill(self.file_ops.mkdir_prefill, &state, on_parent);
         }
         match &self.file_ops.dialog {
             Some(dialog) if dialog.has_field() => vec![focus(FIELD_ID, dialog.selection())],
@@ -366,7 +364,8 @@ impl App {
             }
             FileOpsMsg::Settings(settings) => {
                 self.file_ops.hide_bar = !settings.bar;
-                self.file_ops.mkdir_blank = !settings.prefill;
+                self.file_ops.mkdir_prefill =
+                    MkdirPrefill::from_settings(settings.prefill, settings.prefill_stem);
                 self.file_ops.rename_inline = !settings.selection_dialog;
                 self.file_ops.strip_rows = Some(settings.rows);
                 self.file_ops.hide_at_once = !settings.at_once;
@@ -385,9 +384,13 @@ impl App {
     /// OK in the dialog: its command, or the reason it has none shown in the dialog. "Queue"
     /// (F2) puts a copy or move into the chosen queue list and remembers it (RC-010-15).
     fn start(&mut self, background: bool) -> Vec<Effect> {
-        let Some(dialog) = &mut self.file_ops.dialog else {
+        let Some(dialog) = self.file_ops.dialog.as_mut() else {
             return Vec::new();
         };
+        if self.panes[dialog.panel.index()].state.path != dialog.folder {
+            dialog.error = Some("folder_changed");
+            return Vec::new();
+        }
         let submitted = if background && dialog.queues() {
             self.file_ops.queue_target = dialog.queue;
             dialog.submit_queued()
@@ -423,6 +426,11 @@ impl App {
         let Some(rename) = self.file_ops.rename.take() else {
             return Vec::new();
         };
+        // The panel went to another folder under the editor (a click on `..`, the watcher, an
+        // MCP `cd`): its name would rename a namesake there, so the editor just closes.
+        if self.pane(rename.panel).state.path != rename.folder {
+            return Vec::new();
+        }
         match rename.submit() {
             Ok(None) => Vec::new(),
             Ok(Some((command, follow))) => vec![Effect::Ops(Submit {
@@ -482,6 +490,9 @@ impl App {
     }
 }
 
+#[cfg(test)]
+#[path = "file_ops/folder_tests.rs"]
+mod folder_tests;
 #[cfg(test)]
 #[path = "file_ops_tests.rs"]
 mod tests;

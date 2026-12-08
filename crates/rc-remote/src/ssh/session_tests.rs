@@ -322,3 +322,39 @@ async fn a_disconnect_closes_the_session() {
         .await
         .expect("closed");
 }
+
+/// A server that keeps the session alive but never answers the `pty-req` does not hold the
+/// terminal up forever: the wait ends in a timeout of the channel setup, the session stays.
+#[tokio::test]
+async fn an_unanswered_terminal_request_times_out() {
+    let server = TestServer::start(ServerOptions {
+        silent_pty: true,
+        ..ServerOptions::new(host_key_a())
+    })
+    .await;
+    let session = connect(&server, &SessionOptions::default()).await;
+    let mut channel = session.open_channel().await.expect("channel");
+    let started = Instant::now();
+    let error = start_pty_shell_within(
+        &mut channel,
+        "xterm-256color",
+        80,
+        24,
+        Duration::from_millis(300),
+    )
+    .await
+    .expect_err("no answer");
+    assert!(
+        matches!(
+            error,
+            SshError::Timeout {
+                stage: Stage::Channel,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(error.code(), "ssh_timeout");
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(!session.is_closed());
+}

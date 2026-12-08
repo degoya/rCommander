@@ -18,6 +18,8 @@
 //! policy denies out of `tools/list`; `tests/tool_contract.rs` holds every tool's name, class and
 //! schema against the snapshot `tests/tools.json`.
 //! `config.rs` reads the switch and the port; switched off, neither transport serves.
+//! `code_mode.rs` is Code Mode (RC-120-10): one JavaScript program whose tool calls each pass
+//! the gate above, read tools only, off unless `mcp.code_mode` is on.
 
 #![warn(unreachable_pub)]
 
@@ -25,6 +27,7 @@ mod answer;
 mod arguments;
 mod ask;
 mod audit;
+mod code_mode;
 mod codes;
 pub mod config;
 mod confirm;

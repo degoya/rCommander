@@ -100,6 +100,10 @@ impl Engine {
         use crate::import::bounded_read::{BoundedReadError, read_bounded};
 
         let file = self.local_list_file(id, path)?;
+        // Under MCP the list file is judged as any file an agent reads (RC-080-10).
+        if let Some(guard) = crate::read_guard::current(&BackendId::Local) {
+            guard.check(&file).await?;
+        }
         let read = {
             let file = file.clone();
             tokio::task::spawn_blocking(move || read_bounded(&file, MAX_LIST_BYTES))

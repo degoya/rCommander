@@ -101,3 +101,17 @@ pub(super) const AUDIT_LOG: SettingSpec = SettingSpec {
     protected: true,
     restart: false,
 };
+
+/// Whether an agent may send one program that calls the read tools itself (`code_execute`,
+/// RC-120-10). Off by default; off, Code Mode's tools are not listed and refuse every call.
+pub const MCP_CODE_MODE_KEY: &str = "mcp.code_mode";
+
+pub(super) const CODE_MODE: SettingSpec = SettingSpec {
+    key: MCP_CODE_MODE_KEY,
+    page: SettingPage::Mcp,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.mcp.code_mode",
+    help: "setting.mcp.code_mode.help",
+    protected: true,
+    restart: false,
+};

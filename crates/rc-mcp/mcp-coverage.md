@@ -340,3 +340,15 @@ asks by.
 | `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
 
 328 commands: 216 covered, 112 omitted.
+
+## The server's own tools
+
+Tools that wrap no engine command (`SERVER_TOOLS` in
+`crates/rc-mcp/src/coverage/server.rs`); the class is the one the MCP gate holds them to.
+
+| MCP tool | Class | Summary |
+| --- | --- | --- |
+| `code_api` | read | Code Mode: how a program calls a tool, and every read tool it can call as one compact line, from the tools' own schemas |
+| `code_execute` | read | Code Mode: run one JavaScript program that calls the read tools itself and answers only its result; off unless the person switched it on |
+
+2 server tools.

@@ -1,6 +1,6 @@
 use rc_db::{Db, DbError};
 use rc_engine::settings::{
-    MCP_ASK_OUTSIDE_PANELS_KEY, MCP_AUDIT_LOG_KEY, MCP_EXEC_SESSION_MINUTES_KEY,
+    MCP_ASK_OUTSIDE_PANELS_KEY, MCP_AUDIT_LOG_KEY, MCP_CODE_MODE_KEY, MCP_EXEC_SESSION_MINUTES_KEY,
     MCP_HEADLESS_CODE_KEY,
 };
 
@@ -19,6 +19,7 @@ async fn nothing_stored_reads_as_the_defaults() {
             exec_minutes: 30,
             ask_outside_panels: false,
             audit_log: true,
+            code_mode: false,
         }
     );
 }
@@ -41,6 +42,7 @@ async fn the_stored_settings_are_read_at_once() {
         .await
         .expect("stores");
     db.set(MCP_AUDIT_LOG_KEY, &false).await.expect("stores");
+    db.set(MCP_CODE_MODE_KEY, &true).await.expect("stores");
     assert_eq!(
         GateSettings::load(&db).await.expect("loads"),
         GateSettings {
@@ -49,6 +51,7 @@ async fn the_stored_settings_are_read_at_once() {
             exec_minutes: 5,
             ask_outside_panels: true,
             audit_log: false,
+            code_mode: true,
         }
     );
 }
@@ -61,8 +64,10 @@ async fn a_bad_value_spoils_only_its_own_setting() {
     db.set(MCP_EXEC_SESSION_MINUTES_KEY, "soon")
         .await
         .expect("stores");
+    db.set(MCP_CODE_MODE_KEY, "on").await.expect("stores");
     let settings = GateSettings::load(&db).await.expect("loads");
     assert!(!settings.headless_codes);
+    assert!(!settings.code_mode, "a bad switch is off");
     assert_eq!(settings.exec_minutes, 30);
 
     db.set(POLICY_KEY, "open").await.expect("stores");

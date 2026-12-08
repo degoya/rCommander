@@ -6,7 +6,7 @@ use std::path::{MAIN_SEPARATOR, Path};
 
 use rc_engine::{
     Command, ConflictChoice, CursorTarget, DEFAULT_LIST, DeleteMode, ErrorPolicy, ExternalProgram,
-    FileDialog, JobOptions, PanelId, PanelState, QueueList, QueueListId, check_name,
+    FileDialog, JobOptions, PanelId, PanelState, QueueList, QueueListId, VfsPath, check_name,
 };
 
 use super::super::panel;
@@ -56,6 +56,31 @@ impl Preset {
     }
 }
 
+/// What F7 offers as the new folder's name (`mkdir.prefill_cursor_name`,
+/// `mkdir.prefill_without_extension`, RC-120-11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MkdirPrefill {
+    /// The name under the cursor, a file's without its extension.
+    #[default]
+    Stem,
+    /// The name under the cursor as it is.
+    Name,
+    /// Nothing.
+    Blank,
+}
+
+impl MkdirPrefill {
+    /// The offer the two settings choose.
+    #[must_use]
+    pub fn from_settings(prefill: bool, without_extension: bool) -> Self {
+        match (prefill, without_extension) {
+            (false, _) => Self::Blank,
+            (true, true) => Self::Stem,
+            (true, false) => Self::Name,
+        }
+    }
+}
+
 /// An open dialog of F5, Shift+F5, F6, F7, F8 or Shift+F4.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dialog {
@@ -68,6 +93,9 @@ pub struct Dialog {
     /// The names handed to the command, fixed when the dialog opens: a selection changed
     /// meanwhile (a click, an MCP call) does not change what OK works on (RC-080-44).
     sources: Vec<String>,
+    /// The folder `sources` are in: OK works on nothing once the panel has moved on (the
+    /// watcher, an MCP `cd`), since the names would resolve against the new folder.
+    pub folder: VfsPath,
     /// How many entries the operation takes, and the name of the one when it is one.
     pub count: usize,
     pub single: Option<String>,
@@ -178,6 +206,7 @@ impl Dialog {
             kind,
             text,
             sources,
+            folder: state.path.clone(),
             count,
             single,
             preset: Preset::default(),
@@ -188,6 +217,23 @@ impl Dialog {
             lists: Vec::new(),
             ignored: 0,
         })
+    }
+
+    /// F7's name as `prefill` says: `README` for the file `README.md` under the cursor, a
+    /// folder's name whole; other dialogs keep theirs.
+    pub fn prefill(&mut self, prefill: MkdirPrefill, state: &PanelState, on_parent: bool) {
+        if self.kind != FileDialog::Mkdir {
+            return;
+        }
+        match prefill {
+            MkdirPrefill::Name => {}
+            MkdirPrefill::Blank => self.text.clear(),
+            MkdirPrefill::Stem => {
+                if let Some(entry) = state.cursor_entry().filter(|_| !on_parent) {
+                    self.text = panel::stem(entry).to_owned();
+                }
+            }
+        }
     }
 
     /// The queue's `lists` to choose from, `last` chosen when it is still one of them.
@@ -377,6 +423,9 @@ fn stem_len(name: &str) -> usize {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InlineRename {
     pub panel: PanelId,
+    /// The folder the entry is in: the editor belongs to it, and a panel that has moved on
+    /// renames nothing (`original` would resolve against the new folder).
+    pub folder: VfsPath,
     /// The entry's index in the panel, to draw the editor in its row.
     pub index: usize,
     pub original: String,
@@ -395,6 +444,7 @@ impl InlineRename {
         let selected = panel::stem(entry).chars().count();
         Some(Self {
             panel,
+            folder: state.path.clone(),
             index: state.cursor,
             original: entry.name.clone(),
             text: entry.name.clone(),

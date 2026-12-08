@@ -45,6 +45,8 @@
   "pageant@0.2.5": {"standard": "Apache-2.0", "source": "no licence file in the archive; Apache-2.0, the standard text"},
   "profiling@1.0.18": {"standard": "Apache-2.0", "source": "no licence file in the archive; used under its Apache-2.0 option, the standard text"},
   "pulley-interpreter@51.0.1": {"texts_from": "wasmtime@51.0.1", "source": "the same repository (bytecodealliance/wasmtime), Apache-2.0 WITH LLVM-exception"},
+  "rquickjs-core@0.15.0": {"texts_from": "rquickjs@0.15.0", "source": "the same repository (DelSkayn/rquickjs); the rquickjs crate's archive carries its LICENSE"},
+  "rquickjs-sys@0.15.0": {"texts_from": "rquickjs@0.15.0", "bundled": ["quickjs/LICENSE"], "source": "the same repository (DelSkayn/rquickjs); the rquickjs crate's archive carries its LICENSE, quickjs/LICENSE is the vendored QuickJS (quickjs-ng)'s"},
   "russh-cryptovec@0.66.0": {"standard": "Apache-2.0", "source": "no licence file in the archive; Apache-2.0, the standard text"},
   "russh-util@0.66.0": {"standard": "Apache-2.0", "source": "no licence file in the archive; Apache-2.0, the standard text"},
   "russh@0.66.1": {"standard": "Apache-2.0", "source": "no licence file in the archive; Apache-2.0, the standard text"},

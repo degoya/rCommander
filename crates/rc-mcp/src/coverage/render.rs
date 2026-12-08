@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use rc_engine::{COMMANDS, escalation};
 
-use super::{COVERAGE, Coverage};
+use super::{COVERAGE, Coverage, SERVER_TOOLS};
 
 /// The command id a tool wraps.
 #[must_use]
@@ -66,5 +66,24 @@ pub fn render_markdown() -> String {
         "\n{} commands: {covered} covered, {omitted} omitted.",
         COMMANDS.len()
     );
+    page.push_str(
+        "\n## The server's own tools\n\
+         \n\
+         Tools that wrap no engine command (`SERVER_TOOLS` in\n\
+         `crates/rc-mcp/src/coverage/server.rs`); the class is the one the MCP gate holds them to.\n\
+         \n\
+         | MCP tool | Class | Summary |\n\
+         | --- | --- | --- |\n",
+    );
+    for row in SERVER_TOOLS {
+        let _ = writeln!(
+            page,
+            "| `{}` | {} | {} |",
+            row.tool,
+            row.class.as_str(),
+            row.summary
+        );
+    }
+    let _ = writeln!(page, "\n{} server tools.", SERVER_TOOLS.len());
     page
 }

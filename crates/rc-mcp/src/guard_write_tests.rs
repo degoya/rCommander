@@ -13,7 +13,7 @@ use tempfile::TempDir;
 use super::WriteGuard;
 use super::{folder_names, judge, protected_target};
 use crate::McpContext;
-use crate::test_support::{Fixture, call, connect};
+use crate::test_support::{Fixture, call, connect, write_guard_calls};
 
 /// The Startup folder of a Windows user, below a test's root.
 const STARTUP: &str = "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup";
@@ -319,47 +319,7 @@ async fn every_write_tool_refuses_every_protected_place() {
         ),
     ];
     for (what, folder, file) in &places {
-        let (parent, name) = file.rsplit_once('/').expect("a folder and a name");
-        let calls = [
-            (
-                "ops_copy",
-                json!({ "sources": ["a.txt"], "target": folder }),
-            ),
-            (
-                "ops_move",
-                json!({ "sources": ["a.txt"], "target": folder }),
-            ),
-            ("ops_mkdir", json!({ "path": folder })),
-            (
-                "archives_pack",
-                json!({ "sources": ["a.txt"], "target": file }),
-            ),
-            (
-                "archives_extract",
-                json!({ "archives": ["a.zip"], "target": folder }),
-            ),
-            (
-                "files_combine",
-                json!({ "path": "p.001", "target_dir": parent, "target_name": name }),
-            ),
-            (
-                "files_checksum_create",
-                json!({ "names": ["a.txt"], "algorithm": "md5", "dir": parent, "file_name": name }),
-            ),
-            (
-                "files_split",
-                json!({ "path": "a.txt", "part_size": 1, "target_dir": folder }),
-            ),
-            (
-                "files_set_attributes",
-                json!({ "paths": [folder], "readonly": true, "recursive": true }),
-            ),
-            ("files_set_comment", json!({ "path": file, "comment": "x" })),
-            (
-                "files_create_link",
-                json!({ "target": "a.txt", "link": file }),
-            ),
-        ];
+        let calls = write_guard_calls(folder, file);
         for (tool, arguments) in calls {
             let answer = call(&client, tool, arguments).await;
             let code = answer["code"].as_str().unwrap_or_default();

@@ -289,3 +289,52 @@ async fn the_preview_column_setting_opens_and_closes_the_docked_quick_view() {
     assert!(harness.app.viewers.quick.is_none());
     assert!(harness.app.viewers.dock.favorites && !harness.app.viewers.dock.preview);
 }
+
+fn column_on(preview: bool) -> DockSettings {
+    DockSettings {
+        preview,
+        ..DockSettings::default()
+    }
+}
+
+/// A Quick View opened with Ctrl+Q before the column was switched on moves into the column.
+#[tokio::test]
+async fn a_floating_quick_view_moves_into_the_column_when_it_is_switched_on() {
+    let root = files();
+    let mut harness = Harness::headless(root.path()).await;
+    harness
+        .send(wrap(ViewerMessage::Dock(column_on(false))))
+        .await;
+    harness.press("Ctrl+Q").await;
+    assert!(
+        harness
+            .app
+            .viewers
+            .quick
+            .as_ref()
+            .is_some_and(|q| !q.docked)
+    );
+    harness
+        .send(wrap(ViewerMessage::Dock(column_on(true))))
+        .await;
+    assert!(harness.app.viewers.quick.as_ref().is_some_and(|q| q.docked));
+}
+
+/// Switched off and on again, the column opens again.
+#[tokio::test]
+async fn the_column_opens_again_when_it_is_switched_on_a_second_time() {
+    let root = files();
+    let mut harness = Harness::headless(root.path()).await;
+    harness
+        .send(wrap(ViewerMessage::Dock(column_on(true))))
+        .await;
+    assert!(harness.app.viewers.quick.is_some());
+    harness
+        .send(wrap(ViewerMessage::Dock(column_on(false))))
+        .await;
+    assert!(harness.app.viewers.quick.is_none());
+    harness
+        .send(wrap(ViewerMessage::Dock(column_on(true))))
+        .await;
+    assert!(harness.app.viewers.quick.as_ref().is_some_and(|q| q.docked));
+}

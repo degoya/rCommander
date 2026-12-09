@@ -147,7 +147,8 @@ impl App {
     /// The switches were read: the preview column opens with the window, and closes with its
     /// switch.
     pub(in crate::app) fn dock_settings(&mut self, read: DockSettings) -> Vec<Effect> {
-        let started = self.viewers.dock.started;
+        // Switched on again, the column opens once more.
+        let started = self.viewers.dock.started && (self.viewers.dock.preview || !read.preview);
         self.viewers.dock = DockSettings {
             started: started || read.preview,
             ..read
@@ -159,6 +160,15 @@ impl App {
             .is_some_and(|quick| quick.docked);
         match (read.preview, docked, self.viewers.quick.is_some()) {
             (true, _, false) if !started => self.toggle_quick(self.active),
+            // A Quick View in the other panel moves into the column.
+            (true, false, true) => {
+                let active = self.active;
+                if let Some(quick) = self.viewers.quick.as_mut() {
+                    quick.docked = true;
+                    quick.source = active;
+                }
+                self.quick_show()
+            }
             (false, true, _) => {
                 self.viewers.quick = None;
                 Vec::new()

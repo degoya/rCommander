@@ -109,7 +109,7 @@ impl App {
                     .as_ref()
                     .and_then(|manager| manager.tree.connection(id))
                     .map(|connection| connection.name.clone());
-                return self.open_ssh_exec(id, name, String::new());
+                return self.open_ssh_exec(id, name);
             }
             _ => return Vec::new(),
         };

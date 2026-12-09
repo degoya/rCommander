@@ -338,6 +338,7 @@ fn grown(
     let mut next = panel.next(panel.path.clone(), sorted, panel.sort, panel.show_hidden);
     next.selection = std::mem::take(&mut panel.selection);
     next.dir_sizes = std::mem::take(&mut panel.dir_sizes);
+    next.order_by_sizes();
     next.archive = panel.archive.take();
     next.listing = run;
     next.cursor = if untouched {

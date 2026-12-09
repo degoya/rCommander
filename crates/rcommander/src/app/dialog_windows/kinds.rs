@@ -2,9 +2,9 @@
 //! own now ([`App::wanted_windows`]), what a dialog's window draws ([`App::dialog_layers`]), its
 //! title and the field that takes the keyboard when it opens ([`first_field`]).
 
-use iced::Element;
+use iced::{Element, widget::sensor};
 
-use super::DialogWindow;
+use super::{DialogWindow, DialogWindowMsg};
 use crate::{
     app::{
         App, Message, archive_ops, associations, button_bar,
@@ -241,7 +241,7 @@ impl App {
                 .as_ref()
                 .map(|window| button_bar::window_body(window, &self.button_bar.bars, tokens)),
         };
-        body.map(|body| layout::window_body(body, tokens))
+        body.map(|body| layout::window_body(fitted(kind, body), tokens))
             .into_iter()
             .collect()
     }
@@ -338,6 +338,21 @@ pub(in crate::app) fn first_field(kind: DialogWindow) -> Option<&'static str> {
         | DialogWindow::SelectDuplicates
         | DialogWindow::DiskUsage => None,
     }
+}
+
+/// `body` measured, where the window of `kind` fits its content: each size it takes is the
+/// window's new height (RC-120-15).
+fn fitted(kind: DialogWindow, body: Element<'_, Message>) -> Element<'_, Message> {
+    if !kind.fits_content() {
+        return body;
+    }
+    let fit = move |size: iced::Size| {
+        Message::DialogWindow(DialogWindowMsg::Fit {
+            kind,
+            height: size.height,
+        })
+    };
+    sensor(body).on_show(fit).on_resize(fit).into()
 }
 
 #[cfg(test)]

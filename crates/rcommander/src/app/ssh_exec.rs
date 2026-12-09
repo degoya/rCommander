@@ -98,13 +98,11 @@ impl App {
         }
     }
 
-    /// Opens the dialog for `connection` with `command` typed in: from the connection manager
-    /// (its `name`) or the command line of an SFTP panel (named as the drive bar names it).
+    /// Opens the dialog for `connection`, named `name` or, without one, as the drive bar names it.
     pub(super) fn open_ssh_exec(
         &mut self,
         connection: ConnectionId,
         name: Option<String>,
-        command: String,
     ) -> Vec<Effect> {
         let id = format!("server:{connection}");
         let name = name
@@ -116,9 +114,7 @@ impl App {
                     .map(|drive| drive.label.clone())
             })
             .unwrap_or_else(|| connection.to_string());
-        let mut effects = self.on_ssh_exec(ExecMsg::Open { connection, name });
-        effects.extend(self.on_ssh_exec(ExecMsg::Command(command)));
-        effects
+        self.on_ssh_exec(ExecMsg::Open { connection, name })
     }
 
     pub(super) fn on_ssh_exec(&mut self, message: ExecMsg) -> Vec<Effect> {

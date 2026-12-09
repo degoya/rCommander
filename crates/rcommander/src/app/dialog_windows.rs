@@ -81,6 +81,8 @@ pub enum DialogWindowMsg {
         since: Instant,
         reused: bool,
     },
+    /// The content of the window of `kind`, one that fits its content, is `height` high.
+    Fit { kind: DialogWindow, height: f32 },
 }
 use super::{
     App, Effect, Message, connections, mcp_confirm, ssh_exec, window_state::WindowChange,
@@ -334,6 +336,12 @@ impl App {
                     .chain(Task::done(Message::DialogWindow(shown)));
                 vec![Effect::Task(show)]
             }
+            DialogWindowMsg::Fit { kind, height } => {
+                let Some(id) = self.dialog_windows.id_of(kind) else {
+                    return Vec::new();
+                };
+                vec![Effect::Task(fit_height(id, height))]
+            }
             DialogWindowMsg::Shown { id, since, reused } => {
                 self.dialog_windows.advance(id, false);
                 tracing::debug!(
@@ -457,3 +465,11 @@ fn stacked(mut layers: Vec<Element<'_, Message>>) -> Element<'_, Message> {
 #[cfg(test)]
 #[path = "dialog_windows_tests.rs"]
 mod tests;
+
+/// Window `id` as high as `content` and the body's padding, its width as it is. The content is
+/// measured in the interface's units; the window is sized without the text scale, so it is
+/// multiplied in (as `subscription.rs` does for the window's place).
+fn fit_height(id: window::Id, content: f32) -> Task<Message> {
+    let height = (content + 2.0 * theme::layout::DIALOG_PADDING) * theme::access::text_scale();
+    window::size(id).then(move |size| window::resize(id, iced::Size::new(size.width, height)))
+}

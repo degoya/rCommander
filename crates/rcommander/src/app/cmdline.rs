@@ -34,15 +34,14 @@ use iced::{
 };
 use rc_db::Db;
 use rc_engine::{
-    Chord, Command, ConnectionId, PanelId,
-    command_line::{self, Parsed, quote, runs_in},
+    Chord, Command, PanelId,
+    command_line::{quote, runs_in},
     quick_search::MatchOptions,
     settings::{
         QUICK_SEARCH_ANYWHERE_KEY, QUICK_SEARCH_CASE_KEY, QUICK_SEARCH_FILTERS_KEY,
         QUICK_SEARCH_KEYS_KEY, stored_bool, stored_setting,
     },
 };
-use rc_vfs::BackendId;
 
 pub(super) use keys::key_message;
 pub(super) use view::with_filter;
@@ -250,17 +249,6 @@ impl App {
         let line = std::mem::take(&mut self.cmdline.text);
         mru::CMDLINE.remember(&mut self.cmdline.history, line.trim());
         let panel = self.active;
-        // On an SFTP panel a program runs on its server: the "Run command" dialog takes the
-        // line, and Enter there runs it (RC-060-04); `cd` and a drive stay the engine's.
-        if let BackendId::Sftp { connection_id } = self.pane(panel).state.path.backend
-            && let Ok(Parsed::Run(command)) = command_line::check(&line).map(command_line::parse)
-        {
-            let command = command.to_owned();
-            let mut effects = self.leave_field();
-            effects.extend(self.save_history());
-            effects.extend(self.open_ssh_exec(ConnectionId(connection_id), None, command));
-            return effects;
-        }
         let run = Command::RunCommandLine {
             panel: Some(panel),
             line,

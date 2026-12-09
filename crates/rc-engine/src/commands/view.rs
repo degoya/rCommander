@@ -46,6 +46,8 @@ impl Engine {
                 panel.cursor = name.and_then(|name| panel.index_of(&name)).unwrap_or(0);
                 // By comment once the panel has read them (RC-100-90).
                 panel.order_by_comments();
+                // By size, the counted folders by what was counted (RC-120-16).
+                panel.order_by_sizes();
             }
             panel.snapshot(id, active)
         };

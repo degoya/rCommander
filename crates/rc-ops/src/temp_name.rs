@@ -4,9 +4,13 @@
 //! rename's `.rc-tmp-<process>-<time>-<n>`, the compare window's save `.rc-tmp-<process>-<time>-save`
 //! (RC-100-94) and a multi-rename's `.rc-rename-<tag>-<n>` - the last
 //! made by `rc_rename`, which this crate builds on, from its [`rc_rename::TEMP_PREFIX`].
-//! [`is_temp_name`] knows every one of them, for whatever sweeps or hides what a run left.
+//! [`is_temp_name`] knows every one of them, for whatever sweeps or hides what a run left. A
+//! part or packing name that would pass 255 bytes is shortened (RC-120-12).
 
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::{OsStr, OsString},
+    path::{Path, PathBuf},
+};
 
 /// What a part file adds to its target's name.
 pub(crate) const PART_SUFFIX: &str = ".rcpart";
@@ -14,20 +18,47 @@ pub(crate) const PART_SUFFIX: &str = ".rcpart";
 /// How a case-only rename's temporary name starts.
 pub(crate) const CASE_PREFIX: &str = ".rc-tmp-";
 
-/// The part file of `dest`: `<name>.rcpart` beside it.
+/// The longest file name a temporary name may have: 255 bytes, what Linux, macOS and the
+/// servers take; NTFS counts 255 UTF-16 units, which 255 bytes of UTF-8 never exceed.
+const NAME_MAX: usize = 255;
+
+/// How many hex digits of the name's hash a shortened temporary name carries.
+const HASH_DIGITS: usize = 12;
+
+/// The part file of `dest`: `<name>.rcpart` beside it, shortened where that is too long.
 pub(crate) fn part_path(dest: &Path) -> PathBuf {
-    let mut name = dest.file_name().unwrap_or_default().to_os_string();
-    name.push(PART_SUFFIX);
-    dest.with_file_name(name)
+    dest.with_file_name(fitted(
+        "",
+        dest.file_name().unwrap_or_default(),
+        PART_SUFFIX,
+    ))
 }
 
 /// The temporary file the archive `dest` of job `job` is written to: beside it, hidden.
 pub(crate) fn pack_path(dest: &Path, job: u64) -> PathBuf {
-    let name = dest
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
+    let suffix = format!(".{job}{PART_SUFFIX}");
+    dest.with_file_name(fitted(".", dest.file_name().unwrap_or_default(), &suffix))
+}
+
+/// `prefix`, `name` and `suffix` as one file name of at most [`NAME_MAX`] bytes (RC-120-12). A
+/// name that fits stays as it is, so a part file an older version left is still found; a longer
+/// one keeps the start of `name`, cut between two characters, and `~` with a hash of the whole
+/// name in place of the rest, so two long names with the same start get two temporary names.
+fn fitted(prefix: &str, name: &OsStr, suffix: &str) -> OsString {
+    if prefix.len() + name.len() + suffix.len() <= NAME_MAX {
+        let mut whole = OsString::from(prefix);
+        whole.push(name);
+        whole.push(suffix);
+        return whole;
+    }
+    let hash = blake3::hash(name.as_encoded_bytes()).to_hex();
+    let hash = hash.get(..HASH_DIGITS).unwrap_or_default();
+    let room = NAME_MAX.saturating_sub(prefix.len() + 1 + HASH_DIGITS + suffix.len());
+    let lossy = name.to_string_lossy();
+    let start = lossy
+        .get(..lossy.floor_char_boundary(room))
         .unwrap_or_default();
-    dest.with_file_name(format!(".{name}.{job}{PART_SUFFIX}"))
+    OsString::from(format!("{prefix}{start}~{hash}{suffix}"))
 }
 
 /// The file a copy through the operating system's own call (RC-110-65) is written to before it

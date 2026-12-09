@@ -338,6 +338,35 @@ pub fn sort_entries(entries: &mut [Entry], order: SortOrder, names: Names) {
     entries.sort_unstable_by(|a, b| panel_cmp(a, b, order, names));
 }
 
+/// `entries`, in panel order, with the folders at its head sorted by their counted size in
+/// `counted` (the key [`SortKey::Size`], RC-120-16), as Total Commander sorts them once
+/// Alt+Shift+Enter or Space counted them: a folder not counted (yet) as smaller than any counted
+/// one, equal sizes in the order they had. `None` when they are in that order already, so a
+/// batch of sizes that changes no order costs no copy.
+pub(crate) fn dirs_by_size(
+    entries: &[Entry],
+    descending: bool,
+    counted: impl Fn(&str) -> Option<u64>,
+) -> Option<Vec<Entry>> {
+    let order = |a: &Entry, b: &Entry| {
+        let by_size = counted(&a.name).cmp(&counted(&b.name));
+        if descending {
+            by_size.reverse()
+        } else {
+            by_size
+        }
+    };
+    let dirs = entries.partition_point(Entry::is_dir_like);
+    let (folders, files) = entries.split_at(dirs);
+    if folders.is_sorted_by(|a, b| order(a, b) != Ordering::Greater) {
+        return None;
+    }
+    let mut sorted = folders.to_vec();
+    sorted.sort_by(order);
+    sorted.extend_from_slice(files);
+    Some(sorted)
+}
+
 /// `entries` in panel order by their comments in `comments` (the key [`SortKey::Comment`]):
 /// directories first, then by comment as names compare - an entry without one as an empty text,
 /// first - and equal comments by name. Each comment is looked up once, not per comparison.

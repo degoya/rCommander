@@ -450,3 +450,30 @@ fn names_with_and_without_accents_sort_stably() {
         }
     }
 }
+
+/// RC-120-16: counted folders by their size, one not counted below every counted one, the files
+/// untouched; an order that holds already is no copy.
+#[test]
+fn counted_folders_sort_by_their_size() {
+    let listing = vec![
+        entry("a", true, 0, 0),
+        entry("b", true, 0, 0),
+        entry("c", true, 0, 0),
+        entry("d", true, 0, 0),
+        entry("x.txt", false, 9, 0),
+        entry("y.txt", false, 1, 0),
+    ];
+    let counted = |name: &str| match name {
+        "a" => Some(5),
+        "b" => Some(50),
+        "d" => Some(5),
+        _ => None,
+    };
+    let names = |entries: &[Entry]| entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+    let largest = dirs_by_size(&listing, true, counted).expect("moved");
+    assert_eq!(names(&largest), ["b", "a", "d", "c", "x.txt", "y.txt"]);
+    let smallest = dirs_by_size(&listing, false, counted).expect("moved");
+    assert_eq!(names(&smallest), ["c", "a", "d", "b", "x.txt", "y.txt"]);
+    assert!(dirs_by_size(&largest, true, counted).is_none());
+    assert!(dirs_by_size(&listing, true, |_| None).is_none());
+}

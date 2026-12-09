@@ -5,6 +5,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-08
+
+### Added
+
+- **Counted folders sort by their size** (RC-120-16): sorted by size, the folders Alt+Shift+Enter
+  or Space counted take their place by what was counted as each batch of sizes lands, the cursor
+  on its entry; a folder not counted yet sorts as smaller than every counted one. Before, folders
+  stayed in name order under a size sort.
+
+### Fixed
+
+- **A file whose name leaves no room for `.rcpart` copies** (RC-120-12): a name of 249 to 255
+  bytes made its part file longer than NAME_MAX, so it could not be copied to, from or between
+  disks and servers. Such a part file (and a packing or system copy's hidden name) keeps the
+  name's start and a hash of the whole name; a name that fits keeps its part file as before.
+- **FTP never replaces a file that arrived during an upload** (RC-120-13): the finished part file
+  took its name with `RNTO`, which vsftpd, ProFTPD and pure-ftpd let replace a file another
+  client put there meanwhile. A free target is now looked at first and the copy ends with
+  `already_exists`.
+- **The new folder and delete windows are as high as their content** (RC-120-15): F7, Shift+F4,
+  F8 and Shift+F8 in windows of their own no longer open with empty space under the buttons
+  when their window was once made larger.
+
+### Changed
+
+- Dependencies before 0.35.0, all semver-compatible (`cargo update`, 5 packages):
+  `calloop-wayland-source` 0.4.2, `combine` 4.6.10, `ml-kem` 0.3.6, `module-lattice` 0.2.5 and
+  `schannel` 0.1.31; `ml-kem` is russh's key exchange, verified against the live servers
+  (RC-110-69).
+- The command line's unreachable SFTP branch, which handed a line to "Run command", is gone
+  (RC-120-14); the line stays local only, "Run command" stays in the connection manager.
+
 ## [0.34.0] - 2026-12-08
 
 ### Added

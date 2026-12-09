@@ -449,3 +449,31 @@ async fn a_window_whose_dialog_closed_goes_unshown() {
         "and kept hidden for the next one"
     );
 }
+
+/// RC-120-15: the window of a new folder or a delete takes its content's height - a resize of
+/// its own window -, the copy dialog's keeps the size it was left at, and nothing is sized
+/// without a window.
+#[tokio::test]
+async fn a_small_dialog_window_takes_its_content_s_height() {
+    let (_root, mut harness, _main) = app(true).await;
+    assert!(DialogWindow::NewItem.fits_content() && DialogWindow::Delete.fits_content());
+    assert!(!DialogWindow::Transfer.fits_content() && !DialogWindow::Progress.fits_content());
+    let fit = |kind| DialogWindowMsg::Fit { kind, height: 96.0 };
+    assert!(
+        harness
+            .app
+            .on_dialog_window(fit(DialogWindow::NewItem))
+            .is_empty(),
+        "no window"
+    );
+    harness.press("F7").await;
+    let _ = harness.app.sync_dialog_windows();
+    let sized = harness.app.on_dialog_window(fit(DialogWindow::NewItem));
+    assert!(matches!(sized.as_slice(), [Effect::Task(_)]), "resized");
+    assert!(
+        harness
+            .app
+            .on_dialog_window(fit(DialogWindow::Delete))
+            .is_empty()
+    );
+}

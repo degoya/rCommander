@@ -198,3 +198,50 @@ async fn ten_thousand_folders_are_shown_in_batches() {
         .sum();
     assert_eq!(total, expected);
 }
+
+fn sort_by_size(descending: bool) -> Command {
+    Command::Sort {
+        panel: None,
+        key: crate::SortKey::Size,
+        descending: Some(descending),
+    }
+}
+
+/// The entries' names in panel order.
+fn names(engine: &Engine) -> Vec<String> {
+    let panel = engine.panel(PanelId::Left);
+    panel
+        .entries
+        .iter()
+        .map(|entry| entry.name.clone())
+        .collect()
+}
+
+/// RC-120-16: sorted by size, the folders take their place once Alt+Shift+Enter counted them,
+/// as in Total Commander; the cursor stays on its entry.
+#[tokio::test]
+async fn counted_folders_take_their_place_by_size() {
+    let (_root, engine) = engine().await;
+    engine.dispatch(sort_by_size(false)).await.expect("sort");
+    assert_eq!(
+        names(&engine),
+        ["big", "small", "z.txt"],
+        "by name until counted"
+    );
+    engine
+        .dispatch(Command::CountDirContent { panel: None })
+        .await
+        .expect("count");
+    settled(&engine).await;
+    assert_eq!(names(&engine), ["small", "big", "z.txt"]);
+    let panel = engine.panel(PanelId::Left);
+    assert_eq!(panel.cursor_entry().map(|e| e.name.as_str()), Some("big"));
+    engine.dispatch(sort_by_size(true)).await.expect("sort");
+    assert_eq!(names(&engine), ["big", "small", "z.txt"]);
+    engine.dispatch(sort_by_size(false)).await.expect("sort");
+    assert_eq!(
+        names(&engine),
+        ["small", "big", "z.txt"],
+        "a sort keeps the counts"
+    );
+}

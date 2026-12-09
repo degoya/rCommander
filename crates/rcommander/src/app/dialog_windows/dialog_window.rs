@@ -189,6 +189,13 @@ impl DialogWindow {
         )
     }
 
+    /// Whether its height follows its content, as a small card's does (RC-120-15): a new folder
+    /// or text file and a delete - a prompt, a field or a line, the buttons. Its window is fitted
+    /// at each opening and whenever the content grows or shrinks (an error line, a wrap).
+    pub fn fits_content(self) -> bool {
+        matches!(self, Self::NewItem | Self::Delete)
+    }
+
     /// Whether it is a job's question, the window on top of the file operations' others.
     pub fn asks(self) -> bool {
         matches!(self, Self::Conflict | Self::JobError)
@@ -299,8 +306,8 @@ impl DialogWindow {
             Self::Hotlist => Size::new(600.0, 380.0),
             Self::SshExec => Size::new(560.0, 440.0),
             Self::Transfer => Size::new(520.0, 360.0),
-            Self::NewItem => Size::new(420.0, 200.0),
-            Self::Delete => Size::new(480.0, 200.0),
+            Self::NewItem => Size::new(420.0, 120.0),
+            Self::Delete => Size::new(480.0, 120.0),
             Self::Conflict => Size::new(600.0, 420.0),
             Self::JobError => Size::new(520.0, 220.0),
             Self::Progress => Size::new(520.0, 250.0),

@@ -845,9 +845,9 @@ dependencies = [
 
 [[package]]
 name = "calloop-wayland-source"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "138efcf0940a02ebf0cc8d1eff41a1682a46b431630f4c52450d6265876021fa"
+checksum = "7a880c6498e560cfad23e5a13ef48fcbc3a30839df17a421c5d265c4d9458e26"
 dependencies = [
  "calloop 0.14.5",
  "rustix 1.1.6",
@@ -1060,9 +1060,9 @@ checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
 name = "combine"
-version = "4.6.9"
+version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4356eba6976435498d05a311ee9fc486da3bc81c200d3f0d7dd9703b41913f92"
+checksum = "4975c25ba6a0c525b83d1595ce81a38c8fdfe494c9d54a16d4b5509c57f8dc22"
 dependencies = [
  "bytes",
  "memchr",
@@ -3996,9 +3996,9 @@ dependencies = [
 
 [[package]]
 name = "ml-kem"
-version = "0.3.4"
+version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84ca78b66f46050d49fa21693ae8adab2081d8101b65d8067316b6b70b64a0d1"
+checksum = "bd90346602d5cf17b207768c9117aa04318be97a332cf29a00f25643d03ea312"
 dependencies = [
  "hybrid-array",
  "kem",
@@ -4012,9 +4012,9 @@ dependencies = [
 
 [[package]]
 name = "module-lattice"
-version = "0.2.4"
+version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4a1e412c8ee83a1c678f427806219c49c96b2511b9f07497514f0e43fb26155"
+checksum = "f431491711ab01fcc92a5b9fbc77985ee25a9c6b27996f300994c83d649b2871"
 dependencies = [
  "ctutils",
  "hybrid-array",
@@ -5504,7 +5504,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5514,7 +5514,7 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5536,7 +5536,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5554,7 +5554,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5605,7 +5605,7 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5638,7 +5638,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5668,7 +5668,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5731,7 +5731,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5896,11 +5896,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.34.0"
+version = "0.35.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5932,14 +5932,14 @@ dependencies = [
 
 [[package]]
 name = "rc-process"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -5948,7 +5948,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -5982,7 +5982,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -5996,7 +5996,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6008,7 +6008,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6032,7 +6032,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6044,7 +6044,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6074,7 +6074,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6095,7 +6095,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vfs"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6139,7 +6139,7 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -6840,12 +6840,9 @@ dependencies = [
 
 [[package]]
 name = "schannel"
-version = "0.1.30"
+version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cb23c424d8ee841bb4d813677ca237e2a610067d594fec130f87d6093495ab5"
-dependencies = [
- "windows-sys 0.61.2",
-]
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "schemars"
@@ -7356,7 +7353,7 @@ checksum = "0512da38f5e2b31201a93524adb8d3136276fa4fe4aafab4e1f727a82b534cc0"
 dependencies = [
  "bitflags 2.13.2",
  "calloop 0.14.5",
- "calloop-wayland-source 0.4.1",
+ "calloop-wayland-source 0.4.2",
  "cursor-icon",
  "libc",
  "log",

@@ -24,6 +24,7 @@ mod device_transfer;
 mod errors;
 mod external_tools;
 mod extract;
+mod late_target;
 mod links;
 mod no_replace;
 mod overwrite_replace;

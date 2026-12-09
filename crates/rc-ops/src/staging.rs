@@ -232,21 +232,22 @@ impl Runner {
         }
     }
 
-    /// Gives the complete part file its target's name. A server's rename does not replace an
-    /// entry (SFTP version 3), so an overwrite goes through [`replace_by_rename`]; a file that
-    /// took the free name meanwhile fails the copy with `already_exists`. The local rename
-    /// replaces what it finds, so onto a free name there it is the rename that refuses
-    /// (`rename_no_replace`, RC-080-56). A refusal names the target as the side that failed, and
-    /// says whether the part must stay.
+    /// Gives the complete part file its target's name. SFTP's rename does not replace an entry
+    /// (version 3), so an overwrite goes through [`replace_by_rename`] and a file that took the
+    /// free name meanwhile fails the copy with `already_exists`. The local rename and an FTP
+    /// server's `RNTO` replace what they find, so onto a free name there it is the rename that
+    /// refuses (`rename_no_replace`: the local one in one call, RC-080-56; on FTP after a look,
+    /// RC-120-13). A refusal names the target as the side that failed, and says whether the part
+    /// must stay.
     pub(crate) async fn settle(
         &mut self,
         part: &Path,
         dest: &Path,
         mode: WriteMode,
     ) -> Result<(), Unsettled> {
-        let local = self.dst_id == Some(BackendId::Local);
+        let sftp = matches!(self.dst_id, Some(BackendId::Sftp { .. }));
         let renamed = match mode {
-            WriteMode::CreateNew if local => self.dst.rename_no_replace(part, dest).await,
+            WriteMode::CreateNew if !sftp => self.dst.rename_no_replace(part, dest).await,
             WriteMode::Truncate => match replace_by_rename(self.dst.as_ref(), part, dest).await {
                 Ok(()) => Ok(()),
                 Err(unreplaced) if unreplaced.target_gone => {

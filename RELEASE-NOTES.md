@@ -12,6 +12,13 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.35.0
+
+- Sorted by size, folders whose size you counted with Alt+Shift+Enter or Space move to their place by that size as soon as it is known.
+- The new folder and delete windows are only as high as their content, without empty space under the buttons.
+- A file with a very long name (close to 255 bytes) now copies to, from and between disks and servers.
+- An FTP upload no longer replaces a file another client put at the same place during the transfer.
+
 ## 0.34.0
 
 - New Code Mode for AI agents (off by default): an agent can send one small program that reads many folders and returns only the answer.

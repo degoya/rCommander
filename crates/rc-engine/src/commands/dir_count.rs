@@ -9,7 +9,8 @@
 //! window's event buffer). A folder that takes longer is shown as soon as it is counted.
 //! `panel.cancel_dir_sizes` stops the run, and what was counted but not shown yet goes with what
 //! is still counting; a new listing of the panel drops the results, and a batch with a folder the
-//! panel no longer lists ends the run.
+//! panel no longer lists ends the run. Sorted by size, the folders take their place by what was
+//! counted as each batch lands (RC-120-16, [`PanelState::order_by_sizes`]).
 
 use std::{sync::Arc, time::Duration};
 
@@ -18,7 +19,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::settings::SPACE_MOVES_DOWN_KEY;
-use crate::{DirSize, Engine, EngineEvent, Outcome, PanelChange, PanelId};
+use crate::{DirSize, Engine, EngineEvent, Outcome, PanelChange, PanelId, PanelState, SortKey};
 
 /// How long a counted folder waits at most to be shown with the ones counted after it.
 pub(crate) const SIZES_EVERY: Duration = Duration::from_millis(100);
@@ -202,6 +203,7 @@ impl Engine {
                         }
                     }
                 }
+                panel.order_by_sizes();
             }
             (kept > 0, kept == counted.len())
         };
@@ -216,6 +218,28 @@ impl Engine {
             panel: id,
             change: PanelChange::Listing,
         });
+    }
+}
+
+impl PanelState {
+    /// With the key [`SortKey::Size`], the folders sorted by what was counted of them (RC-120-16),
+    /// the quick filter and the cursor's entry kept; anything else stays as it is.
+    pub(crate) fn order_by_sizes(&mut self) {
+        if self.sort.key != SortKey::Size || self.dir_sizes.is_empty() {
+            return;
+        }
+        let sizes = Arc::clone(&self.dir_sizes);
+        let counted = |name: &str| match sizes.get(name) {
+            Some(DirSize::Bytes(bytes)) => Some(*bytes),
+            Some(DirSize::Counting) | None => None,
+        };
+        let Some(sorted) = crate::sort::dirs_by_size(&self.listed(), self.sort.descending, counted)
+        else {
+            return;
+        };
+        let at = self.cursor_entry().map(|entry| entry.name.clone());
+        self.relist(sorted.into());
+        self.cursor = at.and_then(|name| self.index_of(&name)).unwrap_or(0);
     }
 }
 

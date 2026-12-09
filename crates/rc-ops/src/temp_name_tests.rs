@@ -10,6 +10,40 @@ fn a_part_file_sits_beside_its_target() {
     );
 }
 
+/// RC-120-12: a name of 249 to 255 bytes plus `.rcpart` would pass NAME_MAX; it keeps its
+/// start, cut between characters, and a hash of the whole name, and stays a part to resume.
+#[test]
+fn a_part_or_packing_name_never_passes_255_bytes() {
+    let long = format!("{}.bin", "\u{e4}".repeat(125));
+    let other = format!("{}.dat", "\u{e4}".repeat(125));
+    let dir = Path::new("/up");
+    let names = [
+        part_path(&dir.join(&long)),
+        part_path(&dir.join(&other)),
+        pack_path(&dir.join(&long), 12_345),
+    ]
+    .map(|path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    });
+    for name in &names {
+        assert!(name.len() <= 255, "{} bytes: {name}", name.len());
+        assert!(is_temp_name(name), "{name}");
+        assert!(name.contains('~'), "{name}");
+    }
+    assert!(names[0].ends_with(".rcpart") && names[0].starts_with("\u{e4}"));
+    assert!(names[2].starts_with(".\u{e4}") && names[2].ends_with(".12345.rcpart"));
+    assert_ne!(names[0], names[1], "two long names, two part files");
+    assert_eq!(part_path(&dir.join(&long)), part_path(&dir.join(&long)));
+    let fits = "a".repeat(248);
+    assert_eq!(
+        part_path(&dir.join(&fits)),
+        dir.join(format!("{fits}.rcpart")),
+        "a name that fits stays as it was"
+    );
+}
+
 #[test]
 fn the_temporary_archive_is_hidden_beside_the_target() {
     assert_eq!(

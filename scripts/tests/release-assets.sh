@@ -7,7 +7,7 @@
 # manifest) in one reproducible archive, the lock file checked, nothing left in the tree, a
 # failing or missing SBOM refused; `scripts/release-publish.sh update-manifest <dir> <tag>`
 # without the key warns and builds nothing - and fails in degoya/rCommander, as `require-key` does
-# before anything is built (RC-110-32) -, with it calls `rc-pack update manifest build` and
+# before anything is built (RC-110-32; from HAS_KEY alone, never the key, RC-120-37) -, with it calls `rc-pack update manifest build` and
 # `verify` for the tag's channel and download base, hands the key over in a file only the user can
 # read that is gone afterwards, never prints it, and refuses a tag that is no release; the
 # manifest's `--schema-change` is `false` only when the migrations are those of the release before
@@ -24,7 +24,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 source "$ROOT/scripts/tests/lib/expect.sh"
 ASSETS="$ROOT/scripts/release-assets.sh"
 PUBLISH="$ROOT/scripts/release-publish.sh"
-unset RCOMMANDER_UPDATE_SIGNING_KEY GITHUB_REPOSITORY
+unset RCOMMANDER_UPDATE_SIGNING_KEY GITHUB_REPOSITORY HAS_KEY
 
 # --- sums --------------------------------------------------------------------------------------------
 dir="$SCRATCH/assets"
@@ -54,9 +54,10 @@ expect_status "no other subcommand" 2
 # without a manifest; `cargo` is a stand-in that records its calls and writes an SBOM beside every
 # member's Cargo.toml, as cargo-cyclonedx does.
 sbom_tree="$SCRATCH/sbom-tree"
-mkdir -p "$sbom_tree/scripts" "$sbom_tree/crates/rcommander" "$sbom_tree/crates/rc-db" \
+mkdir -p "$sbom_tree/scripts/lib" "$sbom_tree/crates/rcommander" "$sbom_tree/crates/rc-db" \
     "$sbom_tree/plugins/b-viewer" "$sbom_tree/plugins/a-viewer" "$sbom_tree/plugins/no-manifest" "$SCRATCH/sbom-bin"
 cp "$ASSETS" "$sbom_tree/scripts/release-assets.sh"
+cp "$ROOT/scripts/lib/release-tag.sh" "$sbom_tree/scripts/lib/"
 for member in crates/rcommander crates/rc-db plugins/b-viewer plugins/a-viewer plugins/no-manifest; do
     touch "$sbom_tree/$member/Cargo.toml"
 done
@@ -164,9 +165,12 @@ expect_status "require-key without the key in a fork" 0
 expect_output "warns" "::warning::RCOMMANDER_UPDATE_SIGNING_KEY is not set"
 run_status "$PUBLISH" require-key
 expect_status "require-key without the key in a local run" 0
-GITHUB_REPOSITORY=degoya/rCommander RCOMMANDER_UPDATE_SIGNING_KEY=made-up run_status "$PUBLISH" require-key
-expect_status "require-key with the key" 0
+GITHUB_REPOSITORY=degoya/rCommander HAS_KEY=true run_status "$PUBLISH" require-key
+expect_status "require-key with the key (HAS_KEY=true)" 0
 expect "says nothing" "" "$output"
+GITHUB_REPOSITORY=degoya/rCommander HAS_KEY=false RCOMMANDER_UPDATE_SIGNING_KEY=made-up \
+    run_status "$PUBLISH" require-key
+expect_status "require-key reads HAS_KEY, never the key itself (RC-120-37)" 1
 
 material="made-up-key-material"
 RCOMMANDER_UPDATE_SIGNING_KEY="$material" run_status "$PUBLISH" update-manifest "$dir" v9.9.9

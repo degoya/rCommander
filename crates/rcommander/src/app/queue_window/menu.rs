@@ -2,14 +2,18 @@
 //! Shift+F10 or the context-menu key open it over the job list, for the selection. It offers
 //! every action on the selected jobs - up, down, to the front, to the end, into another list or a
 //! new one, remove -, marks every job, and clears the list or every list; an entry that does not
-//! apply to the selection is dimmed - a move for a job run at once too (RC-010-25). As the tabs'
-//! popups: the arrows, Home and End move past the dimmed entries, Enter or Space takes one, Escape
-//! closes. Pure data, so the keys are tested without a window.
+//! apply to the selection is dimmed - a move for a job run at once too (RC-010-25). Its keys are
+//! every drawn menu's (`app/popup.rs`): the arrows, Home and End move past the dimmed entries and
+//! wrap at the end, Enter or Space takes one, Escape closes. Pure data, so the keys are tested
+//! without a window.
 
 use rc_engine::{Chord, QueueListId, Reorder};
 
 use super::{QueueWindow, lists::list_choices};
-use crate::i18n::t;
+use crate::{
+    app::popup::{Entry, Key, Menu},
+    i18n::t,
+};
 
 /// What an entry does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,12 +39,14 @@ pub struct MenuItem {
     pub enabled: bool,
 }
 
-/// The open menu.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct QueueMenu {
-    pub items: Vec<MenuItem>,
-    pub cursor: usize,
+impl Entry for MenuItem {
+    fn enabled(&self) -> bool {
+        self.enabled
+    }
 }
+
+/// The open menu.
+pub type QueueMenu = Menu<MenuItem>;
 
 #[derive(Debug, Clone)]
 pub enum MenuMsg {
@@ -60,127 +66,91 @@ pub enum MenuKey {
     Take(MenuAction),
 }
 
-impl QueueMenu {
-    /// The menu for the selection of `window`, the cursor on the first entry that applies.
-    pub fn new(window: &QueueWindow) -> Self {
-        let chosen = window.chosen_entries();
-        let any = !chosen.is_empty();
-        let waiting = chosen.iter().any(|entry| entry.place.is_some());
-        // A job run at once goes into no list (RC-010-25); the engine would refuse the move.
-        let movable = any && chosen.iter().all(|entry| !entry.at_once);
-        let listed = !window.entries.is_empty();
-        let item = |label: String, key, action, enabled| MenuItem {
-            label,
-            key,
-            action,
-            enabled,
-        };
-        let moves = [
-            (t!("queue.menu.up"), "Ctrl+Up", Reorder::Up),
-            (t!("queue.menu.down"), "Ctrl+Down", Reorder::Down),
-            (t!("queue.menu.front"), "Ctrl+Home", Reorder::Front),
-            (t!("queue.menu.back"), "Ctrl+End", Reorder::Back),
-        ];
-        let mut items: Vec<MenuItem> = moves
-            .into_iter()
-            .map(|(label, key, step)| {
-                item(label.to_owned(), Some(key), MenuAction::Move(step), waiting)
-            })
-            .collect();
-        for choice in list_choices(&window.lists) {
-            if choice.id != window.list {
-                let label = t!("queue.menu.assign", list = choice);
-                items.push(item(label, None, MenuAction::Assign(choice.id), movable));
-            }
-        }
-        let rest = [
-            (t!("queue.menu.gather"), None, MenuAction::Gather, movable),
-            (
-                t!("queue.menu.remove"),
-                Some("Delete"),
-                MenuAction::Remove,
-                any,
-            ),
-            (
-                t!("queue.menu.select_all"),
-                Some("Ctrl+A"),
-                MenuAction::SelectAll,
-                listed,
-            ),
-            (
-                t!("queue.menu.clear"),
-                None,
-                MenuAction::Clear { all_lists: false },
-                listed,
-            ),
-            (
-                t!("queue.menu.clear_all"),
-                None,
-                MenuAction::Clear { all_lists: true },
-                true,
-            ),
-        ];
-        items.extend(
-            rest.into_iter()
-                .map(|(label, key, action, enabled)| item(label.to_owned(), key, action, enabled)),
-        );
-        let mut menu = Self { items, cursor: 0 };
-        menu.cursor = menu.next(0, 1).unwrap_or(0);
-        menu
-    }
-
-    /// What `chord` does.
-    pub fn key(&mut self, chord: &Chord) -> MenuKey {
-        let plain = chord.is_plain();
-        let last = self.items.len().saturating_sub(1);
-        match chord.key.as_str() {
-            "Escape" | "ContextMenu" if plain => MenuKey::Close,
-            "F10" if chord.shift && !chord.ctrl && !chord.alt => MenuKey::Close,
-            "ArrowUp" if plain => self.move_to(
-                self.cursor
-                    .checked_sub(1)
-                    .and_then(|from| self.next(from, -1)),
-            ),
-            "ArrowDown" if plain => self.move_to(self.next(self.cursor + 1, 1)),
-            "Home" | "PageUp" if plain => self.move_to(self.next(0, 1)),
-            "End" | "PageDown" if plain => self.move_to(self.next(last, -1)),
-            "Enter" | "Space" if plain => self.take(self.cursor),
-            _ => MenuKey::Stay,
+/// The menu for the selection of `window`, the cursor on the first entry that applies.
+pub fn open(window: &QueueWindow) -> QueueMenu {
+    let chosen = window.chosen_entries();
+    let any = !chosen.is_empty();
+    let waiting = chosen.iter().any(|entry| entry.place.is_some());
+    // A job run at once goes into no list (RC-010-25); the engine would refuse the move.
+    let movable = any && chosen.iter().all(|entry| !entry.at_once);
+    let listed = !window.entries.is_empty();
+    let item = |label: String, key, action, enabled| MenuItem {
+        label,
+        key,
+        action,
+        enabled,
+    };
+    let moves = [
+        (t!("queue.menu.up"), "Ctrl+Up", Reorder::Up),
+        (t!("queue.menu.down"), "Ctrl+Down", Reorder::Down),
+        (t!("queue.menu.front"), "Ctrl+Home", Reorder::Front),
+        (t!("queue.menu.back"), "Ctrl+End", Reorder::Back),
+    ];
+    let mut items: Vec<MenuItem> = moves
+        .into_iter()
+        .map(|(label, key, step)| {
+            item(label.to_owned(), Some(key), MenuAction::Move(step), waiting)
+        })
+        .collect();
+    for choice in list_choices(&window.lists) {
+        if choice.id != window.list {
+            let label = t!("queue.menu.assign", list = choice);
+            items.push(item(label, None, MenuAction::Assign(choice.id), movable));
         }
     }
+    let rest = [
+        (t!("queue.menu.gather"), None, MenuAction::Gather, movable),
+        (
+            t!("queue.menu.remove"),
+            Some("Delete"),
+            MenuAction::Remove,
+            any,
+        ),
+        (
+            t!("queue.menu.select_all"),
+            Some("Ctrl+A"),
+            MenuAction::SelectAll,
+            listed,
+        ),
+        (
+            t!("queue.menu.clear"),
+            None,
+            MenuAction::Clear { all_lists: false },
+            listed,
+        ),
+        (
+            t!("queue.menu.clear_all"),
+            None,
+            MenuAction::Clear { all_lists: true },
+            true,
+        ),
+    ];
+    items.extend(
+        rest.into_iter()
+            .map(|(label, key, action, enabled)| item(label.to_owned(), key, action, enabled)),
+    );
+    Menu::new(items)
+}
 
-    /// A click on entry `index`: a dimmed one does nothing.
-    pub fn take(&self, index: usize) -> MenuKey {
-        match self.items.get(index).filter(|item| item.enabled) {
-            Some(item) => MenuKey::Take(item.action),
-            None => MenuKey::Stay,
-        }
-    }
+/// What `chord` does to `menu`: its keys (`popup`); every other key is swallowed.
+pub fn key(menu: &mut QueueMenu, chord: &Chord) -> MenuKey {
+    let key = menu.key(chord);
+    outcome(menu, key)
+}
 
-    /// The pointer on entry `index`: the cursor follows it onto an entry that applies.
-    pub fn hover(&mut self, index: usize) {
-        if self.items.get(index).is_some_and(|item| item.enabled) {
-            self.cursor = index;
-        }
-    }
+/// A click on entry `index`: a dimmed one does nothing.
+pub fn take(menu: &QueueMenu, index: usize) -> MenuKey {
+    outcome(menu, menu.take(index).unwrap_or(Key::Stay))
+}
 
-    fn move_to(&mut self, index: Option<usize>) -> MenuKey {
-        if let Some(index) = index {
-            self.cursor = index;
-        }
-        MenuKey::Stay
-    }
-
-    /// The first entry that applies from `from` on, walking by `step` (1 or -1).
-    fn next(&self, from: usize, step: isize) -> Option<usize> {
-        let mut index = Some(from);
-        while let Some(at) = index.filter(|at| *at < self.items.len()) {
-            if self.items[at].enabled {
-                return Some(at);
-            }
-            index = at.checked_add_signed(step);
-        }
-        None
+fn outcome(menu: &QueueMenu, key: Key) -> MenuKey {
+    match key {
+        Key::Stay | Key::Pass => MenuKey::Stay,
+        Key::Close => MenuKey::Close,
+        Key::Take(at) => menu
+            .entries
+            .get(at)
+            .map_or(MenuKey::Close, |item| MenuKey::Take(item.action)),
     }
 }
 

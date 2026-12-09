@@ -43,8 +43,8 @@ nearest record checkpoint; neither reads the file again. A line is coloured up t
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`, `children`) and `probe`, with the host's
   promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one, and the three settings
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`, and the three settings
 - `src/machine.rs` - CSV as RFC 4180 has it, one byte at a time; the open pass, the tokens and
   the tree all read through it
 - `src/detect.rs`, `src/encoding.rs` - what `auto` decides; Windows-1252 and UTF-8 to UTF-8

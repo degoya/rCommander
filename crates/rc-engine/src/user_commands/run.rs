@@ -28,8 +28,13 @@ use super::{
 };
 use crate::{
     Command, CommandClass, Engine, EngineError, EngineEvent, Keymap, Outcome, PanelId, PanelState,
-    associations::file_params, commands::elevate::unc_folder, dispatch::call_token,
-    import::total_commander_path, mcp_questions::current_pins, read_guard::from_mcp, with_mcp_pins,
+    associations::file_params,
+    commands::elevate::unc_folder,
+    dispatch::call_token,
+    import::total_commander_path,
+    mcp_questions::{check_mcp_pin, current_pins},
+    read_guard::from_mcp,
+    with_mcp_pins,
 };
 
 /// One run: the panel it is for, the command that started it and what it did.
@@ -282,7 +287,7 @@ impl Engine {
         // An association's `%1` and `%2` (RC-100-91), and the file as the cursor's entry.
         let (template, mut context) = match &run.context {
             Some(context) => (file_params(&template), context.clone()),
-            None => (template, self.param_context(run.panel)),
+            None => (template, self.param_context(run.panel)?),
         };
         let kinds = lists_in(&template);
         if !kinds.is_empty() {
@@ -331,12 +336,16 @@ impl Engine {
         Ok(())
     }
 
-    /// What the placeholders read from both panels now: `panel` is the source.
-    pub(crate) fn param_context(&self, panel: PanelId) -> ParamContext {
+    /// What the placeholders read from both panels now: `panel` is the source. Read after the
+    /// command's own awaits, so an MCP call checks both pinned folders again under the lock it
+    /// reads them with (`panel_changed`, RC-120-24): the program runs where the person allowed.
+    pub(crate) fn param_context(&self, panel: PanelId) -> Result<ParamContext, EngineError> {
         let state = self.state();
+        check_mcp_pin(panel, &state.panel(panel).path)?;
+        check_mcp_pin(panel.other(), &state.panel(panel.other()).path)?;
         let (source_dir, source_cursor, source_marked) = side_of(state.panel(panel));
         let (target_dir, target_cursor, target_marked) = side_of(state.panel(panel.other()));
-        ParamContext {
+        Ok(ParamContext {
             source_dir,
             source_cursor,
             source_marked,
@@ -345,7 +354,7 @@ impl Engine {
             target_marked,
             lists: Vec::new(),
             separator: std::path::MAIN_SEPARATOR,
-        }
+        })
     }
 }
 

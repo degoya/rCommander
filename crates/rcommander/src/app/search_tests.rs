@@ -200,15 +200,8 @@ async fn a_full_hit_list_stops_the_search() {
     let hit = SearchHit {
         path: VfsPath::local(root.path().join("a.txt")),
         entry: rc_vfs::Entry {
-            name: "a.txt".into(),
-            kind: EntryKind::File,
             size: 1,
-            modified: None,
-            created: None,
-            accessed: None,
-            attributes: rc_vfs::Attributes::default(),
-            hidden: false,
-            owner: None,
+            ..rc_vfs::Entry::new("a.txt", EntryKind::File)
         },
     };
     let mut updates = vec![Update::Started(cancel.clone())];

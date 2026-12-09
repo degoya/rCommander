@@ -13,12 +13,8 @@ fn report(mode: Option<u32>) -> PropertiesReport {
         items: vec![ItemProperties {
             path: VfsPath::local("/data/a.txt"),
             entry: Entry {
-                name: "a.txt".into(),
-                kind: EntryKind::File,
                 size: 3,
                 modified: Some(modified),
-                created: None,
-                accessed: None,
                 attributes: Attributes {
                     mode,
                     readonly: false,
@@ -28,8 +24,7 @@ fn report(mode: Option<u32>) -> PropertiesReport {
                         archive: true,
                     }),
                 },
-                hidden: false,
-                owner: None,
+                ..Entry::new("a.txt", EntryKind::File)
             },
             details: Details::default(),
             usage: None,

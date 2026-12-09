@@ -5,7 +5,7 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Space, column, container, mouse_area, pick_list, radio, row, text_input},
+    widget::{column, container, mouse_area, pick_list, radio, row, text_input},
 };
 use rc_engine::{FlatSource, FlatView, MAX_FLAT_ENTRIES, search::KindFilter};
 
@@ -420,19 +420,11 @@ fn labelled<'a>(
     label: &'static str,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    row![
-        container(layout::caption(label, None)).width(LABEL_WIDTH),
-        content.into()
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .into()
+    layout::label_row(LABEL_WIDTH, layout::caption(label, None), content)
 }
 
 fn indented<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    row![Space::new().width(LABEL_WIDTH), content.into()]
-        .spacing(8)
-        .into()
+    layout::indented(LABEL_WIDTH, content)
 }
 
 /// A field answering to the access key of its caption `label`.

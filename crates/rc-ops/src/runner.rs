@@ -171,6 +171,8 @@ pub(crate) struct Runner {
     pub(crate) ignore: Option<Arc<dyn crate::IgnoreRule>>,
     /// The Mark-of-the-Web the files written carry on (`zone_keep.rs`, RC-110-56).
     pub(crate) zone: crate::zone_keep::ZoneState,
+    /// A time or rights the target did not take was listed (`staging.rs`, RC-120-26).
+    pub(crate) attributes_listed: bool,
     meter: Meter,
     throttle: Throttle,
     /// The progress moved since the snapshot last took it (RC-080-45).
@@ -209,6 +211,7 @@ impl Runner {
             archive_release: setup.archive_release,
             ignore: setup.ignore,
             zone: crate::zone_keep::ZoneState::default(),
+            attributes_listed: false,
             meter: Meter::default(),
             throttle: Throttle::new(setup.progress_interval),
             unpublished: false,
@@ -330,7 +333,7 @@ impl Runner {
     /// Counts `files` files of `bytes` bytes as done (copied, skipped or failed).
     pub(crate) fn count_done(&mut self, files: u64, bytes: u64) {
         self.progress.files_done += files;
-        self.progress.bytes_done += bytes;
+        self.progress.bytes_done = self.progress.bytes_done.saturating_add(bytes);
         self.tick(false);
     }
 

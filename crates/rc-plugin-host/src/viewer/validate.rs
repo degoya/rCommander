@@ -18,12 +18,14 @@ pub const MAX_TITLE_CHARS: usize = 256;
 pub const MAX_PAGES: u32 = 1_000_000;
 /// Most lines one `tokens` call asks for: a screen, generously.
 pub const MAX_TOKEN_LINES: usize = 1024;
-/// Most spans one line may carry.
+/// Most spans one line may carry; the window colours no more of a line
+/// (`rcommander::app::viewer::spans`).
 pub const MAX_TOKENS_PER_LINE: usize = 4096;
 /// Longest encoding name `text` may answer (`utf-8`, `windows-1252`).
 const MAX_ENCODING_CHARS: usize = 32;
-/// The viewer's own picture limits (`rcommander::app::viewer::picture`, RC-020-07): a side and
-/// a pixel count, so a raster that claims billions of pixels is refused before it is read.
+/// The picture limits (RC-020-07), the image view's too (`rcommander::app::viewer::picture`
+/// reads them from here): a side and a pixel count, so a raster that claims billions of pixels
+/// is refused before it is read.
 pub const MAX_SIDE: u32 = 32 * 1024;
 pub const MAX_PIXELS: u64 = 256 * 1024 * 1024;
 

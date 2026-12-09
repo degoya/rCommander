@@ -19,14 +19,17 @@
 #
 # The scenes are scripts/screenshots/scenes.json, their alt texts scripts/screenshots/alts.json.
 # Environment: RC_SHOTS_DEMO_ROOT (default C:\rCommander-Demo, a folder that must not exist or
-# be empty; the run removes it), RC_WEBSITE_DIR (default ../rcommander-website), RC_WIKI_DIR
-# (default ../rcommander.wiki), both beside the main checkout - also from a worktree.
+# be empty; the run removes it), RC_WEBSITE_DIR (default ../rcommander-website) and RC_WIKI
+# (default ../rcommander.wiki, as for the generators; RC_WIKI_DIR is its old name, taken until
+# 0.38), both beside the main checkout - also from a worktree.
 #
 # Takes the build lock through run-windows.sh - never wrap it in flock. Close a running
 # rcommander.exe first: it locks the file the build replaces.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 SCENES="$ROOT/scripts/screenshots/scenes.json"
 MANIFEST="screenshots.json"
 
@@ -54,20 +57,11 @@ parse_args() {
     done
 }
 
-# The main checkout, also from a feature worktree: the website and the wiki lie beside it.
-main_checkout() {
-    local common
-    if common="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2> /dev/null)"; then
-        dirname "$common"
-    else
-        echo "$ROOT"
-    fi
-}
-
-# The folders the pictures go to: the artifacts of <version>, the website's and the wiki's.
+# The folders the pictures go to: the artifacts of <version>, the website's and the wiki's (the
+# website and the wiki beside the main checkout, also from a feature worktree).
 artifacts_dir() { echo "$ROOT/artifacts/screenshots/$1"; }
-website_dir() { echo "${RC_WEBSITE_DIR:-$(main_checkout)/../rcommander-website}/public/screenshots"; }
-wiki_dir() { echo "${RC_WIKI_DIR:-$(main_checkout)/../rcommander.wiki}/images/screenshots"; }
+website_dir() { echo "${RC_WEBSITE_DIR:-$(rc_main_checkout "$ROOT")/../rcommander-website}/public/screenshots"; }
+wiki_dir() { echo "$(RC_WIKI="${RC_WIKI:-${RC_WIKI_DIR:-}}" rc_wiki_dir "$ROOT")/images/screenshots"; }
 
 # Where a run reads its scenes and writes its pictures (<work>/scenes.json, <work>/out/) when C: is
 # read-only from WSL: beside the version's artifacts.

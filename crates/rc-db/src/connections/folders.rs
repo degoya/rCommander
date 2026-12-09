@@ -10,6 +10,7 @@ use crate::{
         Connection, ConnectionError, ConnectionFolder, ConnectionTree, Credential, FolderDeletion,
         FolderId, FolderNode, MAX_DEPTH, TreeResult, connection_from_row, credentials,
         folder_from_row,
+        names::{Named, require_free_name},
         order::{self, Kind},
         select_connections, select_folders, validate, write_error,
     },
@@ -77,8 +78,8 @@ impl Db {
         if depth(&mut tx, parent).await? + 1 > MAX_DEPTH {
             return Err(ConnectionError::FolderTooDeep { max: MAX_DEPTH });
         }
-        require_free_name(&mut tx, parent, &name, None).await?;
-        let sort_order = next_sort_order(&mut tx, parent).await?;
+        require_free_name(&mut tx, Named::Folders, parent, &name, None).await?;
+        let sort_order = order::next_sort_order(&mut tx, Kind::Folders, parent).await?;
         let done = sqlx::query(
             "INSERT INTO connection_folders (parent_id, name, sort_order) VALUES (?, ?, ?)",
         )
@@ -103,7 +104,14 @@ impl Db {
         let mut writer = self.writer().await;
         let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
         let current = fetch(&mut tx, id).await?;
-        require_free_name(&mut tx, current.parent_id, &name, Some(id)).await?;
+        require_free_name(
+            &mut tx,
+            Named::Folders,
+            current.parent_id,
+            &name,
+            Some(id.0),
+        )
+        .await?;
         sqlx::query(
             "UPDATE connection_folders SET name = ?, \
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
@@ -144,7 +152,7 @@ impl Db {
         if target_path.len() + height > MAX_DEPTH {
             return Err(ConnectionError::FolderTooDeep { max: MAX_DEPTH });
         }
-        require_free_name(&mut tx, parent, &current.name, Some(id)).await?;
+        require_free_name(&mut tx, Named::Folders, parent, &current.name, Some(id.0)).await?;
         sqlx::query(
             "UPDATE connection_folders SET parent_id = ?, \
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
@@ -281,45 +289,6 @@ async fn subtree(connection: &mut SqliteConnection, id: FolderId) -> TreeResult<
         credentials: u64::try_from(credentials).unwrap_or(0),
         height: usize::try_from(height).unwrap_or(0),
     })
-}
-
-/// Fails with [`ConnectionError::NameTaken`] when another folder of `parent` (other than
-/// `except`) has `name`, ignoring ASCII case like the unique index.
-async fn require_free_name(
-    connection: &mut SqliteConnection,
-    parent: Option<FolderId>,
-    name: &str,
-    except: Option<FolderId>,
-) -> TreeResult<()> {
-    let taken: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM connection_folders \
-         WHERE ifnull(parent_id, 0) = ifnull(?, 0) AND name = ? COLLATE NOCASE AND id <> ?)",
-    )
-    .bind(parent.map(|parent| parent.0))
-    .bind(name)
-    .bind(except.map_or(0, |id| id.0))
-    .fetch_one(&mut *connection)
-    .await?;
-    if taken {
-        return Err(ConnectionError::NameTaken {
-            name: name.to_owned(),
-        });
-    }
-    Ok(())
-}
-
-/// One past the largest `sort_order` among `parent`'s folders; 0 when it has none.
-async fn next_sort_order(
-    connection: &mut SqliteConnection,
-    parent: Option<FolderId>,
-) -> TreeResult<i64> {
-    Ok(sqlx::query_scalar(
-        "SELECT ifnull(max(sort_order) + 1, 0) FROM connection_folders \
-         WHERE ifnull(parent_id, 0) = ifnull(?, 0)",
-    )
-    .bind(parent.map(|parent| parent.0))
-    .fetch_one(&mut *connection)
-    .await?)
 }
 
 /// The nested tree from flat lists already in display order. Each folder's children are taken

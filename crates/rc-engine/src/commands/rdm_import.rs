@@ -17,13 +17,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rc_db::connections::{ImportCandidate, ImportStatus, ImportTarget};
+use rc_db::connections::{ImportCandidate, ImportStatus};
 use rc_vfs::BackendId;
 
+use super::import_group::{Group, add_to_group, group_target};
 use crate::recover::LogPanic as _;
 use crate::{
     AuthMethod, ConnectionDraft, ConnectionKind, Engine, EngineError, ImportError, Outcome,
-    TreeChange, TreeItem,
     import::{
         rdm::{self, RdmEntry, RdmError, RdmExport},
         rdm_report::{DEFAULT_FOLDER, RdmImportReport, RdmRow, SOURCE},
@@ -32,14 +32,6 @@ use crate::{
     read_guard::{self, RDM_EXPORT_PASSWORDS, ReadGuard},
     registry::RdmImportRequest,
 };
-
-/// The entries of one folder, the way the repository imports them.
-struct Group {
-    folders: Vec<String>,
-    /// Indices into the entries.
-    members: Vec<usize>,
-    candidates: Vec<ImportCandidate>,
-}
 
 /// The key of the entry at `at`: RDM's ID, or its place for one without (never imported).
 fn key_of(entry: &RdmEntry, at: usize) -> String {
@@ -77,35 +69,9 @@ fn groups(entries: &[RdmEntry], only: Option<&[String]>) -> Vec<Group> {
             key,
             draft: draft(entry, kind),
         };
-        let same = |group: &Group| {
-            group.folders.len() == entry.folders.len()
-                && group
-                    .folders
-                    .iter()
-                    .zip(&entry.folders)
-                    .all(|(one, other)| one.eq_ignore_ascii_case(other))
-        };
-        let at_group = match groups.iter().position(same) {
-            Some(found) => found,
-            None => {
-                groups.push(Group {
-                    folders: entry.folders.clone(),
-                    members: Vec::new(),
-                    candidates: Vec::new(),
-                });
-                groups.len() - 1
-            }
-        };
-        groups[at_group].members.push(at);
-        groups[at_group].candidates.push(candidate);
+        add_to_group(&mut groups, &entry.folders, at, candidate);
     }
     groups
-}
-
-fn target(folders: &[String]) -> ImportTarget {
-    let mut path = vec![DEFAULT_FOLDER.to_owned()];
-    path.extend(folders.iter().cloned());
-    ImportTarget::RootPath(path)
 }
 
 /// The export at `path`. `mcp` is the read guard of an MCP call (itself `None` when no judge is
@@ -183,7 +149,8 @@ impl Engine {
         &self,
         request: &RdmImportRequest,
     ) -> Result<Outcome, EngineError> {
-        let db = self.db()?;
+        // No database, no import: answered before the file is read.
+        self.db()?;
         let path = PathBuf::from(request.path.trim());
         let shown = path.display().to_string();
         let mcp = read_guard::from_mcp().then(|| read_guard::current(&BackendId::Local));
@@ -204,39 +171,16 @@ impl Engine {
             .map(|(at, entry)| row(entry, at))
             .collect();
         for mut group in groups(&found.entries, only) {
-            let target = target(&group.folders);
-            let held = if read_guard::from_mcp() {
-                self.hold_secret_endpoints(SOURCE, &target, &mut group.candidates)
-                    .await?
-            } else {
-                Vec::new()
-            };
-            let mut result = db
-                .import_connections(SOURCE, &target, &group.candidates, request.dry_run)
+            let target = group_target(DEFAULT_FOLDER, &group.folders);
+            let result = self
+                .import_group(SOURCE, &target, &mut group.candidates, request.dry_run)
                 .await?;
-            for index in held {
-                result.statuses[index] = ImportStatus::Refused {
-                    code: "endpoint_change_needs_gui".to_owned(),
-                };
-            }
-            if let (true, Some(folder)) = (result.folder_created, result.folder) {
-                self.announce(TreeItem::Folder(folder), TreeChange::Created);
-            }
             for ((at, candidate), status) in group
                 .members
                 .iter()
                 .zip(&group.candidates)
                 .zip(result.statuses)
             {
-                match &status {
-                    ImportStatus::Created { id } => {
-                        self.announce(TreeItem::Connection(*id), TreeChange::Created);
-                    }
-                    ImportStatus::Updated { id } => {
-                        self.announce(TreeItem::Connection(*id), TreeChange::Updated);
-                    }
-                    _ => {}
-                }
                 rows[*at].selected = candidate.selected;
                 rows[*at].status = status;
             }

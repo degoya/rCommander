@@ -13,6 +13,7 @@ publish = false
 # wasm32 only, against `crates/rc-plugin-api/wit`, so the native build of the workspace - clippy,
 # the Windows lint, the tests - neither builds nor links it.
 [dependencies]
+rc-plugin-kit.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen.workspace = true

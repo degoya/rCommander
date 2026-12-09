@@ -15,10 +15,10 @@ use super::{
     menu::{MenuLine, lines},
     network_view,
     place::{self, Anchor},
-    view::{CONNECTED, card_style, display_name, kind_symbol, line_text, small},
+    view::{CONNECTED, display_name, kind_symbol, line_text, small},
 };
 use crate::{
-    app::{App, Message},
+    app::{App, Message, popup},
     i18n::t,
     theme::{self, Tokens, fit},
 };
@@ -99,11 +99,13 @@ fn menu_card<'a>(
                 .into(),
         );
     }
-    container(scrollable(column(items).padding(4)).id(MENU_SCROLL_ID))
-        .width(size.width)
-        .max_height(size.height)
-        .style(move |_| card_style(tokens))
-        .into()
+    popup::card(
+        scrollable(column(items)).id(MENU_SCROLL_ID),
+        size.width,
+        tokens,
+    )
+    .max_height(size.height)
+    .into()
 }
 
 fn group_header<'a>(group: DriveGroup, tokens: &'static Tokens) -> Element<'a, Message> {

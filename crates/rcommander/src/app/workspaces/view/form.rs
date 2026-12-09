@@ -2,11 +2,9 @@
 //! its theme of each mode, the active panel and the split -, then each panel (`panel.rs`); a hint
 //! while there is no workspace to show. Each control is a stop of the focus ring.
 
-use std::fmt;
-
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, checkbox, column, container, pick_list, row, scrollable},
+    widget::{Column, checkbox, column, container, row},
 };
 use rc_engine::PanelId;
 
@@ -31,14 +29,7 @@ pub(super) const LABEL_WIDTH: f32 = 130.0;
 pub const FORM_NAME_FIELD: &str = "rcommander.workspaces.form_name";
 
 /// A value and its text in a list.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct Labeled<T>(pub T, pub String);
-
-impl<T> fmt::Display for Labeled<T> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.1)
-    }
-}
+pub(super) use crate::theme::layout::Labeled;
 
 /// A change of the form, as the window's message.
 pub(super) fn form_message(message: FormMsg) -> Message {
@@ -89,7 +80,13 @@ pub(super) fn side<'a>(
         .push(panel::section(form, PanelId::Right, shown, tokens));
     column![
         fit::label(t!("workspaces.edit_title")).font(theme::UI_FONT_STRONG),
-        scrollable(rows.padding([0, 12])).height(Length::Fill),
+        // The form fits its window, the list beside it scrolls (RC-120-23).
+        crate::theme::form_area::form_area(
+            rows.padding([0, 12]),
+            crate::app::dialog_windows::form_report(
+                crate::app::dialog_windows::DialogWindow::Workspaces
+            ),
+        ),
     ]
     .spacing(10)
     .into()
@@ -100,13 +97,11 @@ pub(super) fn labeled<'a>(
     label: &'static str,
     control: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    row![
-        fit::label(label).width(LABEL_WIDTH),
+    layout::label_row(
+        LABEL_WIDTH,
+        fit::label(label),
         container(control).width(Length::Fill),
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .into()
+    )
 }
 
 /// A choice among `options` with `current` chosen, a stop of the ring named `label`: the arrows
@@ -121,15 +116,7 @@ pub(super) fn choice<'a, T>(
 where
     T: Clone + PartialEq + 'a,
 {
-    let selected = current
-        .and_then(|current| options.iter().find(|option| option.0 == *current))
-        .cloned();
-    let pick = move |picked: Labeled<T>| on_select(picked.0);
-    let moves = focus::moves(&options, selected.as_ref(), &pick);
-    let list = pick_list(options, selected, pick)
-        .text_size(theme::TEXT_SIZE)
-        .width(width);
-    focus::Stop::pick(list, label, moves).into()
+    layout::choice(options, current, on_select, label, width).into()
 }
 
 /// The theme of the light or the `dark` mode: the window's, then each theme of the mode; one the

@@ -6,7 +6,7 @@
 
 use rc_engine::{ColumnSet, Command, ListMode};
 
-use super::{Action, Entry};
+use super::{Action, Entry, sort_by_label};
 use crate::i18n::t;
 
 /// The name of a set's row: `column_set:<id>`, which no `keys.` key has.
@@ -33,7 +33,7 @@ pub fn add_rows(entries: &mut Vec<Entry>, sets: &[ColumnSet], shown: ListMode) {
             current: shown == mode,
         });
     }
-    entries.sort_by_key(|entry| entry.label.to_lowercase());
+    sort_by_label(entries);
 }
 
 #[cfg(test)]

@@ -27,7 +27,7 @@ BASE="$SCRATCH/base"
 mkdir -p "$BASE/scripts/lib"
 cp "$ROOT/scripts/release-start.sh" "$BASE/scripts/"
 cp "$ROOT/scripts/lib/release-tag.sh" "$ROOT/scripts/lib/release-docs.sh" "$ROOT/scripts/lib/changelog.sh" \
-    "$ROOT/scripts/lib/tool-versions.sh" "$BASE/scripts/lib/"
+    "$ROOT/scripts/lib/tool-versions.sh" "$ROOT/scripts/lib/common.sh" "$BASE/scripts/lib/"
 cat > "$BASE/scripts/release-pipeline.sh" << 'EOF'
 #!/usr/bin/env bash
 echo "$*" > "$RC_RELEASE_RUN_DIR/pipeline-args"

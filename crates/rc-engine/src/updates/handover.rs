@@ -201,8 +201,15 @@ impl Engine {
                 )
             })?;
         let install_dir = started.installation.install_dir.clone();
-        let free = rc_vfs::disk_space(&install_dir).ok().map(|(free, _)| free);
-        install::preflight(&install_dir, artifact.size, free)?;
+        // The free space and the write probe touch the disk: off the async workers (RC-120-28).
+        let (probed, size) = (install_dir.clone(), artifact.size);
+        tokio::task::spawn_blocking(move || {
+            let free = rc_vfs::disk_space(&probed).ok().map(|(free, _)| free);
+            install::preflight(&probed, size, free)
+        })
+        .await
+        .log_panic("engine.update_preflight")
+        .map_err(|error| UpdateRefusal::new("update.failed", error.to_string()))??;
         let db = self.db().map_err(|_| {
             UpdateRefusal::new("update.not_started", "the database is not attached")
         })?;
@@ -212,7 +219,8 @@ impl Engine {
             .ok_or_else(|| UpdateRefusal::new("update.not_started", "the database is in memory"))?;
         // The database copy first, always: the way back must never be missing.
         let pre_update = update_dir(&data_dir).join(PRE_UPDATE_DIR);
-        std::fs::create_dir_all(&pre_update)
+        tokio::fs::create_dir_all(&pre_update)
+            .await
             .map_err(|error| UpdateRefusal::new("update.failed", error.to_string()))?;
         let stamp = Timestamp::now().strftime("%Y%m%dT%H%M%SZ");
         let target = pre_update.join(format!("rcommander-{RUNNING}-{stamp}.db"));

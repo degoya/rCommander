@@ -21,7 +21,8 @@
 # The signing key is the one whose public half is packaging/repository/rcommander-packages.asc:
 # its fingerprint is read from that file, and a secret of any other key signs nothing.
 #
-# Reads REF_NAME, OWNER, PACKAGES_DEPLOY_KEY (the write deploy key of rcommander-packages),
+# Reads REF_NAME, OWNER, HAS_DEPLOY_KEY and HAS_GPG_KEY (the gate's: whether the two secrets
+# below are set), PACKAGES_DEPLOY_KEY (the write deploy key of rcommander-packages),
 # PACKAGES_GPG_KEY (the ASCII-armoured secret key rcommander-packages, without a passphrase, as
 # rDownloader's), PACKAGES_GPG_PASSPHRASE (optional, unset: only for a key that has one) and
 # PACKAGES_BASE_URL (may be empty) from the step's environment; nothing prints a key or a
@@ -29,15 +30,19 @@
 set -euo pipefail
 
 gate() {
-    local newest secret
+    local newest secret has
     newest="$(scripts/release-channels.sh newest)"
     if [[ "${REF_NAME}" != "${newest}" ]]; then
         echo "::notice::${REF_NAME} is not the newest release tag (${newest:-none}); the apt and dnf repository stays where it is"
         echo "publish=false" >> "${GITHUB_OUTPUT}"
         exit 0
     fi
-    for secret in PACKAGES_DEPLOY_KEY PACKAGES_GPG_KEY; do
-        if [[ -z "${!secret:-}" ]]; then
+    # HAS_DEPLOY_KEY and HAS_GPG_KEY: `true` when the secret is set (RC-120-37); the gate never
+    # holds a key.
+    for secret in DEPLOY_KEY GPG_KEY; do
+        has="HAS_${secret}"
+        if [[ "${!has:-}" != true ]]; then
+            secret="PACKAGES_${secret}"
             echo "::notice::${secret} is not set; the apt and dnf repository stays on its last release"
             echo "publish=false" >> "${GITHUB_OUTPUT}"
             exit 0

@@ -11,8 +11,8 @@
 use std::{path::Path, sync::Arc};
 
 use rc_vfs::{
-    ArchiveFormat, ArchiveFs, ArchiveLimits, ArchiveSettings, BackendId, Vfs, VfsError, VfsPath,
-    detect_format_within,
+    ARCHIVE_SESSION_HOLD, ArchiveFormat, ArchiveFs, ArchiveLimits, ArchiveSettings, BackendId, Vfs,
+    VfsError, VfsPath, detect_format_within,
 };
 
 /// An archive the walk entered: its backend and where its hits are.
@@ -63,7 +63,9 @@ pub(super) async fn open(
         limits,
         ..ArchiveSettings::default()
     };
-    let fs = ArchiveFs::new(Arc::clone(outer), path.to_path_buf(), format, settings);
+    // A search reads folder after folder: one look at the archive file stands for a moment.
+    let fs = ArchiveFs::new(Arc::clone(outer), path.to_path_buf(), format, settings)
+        .holding_stamp(ARCHIVE_SESSION_HOLD);
     let file = VfsPath {
         backend: outer_backend.clone(),
         path: path.to_path_buf(),

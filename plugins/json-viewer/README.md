@@ -44,8 +44,8 @@ the file again. A line is coloured up to 64 KiB and 4096 tokens; the rest stays 
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`, `children`) and `probe`, with the host's
   promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/dialect.rs` - JSON, JSONC, JSON5 or JSON Lines, by the file's extension
 - `src/lexer.rs`, `src/lexer/comments.rs`, `src/tokens.rs` - the lexer, its comments and the
   tokens of one line

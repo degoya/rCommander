@@ -55,9 +55,10 @@ fn takes(tool: &str) -> Option<Takes> {
         "archives_extract" => names("archives", true),
         "archives_add" => names("sources", true),
         "archives_delete" => names("entries", false),
+        // An internal association's placeholders read the other panel too (%T, RC-120-24).
         "file_open" => Takes {
             cursor: Some("path"),
-            ..folder(true, false)
+            ..folder(true, true)
         },
         "terminal_open" => folder(true, false),
         // An own command's placeholders read both panels' folders (%P, %T).

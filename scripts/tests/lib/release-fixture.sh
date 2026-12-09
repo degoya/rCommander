@@ -31,7 +31,7 @@ release_fixture() {
     local dir="$1" tree="$1/tree" bin="$1/bin" file
     mkdir -p "$tree/scripts/lib" "$bin"
     cp "$ROOT/scripts/release-pipeline.sh" "$ROOT/scripts/tag-release.sh" "$tree/scripts/"
-    for file in lock release-tag release-plan release-evidence release-docs release-steps-build \
+    for file in common lock release-tag release-plan release-evidence release-docs release-steps-build \
         release-steps-publish changelog package workspace-version; do
         cp "$ROOT/scripts/lib/$file.sh" "$tree/scripts/lib/"
     done

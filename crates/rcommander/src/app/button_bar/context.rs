@@ -5,10 +5,11 @@
 //! Symbol size with 16, 24, 32 and 48 pixels - the sizes of TC's own symbols - and Other..., which
 //! opens Settings > Appearance > Window, Flat buttons with its check mark, and Hide bar.
 //!
-//! It is the file list's own menu (`app/context_menu/`, as the Themes tab's): the same width and
-//! card, the arrows, Home and End, a letter takes or moves (`menu_letter`), Enter or Space take
-//! the entry, Escape, Shift+F10 and the menu key close it; every other key is swallowed. Symbol
-//! size opens its sizes in the same card - Enter, Space or Right -, and Escape or Left go back.
+//! It is every drawn menu (`app/popup.rs`, as the Themes tab's): the same width and card, the
+//! arrows wrap at the end, Home and End, a letter takes or moves (`menu_letter`), Enter or Space
+//! take the entry, Escape, Shift+F10 and the menu key close it; every other key is swallowed.
+//! Symbol size opens its sizes in the same card - Enter, Space or Right -, and Escape or Left go
+//! back.
 //! The menu stands under the button (beside it in the vertical bar), or under the bar's start
 //! for a click beside the buttons, kept inside the bar's length ([`spot`]). Drawn by
 //! `context_view.rs`. Each entry is reached by the menu's own keys, as in every menu rCommander
@@ -28,12 +29,10 @@ use super::{App, BarSettings, BbMsg, Effect, view, wrap};
 use crate::{
     app::{
         Message,
-        context_menu::{MENU_PADDING, MENU_WIDTH},
-        menu_letter::{self, Letter},
+        popup::{self, Key, Menu},
         settings::{Page, SettingsMessage, Tab},
     },
     i18n::t,
-    theme,
 };
 
 /// The symbol sizes the menu offers: those Total Commander's own symbols come in.
@@ -82,6 +81,12 @@ pub struct Item {
     pub checked: bool,
     /// It opens more entries (`>`).
     pub opens: bool,
+}
+
+impl popup::Entry for Item {
+    fn label(&self) -> Option<&str> {
+        Some(&self.label)
+    }
 }
 
 /// The open menu.
@@ -180,15 +185,6 @@ pub fn items(place: BarPlace, button: bool, level: Level, settings: &BarSettings
         .collect()
 }
 
-/// Shift+F10 or the context-menu key.
-pub fn is_menu_key(chord: &Chord) -> bool {
-    match chord.key.as_str() {
-        "F10" => chord.shift && !chord.ctrl && !chord.alt,
-        "ContextMenu" => chord.is_plain(),
-        _ => false,
-    }
-}
-
 impl BarMenu {
     pub fn new(place: BarPlace, bar: ButtonBarId, button: Option<usize>) -> Self {
         Self {
@@ -224,42 +220,34 @@ impl BarMenu {
             .unwrap_or(0);
     }
 
-    /// A key while the menu is open, as the file list's menu takes it; `items` what it shows.
+    /// A key while the menu is open, as every drawn menu takes it (`app/popup.rs`); `items` what
+    /// it shows. Right opens the sizes, Escape and Left go back from them.
     pub fn key(&mut self, chord: &Chord, items: &[Item]) -> MenuKey {
-        if menu_letter::is_letter(chord) {
-            let labels = items.iter().map(|item| Some(item.label.as_str()));
-            return match menu_letter::letter(&chord.key, labels, self.cursor) {
-                Letter::None => MenuKey::Stay,
-                Letter::Move(at) => {
-                    self.cursor = at;
-                    MenuKey::Stay
-                }
-                Letter::Take(at) => MenuKey::Run(at),
-            };
-        }
-        if is_menu_key(chord) {
-            return MenuKey::Close;
-        }
         let plain = chord.is_plain();
-        let count = items.len().max(1);
         let sizes = self.level == Level::Sizes;
         match chord.key.as_str() {
-            "Escape" if sizes => self.back(),
-            "Escape" => return MenuKey::Close,
-            "ArrowLeft" if plain && sizes => self.back(),
-            "ArrowRight" if plain => {
-                if items.get(self.cursor).is_some_and(|item| item.opens) {
-                    return MenuKey::Run(self.cursor);
-                }
+            "Escape" | "ArrowLeft" if plain && sizes => {
+                self.back();
+                return MenuKey::Stay;
             }
-            "ArrowUp" if plain => self.cursor = (self.cursor + count - 1) % count,
-            "ArrowDown" if plain => self.cursor = (self.cursor + 1) % count,
-            "Home" | "PageUp" if plain => self.cursor = 0,
-            "End" | "PageDown" if plain => self.cursor = count - 1,
-            "Enter" | "Space" if plain => return MenuKey::Run(self.cursor),
+            "ArrowRight" if plain => {
+                let opens = items.get(self.cursor).is_some_and(|item| item.opens);
+                return if opens {
+                    MenuKey::Run(self.cursor)
+                } else {
+                    MenuKey::Stay
+                };
+            }
             _ => {}
         }
-        MenuKey::Stay
+        let mut menu = Menu::at(items.iter().collect(), self.cursor);
+        let key = menu.letter(chord).unwrap_or_else(|| menu.key(chord));
+        self.cursor = menu.cursor;
+        match key {
+            Key::Stay | Key::Pass => MenuKey::Stay,
+            Key::Close => MenuKey::Close,
+            Key::Take(at) => MenuKey::Run(at),
+        }
     }
 }
 
@@ -274,14 +262,14 @@ fn most_entries() -> usize {
 /// `button` or beside the buttons: under the button (beside it in the vertical bar), else at the
 /// bar's start; kept inside the bar's length.
 pub fn spot(place: BarPlace, bar: Rectangle, button: Option<Rectangle>) -> Point {
-    let card = most_entries() as f32 * theme::ROW_HEIGHT + 2.0 * MENU_PADDING + 2.0;
+    let card = popup::card_height(most_entries());
     match place {
         BarPlace::Horizontal => {
             let (x, y) = match button {
                 Some(button) => (button.x, button.y + button.height + GAP),
                 None => (bar.x + INDENT, bar.y + bar.height + GAP),
             };
-            let x = x.min(bar.x + bar.width - MENU_WIDTH).max(bar.x);
+            let x = x.min(bar.x + bar.width - popup::WIDTH).max(bar.x);
             Point::new(x, y)
         }
         BarPlace::Vertical => {

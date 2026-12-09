@@ -13,10 +13,8 @@ use std::{
 };
 
 use encoding_rs::Encoding;
-use jiff::tz::{AmbiguousOffset, TimeZone};
 use zip::{
-    DateTime, HasZipMetadata, System, ZipArchive, extra_fields::ExtraField, read::ZipFile,
-    result::ZipError,
+    HasZipMetadata, System, ZipArchive, extra_fields::ExtraField, read::ZipFile, result::ZipError,
 };
 
 use super::{
@@ -28,7 +26,7 @@ use super::{
     source::{Source, io_error},
     tree::{RawEntry, RawKind, file_time, permission_bits, readonly_mode},
 };
-use crate::{Result, VfsError, unix_time};
+use crate::{Result, VfsError, dos_time, unix_time};
 
 /// Bytes of a link target read at most.
 const MAX_LINK: u64 = 4096;
@@ -172,29 +170,6 @@ fn modified<R: Read>(member: &ZipFile<'_, R>) -> Option<SystemTime> {
         None
     });
     exact.or_else(|| member.last_modified().and_then(dos_time))
-}
-
-/// A DOS date and time, as local time: the earlier of two when the clock went back, none when
-/// it skipped the hour.
-pub(crate) fn dos_time(stamp: DateTime) -> Option<SystemTime> {
-    let local = jiff::civil::DateTime::new(
-        i16::try_from(stamp.year()).ok()?,
-        i8::try_from(stamp.month()).ok()?,
-        i8::try_from(stamp.day()).ok()?,
-        i8::try_from(stamp.hour()).ok()?,
-        i8::try_from(stamp.minute()).ok()?,
-        i8::try_from(stamp.second()).ok()?,
-        0,
-    )
-    .ok()?;
-    let ambiguous = TimeZone::system().to_ambiguous_timestamp(local);
-    match ambiguous.offset() {
-        AmbiguousOffset::Gap { .. } => None,
-        _ => ambiguous
-            .earlier()
-            .ok()
-            .and_then(|time| SystemTime::try_from(time).ok()),
-    }
 }
 
 fn link_target<R: Read + Seek>(archive: &mut ZipArchive<R>, index: u64) -> Option<String> {

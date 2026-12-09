@@ -88,8 +88,9 @@ impl Runner {
                 && set_mtime
                 && self.options.keep_attributes
                 && let Some(modified) = dir.entry.modified
+                && let Err(error) = self.dst.set_mtime(&dir.to, modified).await
             {
-                let _ = self.dst.set_mtime(&dir.to, modified).await;
+                self.attributes_not_kept(&dir.from, &dir.to, &error);
             }
             if !moving || dir.mark.below {
                 continue;

@@ -38,6 +38,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/render-template.sh
 source "$ROOT/scripts/lib/render-template.sh"
+# shellcheck source=lib/release-tag.sh
+source "$ROOT/scripts/lib/release-tag.sh"
 # Bash 5.2 would put the matched text in place of a `&` in a substitution's replacement.
 shopt -u patsub_replacement 2> /dev/null || true
 
@@ -106,8 +108,8 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-    echo "error: '$version' is not a release version (X.Y.Z or X.Y.Z-suffix)" >&2
+if ! rc_release_version "$version"; then
+    echo "error: '$version' is not a release version (X.Y.Z or X.Y.Z-beta.N)" >&2
     exit 1
 fi
 valid_repository "$repository"

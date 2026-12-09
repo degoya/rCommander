@@ -20,9 +20,12 @@ use super::{
     tc_ini::{Ini, Section},
     total_commander::{MAX_ITEMS, TcSkip, menu_name},
 };
-use crate::user_commands::{
-    CommandKind, CommandRef, MAX_FIELD, OWN_PREFIX, Show, StartItemKind, UserCommandDraft,
-    clean_name, tc_names,
+use crate::{
+    text::{fits, unquote},
+    user_commands::{
+        CommandKind, CommandRef, MAX_FIELD, OWN_PREFIX, Show, StartItemKind, UserCommandDraft,
+        clean_name, tc_names,
+    },
 };
 
 /// Total Commander's file of own commands, beside `wincmd.ini`.
@@ -54,14 +57,6 @@ pub struct TcStartEntry {
     /// Why it is not imported; a skipped submenu skips what it holds.
     pub skip: Option<TcSkip>,
     pub unknown: Vec<String>,
-}
-
-/// `raw` without the quotes around it.
-fn unquote(raw: &str) -> &str {
-    let raw = raw.trim();
-    raw.strip_prefix('"')
-        .and_then(|inner| inner.strip_suffix('"'))
-        .map_or(raw, str::trim)
 }
 
 /// The first word of `text` (a quoted one whole) and the rest.
@@ -183,11 +178,6 @@ pub fn action_of(
     Ok((action, unknown))
 }
 
-/// Whether `text` fits a field: no control character, at most [`MAX_FIELD`] characters.
-fn fits(text: &str) -> bool {
-    !text.chars().any(char::is_control) && text.chars().count() <= MAX_FIELD
-}
-
 /// One section `em_*` read.
 fn command_of(section: &Section) -> TcCommand {
     let mut unknown = Vec::new();
@@ -203,7 +193,7 @@ fn command_of(section: &Section) -> TcCommand {
             unknown = rows;
             let tooltip = section.get("menu").unwrap_or_default().trim().to_owned();
             let (icon_path, icon_index) = icon_of(section.get("button"));
-            if !fits(&tooltip) || !fits(&icon_path) {
+            if !fits(&tooltip, MAX_FIELD) || !fits(&icon_path, MAX_FIELD) {
                 return Err(TcSkip::CommandInvalid);
             }
             Ok(UserCommandDraft {
@@ -263,7 +253,8 @@ pub fn start_menu(ini: &Ini) -> Vec<TcStartEntry> {
             None => (StartItemKind::Item, menu_name(raw)),
         };
         let mut skip = inherited;
-        let named = kind == StartItemKind::Separator || (!title.is_empty() && fits(&title));
+        let named =
+            kind == StartItemKind::Separator || (!title.is_empty() && fits(&title, MAX_FIELD));
         if skip.is_none() && !named {
             skip = Some(TcSkip::NameInvalid);
         }

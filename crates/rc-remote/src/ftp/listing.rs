@@ -130,15 +130,12 @@ fn named(
         return None;
     }
     Some(Entry {
-        name: name.to_owned(),
         size: if kind == EntryKind::Dir { 0 } else { size },
-        kind,
         modified,
         created,
-        accessed: None,
         attributes,
         hidden: name.starts_with('.'),
-        owner: None,
+        ..Entry::new(name.to_owned(), kind)
     })
 }
 

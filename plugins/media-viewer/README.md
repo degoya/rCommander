@@ -55,7 +55,8 @@ Films are many GiB, so the manifest names no `max_size`, and nothing reads a fil
 ## What is here
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `image`, `children`), `probe`, the failure codes
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/io.rs` - the buffered, seekable reader with its budget (`Read + Seek + BufRead`)
 - `src/kind.rs` - the reader for an extension, and the signatures `probe` checks
 - `src/audio.rs` - lofty

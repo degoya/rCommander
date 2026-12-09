@@ -95,6 +95,11 @@ pub struct Entry {
     pub current: bool,
 }
 
+/// The rows in the order the palette lists them: by their label, case aside.
+fn sort_by_label(entries: &mut [Entry]) {
+    entries.sort_by_key(|entry| entry.label.to_lowercase());
+}
+
 /// The open palette.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Palette {
@@ -203,7 +208,7 @@ pub fn entries(keymap: &Keymap, rows: &[ReachRow], network: bool) -> Vec<Entry> 
             ));
         }
     }
-    entries.sort_by_key(|entry| entry.label.to_lowercase());
+    sort_by_label(&mut entries);
     entries
 }
 
@@ -342,7 +347,7 @@ impl App {
         if vault_password::master_password_set(&self.engine) {
             let open = Action::Open(Surface::VaultPassword);
             entries.push(entry(VAULT_PASSWORD, String::new(), open));
-            entries.sort_by_key(|entry| entry.label.to_lowercase());
+            sort_by_label(&mut entries);
         }
         self.palette = Some(Palette::new(entries));
         vec![Effect::Task(operation::focus(Id::new(FIELD_ID)))]

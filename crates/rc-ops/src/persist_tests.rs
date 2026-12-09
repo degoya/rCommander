@@ -3,22 +3,16 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-use rc_vfs::{Attributes, BackendId, Entry, EntryKind, VfsPath};
+use rc_vfs::{BackendId, Entry, EntryKind, VfsPath};
 
 use super::{FileMark, is_kept, unix_nanos};
 use crate::JobKind;
 
 fn entry(size: u64, secs: u64) -> Entry {
     Entry {
-        name: "big.iso".to_owned(),
-        kind: EntryKind::File,
         size,
         modified: Some(UNIX_EPOCH + Duration::from_secs(secs)),
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new("big.iso".to_owned(), EntryKind::File)
     }
 }
 

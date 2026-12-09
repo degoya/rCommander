@@ -17,7 +17,7 @@ use rc_vfs::{BackendId, MemoryFs, Vfs, VfsError, VfsPath, WriteMode, WriteStream
 use tokio::io::{AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
 use super::{change, store};
-use crate::DESCRIPTION_FILE;
+use crate::comments::DESCRIPTION_FILE;
 
 const DIR: &str = "/docs";
 const FILE: &str = "/docs/descript.ion";

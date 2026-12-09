@@ -24,6 +24,7 @@ use crate::{
         total_commander_commands::{action_of, icon_of},
         total_commander_path::{environment, expand},
     },
+    text::{fits, unquote},
     user_commands::{CommandRef, MAX_FIELD},
 };
 
@@ -178,7 +179,7 @@ impl Loader<'_> {
                         skip: TcSkip::NoCommand,
                     }
                 }
-            } else if !fits(&tooltip) {
+            } else if !fits(&tooltip, MAX_FIELD) {
                 PreviewResult::Skipped {
                     skip: TcSkip::NameInvalid,
                 }
@@ -195,7 +196,7 @@ impl Loader<'_> {
                     Err(skip) => PreviewResult::Skipped { skip },
                 }
             };
-            let tooltip = if fits(&tooltip) {
+            let tooltip = if fits(&tooltip, MAX_FIELD) {
                 tooltip
             } else {
                 String::new()
@@ -245,7 +246,7 @@ impl Loader<'_> {
         }
         let (file, index) = icon_of(Some(symbol));
         let file = self.expanded(&file);
-        (!file.is_empty() && fits(&file)).then_some(IconRef { path: file, index })
+        (!file.is_empty() && fits(&file, MAX_FIELD)).then_some(IconRef { path: file, index })
     }
 
     /// `text` with the known `%VAR%` filled in, `%COMMANDER_PATH%` the imported file's folder.
@@ -268,19 +269,6 @@ impl Loader<'_> {
 /// Whether `cmd` names a `.bar` file: a sub-bar.
 fn is_bar_file(cmd: &str) -> bool {
     unquote(cmd).to_ascii_lowercase().ends_with(".bar")
-}
-
-/// `raw` without the quotes around it.
-fn unquote(raw: &str) -> &str {
-    let raw = raw.trim();
-    raw.strip_prefix('"')
-        .and_then(|inner| inner.strip_suffix('"'))
-        .map_or(raw, str::trim)
-}
-
-/// Whether `text` fits a field: no control character, at most [`MAX_FIELD`] characters.
-fn fits(text: &str) -> bool {
-    !text.chars().any(char::is_control) && text.chars().count() <= MAX_FIELD
 }
 
 /// `path` as the files are compared: without regard to case, as Windows names them.

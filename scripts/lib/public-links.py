@@ -28,6 +28,8 @@ import posixpath
 import re
 import sys
 
+from public_exclude import excluded_by, excluded_paths
+
 GITHUB = re.compile(
     r"(?:github\.com/degoya/rCommander/(?:blob|tree|raw)|raw\.githubusercontent\.com/degoya/rCommander)"
     r"/[^/\s]+/([^\s)\"'<>#?`\]]+)",
@@ -37,24 +39,6 @@ INLINE = re.compile(r"\]\(\s*<?([^)\s>]+)")
 REFERENCE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)")
 HTML = re.compile(r"\b(?:href|src)\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-
-
-def excluded_paths(listing):
-    """The entries of the exclude list, the way export-public.sh reads them."""
-    entries = []
-    with open(listing, encoding="utf-8") as handle:
-        for line in handle:
-            path = line.split("#", 1)[0].strip().rstrip("/")
-            if path:
-                entries.append(path)
-    return entries
-
-
-def excluded_by(path, entries):
-    for entry in entries:
-        if path == entry or path.startswith(entry + "/"):
-            return entry
-    return None
 
 
 def relative_target(page, target):

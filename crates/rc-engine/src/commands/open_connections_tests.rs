@@ -8,8 +8,7 @@ use rc_vfs::{BackendId, VfsPath};
 
 use crate::{
     AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionKind, Engine, EngineEvent,
-    OpenConnection, Outcome, PanelId, SecretKind, SecretParam, SessionChange,
-    remote::sftp::tests::harness,
+    OpenConnection, Outcome, PanelId, SessionChange, remote::sftp::tests::harness,
 };
 
 /// The FTP connection `name` to `server`, its password stored.
@@ -21,32 +20,7 @@ async fn add_ftp(engine: &Engine, server: &FtpServer, name: &str) -> ConnectionI
         auth_method: AuthMethod::Password,
         ..ConnectionDraft::new(name, "127.0.0.1")
     };
-    let Ok(Outcome::Connection { connection }) = engine
-        .dispatch(Command::CreateConnection {
-            folder_id: None,
-            connection: draft,
-        })
-        .await
-    else {
-        panic!("a connection");
-    };
-    engine
-        .dispatch(Command::SaveConnection(crate::SaveConnectionRequest {
-            fields: crate::SaveFields::Update {
-                id: connection.id,
-                patch: crate::ConnectionPatch::default(),
-            },
-            secrets: vec![crate::SecretChange::Set {
-                kind: SecretKind::Password,
-                value: SecretParam::from(test_server::PASSWORD),
-            }],
-            login_script: None,
-            favourite: None,
-            credential: None,
-        }))
-        .await
-        .expect("password stored");
-    connection.id
+    crate::test_support::connection_with_password(engine, draft, test_server::PASSWORD).await
 }
 
 /// A click on the server's drive button in `panel`.

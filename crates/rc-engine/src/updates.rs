@@ -34,7 +34,7 @@ use rc_update::{
     sign::TrustStore,
 };
 
-pub use status::{DownloadState, LastUpdate, REFUSAL_CODES, UpdateRefusal, UpdateStatus};
+pub use status::{DownloadState, LastUpdate, UpdateRefusal, UpdateStatus};
 
 use crate::recover::LockOrRecover as _;
 use crate::{Engine, EngineEvent};

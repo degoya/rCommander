@@ -23,6 +23,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/render-template.sh
 source "$ROOT/scripts/lib/render-template.sh"
+# shellcheck source=lib/release-tag.sh
+source "$ROOT/scripts/lib/release-tag.sh"
 shopt -u patsub_replacement 2> /dev/null || true
 
 usage() {
@@ -75,7 +77,7 @@ stage="$work/unpacked/${name%.tar.gz}"
     exit 1
 }
 version="$(sed -n '1s/^rCommander //p' "$stage/VERSION.txt")"
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+if ! rc_release_version "$version"; then
     echo "!! $archive: VERSION.txt names no version ('$version')" >&2
     exit 1
 fi

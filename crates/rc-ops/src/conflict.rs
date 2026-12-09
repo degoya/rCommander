@@ -266,12 +266,29 @@ impl Runner {
         source: &VfsPath,
         target: &VfsPath,
     ) -> Result<Resolved, Step> {
+        self.resolve_seen(item, source, target, None).await
+    }
+
+    /// [`Runner::resolve`] with what a look at the target found just before (`seen`), which its
+    /// first round takes instead of a look of its own: unpacking looked for a link there already
+    /// (RC-120-27).
+    pub(crate) async fn resolve_seen(
+        &mut self,
+        item: &Item,
+        source: &VfsPath,
+        target: &VfsPath,
+        mut seen: Option<rc_vfs::Result<Entry>>,
+    ) -> Result<Resolved, Step> {
         let mut target = target.clone();
         if let Some(placement) = self.restored_placement(item, &target.path).await? {
             return Ok(Resolved::Write(placement));
         }
         loop {
-            let (met, existing, is_part) = match self.dst.stat(&target.path).await {
+            let looked = match seen.take() {
+                Some(seen) => seen,
+                None => self.dst.stat(&target.path).await,
+            };
+            let (met, existing, is_part) = match looked {
                 Err(VfsError::NotFound { .. }) => match self.leftover_part(&target.path).await? {
                     Some(part) => (part_path(&target.path), part, true),
                     None => {

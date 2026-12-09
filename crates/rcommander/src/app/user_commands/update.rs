@@ -21,6 +21,7 @@ use crate::{
         symbol_picker::{self, Outcome as Picked, PickerMsg},
     },
     i18n::{error_text, t},
+    theme::layout,
 };
 
 impl App {
@@ -264,15 +265,10 @@ impl App {
         let Some(window) = self.user_commands.window.as_mut() else {
             return Vec::new();
         };
-        window.busy = false;
-        let outcome = match answer {
-            Ok(outcome) => outcome,
-            Err(code) => {
-                window.note = Some((error_text(code), true));
-                return Vec::new();
-            }
+        let Some(outcome) = layout::editor_answer(&mut window.busy, &mut window.note, answer)
+        else {
+            return Vec::new();
         };
-        window.note = None;
         let id = calls::saved_id(&outcome);
         let mut effects = Vec::new();
         match then {

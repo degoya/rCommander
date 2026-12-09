@@ -24,6 +24,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mcp_coverage  # noqa: E402
+from page_io import write_or_check  # noqa: E402
 
 KEYMAP = "crates/rc-engine/keymap/default.json"
 REACH = "crates/rcommander/src/app/palette/reach.json"
@@ -96,7 +97,11 @@ def chord(text: str) -> str:
 
 
 def cell(text: str) -> str:
-    """`text` safe in a table cell."""
+    """`text` safe in a table cell.
+
+    Its own, not the other generators' cell(): only the backslash, the backtick and the pipe are
+    escaped, so a chord's `*` or `_` (Num *, Shift+_) reads as typed.
+    """
     return text.replace("\\", "\\\\").replace("`", "\\`").replace("|", "\\|")
 
 
@@ -250,20 +255,7 @@ def main(argv: list[str]) -> int:
             return 0
         print(f"error: no wiki at {wiki} (set RC_WIKI)", file=sys.stderr)
         return 2
-    current = target.read_text(encoding="utf-8") if target.exists() else None
-    if check:
-        if current != page:
-            print(f"{target} is stale: run scripts/keyboard-reference.sh", file=sys.stderr)
-            return 1
-        print(f"==> {target} is current")
-        return 0
-    if current == page:
-        print(f"==> {target} was already current")
-    else:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(page, encoding="utf-8")
-        print(f"==> wrote {target}")
-    return 0
+    return write_or_check(target, page, check, "scripts/keyboard-reference.sh")
 
 
 if __name__ == "__main__":

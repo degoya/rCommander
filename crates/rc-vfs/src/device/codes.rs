@@ -6,12 +6,11 @@
     allow(dead_code, reason = "only the WPD session reads these")
 )]
 
-use std::{io, time::SystemTime};
+use std::io;
 
 use jiff::{
     SignedDuration,
     civil::{DateTime, date},
-    tz::{AmbiguousOffset, TimeZone},
 };
 
 use super::DeviceError;
@@ -77,19 +76,6 @@ pub(crate) fn ole_date(days: f64) -> Option<DateTime> {
     // Whole milliseconds are more than a device keeps; the cast saturates outside i64.
     let millis = (days * 86_400_000.0).round() as i64;
     epoch.checked_add(SignedDuration::from_millis(millis)).ok()
-}
-
-/// A device's date (local time, as WPD hands it out) as a point in time: the earlier of two
-/// when the clock went back, none when it skipped the hour.
-pub(crate) fn local_time(date: DateTime) -> Option<SystemTime> {
-    let ambiguous = TimeZone::system().to_ambiguous_timestamp(date);
-    match ambiguous.offset() {
-        AmbiguousOffset::Gap { .. } => None,
-        _ => ambiguous
-            .earlier()
-            .ok()
-            .and_then(|time| SystemTime::try_from(time).ok()),
-    }
 }
 
 /// Whether the WPD device `id` is a drive Windows mounts with a letter of its own (a USB stick,

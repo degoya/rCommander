@@ -1,4 +1,4 @@
-use super::ListWindow;
+use super::{ListWindow, step_among};
 
 #[test]
 fn the_cursor_stays_on_screen_and_the_wheel_moves_only_the_view() {
@@ -32,4 +32,19 @@ fn a_taller_list_stays_full_and_a_lower_one_keeps_the_cursor() {
     view.set_top(50, 100);
     view.fit(10, 100);
     assert_eq!(view.visible(100), 50..60);
+}
+
+#[test]
+fn a_step_among_the_rows_shown_stays_in_the_list() {
+    let shown = [7, 3, 9];
+    assert_eq!(step_among(&shown, Some(3), 1), Some(9));
+    assert_eq!(step_among(&shown, Some(3), isize::MAX), Some(9));
+    assert_eq!(step_among(&shown, Some(3), isize::MIN), Some(7));
+    assert_eq!(
+        step_among(&shown, Some(4), 1),
+        Some(7),
+        "from no row: the first"
+    );
+    assert_eq!(step_among(&shown, None, -1), Some(7));
+    assert_eq!(step_among::<i32>(&[], Some(3), 1), None);
 }

@@ -6,7 +6,7 @@
 use std::fmt;
 
 use iced::{
-    Alignment, Element, Length,
+    Element, Length,
     widget::{Column, column, container, pick_list, row, scrollable},
 };
 use rc_engine::inventory::InventoryReport;
@@ -75,10 +75,7 @@ pub(super) fn page<'a>(page: &'a InventoryPage, tokens: &'static Tokens) -> Elem
 
 /// One labelled line of the form.
 fn line<'a>(title: &'a str, control: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    row![label(title).width(LABEL_WIDTH), control.into()]
-        .spacing(8)
-        .align_y(Alignment::Center)
-        .into()
+    layout::label_row(LABEL_WIDTH, label(title), control)
 }
 
 fn form<'a>(page: &'a InventoryPage, tokens: &'static Tokens) -> Element<'a, Message> {

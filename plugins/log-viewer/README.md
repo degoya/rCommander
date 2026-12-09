@@ -61,14 +61,14 @@ program) unless it starts with a UTF-16 byte-order mark or the encoding is set t
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`) and `probe`, with the host's promises at the
   top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one, and the settings `EncodingSetting` and `LevelColour`
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`, and the settings `EncodingSetting` and `LevelColour`
 - `src/lexer.rs` - the lexer, levels, keys and strings, and the state a line starts in;
   `src/lexer/stamps.rs` timestamps, `src/lexer/addresses.rs` addresses, URLs and paths,
   `src/lexer/trace.rs` stack traces
 - `src/tokens.rs` - the tokens of the lines asked for; `src/decode.rs` - a line as text
-- `src/lines.rs` - the line index; `src/reader.rs` - the windows and lines read, by byte or by
-  UTF-16 unit
+- `src/lines.rs` - the line index (`rc-plugin-kit`'s, over the lexer's state); `src/reader.rs` -
+  the windows and lines read, by byte or by UTF-16 unit
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the two settings; the
   fields every bundled plugin shares are in `../metadata.toml`
 - `locales/en.json` - the plugin's name and the settings' labels

@@ -12,10 +12,12 @@ use super::{
     ContextMenu, ContextMessage, Target, is_local,
     menu::{Choice, Item},
 };
+use crate::app::harness::chord;
 use crate::{
     app::{
         Effect, Message,
         harness::{self, Harness},
+        popup::Menu,
     },
     platform::shell_menu::ShellOutcome,
 };
@@ -29,10 +31,6 @@ fn tree() -> TempDir {
         ("b.txt", "x"),
         ("c.txt", "x"),
     ])
-}
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
 }
 
 fn names(names: &[&str]) -> Target {
@@ -164,7 +162,7 @@ async fn rcommander_s_menu_offers_only_entries_whose_keys_run_a_command() {
     let root = tree();
     let mut harness = Harness::headless(root.path()).await;
     right_click(&mut harness, PanelId::Left, 2).await;
-    let items = &open(&harness).items;
+    let items = &open(&harness).items.entries;
     assert_eq!(
         items.first().and_then(|item| item.key()),
         Some(&chord("Enter"))
@@ -180,6 +178,7 @@ async fn rcommander_s_menu_offers_only_entries_whose_keys_run_a_command() {
         .await;
     let folder: Vec<&Chord> = open(&harness)
         .items
+        .entries
         .iter()
         .filter_map(|item| item.key())
         .collect();
@@ -216,6 +215,8 @@ async fn enter_in_the_menu_presses_the_entry_s_key() {
     let root = tree();
     let mut harness = Harness::headless(root.path()).await;
     right_click(&mut harness, PanelId::Left, 1).await;
+    harness.press("ArrowUp").await; // Open wraps to the last entry (RC-120-30),
+    harness.press("ArrowDown").await; // the last back to Open.
     harness.press("Enter").await;
     assert!(harness.app.context_menu.is_none());
     let path = &harness.app.pane(PanelId::Left).state.path.path;
@@ -263,13 +264,15 @@ async fn a_click_on_an_entry_runs_it_and_a_click_beside_closes() {
 /// The Explorer's menu for `a.txt` with rCommander's entries `choices` above it.
 fn own_entries(choices: &[Choice]) -> Box<ContextMenu> {
     let mut menu = shell_menu();
-    menu.items = choices
-        .iter()
-        .map(|choice| Item {
-            label: "entry".to_owned(),
-            choice: choice.clone(),
-        })
-        .collect();
+    menu.items = Menu::new(
+        choices
+            .iter()
+            .map(|choice| Item {
+                label: "entry".to_owned(),
+                choice: choice.clone(),
+            })
+            .collect(),
+    );
     menu
 }
 
@@ -279,8 +282,7 @@ fn shell_menu() -> Box<ContextMenu> {
         target: names(&["a.txt"]),
         row: 2,
         by_key: false,
-        items: Vec::new(),
-        cursor: 0,
+        items: Menu::new(Vec::new()),
         list: Some(LIST),
         shell: true,
     })
@@ -327,7 +329,7 @@ async fn when_the_shell_has_no_menu_rcommander_s_own_opens_in_its_place() {
     assert!(!menu.shell);
     assert_eq!(menu.list, Some(LIST), "drawn at once where it stood");
     assert_eq!(
-        menu.items.first().and_then(|item| item.key()),
+        menu.items.entries.first().and_then(|item| item.key()),
         Some(&chord("Enter"))
     );
 }
@@ -359,7 +361,11 @@ fn only_a_local_folder_has_the_explorer_s_menu() {
 async fn copied(harness: &mut Harness, format: NameFormat) -> String {
     let choice = Choice::CopyNames(format);
     assert!(
-        open(harness).items.iter().any(|item| item.choice == choice),
+        open(harness)
+            .items
+            .entries
+            .iter()
+            .any(|item| item.choice == choice),
         "{format:?} is offered"
     );
     let effects = harness
@@ -403,6 +409,7 @@ async fn the_menu_copies_the_name_or_full_path_of_the_clicked_entry() {
     assert!(
         open(&harness)
             .items
+            .entries
             .iter()
             .all(|item| !matches!(item.choice, Choice::CopyNames(_)))
     );

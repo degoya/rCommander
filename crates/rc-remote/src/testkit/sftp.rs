@@ -5,7 +5,7 @@
 //! [`SftpServe::hostile_names`] are listed in every directory before its real entries, as a
 //! hostile server would; [`SftpServe::block`] is how many names one `READDIR` answers.
 //! [`SftpServe::fold_case`] makes it a server that folds case on any disk, as OpenSSH on NTFS
-//! or APFS does (RC-080-60).
+//! or APFS does (RC-080-60). [`SftpServe::requests`] notes what was asked (RC-120-27).
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -21,6 +21,8 @@ use russh_sftp::protocol::{
     Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Packet, SftpHandle, Status,
     StatusCode, Version,
 };
+
+use super::SftpRequests;
 
 /// The rename that replaces its target; version "1".
 const POSIX_RENAME: &str = "posix-rename@openssh.com";
@@ -53,6 +55,8 @@ pub struct SftpServe {
     pub fold_case: bool,
     /// Offers `posix-rename@openssh.com`, the rename that replaces, as OpenSSH does (RC-110-25).
     pub posix_rename: bool,
+    /// Every request but the data (`READ`, `WRITE`, `READDIR`), as it arrives.
+    pub requests: SftpRequests,
 }
 
 impl SftpServe {
@@ -66,6 +70,7 @@ impl SftpServe {
             block: 100,
             fold_case: false,
             posix_rename: false,
+            requests: SftpRequests::default(),
         }
     }
 }
@@ -209,6 +214,7 @@ impl russh_sftp::server::Handler for Served {
         request: String,
         data: Vec<u8>,
     ) -> Result<Packet, Self::Error> {
+        self.options.requests.note("extended", &request);
         if !self.options.posix_rename || request != POSIX_RENAME {
             return Err(StatusCode::OpUnsupported);
         }
@@ -222,6 +228,7 @@ impl russh_sftp::server::Handler for Served {
     }
 
     async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+        self.options.requests.note("realpath", &path);
         Ok(Name {
             id,
             files: vec![File::dummy(self.absolute(&path))],
@@ -229,16 +236,19 @@ impl russh_sftp::server::Handler for Served {
     }
 
     async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+        self.options.requests.note("stat", &path);
         let attrs = attrs(fs::metadata(self.local(&path)))?;
         Ok(Attrs { id, attrs })
     }
 
     async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+        self.options.requests.note("lstat", &path);
         let attrs = attrs(fs::symlink_metadata(self.local(&path)))?;
         Ok(Attrs { id, attrs })
     }
 
     async fn fstat(&mut self, id: u32, handle: SftpHandle) -> Result<Attrs, Self::Error> {
+        self.options.requests.note("fstat", "");
         let attrs = attrs(self.file(&handle)?.metadata())?;
         Ok(Attrs { id, attrs })
     }
@@ -250,6 +260,7 @@ impl russh_sftp::server::Handler for Served {
         pflags: OpenFlags,
         attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
+        self.options.requests.note("open", &filename);
         #[cfg_attr(
             not(unix),
             expect(unused_mut, reason = "the rights are set on Unix only")
@@ -305,11 +316,13 @@ impl russh_sftp::server::Handler for Served {
     }
 
     async fn close(&mut self, id: u32, handle: SftpHandle) -> Result<Status, Self::Error> {
+        self.options.requests.note("close", "");
         self.handles.remove(&handle);
         Ok(ok(id))
     }
 
     async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+        self.options.requests.note("opendir", &path);
         let dir = self.local(&path);
         let mut names: Vec<String> = fs::read_dir(&dir)
             .map_err(|error| status(&error))?
@@ -348,6 +361,7 @@ impl russh_sftp::server::Handler for Served {
     }
 
     async fn remove(&mut self, id: u32, filename: String) -> Result<Status, Self::Error> {
+        self.options.requests.note("remove", &filename);
         done(id, fs::remove_file(self.local(&filename)))
     }
 
@@ -357,10 +371,12 @@ impl russh_sftp::server::Handler for Served {
         path: String,
         _attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
+        self.options.requests.note("mkdir", &path);
         done(id, fs::create_dir(self.local(&path)))
     }
 
     async fn rmdir(&mut self, id: u32, path: String) -> Result<Status, Self::Error> {
+        self.options.requests.note("rmdir", &path);
         done(id, fs::remove_dir(self.local(&path)))
     }
 
@@ -370,6 +386,7 @@ impl russh_sftp::server::Handler for Served {
         oldpath: String,
         newpath: String,
     ) -> Result<Status, Self::Error> {
+        self.options.requests.note("rename", &oldpath);
         let (from, to) = (self.local(&oldpath), self.local(&newpath));
         if fs::symlink_metadata(&to).is_ok() {
             return Err(StatusCode::Failure);
@@ -383,6 +400,7 @@ impl russh_sftp::server::Handler for Served {
         path: String,
         attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
+        self.options.requests.note("setstat", &path);
         let local = self.local(&path);
         let changed = set_permissions(&local, attrs.permissions).and_then(|()| {
             let Some(mtime) = attrs.mtime else {
@@ -401,6 +419,7 @@ impl russh_sftp::server::Handler for Served {
     }
 
     async fn readlink(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+        self.options.requests.note("readlink", &path);
         let target = fs::read_link(self.local(&path)).map_err(|error| status(&error))?;
         Ok(Name {
             id,

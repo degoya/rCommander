@@ -27,7 +27,7 @@ source "$ROOT/scripts/lib/tool-versions.sh"
 TREE="$SCRATCH/tree"
 mkdir -p "$TREE/scripts/lib" "$SCRATCH/wiki"
 cp "$ROOT/scripts/regen.sh" "$TREE/scripts/"
-cp "$ROOT/scripts/lib/generators.sh" "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/generators.sh" "$ROOT/scripts/lib/common.sh" "$TREE/scripts/lib/"
 export CALLS="$SCRATCH/calls"
 names=()
 for row in "${RC_GENERATORS[@]}"; do

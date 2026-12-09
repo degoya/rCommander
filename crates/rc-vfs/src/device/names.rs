@@ -3,7 +3,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use super::{Object, cache::same_name};
-use crate::{Attributes, Entry, EntryKind, Result, VfsError};
+use crate::{Entry, EntryKind, Result, VfsError};
 
 /// The names of a device path, from its root.
 pub(super) fn names(path: &Path) -> Result<Vec<String>> {
@@ -32,19 +32,17 @@ pub(super) fn path_of(names: &[String]) -> PathBuf {
 /// The entry of `object`: a dot file is hidden, as on the phone's own Linux.
 pub(super) fn entry(object: &Object) -> Entry {
     Entry {
-        name: object.name.clone(),
-        kind: if object.folder {
-            EntryKind::Dir
-        } else {
-            EntryKind::File
-        },
         size: if object.folder { 0 } else { object.size },
         modified: object.modified,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
         hidden: object.name.starts_with('.'),
-        owner: None,
+        ..Entry::new(
+            object.name.clone(),
+            if object.folder {
+                EntryKind::Dir
+            } else {
+                EntryKind::File
+            },
+        )
     }
 }
 

@@ -33,6 +33,14 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Omitted("GUI only: human decision"),
     ),
     (
+        "plugins.revoke_digest",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
+        "plugins.revoke_key",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
         "plugins.rollback",
         Coverage::Omitted("GUI only: human decision"),
     ),

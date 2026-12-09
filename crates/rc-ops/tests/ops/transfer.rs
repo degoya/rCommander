@@ -1,11 +1,11 @@
 //! Copy, move, delete and mkdir: recursively on the local disk, and between two in-memory
 //! backends - proof that the core works through `Vfs` alone.
 
-use std::{fs, path::Path, time::SystemTime};
+use std::{fs, path::Path, sync::Arc, time::SystemTime};
 
 use crate::support::{self, Harness, exists, mem, payload, read, set_mtime, write};
-use rc_ops::{DeleteMode, JobKind, JobOptions, JobSpec, JobState};
-use rc_vfs::{Vfs, VfsPath};
+use rc_ops::{Backend, DeleteMode, JobKind, JobOptions, JobSpec, JobState};
+use rc_vfs::{BackendId, MemoryFs, Vfs, VfsError, VfsPath};
 
 fn spec(kind: JobKind) -> JobSpec {
     JobSpec {
@@ -388,4 +388,59 @@ async fn delete_to_the_bin_moves_each_source_whole() {
     );
     assert_eq!(read(&one, "/.bin/single.txt").await, b"s");
     assert_eq!(done.progress.files_done, 3);
+}
+
+/// A backend that refuses every time it is given, as a server's `SETSTAT` may.
+struct NoTimes(MemoryFs);
+
+#[async_trait::async_trait]
+impl rc_vfs::testing::Forward for NoTimes {
+    fn inner(&self) -> &dyn Vfs {
+        &self.0
+    }
+    async fn set_mtime(&self, path: &Path, _modified: SystemTime) -> rc_vfs::Result<()> {
+        Err(VfsError::PermissionDenied {
+            path: path.to_path_buf(),
+        })
+    }
+}
+
+/// RC-120-26: a time the target refuses no longer goes unseen - the job lists the first once
+/// (`attributes_not_kept`) and completes with every copy; a job that keeps no times lists
+/// nothing.
+#[tokio::test]
+async fn times_the_target_refuses_are_listed_once() {
+    let harness = Harness::start();
+    let one = harness.memory(1);
+    let two = MemoryFs::new();
+    harness.queue.register(
+        BackendId::Memory(2),
+        Backend::new(Arc::new(NoTimes(two.clone()))),
+    );
+    write(&one, "/data/a.txt", b"a").await;
+    write(&one, "/data/b.txt", b"b").await;
+    set_mtime(&one, "/data/a.txt", 1_600_000_000).await;
+    set_mtime(&one, "/data/b.txt", 1_600_000_000).await;
+    let copy = |target: &str| JobKind::Copy {
+        sources: vec![mem(1, "/data")],
+        target: mem(2, target),
+    };
+
+    let done = harness.run(spec(copy("/backup"))).await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    let codes: Vec<&str> = done.failures.iter().map(|f| f.code.as_str()).collect();
+    assert_eq!(codes, ["attributes_not_kept"]);
+    assert_eq!(read(&two, "/backup/data/a.txt").await, b"a");
+    assert_eq!(read(&two, "/backup/data/b.txt").await, b"b");
+
+    let without = JobSpec {
+        kind: copy("/again"),
+        options: JobOptions {
+            keep_attributes: false,
+            ..JobOptions::default()
+        },
+    };
+    let done = harness.run(without).await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert!(done.failures.is_empty(), "{done:?}");
 }

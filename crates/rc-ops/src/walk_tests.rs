@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use rc_vfs::{Attributes, Entry, EntryKind};
+use rc_vfs::{Entry, EntryKind};
 
 use super::{Item, Subtrees, subtree};
 
@@ -9,15 +9,8 @@ fn item(rel: &str, kind: EntryKind, size: u64) -> Item {
         path: Path::new("/src").join(rel),
         rel: PathBuf::from(rel),
         entry: Entry {
-            name: rel.rsplit('/').next().unwrap_or(rel).to_owned(),
-            kind,
             size,
-            modified: None,
-            created: None,
-            accessed: None,
-            attributes: Attributes::default(),
-            hidden: false,
-            owner: None,
+            ..Entry::new(rel.rsplit('/').next().unwrap_or(rel).to_owned(), kind)
         },
     }
 }
@@ -80,4 +73,15 @@ fn sources_of_one_name_are_searched_by_path() {
     assert_eq!(subtrees.give_up(0), (2, 7));
     let skipped: Vec<bool> = (0..items.len()).map(|at| subtrees.skipped(at)).collect();
     assert_eq!(skipped, [true, true, false, true, true]);
+}
+
+/// RC-120-26: sizes are a backend's word; their sum saturates instead of wrapping.
+#[test]
+fn a_tally_near_the_top_saturates() {
+    let items = [
+        item("a", EntryKind::Dir, 0),
+        item("a/one", EntryKind::File, u64::MAX - 1),
+        item("a/two", EntryKind::File, 5),
+    ];
+    assert_eq!(subtree(&items, Path::new("a")), (2, u64::MAX));
 }

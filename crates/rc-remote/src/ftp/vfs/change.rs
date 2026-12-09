@@ -6,7 +6,7 @@
 
 use std::{path::Path, time::SystemTime};
 
-use rc_vfs::{EntryKind, Result, SetAttributes, VfsError, WriteMode, WriteStream};
+use rc_vfs::{Entry, EntryKind, Result, SetAttributes, VfsError, WriteMode, WriteStream};
 
 use super::{FtpVfs, not_found};
 use crate::{
@@ -197,15 +197,8 @@ impl TreeOps for FtpVfs {
         self.mkdir_one(path).await
     }
 
-    async fn entries_of(&self, dir: &Path) -> Result<Vec<(String, bool)>> {
-        let entries = self.list_dir(dir).await?;
-        Ok(entries
-            .into_iter()
-            .map(|entry| {
-                let is_dir = entry.kind == EntryKind::Dir;
-                (entry.name, is_dir)
-            })
-            .collect())
+    async fn dir_listing(&self, dir: &Path) -> Result<Vec<Entry>> {
+        self.list_dir(dir).await
     }
 
     async fn remove_one(&self, path: &Path) -> Result<()> {

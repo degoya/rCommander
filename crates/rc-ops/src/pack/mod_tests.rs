@@ -50,15 +50,8 @@ fn names_keep_their_folders_with_slashes_or_only_the_file_name() {
         path: PathBuf::from("/src/docs/a.txt"),
         rel: Path::new("docs").join("a.txt"),
         entry: rc_vfs::Entry {
-            name: "a.txt".to_owned(),
-            kind: rc_vfs::EntryKind::File,
             size: 1,
-            modified: None,
-            created: None,
-            accessed: None,
-            attributes: rc_vfs::Attributes::default(),
-            hidden: false,
-            owner: None,
+            ..rc_vfs::Entry::new("a.txt".to_owned(), rc_vfs::EntryKind::File)
         },
     };
     assert_eq!(member_name(&item, true), "docs/a.txt");

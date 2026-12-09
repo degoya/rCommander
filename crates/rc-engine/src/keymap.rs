@@ -38,12 +38,8 @@ pub use self::edit::{KeymapRow, Lock, Refusal};
 pub use self::overrides::{MAX_OVERRIDE_TEXT, MAX_OVERRIDES, Override, Overrides};
 pub use self::physical::{PHYSICAL_KEYS, physical_code};
 pub use self::theme_keys::{MAX_THEME_KEY_ID, THEME_KEY_PREFIX, theme_key, theme_key_name};
-pub use self::user_command_keys::{
-    MAX_START_KEY_DIGITS, START_KEY_PREFIX, own_command_key, start_key, start_key_name,
-};
-pub use self::workspace_keys::{
-    MAX_WORKSPACE_KEY_DIGITS, WORKSPACE_KEY_PREFIX, workspace_key, workspace_key_name,
-};
+pub use self::user_command_keys::{START_KEY_PREFIX, own_command_key, start_key, start_key_name};
+pub use self::workspace_keys::{workspace_key, workspace_key_name};
 use crate::{Command, PanelView};
 
 /// The standard bindings: Total Commander 11's, plus the key right of L (Ctrl+O-umlaut on a

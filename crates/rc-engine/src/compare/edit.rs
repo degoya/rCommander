@@ -234,6 +234,7 @@ impl EditSession {
         !self.undo.is_empty()
     }
 
+    #[cfg(test)]
     #[must_use]
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()

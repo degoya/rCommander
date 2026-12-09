@@ -473,7 +473,7 @@ impl Runner {
             return Err(step);
         }
         self.keep_zone(item, dest).await;
-        self.preserve(&item.entry, dest).await;
+        self.preserve(item, dest).await;
         Ok(Moved::Copied)
     }
 }

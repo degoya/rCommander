@@ -179,7 +179,7 @@ pub struct Entry {
     pub packed: u64,
     /// Modification time, seconds since the Unix epoch (from the DOS time), if it was valid.
     pub modified: Option<i64>,
-    /// The DOS attributes (`0x10` a directory).
+    /// The DOS attributes ([`crate::wcx::ATTR_DIRECTORY`] a directory).
     pub attributes: u32,
 }
 

@@ -2,11 +2,9 @@
 //! error under it, or the master-password prompt while it is open. A secret field shows only
 //! what is typed now - never a stored value - and only in clear while the vault is not locked.
 
-use std::fmt;
-
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, checkbox, column, container, pick_list, row, scrollable},
+    widget::{Column, checkbox, column, container, row},
 };
 use rc_engine::{
     AuthMethod, ConnectionId, ConnectionKind, DefaultView, SecretKind, SshState, VaultStateKind,
@@ -30,7 +28,11 @@ use crate::{
         },
     },
     i18n::t,
-    theme::{self, Tokens, focus, icon::Icon, layout},
+    theme::{
+        self, Tokens, focus,
+        icon::Icon,
+        layout::{self, Labeled},
+    },
 };
 
 /// The width of the labels in front of the controls.
@@ -97,7 +99,13 @@ pub(super) fn side<'a>(
     };
     let mut side = column![
         label(title).font(theme::UI_FONT_STRONG),
-        scrollable(rows.padding([0, 12])).height(Length::Fill),
+        // The form fits its window, the tree beside it scrolls (RC-120-23).
+        crate::theme::form_area::form_area(
+            rows.padding([0, 12]),
+            crate::app::dialog_windows::form_report(
+                crate::app::dialog_windows::DialogWindow::Connections
+            ),
+        ),
     ]
     .spacing(10);
     if form.kind == ConnectionKind::Ssh
@@ -291,14 +299,11 @@ fn field_row<'a>(
         Field::Forget(kind) => switch(form.forget.contains(&kind), forget_label(kind), shown),
     };
     let marker = if current { "\u{25B8} " } else { "" };
-    let mut column = column![
-        row![
-            label(format!("{marker}{}", field_label(shown))).width(LABEL_WIDTH),
-            container(control).width(Length::Fill),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center)
-    ]
+    let mut column = column![layout::label_row(
+        LABEL_WIDTH,
+        label(format!("{marker}{}", field_label(shown))),
+        container(control).width(Length::Fill),
+    )]
     .spacing(2);
     if shown == Field::TotpSeed {
         column = column.push(indented(hint(totp_hint(), tokens).into()));
@@ -355,7 +360,7 @@ fn field_row<'a>(
 }
 
 fn indented(content: Element<'_, Message>) -> Element<'_, Message> {
-    row![Space::new().width(LABEL_WIDTH + 8.0), content].into()
+    layout::indented(LABEL_WIDTH, content)
 }
 
 fn text<'a>(value: &str, shown: Field, edit: fn(String) -> Edit) -> Element<'a, Message> {
@@ -390,16 +395,6 @@ fn secret<'a>(
         .into()
 }
 
-/// A value and its text in a list.
-#[derive(Debug, Clone, PartialEq)]
-struct Labeled<T>(T, String);
-
-impl<T> fmt::Display for Labeled<T> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.1)
-    }
-}
-
 /// The theme of the light or the `dark` mode (RC-100-51): Default, then each theme of the mode;
 /// one the window no longer knows shows as Default, which saving then stores.
 fn theme_choice<'a>(
@@ -432,16 +427,16 @@ fn choice<'a, T: Clone + PartialEq + 'static>(
     message: fn(T) -> ConnMsg,
     shown: Field,
 ) -> Element<'a, Message> {
-    let options: Vec<Labeled<T>> = options.collect();
-    let selected = options.iter().find(|option| option.0 == current).cloned();
-    let pick = move |picked: Labeled<T>| wrap(message(picked.0));
-    let moves = focus::moves(&options, selected.as_ref(), &pick);
-    let list = pick_list(options, selected, pick)
-        .text_size(theme::TEXT_SIZE)
-        .width(260);
-    focus::Stop::pick(list, shown.id(), moves)
-        .id(shown.id())
-        .into()
+    let on_select = move |picked: T| wrap(message(picked));
+    layout::choice(
+        options.collect(),
+        Some(&current),
+        on_select,
+        shown.id(),
+        260,
+    )
+    .id(shown.id())
+    .into()
 }
 
 /// A switch of the form: a stop of the focus ring by the field's id; Space toggles it.

@@ -158,7 +158,13 @@ pub(super) fn form_side<'a>(
     let rows = form_rows(form, shown, tokens);
     column![
         fit::label(title).font(theme::UI_FONT_STRONG),
-        scrollable(rows.padding([0, 12])).height(Length::Fill),
+        // The form fits its window, the list beside it scrolls (RC-120-23).
+        crate::theme::form_area::form_area(
+            rows.padding([0, 12]),
+            crate::app::dialog_windows::form_report(
+                crate::app::dialog_windows::DialogWindow::Commands
+            ),
+        ),
     ]
     .spacing(10)
     .into()

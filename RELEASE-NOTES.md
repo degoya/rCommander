@@ -12,6 +12,16 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.37.0
+
+- Dialog windows open as large as their content needs, so forms no longer show scroll bars where the screen has room; lists inside them scroll.
+- Settings, Plugins: revoke a signing key you confirmed or withdraw a plugin version; the plugin stops at once, stays listed with the reason and does not load again.
+- The arrow keys wrap around in every menu: Down on the last entry goes to the first, Up on the first to the last, skipping greyed-out entries.
+- AI agents can no longer switch the terminal's clipboard and paste-image settings, and an agent's request that names a network share, even as a file name, is refused.
+- A damaged or crafted 7z archive that claims a huge header is rejected as damaged instead of filling memory.
+- When a target refuses a file's time stamp or permissions, the job says so once; a lost time stamp or internet mark no longer counts as a failed file.
+- Settings, Themes says when the stored WSL theme list cannot be read, before a new pick replaces it.
+
 ## 0.36.0
 
 - The SVG viewer draws gradients and masks in linear colour, honours a path's declared length and symbol sizes, and draws filters faster.

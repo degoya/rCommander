@@ -3,21 +3,18 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use rc_vfs::{Attributes, Entry, EntryKind};
+use rc_vfs::{Entry, EntryKind};
 
 use super::*;
 
 fn entry(name: &str, dir: bool, size: u64, age: u64) -> Entry {
     Entry {
-        name: name.to_owned(),
-        kind: if dir { EntryKind::Dir } else { EntryKind::File },
         size,
         modified: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000 - age)),
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new(
+            name.to_owned(),
+            if dir { EntryKind::Dir } else { EntryKind::File },
+        )
     }
 }
 

@@ -11,12 +11,13 @@
 use std::{
     collections::BTreeMap,
     path::{Component, Path, PathBuf},
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
 
 use serde::{Deserialize, Serialize};
 
 use super::safety::{UnsafeName, clean_name_here};
+pub(crate) use crate::file_time;
 use crate::{Attributes, Entry, EntryKind, Result, VfsError};
 
 /// What an archive says about one entry beyond the [`Entry`] every backend returns.
@@ -99,17 +100,7 @@ pub(crate) struct Node {
 impl Node {
     fn implied_dir(name: String) -> Self {
         Self {
-            entry: Entry {
-                name,
-                kind: EntryKind::Dir,
-                size: 0,
-                modified: None,
-                created: None,
-                accessed: None,
-                attributes: Attributes::default(),
-                hidden: false,
-                owner: None,
-            },
+            entry: Entry::new(name, EntryKind::Dir),
             info: ArchiveEntryInfo {
                 stored_name: String::new(),
                 unsafe_name: None,
@@ -139,19 +130,15 @@ impl Node {
         let hidden = raw.hidden || name.starts_with('.');
         Self {
             entry: Entry {
-                name,
-                kind,
                 size,
                 modified: raw.modified,
-                created: None,
-                accessed: None,
                 attributes: Attributes {
                     mode: raw.mode,
                     readonly: raw.readonly,
                     windows: None,
                 },
                 hidden,
-                owner: None,
+                ..Entry::new(name, kind)
             },
             info: ArchiveEntryInfo {
                 stored_name: raw.name,
@@ -298,24 +285,6 @@ impl Tree {
     /// The entries of a directory node, by name.
     pub(crate) fn children<'a>(&'a self, node: &'a Node) -> impl Iterator<Item = &'a Node> + 'a {
         node.children.values().map(|&index| &self.nodes[index])
-    }
-}
-
-/// A Windows FILETIME (100 ns since 1601) as a time; `None` for 0, which means unset.
-pub(crate) fn file_time(ticks: u64) -> Option<SystemTime> {
-    const TICKS_PER_SECOND: u64 = 10_000_000;
-    const SECONDS_1601_TO_1970: u64 = 11_644_473_600;
-    if ticks == 0 {
-        return None;
-    }
-    let seconds = ticks / TICKS_PER_SECOND;
-    // Below 10^7, times 100: below 10^9, so it fits.
-    let nanos = u32::try_from((ticks % TICKS_PER_SECOND) * 100).ok()?;
-    match seconds.checked_sub(SECONDS_1601_TO_1970) {
-        Some(after) => SystemTime::UNIX_EPOCH.checked_add(Duration::new(after, nanos)),
-        None => SystemTime::UNIX_EPOCH
-            .checked_sub(Duration::from_secs(SECONDS_1601_TO_1970 - seconds))
-            .and_then(|time| time.checked_add(Duration::from_nanos(u64::from(nanos)))),
     }
 }
 

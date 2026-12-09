@@ -13,7 +13,9 @@ use crate::{
     Db, SecretFlags, SecretKind, SecretOwner, StoredKey,
     connections::{
         ConnectionError, ConnectionId, CredentialId, FolderId, SaveError, SecretWrite, TreeResult,
-        folders::require_folder, validate, write_error,
+        folders::require_folder,
+        names::{Named, require_free_name},
+        validate, write_error,
     },
     secrets::{write_key, write_secret},
 };
@@ -159,12 +161,19 @@ impl Db {
                 if let Some(folder) = folder {
                     require_folder(&mut reader, folder).await?;
                 }
-                require_free_name(&mut reader, folder, &name, None).await
+                require_free_name(&mut reader, Named::Credentials, folder, &name, None).await
             }
             CredentialTarget::Update { id, patch } => {
                 let current = fetch(&mut reader, id).await?;
                 let (name, _) = patched(&current, patch)?;
-                require_free_name(&mut reader, current.folder_id, &name, Some(id)).await
+                require_free_name(
+                    &mut reader,
+                    Named::Credentials,
+                    current.folder_id,
+                    &name,
+                    Some(id.0),
+                )
+                .await
             }
         }
     }
@@ -237,7 +246,14 @@ impl Db {
         if let Some(folder) = folder {
             require_folder(&mut tx, folder).await?;
         }
-        require_free_name(&mut tx, folder, &current.name, Some(id)).await?;
+        require_free_name(
+            &mut tx,
+            Named::Credentials,
+            folder,
+            &current.name,
+            Some(id.0),
+        )
+        .await?;
         sqlx::query(
             "UPDATE credentials SET folder_id = ?, \
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
@@ -333,7 +349,7 @@ async fn insert(
     if let Some(folder) = folder {
         require_folder(connection, folder).await?;
     }
-    require_free_name(connection, folder, &name, None).await?;
+    require_free_name(connection, Named::Credentials, folder, &name, None).await?;
     let done = sqlx::query("INSERT INTO credentials (folder_id, name, username) VALUES (?, ?, ?)")
         .bind(folder.map(|folder| folder.0))
         .bind(&name)
@@ -354,7 +370,14 @@ async fn update(
         return Ok(id);
     }
     let (name, username) = patched(&current, patch)?;
-    require_free_name(connection, current.folder_id, &name, Some(id)).await?;
+    require_free_name(
+        connection,
+        Named::Credentials,
+        current.folder_id,
+        &name,
+        Some(id.0),
+    )
+    .await?;
     sqlx::query(
         "UPDATE credentials SET name = ?, username = ?, \
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
@@ -376,31 +399,6 @@ async fn fetch(connection: &mut SqliteConnection, id: CredentialId) -> TreeResul
         .await?
         .ok_or(ConnectionError::CredentialNotFound { id })?;
     Ok(credential_from_row(&row)?)
-}
-
-/// Fails with [`ConnectionError::NameTaken`] when another entry of `folder` (other than
-/// `except`) has `name`, ignoring ASCII case like the unique index.
-async fn require_free_name(
-    connection: &mut SqliteConnection,
-    folder: Option<FolderId>,
-    name: &str,
-    except: Option<CredentialId>,
-) -> TreeResult<()> {
-    let taken: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM credentials WHERE ifnull(folder_id, 0) = ifnull(?, 0) \
-         AND name = ? COLLATE NOCASE AND id <> ?)",
-    )
-    .bind(folder.map(|folder| folder.0))
-    .bind(name)
-    .bind(except.map_or(0, |id| id.0))
-    .fetch_one(&mut *connection)
-    .await?;
-    if taken {
-        return Err(ConnectionError::NameTaken {
-            name: name.to_owned(),
-        });
-    }
-    Ok(())
 }
 
 fn credential_from_row(row: &SqliteRow) -> sqlx::Result<Credential> {

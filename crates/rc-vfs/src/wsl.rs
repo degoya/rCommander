@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Result, VfsPath};
 
 /// How long one `wsl.exe` call may take before it is killed and nothing is listed.
-pub const QUERY_TIMEOUT: Duration = Duration::from_secs(3);
+const QUERY_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// One installed distribution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +62,23 @@ pub struct WslDistro {
 /// failure the caller should see.
 pub async fn list_distros() -> Result<Vec<WslDistro>> {
     Ok(system_list(QUERY_TIMEOUT).await)
+}
+
+/// The Windows build number (`CurrentBuildNumber`, e.g. 22631), read from the registry;
+/// `None` on every other platform or when the registry does not say. The WSL share host and the
+/// window's dark popup menus follow it.
+#[must_use]
+pub fn windows_build() -> Option<u32> {
+    system_build()
+}
+
+#[cfg(windows)]
+use windows::windows_build as system_build;
+
+/// No Windows build outside Windows.
+#[cfg(not(windows))]
+fn system_build() -> Option<u32> {
+    None
 }
 
 #[cfg(windows)]

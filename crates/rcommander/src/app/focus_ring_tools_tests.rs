@@ -264,7 +264,7 @@ async fn the_queue_window_walks_its_menu_and_its_question() {
     let window = harness.app.queue_window.as_ref().expect("the window");
     let menu = window.menu.as_ref().expect("the menu");
     let clear = menu
-        .items
+        .entries
         .iter()
         .position(|item| item.label == "Clear this list")
         .expect("Clear this list");

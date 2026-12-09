@@ -71,10 +71,11 @@ async fn the_header_menu_lists_the_views_and_shows_the_one_taken() {
     let popup = harness.app.tabs.popup.as_ref().expect("open");
     let at = popup
         .rows
+        .entries
         .iter()
         .position(|row| row.action == Some(PopupAction::View(ListMode::Custom { set: id })))
         .expect("the set's row");
-    assert_eq!(popup.rows[at].label, "Photos");
+    assert_eq!(popup.rows.entries[at].label, "Photos");
     harness
         .send(Message::Tabs(crate::app::tabs::TabsMessage::Pick(at)))
         .await;

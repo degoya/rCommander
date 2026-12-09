@@ -19,6 +19,10 @@ RC_CARGO_XWIN_VERSION="0.23.1"
 RC_SHELLCHECK_VERSION="0.11.0"
 # shellcheck disable=SC2034
 RC_SHELLCHECK_SHA256="8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
+# actionlint: the workflows' check of `check.sh --preflight` (RC-120-35), a release binary in
+# ~/.local/bin. Not downloaded in CI, where the stage is a skip.
+# shellcheck disable=SC2034
+RC_ACTIONLINT_VERSION="1.7.12"
 # gitleaks: the secret scan of `check.sh --preflight`; pinned for the CI download
 # (scripts/ci-tools.sh, RC-100-31), rDownloader's pin. A local install may be any recent one.
 # shellcheck disable=SC2034

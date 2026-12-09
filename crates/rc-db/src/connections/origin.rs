@@ -15,7 +15,8 @@ use crate::{
         Connection, ConnectionDraft, ConnectionId, FolderId, FtpDataMode, FtpEncoding, TreeResult,
         fetch,
         folders::require_folder,
-        store::{next_sort_order, require_free_name},
+        names::{Named, require_free_name},
+        order::{self, Kind},
         validate::Fields,
         write_error,
     },
@@ -84,9 +85,9 @@ impl Db {
         if let Some(folder) = folder {
             require_folder(&mut tx, folder).await?;
         }
-        require_free_name(&mut tx, folder, &fields.name, None).await?;
+        require_free_name(&mut tx, Named::Connections, folder, &fields.name, None).await?;
         super::jump::check(&mut tx, None, fields.kind, fields.jump_id).await?;
-        let sort_order = next_sort_order(&mut tx, folder).await?;
+        let sort_order = order::next_sort_order(&mut tx, Kind::Connections, folder).await?;
         let done = sqlx::query(
             "INSERT INTO connections (folder_id, name, kind, host, port, username, auth_method, \
              key_path, default_view, start_directory, notes, ftp_data_mode, ftp_encoding, \

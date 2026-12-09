@@ -60,6 +60,15 @@ async fn the_list_reaches_mcp_and_nothing_else_does() {
             version: "1.0.0".to_owned(),
         },
         Command::RemoveOldPlugins { versions: None },
+        // RC-120-25: revoking trust is a person's decision too.
+        Command::RevokePluginKey {
+            fingerprint: rc_plugin_host::key_fingerprint(&signing_key(7).verifying_key()),
+        },
+        Command::RevokePluginDigest {
+            id: ID.to_owned(),
+            version: "1.0.0".to_owned(),
+            reason: None,
+        },
     ] {
         let refused = engine.dispatch_mcp(command).await.expect_err("GUI only");
         assert_eq!(refused.code(), "gui_only");

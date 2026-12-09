@@ -5,17 +5,7 @@ use rc_vfs::{Entry, EntryKind};
 use super::{Selection, by_name};
 
 fn entry(name: &str) -> Entry {
-    Entry {
-        name: name.to_owned(),
-        kind: EntryKind::File,
-        size: 0,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: rc_vfs::Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
+    Entry::new(name.to_owned(), EntryKind::File)
 }
 
 fn names(names: &[&str]) -> Selection {

@@ -3,7 +3,7 @@ use rc_engine::settings::{
     themes::{BUILTIN_THEMES, Theme, ThemesState},
 };
 
-use super::{known_rows, with_theme};
+use super::{known_rows, unreadable, with_theme};
 
 /// Every built-in theme this system offers, Fluent chosen for both modes.
 fn builtins() -> ThemesState {
@@ -51,4 +51,14 @@ fn a_pick_sets_its_distribution_s_mode_and_keeps_the_rest() {
         Some(1),
         "what a pick writes reads"
     );
+}
+
+/// RC-120-26: a stored list that does not read is shown as empty, and the section says that a
+/// pick replaces it; an empty one reads.
+#[test]
+fn a_list_that_does_not_read_is_named() {
+    assert!(unreadable("not a list"));
+    assert!(known_rows("not a list", &builtins()).is_empty());
+    assert!(!unreadable(""));
+    assert!(!unreadable("Ubuntu\tnord-light\t"));
 }

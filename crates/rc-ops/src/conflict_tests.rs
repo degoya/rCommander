@@ -5,7 +5,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use rc_vfs::{Attributes, Entry, EntryKind, MemoryFs, Vfs, WriteMode, conformance};
+use rc_vfs::{Entry, EntryKind, MemoryFs, Vfs, WriteMode, conformance};
 
 use super::{
     Answer, ConflictChoice, Decision, ErrorChoice, Question, RENAME_CANDIDATES, auto_rename,
@@ -19,15 +19,9 @@ use crate::{
 
 fn file(modified: Option<u64>) -> Entry {
     Entry {
-        name: "f".to_owned(),
-        kind: EntryKind::File,
         size: 1,
         modified: modified.map(|secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs)),
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new("f".to_owned(), EntryKind::File)
     }
 }
 

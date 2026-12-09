@@ -12,13 +12,11 @@ use super::{BbMsg, MenuKind, MenuMsg, OpenMenu, context_view, view, wrap};
 use crate::{
     app::{
         App, Message,
-        drive_bar::{button_style, card_style},
+        drive_bar::button_style,
+        popup::{self, WIDTH as MENU_WIDTH},
     },
     theme::{self, Tokens, ellipsis},
 };
-
-/// The widest a menu gets.
-const MENU_WIDTH: f32 = 280.0;
 
 /// `base` with the open menus over it: a sub-bar's once its button is measured, the context
 /// menu once placed.
@@ -34,16 +32,11 @@ pub fn with_menu<'a>(
     let Some(under) = menu.under else {
         return base;
     };
-    let card = container(menu_rows(app, menu, tokens))
-        .padding(4)
-        .width(MENU_WIDTH)
-        .style(move |_| card_style(tokens));
+    let card = popup::card(menu_rows(app, menu, tokens), MENU_WIDTH, tokens);
     let x = under.x;
     let y = under.y + under.height + 2.0;
-    // focus-ring: pointer only (the layer beside the menu that closes it)
-    let layer = mouse_area(pin(card).x(x).y(y).width(Length::Fill).height(Length::Fill))
-        .on_press(wrap(BbMsg::Menu(MenuMsg::Close)))
-        .on_right_press(wrap(BbMsg::Menu(MenuMsg::Close)));
+    let placed = pin(card).x(x).y(y).width(Length::Fill).height(Length::Fill);
+    let layer = popup::layer(placed, wrap(BbMsg::Menu(MenuMsg::Close)));
     stack![base, layer].into()
 }
 

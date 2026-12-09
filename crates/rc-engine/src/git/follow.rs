@@ -141,7 +141,7 @@ impl Engine {
         };
         // A stopped distribution stays stopped: nothing below reads its share.
         let host = match &place {
-            Place::Local => self.git_program(&settings).map(Host::Native),
+            Place::Local => self.git_program(&settings).await.map(Host::Native),
             Place::Wsl(wsl) => wsl_host(&wsl.distro).await,
         };
         let Some(host) = host else {
@@ -219,17 +219,24 @@ impl Engine {
             || drive == Some(DriveKind::Network)
     }
 
-    /// The program `panels.git_program` names, else the `PATH`'s `git`.
-    fn git_program(&self, settings: &GitSettings) -> Option<PathBuf> {
+    /// The program `panels.git_program` names, else the `PATH`'s `git` - searched once, off the
+    /// async workers (RC-120-28).
+    async fn git_program(&self, settings: &GitSettings) -> Option<PathBuf> {
         if let Some(program) = &settings.program {
             return Some(program.clone());
         }
-        let found = self
-            .inner
-            .git
-            .program
-            .get_or_init(run::search_system)
-            .clone();
+        let cell = &self.inner.git.program;
+        let found = match cell.get() {
+            Some(found) => found.clone(),
+            // A search that did not finish is not kept: the next folder searches again.
+            None => match tokio::task::spawn_blocking(run::search_system)
+                .await
+                .log_panic("engine.git_search")
+            {
+                Ok(searched) => cell.get_or_init(|| searched).clone(),
+                Err(_) => None,
+            },
+        };
         if found.is_none() {
             tracing::info!("no git program on the PATH; the file lists show no git marks");
         }

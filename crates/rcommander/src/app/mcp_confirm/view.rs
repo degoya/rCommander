@@ -232,7 +232,8 @@ fn panel_line(question: &McpQuestion) -> String {
     format!("{folder} {entries}")
 }
 
-fn class_title(class: CommandClass) -> &'static str {
+/// A tool class's name, as the question and the settings' MCP page name it.
+pub(in crate::app) fn class_title(class: CommandClass) -> &'static str {
     match class {
         CommandClass::Read => t!("settings.mcp.class.read"),
         CommandClass::Write => t!("settings.mcp.class.write"),

@@ -60,6 +60,7 @@ impl Db {
     /// # Errors
     ///
     /// The read fails.
+    #[cfg(test)]
     pub async fn jump_users(&self, id: ConnectionId) -> TreeResult<Vec<String>> {
         let mut reader = self.readers().acquire().await?;
         users(&mut reader, id).await

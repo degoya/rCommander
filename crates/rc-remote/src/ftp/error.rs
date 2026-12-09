@@ -90,10 +90,7 @@ impl FtpError {
     /// The session failure inside a `VfsError` a reconnecting `Vfs` call returned.
     #[must_use]
     pub fn from_vfs(error: &VfsError) -> Option<&Self> {
-        match error {
-            VfsError::Io { source, .. } => source.get_ref()?.downcast_ref::<Self>(),
-            _ => None,
-        }
+        error.io_inner()
     }
 
     /// Wraps the failure for a `Vfs` call on `path`.

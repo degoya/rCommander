@@ -2,12 +2,13 @@
 //! duplicate's answer does to the tree.
 
 use rc_engine::{
-    Chord, Connection, ConnectionId, ConnectionTree, Outcome, SettingValue, TreeItem,
+    Connection, ConnectionId, ConnectionTree, Outcome, SettingValue, TreeItem,
     settings::CONNECTIONS_FOCUS_LIST_KEY,
 };
 use serde_json::{Value, json};
 
 use crate::app::connections::{ConnectionManager, Focus, NameFor, Pending, tree::TreeState};
+use crate::app::harness::chord;
 
 /// A connection as the engine answers it, through serde as `tree_tests.rs` builds them.
 fn connection(id: i64, folder: Option<i64>, name: &str) -> Value {
@@ -45,10 +46,6 @@ fn fixture(last_used: Option<i64>) -> ConnectionManager {
         focus: Focus::Tree,
         ..ConnectionManager::default()
     }
-}
-
-fn chord(text: &str) -> Chord {
-    text.parse().expect("chord")
 }
 
 #[test]

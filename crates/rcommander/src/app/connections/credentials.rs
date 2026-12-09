@@ -13,7 +13,6 @@ use super::{
     jobs::Then,
     keys::focus_id,
     run,
-    vault::{AfterVault, Ask},
 };
 use crate::{
     app::Effect,
@@ -45,29 +44,14 @@ impl ConnectionManager {
 
     /// Saves a credential's form; a secret to store waits for an open vault.
     pub(super) fn save_credential(&mut self) -> Vec<Effect> {
-        let Some(form) = self.form.as_mut() else {
+        let Some(plan) = self.checked(Form::credential_plan) else {
             return Vec::new();
         };
-        let plan = match form.credential_plan() {
-            Ok(plan) => plan,
-            Err(invalid) => {
-                form.errors = invalid
-                    .into_iter()
-                    .map(|(field, code)| (field, error_text(code)))
-                    .collect();
-                self.note = Some((t!("connections.invalid").to_owned(), true));
-                return Vec::new();
-            }
-        };
-        form.errors.clear();
-        if plan.stores_secrets()
-            && let Some(ask) = self.vault.and_then(Ask::for_state)
-        {
-            return self.ask_vault(ask, AfterVault::Save);
-        }
-        self.busy = true;
-        self.note = None;
-        vec![run(Then::CredentialSaved, Command::SaveCredential(plan))]
+        let secrets = plan.stores_secrets();
+        self.send_save(
+            secrets,
+            run(Then::CredentialSaved, Command::SaveCredential(plan)),
+        )
     }
 
     /// The answers about shared credentials: a renamed or moved one, a saved form, the setting.

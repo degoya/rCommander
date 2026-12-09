@@ -66,6 +66,7 @@ fn one_of_each_own() -> Vec<OpsError> {
         OpsError::TargetInTransfer { path: path() },
         OpsError::DeviceBusy,
         OpsError::ZoneNotKept { path: path() },
+        OpsError::AttributesNotKept { path: path() },
     ];
     for sample in &samples {
         match sample {
@@ -108,7 +109,8 @@ fn one_of_each_own() -> Vec<OpsError> {
             | OpsError::NotEnoughSpace { .. }
             | OpsError::TargetInTransfer { .. }
             | OpsError::DeviceBusy
-            | OpsError::ZoneNotKept { .. } => {}
+            | OpsError::ZoneNotKept { .. }
+            | OpsError::AttributesNotKept { .. } => {}
         }
     }
     samples

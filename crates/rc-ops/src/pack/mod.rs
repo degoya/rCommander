@@ -281,8 +281,7 @@ impl Runner {
                 continue;
             };
             if entry.kind != EntryKind::Dir {
-                self.progress.files_total += 1;
-                self.progress.bytes_total += entry.size;
+                self.progress.add_total(entry.size);
             }
             let rel = source
                 .path

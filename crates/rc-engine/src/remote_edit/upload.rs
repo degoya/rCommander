@@ -239,9 +239,14 @@ impl Engine {
         let Ok((again, session)) = outcome else {
             return false;
         };
-        let _ = tokio::task::spawn_blocking(move || folder::write_session(&dir, &session))
+        // As at the start (`open.rs`): without the new session file the upload stands, only the
+        // next start would offer the old baseline (RC-120-26).
+        let written = tokio::task::spawn_blocking(move || folder::write_session(&dir, &session))
             .await
             .log_panic("remote_edit.session");
+        if !matches!(written, Ok(Ok(()))) {
+            tracing::warn!("the session file of an uploaded server file was not written");
+        }
         self.announce_edit(id, RemoteEditChange::State);
         again
     }

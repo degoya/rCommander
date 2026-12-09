@@ -1,6 +1,7 @@
-use rc_engine::{Chord, Keymap};
+use rc_engine::Keymap;
 
 use super::*;
+use crate::app::harness::chord;
 use crate::app::palette::{entries, reach};
 
 fn menus() -> Vec<BarMenu> {
@@ -8,10 +9,6 @@ fn menus() -> Vec<BarMenu> {
         &Keymap::standard(),
         &entries(&Keymap::standard(), &reach::standard(), false),
     )
-}
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
 }
 
 fn index(menus: &[BarMenu], title: &str) -> usize {

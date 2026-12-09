@@ -23,8 +23,11 @@
 #
 set -euo pipefail
 
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
 REPO="${RC_PUBLIC_REPO:-degoya/rCommander}"
-LOG_DIR="${RC_CI_LOG_DIR:-/tmp/claude-$(id -u)/ci}"
+LOG_DIR="$(rc_tmp_dir RC_CI_LOG_DIR ci)"
 PATTERN='FAIL|error(\[E[0-9]+\])?: |panicked|failures'
 CONTEXT=20
 
@@ -40,7 +43,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --repo) REPO="${2:?--repo needs owner/name}"; shift 2 ;;
         --job) job_id="${2:?--job needs a job id}"; shift 2 ;;
-        -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) rc_help_from_header "$0"; exit 0 ;;
         https://github.com/*/actions/runs/*)
             REPO="$(sed -E 's#^https://github.com/([^/]+/[^/]+)/.*#\1#' <<< "$1")"
             run_id="$(sed -E 's#.*/actions/runs/([0-9]+).*#\1#' <<< "$1")"

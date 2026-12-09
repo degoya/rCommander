@@ -19,6 +19,8 @@ set -euo pipefail
     echo "usage: scripts/update-schema-change.sh <tag> [<repository>]" >&2
     exit 2
 }
+# shellcheck source=lib/release-tag.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/release-tag.sh"
 TAG="$1"
 REPO="${2:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 MIGRATIONS="crates/rc-db/migrations"
@@ -32,27 +34,32 @@ changed() {
 git -C "$REPO" rev-parse --verify --quiet "$TAG^{commit}" > /dev/null \
     || changed "$TAG is no commit here"
 
+# The release tags (`v` and lib/release-tag.sh's forms) among the lines of stdin.
+release_tags() {
+    local tag
+    while read -r tag; do
+        if [[ "$tag" == v* ]] && rc_release_version "${tag#v}"; then echo "$tag"; fi
+    done
+}
+
 # The release before $TAG on its channel, by SemVer precedence of the tag names; for an untagged
 # commit-ish, the channel of the version given as RC_SCHEMA_VERSION.
-previous="$(git -C "$REPO" tag --list 'v*' | python3 -c '
-import re, sys
-pattern = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
+target="${RC_SCHEMA_VERSION:-$TAG}"
+previous=""
+if [[ -n "$(release_tags <<< "$target")" ]]; then
+    previous="$(git -C "$REPO" tag --list 'v*' | release_tags | python3 -c '
+import sys
 def key(tag):
-    major, minor, patch, beta = pattern.match(tag).groups()
-    return (int(major), int(minor), int(patch), 1 if beta is None else 0, int(beta or 0))
+    core, _, beta = tag[1:].partition("-beta.")
+    major, minor, patch = core.split(".")
+    return (int(major), int(minor), int(patch), 0 if beta else 1, int(beta or 0))
 tag = sys.argv[1]
-if not pattern.match(tag):
-    sys.exit(0)
 beta = "-beta." in tag
-earlier = [
-    line.strip() for line in sys.stdin
-    if pattern.match(line.strip())
-    and ("-beta." in line) == beta
-    and key(line.strip()) < key(tag)
-]
+earlier = [line.strip() for line in sys.stdin if ("-beta." in line) == beta and key(line.strip()) < key(tag)]
 if earlier:
     print(max(earlier, key=key))
-' "${RC_SCHEMA_VERSION:-$TAG}")" || changed "the tags could not be read"
+' "$target")" || changed "the tags could not be read"
+fi
 [[ -n "$previous" ]] || changed "no release before $TAG on its channel"
 
 if git -C "$REPO" diff --quiet "$previous" "$TAG" -- "$MIGRATIONS"; then

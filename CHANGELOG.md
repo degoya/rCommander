@@ -5,6 +5,189 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Revoke a plugin's signing key or withdraw a version on the Plugins page** (RC-120-25):
+  "Revoke key..." for a key the person confirmed and "Withdraw version..." for the version that
+  runs, each after a question on the page (Enter answers, Escape cancels); engine commands
+  `plugins.revoke_key` (by fingerprint, `plugin_key_not_found` for an unknown one) and
+  `plugins.revoke_digest` (an installed version, by its content digest, with an optional
+  reason), both `GuiOnly` and omitted from MCP. The state file follows at once and
+  `PluginsChanged` unloads the plugin; it stays listed with `plugin_key_revoked` or
+  `plugin_digest_revoked`, does not load after a restart, and a revoked key is not trusted again
+  by a later install. `plugins.list` names a confirmed key (`key_confirmed`).
+
+### Changed
+
+- **Every dialog window as large as its content, at most the screen** (RC-120-23): a window
+  that is a form alone (copy, new folder, delete, properties, quick connect, pack, ...) takes its
+  content's height at each opening and whenever it changes, its body in a scrolling area; a
+  window with a list and a form (settings, connections, workspaces, own commands, associations,
+  button bars) opens at its first height each time and grows until the form no longer scrolls
+  (`theme::form_area`), the list taking the rest; on Windows a fitted window stays on its
+  monitor's work area (`platform::dialog_window::keep_on_screen`).
+- **The bundled plugins' scaffold from one crate, `crates/rc-plugin-kit`** (RC-120-29): the
+  viewer world's shapes (`types`), the windowed line reader, the line index (generic over the
+  lexer state), the UTF-8 text writer and, behind `test-support`, the tests' source and sink -
+  until now byte-identical copies in up to 25 plugins. MIT, builds for wasm32; 24 plugins take
+  their types from it, 10 the reader, 16 the line index, 3 the writer, 15 the test support;
+  copies that differ stay in their plugin. The WIT glue around each plugin's binding - the handle
+  over a source, the sink, the open document and the conversions to and from the WIT twins - is
+  one macro, `viewer_guest!`, in 24 plugins (the diff viewer keeps its own `Source` and glue);
+  their `src/guest.rs` keeps `generate!` and the `Guest` impl. The SDK templates keep their own
+  types; `scripts/check-sdk-templates.sh` refuses a template that names the crate or carries a
+  shape it lacks. No plugin changes its behaviour.
+
+- **Bash guard and preflight close the audit's gaps** (RC-120-35): the guard reads past shell
+  keywords (`if ...; then cargo build`, `do`, `{`, `!`, `function`), refuses bare `cargo rustc`,
+  `rustdoc`, `fix`, `install`, `fuzz`, `llvm-cov` and `miri` (their subcommands that compile
+  nothing and `cargo install --list` stay free) and any pipe after a test or check run, `tee` and
+  `less` included; `scripts/cargo.sh` keeps a leading `+toolchain` first (tested). The jq hooks
+  refuse with exit 2 when jq is missing instead of passing. The preflight lints the workflows
+  with `actionlint` (pinned 1.7.12; a skip without it, a failure under `--full`), shellchecks the
+  shipped `crates/rc-term/src/integration/bash.sh`, and its migration pins
+  (`scripts/migration-pin.sh --check`) also hold every pin line of `development` unchanged, so a
+  migration changed together with its pin fails.
+- **Cheaper sorts, MCP answers and list views** (RC-120-28, audit 0.36): `panel.sort` copies
+  and sorts a listing of 10 000 entries or more in `spawn_blocking`, and a sort chosen while a
+  listing ran is applied before the state lock; the update hand-over's disk probes and the git
+  `PATH` search leave the async workers. The MCP mask takes one snapshot of the known secrets
+  per answer (`Engine::secret_scrubber`, copy-on-write) instead of a lock per string and masks
+  each key once; the audit log holds the call's arguments itself and copies them only for a
+  call that runs and is logged - masking stays the last step, before the cut. A text that fits
+  its column allocates nothing (`theme::ellipsis`), the theme editor's looks are no longer kept
+  with every look (`themes::preview_look`), and the queue window lays down lanes and row heights
+  with its entries. `scripts/perf.sh --cases` measures folder changes in a git tree against one
+  settings read (whether settings want a cache) and `list_dir` over MCP; the numbers are open.
+
+- **Less public surface: test-only and file-local items lowered** (RC-120-34): `rc-engine`'s
+  `can_redo`, `tree_chain` and `unsaved_remote_edits`, `rc-db`'s `jump_users` and `rc-cert`'s
+  `peek_tag` exist in test builds only; ten crate-root re-exports of `rc-engine` without an
+  outside user are gone and its `sessions` and `session_lock` modules are private; twelve
+  constants of `rc-remote` and `rc-vfs` and `rc-term`'s `default_env`, which only their own file
+  reads, are private.
+  `rc-vault` no longer depends on `tracing`, `rc-plugin-host` drops the unused feature
+  `dev-plugin-key` (the development key stays a root in debug builds only), and the Office
+  plugin's tests take the workspace's `zip`. No behaviour changes.
+
+- **Duplicates in rc-db and rc-plugin-host gone, coupled limits defined once** (RC-120-32): the
+  hotlist and the Start menu share one tree store (`rc-db` `tree.rs`: cycle and depth checks,
+  move, delete; the hotlist's level queries now use their index), column sets and workspaces one
+  reorder, the connection tree one name check, login scripts and inventory sources one secret
+  slot (`seal_into_row`, the associated data unchanged); every plugin world runs its calls
+  through one wrapper (`rc-plugin-host` `calls.rs`: suspension, record, wall clock). Seven
+  coupled limits come from the lower crate, `rc_vfs` exports the archive time helpers and the
+  Windows build number. No migration, no behaviour change.
+
+- **GUI helpers instead of copies, second pass** (RC-120-31): the associations', own commands',
+  workspaces' and button bars' windows draw their frame - list and form 2:3, the note in the row
+  of buttons - with `theme::layout`'s editor frame, and the forms their lines, indented lines,
+  choices and small buttons with its form helpers; one `field_walk::KeyAction` drives the keys of
+  those windows and the symbol picker, one `list_window::step_among` their cursor and the host
+  keys'; saving a connection or a credential, the MCP class's title, the bars' small text and
+  tooltip, the settings' swatch and the palette's sort are each one. The tests share one `chord`
+  and one `Entry` fixture (`app::harness`), and the i18n test also finds an `error.*` text whose
+  code is gone. Nothing changes on screen.
+
+- **A faster `scripts/check.sh --full`** (RC-120-36): the fuzz stage is `fuzz-check`
+  (`scripts/fuzz.sh --check`, `cargo fuzz check` with a run's flags - no release build,
+  sanitizer or links; the full build stays the nightly run's); the preflight runs as a lane beside
+  clippy and the tests, and `RC_CHECK_WINDOWS=parallel` runs the Windows lane beside the tests
+  while `RC_MIN_FREE_MB` is available (default `serial`); one summary in the stages' order with
+  the wall time and the lowest `MemAvailable` (`scripts/lib/stages.sh`). rc-mcp's seven and
+  rc-db's two integration test binaries are one each (`tests/mcp/`, `tests/db/`), every test
+  kept. `scripts/nightly.sh` runs the 22 ignored tests a machine can run alone (the plugins'
+  100 MiB documents, rc-ops' 7-Zip and GNU tar round trips where both are installed) in
+  `release-test`; `scripts/coverage.sh` removes `target/llvm-cov-target` after its report; the
+  release's Linux package takes the plugins the Windows package built.
+
+- **One version rule, the scripts' repeated logic in `scripts/lib/`** (RC-120-38): `X.Y.Z` or
+  `X.Y.Z-beta.N` (`lib/release-tag.sh`) is the only version form everywhere - `set-version.sh`,
+  which took any suffix, the packaging and release scripts, which took three different ones, and
+  the workflows `package-channels.yml` and `packages-repo.yml` through the new
+  `scripts/release-channels.sh tags [--stable]`; test `scripts/tests/release-tag.sh` runs a
+  pre-release against every caller. `lib/common.sh` holds the `--help` from the header, the log
+  directory (`rc_log_dir`), the main checkout and the wiki seen from a worktree; `RC_WIKI` is the
+  one name of the wiki checkout (`RC_WIKI_DIR` an alias until 0.38). `lib/page_io.py` and
+  `lib/public_exclude.py` end the generators' and the export guards' copies. `scripts/README.md`
+  names the missing options and tests, `AGENTS.md` the `release` skill, the `wave` skill points
+  to `AGENTS.md` for the lock rules, `docs/plugins.md` marks rDownloader's plugin bump and
+  release-notes scripts as not taken.
+
+- **Fewer round trips per file on servers and in archives** (RC-120-27): an SFTP read opens
+  beside its look at the path instead of after it; a copied file's time and rights go in one
+  `SETSTAT` without a look first (`Vfs::set_mtime_and_attributes`); a permanent delete on SFTP
+  and a server folder's removal take a folder's files 16 at once, failures and counts in the
+  order of one at a time; an unpacking looks at each target once; an unpacking and the archive
+  search hold the archive file's look for a second (`ArchiveFs::holding_stamp`); an archive
+  stream is read 256 KiB at a time, zstd buffered once; a local open is one hop into the
+  blocking pool. `scripts/perf.sh --sftp` measures 10 000 small files to and from the SFTP
+  container and their delete; the SFTP testkit counts its requests (`SftpRequests`).
+
+- **CI: tokens and secrets held tighter, duplicate jobs merged** (RC-120-37): every checkout of
+  the workflows drops its token (`persist-credentials: false`) but the Homebrew tap's and the
+  Scoop bucket's, whose deploy key pushes; the release's gates get `HAS_KEY`
+  (`secrets.X != ''`) instead of the secret. `.github/workflows/package.yml` is the one package
+  job, called by `ci.yml` and `release.yml`; the Homebrew, Scoop and winget channels are one
+  matrix job. `scripts/check.sh --stage <name>` runs one stage, and `ci.yml` runs clippy, the
+  tests and wasm32's clippy through it. `live.yml`'s SFTP suite no longer restores the test
+  profile's cache, Dependabot proposes the SFTP server image's updates, the fuzz schedule's
+  comment names its real day, and `scripts/tests/workflows.sh` holds the rules.
+
+- **Duplicates in the engine and the I/O crates gone** (RC-120-33): `rc_vfs::Entry::new(name,
+  kind)` with every other field empty replaces the nine-field literal at 42 places, a caller
+  setting only what differs; `VfsError::io_inner` finds a backend's own failure, which
+  `FtpError::from_vfs` and `SftpError::from_vfs` share, and the FTP and SFTP tree removal reads
+  one listing; `rc-ops` reads to the end in one `Runner::read_all` (read-back, resumed prefix,
+  archive test). In `rc-engine` one `plugin_base_options` gives every plugin its log, health and
+  settings, one `text` module holds the name and field rules, `unquote`, `own_name` and the
+  Win32 `wide` buffer, `stored_rows` the column sets' and workspaces' name-taken error and
+  unreadable-row warning; the archive jobs share their prelude, four commands one read of
+  directory and cursor, the server tests `test_support::connection_with_password`. No behaviour
+  changes.
+
+### Fixed
+- **Review before 0.37.0** (RC-120-24, RC-120-25, RC-120-27, RC-120-28): an MCP guard refuses a
+  file on a share no mapped drive reaches (`network_path`) instead of reading it unjudged - it
+  never opens such a share, so it could not tell a copy of the database there by its content; a
+  code run's audit row masks its program and input before cutting them; the revoke and withdraw
+  texts say that a document already open keeps its session; a retry in an SFTP delete batch
+  removes the batch's later files again instead of reporting their old errors; a refused change
+  of rights is no longer hidden behind an SFTP time outside 1970 to 2106.
+
+- **Audit 0.36: archives, sizes from the wire, silent failures** (RC-120-26): a 7z whose start
+  header states a next header over the decoder memory limit is `archive_damaged` before a byte
+  of it is read (fixture and fuzz seed `header-size.7z`); sums of sizes a backend or server
+  states saturate (walk, folder sizes, unpack and pack totals, done counts); `login_scripts()`
+  reads one snapshot; update and plugin signatures are checked with `verify_strict`; a time or
+  rights the target refuses is listed once per job as `attributes_not_kept` (an unsupported one
+  not), and a job whose only failures are such notes names them in the status line instead of
+  "files failed"; a database error is no longer taken for a missing connection of a workspace;
+  the session file not written after a remote-edit upload, and an SFTP upload's refused rights,
+  warn; the Themes tab says when the stored WSL themes do not read before a pick replaces them.
+
+- **Tighter limits for agents** (RC-120-24): `settings_set` over MCP refuses
+  `terminal.osc52_copy`, `terminal.osc52_remote` and `terminal.paste_image` (the window still
+  switches them); MCP's early look at a connection's endpoint sees a new jump host
+  (`rc_db::moves_endpoint`); the write guard reads `rc_update::install::GUARDED_NAMES`; the UNC
+  gate judges entry names too (`names`, `new_names`, `entries`, `file_name`, `target_name`) and
+  a contract test holds every text argument of every tool to a path, a name or a reasoned
+  exception; the guards never open a path on another machine to resolve it (a name built from a
+  mask or a `.crc` file reached Windows' sign-in to that server before the command refused it);
+  an own command's placeholders and an association's `%T` read only the pinned folders
+  (`panel_changed`); `files_set_attributes` without paths judges the selection it takes; the
+  settings exchange and Total Commander's import keep the hotlist's 8 KiB place limit; the three
+  connection imports share one step (`Engine::import_group`); an unreadable stored hotlist place
+  is logged (RC-120-26).
+
+- **One keyboard for every drawn menu, the arrows wrap at the end** (RC-120-30): the file list's
+  context menu, the drive menu and a drive's context menu, a bar's menus, the queue's menu, a
+  theme's menu, the connection tree's menu and the tabs' popups share `app/popup.rs` (`Menu`,
+  `card`, `layer`): Down on the last entry goes to the first and Up on the first to the last, as
+  in Total Commander, past greyed-out entries and headings; a right click beside any of them
+  closes it (the tabs' popups did not). The rule is in `docs/design.md` (Keyboard first).
+  `theme::bounds::of` replaces two identical widget operations.
+
 ## [0.36.0] - 2026-12-09
 
 ### Changed

@@ -6,6 +6,9 @@ use iced::Size;
 
 use super::questions::Question;
 
+/// The lowest a window that fits its content can be made (RC-120-15, RC-120-23).
+pub const FITTED_MIN_HEIGHT: f32 = 120.0;
+
 /// A dialog that opens in a window of its own (RC-080-15): the settings, the queue when
 /// `queue.window_own` is on (RC-010-14), and while `appearance.dialog_windows` is on the large
 /// dialogs - the connection manager, find files, multi-rename, compare/synchronize (the diff
@@ -189,11 +192,42 @@ impl DialogWindow {
         )
     }
 
-    /// Whether its height follows its content, as a small card's does (RC-120-15): a new folder
-    /// or text file and a delete - a prompt, a field or a line, the buttons. Its window is fitted
-    /// at each opening and whenever the content grows or shrinks (an error line, a wrap).
+    /// Whether its height follows its content, as a small card's does (RC-120-15): a form with
+    /// no list - a new folder or text file, a delete, a copy, a question of the queue, the
+    /// properties, a quick connection, a network drive, packing or unpacking, a checksum form,
+    /// "Run command" (RC-120-23). Its window is fitted at each opening and whenever the content
+    /// grows or shrinks (an error line, a wrap), at most the screen, where the form scrolls.
     pub fn fits_content(self) -> bool {
-        matches!(self, Self::NewItem | Self::Delete)
+        matches!(
+            self,
+            Self::NewItem
+                | Self::Delete
+                | Self::Transfer
+                | Self::Conflict
+                | Self::JobError
+                | Self::Progress
+                | Self::Properties
+                | Self::QuickConnect
+                | Self::Network
+                | Self::Archive
+                | Self::ChecksumForm
+                | Self::SshExec
+        )
+    }
+
+    /// Whether it has a list and a form beside it whose area tells its heights
+    /// (`theme::form_area`, RC-120-23): the window opens at its first height each time and grows
+    /// until the form does not scroll; the list takes what is left and scrolls.
+    pub fn has_form(self) -> bool {
+        matches!(
+            self,
+            Self::Settings
+                | Self::Connections
+                | Self::Workspaces
+                | Self::Commands
+                | Self::Associations
+                | Self::ButtonBar
+        )
     }
 
     /// Whether it is a job's question, the window on top of the file operations' others.
@@ -286,8 +320,19 @@ impl DialogWindow {
         }
     }
 
-    /// The smallest it can be made: its pages and its buttons still fit.
+    /// The smallest it can be made: its pages and its buttons still fit; one that fits its content
+    /// is as low as [`FITTED_MIN_HEIGHT`], so fitting never ends at it - its form scrolls below
+    /// its content's height (RC-120-23).
     pub fn min_size(self) -> Size {
+        let size = self.listed_min_size();
+        if self.fits_content() {
+            Size::new(size.width, FITTED_MIN_HEIGHT)
+        } else {
+            size
+        }
+    }
+
+    fn listed_min_size(self) -> Size {
         match self {
             Self::Settings => Size::new(640.0, 440.0),
             Self::Queue => Size::new(640.0, 320.0),

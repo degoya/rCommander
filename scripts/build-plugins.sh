@@ -44,6 +44,8 @@ set -euo pipefail
 KEY="${RC_PLUGIN_KEY:-$HOME/.config/rcommander/rcommander-plugin.key}"
 TARGET="wasm32-unknown-unknown"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 # shellcheck source=lib/jobs.sh
 source "$ROOT/scripts/lib/jobs.sh"
 # shellcheck source=lib/tool-versions.sh
@@ -70,7 +72,7 @@ for argument in "$@"; do
         --list) list_only=1 ;;
         --build-only) sign=0 ;;
         --sign-only) build=0 ;;
-        -h | --help) sed -n '2,/^set -euo/p' "$ROOT/scripts/build-plugins.sh" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) rc_help_from_header "$ROOT/scripts/build-plugins.sh"; exit 0 ;;
         -*) usage ;;
         *) selected+=("$argument") ;;
     esac

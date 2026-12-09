@@ -5672,6 +5672,7 @@ dependencies = [
  "blake3",
  "bzip2",
  "flate2",
+ "futures-util",
  "jiff",
  "lzma-rust2",
  "rc-checksum",
@@ -5707,6 +5708,7 @@ dependencies = [
 name = "rc-plugin-batch-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5715,6 +5717,7 @@ dependencies = [
 name = "rc-plugin-c-family-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5723,6 +5726,7 @@ dependencies = [
 name = "rc-plugin-config-viewer"
 version = "0.3.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5731,6 +5735,7 @@ dependencies = [
 name = "rc-plugin-csv-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5739,6 +5744,7 @@ dependencies = [
 name = "rc-plugin-diff-viewer"
 version = "0.1.5"
 dependencies = [
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5746,6 +5752,7 @@ dependencies = [
 name = "rc-plugin-dockerfile-viewer"
 version = "0.1.3"
 dependencies = [
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5753,6 +5760,7 @@ dependencies = [
 name = "rc-plugin-hcl-viewer"
 version = "0.1.1"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5797,14 +5805,23 @@ dependencies = [
 name = "rc-plugin-json-viewer"
 version = "0.3.3"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
+]
+
+[[package]]
+name = "rc-plugin-kit"
+version = "0.36.0"
+dependencies = [
+ "rc-plugin-text",
 ]
 
 [[package]]
 name = "rc-plugin-log-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5813,6 +5830,7 @@ dependencies = [
 name = "rc-plugin-make-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5821,6 +5839,7 @@ dependencies = [
 name = "rc-plugin-markup-viewer"
 version = "0.2.0"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5831,6 +5850,7 @@ version = "0.1.1"
 dependencies = [
  "kamadak-exif",
  "lofty",
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5840,6 +5860,7 @@ version = "0.1.1"
 dependencies = [
  "flate2",
  "quick-xml 0.42.0",
+ "rc-plugin-kit",
  "wit-bindgen",
  "zip",
 ]
@@ -5849,6 +5870,7 @@ name = "rc-plugin-pdf-viewer"
 version = "0.1.1"
 dependencies = [
  "hayro-interpret",
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5856,6 +5878,7 @@ dependencies = [
 name = "rc-plugin-powershell-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5864,6 +5887,7 @@ dependencies = [
 name = "rc-plugin-python-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5872,6 +5896,7 @@ dependencies = [
 name = "rc-plugin-schema-viewer"
 version = "0.1.1"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5880,6 +5905,7 @@ dependencies = [
 name = "rc-plugin-script-viewer"
 version = "0.1.1"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5888,6 +5914,7 @@ dependencies = [
 name = "rc-plugin-server-config-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5896,6 +5923,7 @@ dependencies = [
 name = "rc-plugin-shell-viewer"
 version = "0.2.3"
 dependencies = [
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5903,6 +5931,7 @@ dependencies = [
 name = "rc-plugin-sql-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5915,6 +5944,7 @@ dependencies = [
  "filtra",
  "flate2",
  "kurbo 0.13.1",
+ "rc-plugin-kit",
  "rc-plugin-xml-viewer",
  "resvg",
  "roxmltree",
@@ -5940,6 +5970,7 @@ dependencies = [
 name = "rc-plugin-web-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5947,6 +5978,7 @@ dependencies = [
 name = "rc-plugin-xml-viewer"
 version = "0.1.5"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5955,6 +5987,7 @@ dependencies = [
 name = "rc-plugin-yaml-viewer"
 version = "0.1.5"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -6118,7 +6151,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
  "zeroize",
 ]
 

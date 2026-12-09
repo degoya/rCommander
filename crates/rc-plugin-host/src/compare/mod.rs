@@ -6,11 +6,7 @@
 //! version, one fresh store per call. The two files are the call's sources and nothing else; the
 //! plugin writes nothing and reaches nothing. What it answers is checked by `validate.rs`.
 
-use std::{
-    future::Future,
-    sync::{Arc, atomic::AtomicBool},
-    time::Duration,
-};
+use std::sync::{Arc, atomic::AtomicBool};
 
 use rc_plugin_api::compare::{CompareState, Comparison};
 use rc_plugin_types::{Failure, FailureKind};
@@ -18,12 +14,13 @@ use wasmtime::{Store, component::InstancePre, component::Linker};
 
 use crate::{
     ExecutionLog, MatchSection, PluginHealth, PluginIdentity,
+    calls::Calls,
     failure::{self, codes},
     link::link_compare,
     manifest::{PluginManifest, PluginType, resolve_settings, validate_manifest},
     runtime::{PluginStoreState, SandboxEngine, settings_granted},
     streams::SourceReader,
-    viewer::{Ended, WALL_CLOCK_FACTOR, bounded, infallible, settle},
+    viewer::{Ended, bounded, infallible, settle},
 };
 
 mod guest;
@@ -50,14 +47,11 @@ pub struct ComparePlugin {
 }
 
 struct Shared {
-    identity: PluginIdentity,
+    calls: Calls,
     matching: MatchSection,
-    sandbox: SandboxEngine,
     pre: InstancePre<PluginStoreState>,
     indices: CompareIndices,
     settings: Vec<(String, String)>,
-    log: Arc<ExecutionLog>,
-    health: Arc<PluginHealth>,
 }
 
 impl ComparePlugin {
@@ -99,37 +93,44 @@ impl ComparePlugin {
         })?;
         Ok(Self {
             shared: Arc::new(Shared {
-                identity: PluginIdentity {
-                    id: manifest.id.clone(),
-                    name: manifest.name.clone(),
-                    version: manifest.version.clone(),
-                    plugin_type: "compare",
+                calls: Calls {
+                    identity: PluginIdentity {
+                        id: manifest.id.clone(),
+                        name: manifest.name.clone(),
+                        version: manifest.version.clone(),
+                        plugin_type: "compare",
+                    },
+                    sandbox,
+                    log: options.log,
+                    health: options.health,
                 },
                 matching: manifest.matching.clone(),
-                sandbox,
                 pre,
                 indices,
                 settings: resolve_settings(&manifest.settings, &options.settings),
-                log: options.log,
-                health: options.health,
             }),
         })
     }
 
+    /// The plugin as its calls see it.
+    fn calls(&self) -> &Calls {
+        &self.shared.calls
+    }
+
     #[must_use]
     pub fn identity(&self) -> &PluginIdentity {
-        &self.shared.identity
+        &self.shared.calls.identity
     }
 
     /// The failure count and suspension; the person's Resume is [`PluginHealth::resume`].
     #[must_use]
     pub fn health(&self) -> &Arc<PluginHealth> {
-        &self.shared.health
+        &self.shared.calls.health
     }
 
     #[must_use]
     pub fn execution_log(&self) -> &Arc<ExecutionLog> {
-        &self.shared.log
+        &self.shared.calls.log
     }
 
     /// Whether the plugin compares a file named `file_name` of `size` bytes: its `[match]`
@@ -141,12 +142,13 @@ impl ComparePlugin {
 
     /// Whether it compares now: a paid plugin without a valid licence answers `unlicensed`.
     pub async fn status(&self) -> Result<CompareState, Failure> {
-        self.recorded("status", async {
-            let (mut store, guest, _) = self.enter("status", Vec::new()).await?;
-            let ended = bounded(self.wall_clock(), guest.call_status(&mut store)).await;
-            settle(infallible(ended), false, &mut false).map(validate::state)
-        })
-        .await
+        self.calls()
+            .recorded("status", async {
+                let (mut store, guest, _) = self.enter("status", Vec::new()).await?;
+                let ended = bounded(self.calls().wall_clock(), guest.call_status(&mut store)).await;
+                settle(infallible(ended), false, &mut false).map(validate::state)
+            })
+            .await
     }
 
     /// The changes from `a` (the old, left file) to `b` (the new, right one), checked: at most
@@ -159,23 +161,23 @@ impl ComparePlugin {
         b: Arc<dyn SourceReader>,
         cancel: Arc<AtomicBool>,
     ) -> Result<Comparison, Failure> {
-        self.recorded("compare", async {
-            let (mut store, guest, handles) = self
-                .enter_cancellable("compare", vec![a, b], cancel)
-                .await?;
-            let [a, b] = handles[..] else {
-                return Err(failure::host_failed("two sources were not offered"));
-            };
-            let ended = bounded(self.wall_clock(), guest.call_compare(&mut store, a, b)).await;
-            let cancelled = store.data().cancelled();
-            validate::comparison(settle(ended, cancelled, &mut false)?)
-        })
-        .await
-    }
-
-    /// The longest the caller waits for one call.
-    fn wall_clock(&self) -> Duration {
-        self.shared.sandbox.timeout() * WALL_CLOCK_FACTOR
+        self.calls()
+            .recorded("compare", async {
+                let (mut store, guest, handles) = self
+                    .enter_cancellable("compare", vec![a, b], cancel)
+                    .await?;
+                let [a, b] = handles[..] else {
+                    return Err(failure::host_failed("two sources were not offered"));
+                };
+                let ended = bounded(
+                    self.calls().wall_clock(),
+                    guest.call_compare(&mut store, a, b),
+                )
+                .await;
+                let cancelled = store.data().cancelled();
+                validate::comparison(settle(ended, cancelled, &mut false)?)
+            })
+            .await
     }
 
     async fn enter(
@@ -197,11 +199,17 @@ impl ComparePlugin {
     ) -> Result<(Store<PluginStoreState>, CompareGuest, Vec<u32>), Failure> {
         let shared = &self.shared;
         let mut store = shared
+            .calls
             .sandbox
-            .create_store(&shared.identity.id, &shared.identity.version, cancel)
+            .create_store(
+                &shared.calls.identity.id,
+                &shared.calls.identity.version,
+                cancel,
+            )
             .map_err(failure::host_failed)?;
         store.data_mut().settings = shared.settings.clone();
         shared
+            .calls
             .sandbox
             .begin_call(&mut store, operation)
             .map_err(failure::host_failed)?;
@@ -213,35 +221,11 @@ impl ComparePlugin {
             let instance = shared.pre.instantiate_async(&mut store).await?;
             shared.indices.load(&mut store, &instance)
         };
-        match bounded(self.wall_clock(), instantiated).await {
+        match bounded(self.calls().wall_clock(), instantiated).await {
             Ended::Returned(guest) => Ok((store, guest, handles)),
             Ended::Trapped(error) => Err(failure::stopped(Some(&error), store.data().cancelled())),
             Ended::OverTime => Err(failure::stopped(None, store.data().cancelled())),
         }
-    }
-
-    /// Runs one call unless the plugin is suspended, files its record and counts a malfunction
-    /// towards suspension, as an inventory's calls are.
-    async fn recorded<T>(
-        &self,
-        operation: &'static str,
-        call: impl Future<Output = Result<T, Failure>>,
-    ) -> Result<T, Failure> {
-        let shared = &self.shared;
-        shared.health.check()?;
-        let _running = shared.health.enter(shared.sandbox.max_concurrent()).await;
-        let invocation = shared.log.begin(operation);
-        let result = call.await;
-        let outcome = shared.log.finish(&shared.identity, invocation, &result);
-        if outcome.counts_as_failure() && shared.health.record_failure() {
-            tracing::warn!(
-                code = "plugin_suspended",
-                plugin_id = shared.identity.id.as_str(),
-                plugin_version = shared.identity.version.as_str(),
-                "a plugin failed repeatedly and is suspended until it is resumed"
-            );
-        }
-        result
     }
 }
 

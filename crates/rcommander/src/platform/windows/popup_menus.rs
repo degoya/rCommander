@@ -15,14 +15,12 @@ use std::{ptr, sync::OnceLock};
 use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
-use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};
 
 use crate::platform::{
     menu_bar::BarPaint,
-    popup_menus::{build_number, mode, supported},
+    popup_menus::{mode, supported},
 };
 
-const CURRENT_VERSION: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 const SET_PREFERRED_APP_MODE: usize = 135;
 const FLUSH_MENU_THEMES: usize = 136;
 
@@ -59,7 +57,7 @@ pub fn follow(dark: bool) {
 }
 
 fn load() -> Option<Uxtheme> {
-    if !supported(windows_build()) {
+    if !supported(rc_vfs::windows_build()) {
         return None;
     }
     let name: Vec<u16> = "uxtheme.dll".encode_utf16().chain([0]).collect();
@@ -91,14 +89,4 @@ fn load() -> Option<Uxtheme> {
             ),
         }
     })
-}
-
-/// The Windows build number, from the registry (`GetVersionEx` reports what the manifest
-/// allows, not the build).
-fn windows_build() -> Option<u32> {
-    let key = RegKey::predef(HKEY_LOCAL_MACHINE)
-        .open_subkey(CURRENT_VERSION)
-        .ok()?;
-    let text: String = key.get_value("CurrentBuildNumber").ok()?;
-    build_number(&text)
 }

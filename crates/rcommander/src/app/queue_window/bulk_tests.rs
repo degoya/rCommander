@@ -207,7 +207,7 @@ async fn the_menu_moves_the_selection_into_a_new_list_and_clears_every_list() {
     harness.send(Message::Queue(QueueMsg::RowMenu(two))).await;
     let menu = window(&harness).menu.as_ref().expect("the menu");
     let gather = menu
-        .items
+        .entries
         .iter()
         .position(|item| item.label == "Move to a new list...")
         .expect("offered");
@@ -238,6 +238,19 @@ async fn the_menu_moves_the_selection_into_a_new_list_and_clears_every_list() {
     assert!(harness.app.queue_window.is_some(), "and only the menu");
 
     harness.press("Shift+F10").await;
+    // The arrows wrap at the menu's end, past the entries that do not apply (RC-120-30).
+    let cursor = |harness: &Harness| window(harness).menu.as_ref().map(|menu| menu.cursor);
+    let menu = window(&harness).menu.clone().expect("open");
+    let (first, last) = (menu.first(), menu.last());
+    assert_eq!(cursor(&harness), first);
+    harness.press("ArrowUp").await;
+    assert_eq!(cursor(&harness), last, "Up on the first goes to the last");
+    harness.press("ArrowDown").await;
+    assert_eq!(
+        cursor(&harness),
+        first,
+        "Down on the last goes to the first"
+    );
     harness.press("End").await;
     harness.press("Enter").await;
     assert_eq!(

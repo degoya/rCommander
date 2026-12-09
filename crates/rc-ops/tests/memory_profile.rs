@@ -20,8 +20,8 @@ use std::{
 use async_trait::async_trait;
 use rc_ops::{Backend, EventSink, JobKind, JobOptions, JobSpec, JobState, Queue, QueueConfig};
 use rc_vfs::{
-    Attributes, BackendId, Capabilities, Entry, EntryKind, ReadStream, SetAttributes, Vfs,
-    VfsError, VfsPath, WriteMode, WriteStream,
+    BackendId, Capabilities, Entry, EntryKind, ReadStream, SetAttributes, Vfs, VfsError, VfsPath,
+    WriteMode, WriteStream,
 };
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
@@ -31,15 +31,9 @@ const LIMIT: u64 = 64 << 20;
 
 fn entry(name: &str, kind: EntryKind, size: u64) -> Entry {
     Entry {
-        name: name.to_owned(),
-        kind,
         size,
         modified: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000)),
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new(name.to_owned(), kind)
     }
 }
 

@@ -1,8 +1,5 @@
 use super::*;
-
-fn chord(text: &str) -> Chord {
-    text.parse().expect("a chord")
-}
+use crate::app::harness::chord;
 
 /// The message a key sends on `tab` at `focus` with nothing pending, if any.
 fn run(tab: Tab, focus: Focus, text: &str) -> Option<UcMsg> {

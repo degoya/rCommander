@@ -9,6 +9,9 @@ pub enum PluginAdminError {
     /// No installed plugin has this id.
     #[error("no installed plugin {id}")]
     NotFound { id: String },
+    /// No signing key a person confirmed has this fingerprint (`plugins.revoke_key`, RC-120-25).
+    #[error("no confirmed plugin signing key has the fingerprint {fingerprint}")]
+    KeyNotFound { fingerprint: String },
     /// The package is refused: tampered, unsigned, by a revoked key, withdrawn, asking for an
     /// import its manifest does not grant ... - the host's code ([`rc_plugin_host::REFUSAL_CODES`]).
     #[error("{reason}")]
@@ -34,6 +37,7 @@ impl PluginAdminError {
     pub const ALL_CODES: &[&str] = &[
         "plugins_unavailable",
         "plugin_not_found",
+        "plugin_key_not_found",
         "plugin_no_previous_version",
         "plugin_setting_refused",
         "plugin_folder_failed",
@@ -58,6 +62,7 @@ impl PluginAdminError {
         match self {
             Self::Unavailable => "plugins_unavailable",
             Self::NotFound { .. } => "plugin_not_found",
+            Self::KeyNotFound { .. } => "plugin_key_not_found",
             Self::Refused { code, .. } => code,
             Self::UntrustedKey { .. } => "plugin_key_untrusted",
             Self::NoPreviousVersion { .. } => "plugin_no_previous_version",

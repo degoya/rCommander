@@ -6,7 +6,9 @@ use std::{
 use rc_vfs::{Entry, LinkKind, LocalFs, MemoryFs, Vfs, VfsError, WriteMode};
 use tokio::io::AsyncWriteExt;
 
-use super::{Counted, DirUsage, UsageVisitor, dir_size, dir_size_without, dir_sizes, walk_usage};
+use super::{
+    Counted, DirUsage, UsageVisitor, count_file, dir_size, dir_size_without, dir_sizes, walk_usage,
+};
 
 async fn write(fs: &dyn Vfs, path: &Path, bytes: &[u8]) {
     let mut stream = fs
@@ -229,4 +231,34 @@ async fn a_hard_link_reaches_the_visitor_uncounted() {
     let counted = notes.files.iter().filter(|(_, counted)| counted.is_some());
     assert_eq!(counted.count(), 1);
     assert_eq!(notes.files.len(), 2);
+}
+
+/// RC-120-26: the sums of a count and over several starts saturate at sizes near `u64::MAX`.
+#[test]
+fn sums_near_the_top_saturate() {
+    let mut usage = DirUsage {
+        allocated: Some(0),
+        ..DirUsage::default()
+    };
+    let mut seen = std::collections::HashSet::new();
+    let details = rc_vfs::Details {
+        allocated: Some(u64::MAX - 1),
+        ..rc_vfs::Details::default()
+    };
+    for size in [u64::MAX - 1, 5] {
+        count_file(
+            &mut usage,
+            &rc_vfs::EntryKind::File,
+            size,
+            &details,
+            &mut seen,
+        );
+    }
+    assert_eq!(
+        (usage.bytes, usage.allocated, usage.files),
+        (u64::MAX, Some(u64::MAX), 2)
+    );
+    let mut total = usage;
+    total.add(&usage);
+    assert_eq!((total.bytes, total.allocated), (u64::MAX, Some(u64::MAX)));
 }

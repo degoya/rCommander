@@ -6,9 +6,11 @@
 #
 # Usage:
 #   scripts/check.sh --preflight   # compiles nothing: cargo fmt --check, bash -n, shellcheck
-#                                  # (at the pinned version), the script tests, gitleaks,
+#                                  # (at the pinned version), actionlint over the workflows
+#                                  # (likewise), the script tests, gitleaks,
 #                                  # git diff --check, the job layout, the file length,
-#                                  # cargo deny --offline check, the migration pins,
+#                                  # cargo deny --offline check, the migration pins
+#                                  # (migration-pin.sh --check: also against development),
 #                                  # set-version.sh --check, check-sdk-templates.sh and
 #                                  # the --check form of every generator in
 #                                  # scripts/lib/generators.sh (licences, MCP coverage,
@@ -23,43 +25,84 @@
 #                                  # all targets, then the libraries alone with the features
 #                                  # they ship with; in target/lanes/windows
 #   scripts/check.sh --full        # all three (also the default without a mode), then the
-#                                  # stage `fuzz-build`: scripts/fuzz.sh --build, the fuzz
-#                                  # targets of fuzz/ compiled on their pinned nightly and not
-#                                  # run (RC-110-33); a skip, named, on a machine without that
-#                                  # nightly or cargo-fuzz
+#                                  # stage `fuzz-check`: scripts/fuzz.sh --check, the fuzz
+#                                  # targets of fuzz/ type-checked on their pinned nightly, not
+#                                  # built or run (RC-110-33, RC-120-36; the build and the runs
+#                                  # are scripts/nightly.sh's); a skip, named, on a machine
+#                                  # without that nightly or cargo-fuzz
+#   scripts/check.sh --stage <name> # one stage of the modes above by its summary name (clippy,
+#                                  # tests, wasm32-clippy, fmt, actionlint, ...), its output on
+#                                  # the console as well as in its log; the lock only for a
+#                                  # compiling one. A skip is a failure here, an unknown name
+#                                  # exit 2. ci.yml runs clippy, tests and wasm32-clippy this
+#                                  # way, so the local gate and the CI run one command (RC-120-37)
+#
+# --full runs the preflight as a lane beside `clippy` and the tests (it needs neither the lock
+# nor much CPU), and with RC_CHECK_WINDOWS=parallel the Windows lane beside `tests` as well
+# (RC-120-36): it has a target directory of its own, but the memory of a second build. The lane
+# starts only while RC_MIN_FREE_MB (scripts/lib/lock.sh) is available, else it runs after the
+# tests as with the default, RC_CHECK_WINDOWS=serial. One summary either way, in the stages'
+# order, with the wall time and the lowest MemAvailable the run saw (scripts/lib/stages.sh).
 #
 # A green --full on a clean tree leaves a stamp, HEAD's commit in `$(git rev-parse --git-path
 # rc-check-full)` of that checkout (per worktree); `scripts/worktree.sh finish` warns when the
 # branch it merges has none for its tip. The tests run in nextest's profile NEXTEST_PROFILE
 # (nextest's own variable; the nightly run, scripts/nightly.sh, sets `ci`, .config/nextest.toml).
 #
-# A tool a preflight stage needs (shellcheck, gitleaks, cargo-deny) that is not installed, or a
-# ShellCheck other than the version scripts/lib/tool-versions.sh pins, is a visible skip under
+# A tool a preflight stage needs (shellcheck, actionlint, gitleaks, cargo-deny) that is not
+# installed, or a ShellCheck or actionlint other than the version scripts/lib/tool-versions.sh
+# pins, is a visible skip under
 # --preflight and a failure under --full, the gate. ~/.local/bin, where the pinned ShellCheck is
 # installed, is put on PATH here (rc_user_tools_path), whatever the caller's shell had.
 #
 # Logs: one directory per run, $RC_CHECK_LOGS/<time>-<pid>/ (default RC_CHECK_LOGS is
 # /tmp/claude-<uid>/check-<checkout>), one log per stage plus `failures` and `summary`.
-# Parallelism: scripts/lib/jobs.sh (RC_JOBS, RC_CLIPPY_JOBS, RC_TEST_THREADS). The compiling modes
-# take the build lock (scripts/lib/lock.sh) - never wrap this script in flock.
+# Parallelism: scripts/lib/jobs.sh (RC_JOBS, RC_CLIPPY_JOBS, RC_TEST_THREADS); RC_CHECK_WINDOWS
+# above. The compiling modes take the build lock (scripts/lib/lock.sh) - never wrap this script
+# in flock.
 # shellcheck disable=SC2317,SC2329  # the stage functions are called through stage(), not directly
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 WINDOWS_TARGET="x86_64-pc-windows-msvc"
 LIMIT=500
 
 usage() {
-    echo "usage: scripts/check.sh [--preflight|--rust|--windows|--full]" >&2
+    echo "usage: scripts/check.sh [--preflight|--rust|--windows|--full|--stage <name>]" >&2
     exit 2
 }
 
-[[ $# -le 1 ]] || usage
 mode="${1:---full}"
+# The one stage of --stage; empty for every other mode (scripts/lib/stages.sh reads it).
+only_stage=""
 case "$mode" in
-    --preflight | --rust | --windows | --full) ;;
-    -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    --preflight | --rust | --windows | --full) [[ $# -le 1 ]] || usage ;;
+    --stage)
+        [[ $# -eq 2 && "$2" =~ ^[a-z0-9][a-z0-9-]*$ ]] || usage
+        only_stage="$2"
+        ;;
+    -h | --help) rc_help_from_header "$0"; exit 0 ;;
     *) usage ;;
+esac
+
+# The phase a stage of --stage belongs to: the compiling ones by name, every other one is the
+# preflight's (its generators' names come from scripts/lib/generators.sh).
+stage_phase() {
+    case "$1" in
+        clippy | tests | wasm32-clippy) echo rust ;;
+        windows-clippy | windows-lib) echo windows ;;
+        fuzz-check) echo fuzz_check ;;
+        *) echo preflight ;;
+    esac
+}
+phase=""
+[[ -z "$only_stage" ]] || phase="$(stage_phase "$only_stage")"
+WINDOWS_LANE="${RC_CHECK_WINDOWS:-serial}"
+case "$WINDOWS_LANE" in
+    serial | parallel) ;;
+    *) echo "RC_CHECK_WINDOWS must be serial or parallel, not '$WINDOWS_LANE'" >&2; exit 2 ;;
 esac
 
 # shellcheck source=lib/jobs.sh
@@ -70,22 +113,21 @@ source "$ROOT/scripts/lib/tool-versions.sh"
 source "$ROOT/scripts/lib/generators.sh"
 # The pinned shellcheck of ~/.local/bin, also from a shell started without the profile.
 rc_user_tools_path
-if [[ "$mode" != --preflight ]]; then
+if [[ "$mode" != --preflight && "$phase" != preflight ]]; then
     # shellcheck source=lib/lock.sh
     source "$ROOT/scripts/lib/lock.sh"
     rc_take_lock "$@"
 fi
 cd "$ROOT"
 
-LOGS="${RC_CHECK_LOGS:-/tmp/claude-$(id -u)/check-$(basename "$ROOT")}/$(date +%Y%m%d-%H%M%S)-$$"
+LOGS="$(rc_log_dir RC_CHECK_LOGS "check-$(basename "$ROOT")")"
 mkdir -p "$LOGS"
-: > "$LOGS/failures"
-: > "$LOGS/summary"
-echo "==> scripts/check.sh $mode in $ROOT (jobs $JOBS, clippy jobs $CLIPPY_JOBS, test threads $TEST_THREADS)"
+# shellcheck source=lib/stages.sh
+source "$ROOT/scripts/lib/stages.sh"
+trap rc_stages_cleanup EXIT
+started_at="$(date +%s)"
+echo "==> scripts/check.sh $mode${only_stage:+ $only_stage} in $ROOT (jobs $JOBS, clippy jobs $CLIPPY_JOBS, test threads $TEST_THREADS)"
 echo "    logs: $LOGS"
-
-failed=0
-skipped=0
 
 # The commit a green --full may stamp: HEAD, when the tree is clean as the run starts.
 stamp_head=""
@@ -94,48 +136,10 @@ if [[ "$mode" == --full ]] && git rev-parse -q --verify HEAD > /dev/null \
     stamp_head="$(git rev-parse HEAD)"
 fi
 
-# Runs one stage: `stage <name> <command...>`, its output into <name>.log. A failure is recorded
-# and its log's end printed; the run goes on.
-stage() {
-    local name="$1" started status=0
-    shift
-    started="$(date +%s)"
-    echo "--> $name"
-    "$@" > "$LOGS/$name.log" 2>&1 || status=$?
-    local took=$(($(date +%s) - started))
-    if [[ "$status" -eq 0 ]]; then
-        printf '  ok   %-14s %4ss\n' "$name" "$took" | tee -a "$LOGS/summary"
-    else
-        printf '  FAIL %-14s %4ss  exit %s  %s\n' "$name" "$took" "$status" "$LOGS/$name.log" \
-            | tee -a "$LOGS/summary"
-        echo "$name exit $status $LOGS/$name.log" >> "$LOGS/failures"
-        echo "     --- last 30 lines of $name.log ---"
-        tail -n 30 "$LOGS/$name.log" | sed 's/^/     /'
-        failed=1
-    fi
-}
-
-skip() {
-    printf '  skip %-14s       %s\n' "$1" "$2" | tee -a "$LOGS/summary"
-    skipped=$((skipped + 1))
-}
-
-# A stage whose tool is missing or not at its pinned version: a skip under --preflight alone, a
-# failure under --full, so the gate never passes with a stage that did not run.
-missing() {
-    local name="$1" reason="$2"
-    if [[ "$mode" == --full ]]; then
-        printf '  FAIL %-14s       %s\n' "$name" "$reason" | tee -a "$LOGS/summary"
-        echo "$name $reason" >> "$LOGS/failures"
-        failed=1
-    else
-        skip "$name" "$reason (a failure under --full)"
-    fi
-}
-
-# Every shell script of the repository, NUL-separated.
+# Every shell script of the repository, NUL-separated: the shipped shell integration of rc-term
+# (crates/rc-term/src/integration/bash.sh) among them.
 shell_scripts() {
-    find scripts .claude/hooks -type f -name '*.sh' -print0 2> /dev/null
+    find scripts .claude/hooks crates -path '*/target' -prune -o -type f -name '*.sh' -print0 2> /dev/null
 }
 
 syntax() {
@@ -232,26 +236,15 @@ file_length() {
     return 1
 }
 
-# Every migration matches its pin in crates/rc-db/migrations.sha384 and has one: what
-# crates/rc-db/tests/migration_checksums.rs holds, without compiling. A missing pin is
-# scripts/migration-pin.sh's; a changed file is restored, never re-pinned.
-migration_pins() {
-    local pins="crates/rc-db/migrations.sha384" file status=0
-    (cd crates/rc-db/migrations && sha384sum --quiet -c "../$(basename "$pins")") || status=1
-    for file in crates/rc-db/migrations/*.sql; do
-        [[ -e "$file" ]] || continue
-        if ! awk -v name="$(basename "$file")" '$2 == name { found = 1 } END { exit !found }' "$pins"; then
-            echo "$file has no pin in $pins: scripts/migration-pin.sh"
-            status=1
-        fi
-    done
-    return "$status"
-}
-
 # The installed ShellCheck's version; scripts/lib/tool-versions.sh pins one, since another
 # version reads the scripts differently.
 shellcheck_version() {
     shellcheck --version | sed -n 's/^version: //p'
+}
+
+# The installed actionlint's version, its first line (RC-120-35).
+actionlint_version() {
+    actionlint --version | sed -n '1p'
 }
 
 preflight() {
@@ -266,6 +259,16 @@ preflight() {
             "$found installed, $RC_SHELLCHECK_VERSION pinned (docs/development.md)"
     else
         missing shellcheck "not installed (docs/development.md)"
+    fi
+    # The workflows' `run:` blocks, through the same shellcheck (RC-120-35).
+    if command -v actionlint > /dev/null 2>&1; then
+        stage actionlint actionlint
+        local linter
+        linter="$(actionlint_version)"
+        [[ "$linter" == "$RC_ACTIONLINT_VERSION" ]] || missing actionlint-version \
+            "$linter installed, $RC_ACTIONLINT_VERSION pinned (docs/development.md)"
+    else
+        missing actionlint "not installed (docs/development.md)"
     fi
     stage script-tests script_tests
     local scanner
@@ -287,7 +290,7 @@ preflight() {
     else
         missing deny "cargo-deny is not installed (docs/development.md)"
     fi
-    stage migration-pins migration_pins
+    stage migration-pins scripts/migration-pin.sh --check
     stage version scripts/set-version.sh --check
     stage sdk-templates scripts/check-sdk-templates.sh
     # The generated files' --check forms: the rows of scripts/lib/generators.sh, regen.sh's list.
@@ -303,6 +306,7 @@ rust() {
     echo "==> rust"
     stage clippy env CARGO_BUILD_JOBS="$CLIPPY_JOBS" \
         cargo clippy --locked --workspace --all-targets -j "$CLIPPY_JOBS" -- -D warnings
+    [[ "$mode" != --full ]] || windows_beside
     stage tests env CARGO_BUILD_JOBS="$JOBS" \
         cargo nextest run --locked --workspace --no-fail-fast --test-threads "$TEST_THREADS"
     stage wasm32-clippy wasm_clippy
@@ -311,7 +315,7 @@ rust() {
 # The plugins' guest code (`cfg(target_arch = "wasm32")`, src/guest.rs) and the crates they share,
 # for the target they ship on: nothing else here compiles it. Lib only; the tests run natively.
 wasm_clippy() {
-    local packages=(-p rc-plugin-types -p rc-plugin-text -p rc-plugin-api) manifest
+    local packages=(-p rc-plugin-types -p rc-plugin-text -p rc-plugin-kit -p rc-plugin-api) manifest
     for manifest in plugins/*/Cargo.toml; do
         [[ -e "$manifest" ]] || continue
         packages+=(-p "$(sed -n '/^name = /{s/^name = "\(.*\)"/\1/p;q}' "$manifest")")
@@ -324,9 +328,7 @@ wasm_clippy() {
 windows() {
     echo "==> windows"
     if ! cargo xwin --version > /dev/null 2>&1; then
-        skip windows-clippy "cargo-xwin is not installed (docs/development.md)"
-        failed=1
-        echo "windows-clippy cargo-xwin missing" >> "$LOGS/failures"
+        fail_stage windows-clippy "cargo-xwin is not installed (docs/development.md)"
         return 0
     fi
     stage windows-clippy env CARGO_BUILD_JOBS="$CLIPPY_JOBS" CARGO_TARGET_DIR="$ROOT/target/lanes/windows" \
@@ -340,19 +342,43 @@ windows() {
         -- -D warnings
 }
 
-# The fuzz targets, built only (RC-110-33): fuzz/ is a workspace of its own on a pinned nightly,
-# which neither clippy nor the tests compile, so a parser's changed signature broke a target
-# unseen until the nightly run. A machine without the nightly or cargo-fuzz skips the stage, and
-# the skip counts as every other one does: the run stays green and says so, a --full leaves no
-# stamp. The build directory is fuzz.sh's own (target/fuzz/build), shared with its runs.
-fuzz_build() {
+# The Windows lane beside the tests (RC_CHECK_WINDOWS=parallel), when the memory is there for a
+# second build; otherwise it runs after them (`windows_after`).
+windows_lane=0
+windows_beside() {
+    [[ "$WINDOWS_LANE" == parallel ]] || return 0
+    if rc_memory_enough; then
+        echo "==> the windows lane runs beside the tests"
+        rc_lane_start 3-windows windows
+        windows_lane=1
+    else
+        echo "==> the windows lane runs after the tests: $(rc_memory_available) MiB available," \
+            "RC_MIN_FREE_MB=${RC_MIN_FREE_MB:-6144} wanted"
+    fi
+}
+
+windows_after() {
+    if [[ "$windows_lane" -eq 1 ]]; then
+        rc_lane_join 3-windows
+    else
+        LANE=3-windows windows
+    fi
+}
+
+# The fuzz targets, type-checked only (RC-110-33, RC-120-36): fuzz/ is a workspace of its own on
+# a pinned nightly, which neither clippy nor the tests compile, so a parser's changed signature
+# broke a target unseen until the nightly run. `cargo fuzz check` finds that without the
+# release build, the sanitizer and the links of `--build`. A machine without the nightly or
+# cargo-fuzz skips the stage, and the skip counts as every other one does: the run stays green
+# and says so, a --full leaves no stamp. The directory is fuzz.sh's own (target/fuzz/build).
+fuzz_check() {
     echo "==> fuzz"
     local toolchain="${RC_FUZZ_TOOLCHAIN:-$RC_FUZZ_NIGHTLY}"
     if [[ "$(rustup toolchain list 2> /dev/null)" == *"$toolchain"* ]] \
         && cargo "+$toolchain" fuzz --version > /dev/null 2>&1; then
-        stage fuzz-build scripts/fuzz.sh --build
+        stage fuzz-check scripts/fuzz.sh --check
     else
-        skip fuzz-build "$toolchain or cargo-fuzz is not installed (docs/development.md)"
+        skip fuzz-check "$toolchain or cargo-fuzz is not installed (docs/development.md)"
     fi
 }
 
@@ -373,21 +399,33 @@ write_stamp() {
     echo "    green stamp for ${stamp_head:0:12} in $file"
 }
 
+[[ "$mode" == --preflight ]] || rc_memory_watch_start
 case "$mode" in
     --preflight) preflight ;;
     --rust) rust ;;
     --windows) windows ;;
     --full)
-        preflight
-        rust
-        windows
-        fuzz_build
+        rc_lane_start 1-preflight preflight
+        LANE=2-rust rust
+        rc_lane_join 1-preflight
+        windows_after
+        LANE=4-fuzz fuzz_check
         ;;
+    --stage) "$phase" ;;
 esac
+rc_memory_watch_stop
 
 echo
-echo "==> summary ($mode)"
-cat "$LOGS/summary"
+echo "==> summary ($mode${only_stage:+ $only_stage})"
+rc_summary "$started_at"
+if [[ -n "$only_stage" ]] && ! grep -qE "^  (ok|FAIL|skip) +$only_stage( |$)" "$LOGS/summary"; then
+    echo "!! no stage '$only_stage' ran: the names are the summary's of --full (scripts/check.sh --help)"
+    echo "REAL EXIT: 2"
+    exit 2
+fi
+failed=0
+[[ ! -s "$LOGS/failures" ]] || failed=1
+skipped="$(rc_skipped)"
 if [[ "$failed" -eq 0 ]]; then
     [[ "$skipped" -eq 0 ]] || echo "    $skipped stage(s) skipped, see above"
     [[ "$mode" != --full || "$skipped" -ne 0 ]] || write_stamp

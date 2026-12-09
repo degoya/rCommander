@@ -3,34 +3,25 @@ use rc_engine::{
     Chord, Entry, EntryKind, ListMode, NameFormat, PanelId, PanelState, PanelView, SortOrder,
     VfsPath,
 };
-use rc_vfs::Attributes;
 
 use super::{
-    Choice, ContextMenu, MENU_WIDTH, MenuAction, Target, at_cursor, clicked, items, place,
-    rename_chord,
+    Choice, ContextMenu, MenuAction, Target, at_cursor, clicked, items, place, rename_chord,
 };
-use crate::{app::panel::Pane, theme::ROW_HEIGHT};
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
-}
+use crate::app::harness::chord;
+use crate::{
+    app::{
+        panel::Pane,
+        popup::{Menu, WIDTH as MENU_WIDTH},
+    },
+    theme::ROW_HEIGHT,
+};
 
 /// `/data/work` with the files `a.txt`, `b.txt`, `c.txt` and `d.txt`, the cursor on `cursor`,
 /// `selected` selected; a pane of `page` rows.
 fn pane(cursor: usize, selected: &[&str], page: usize) -> Pane {
     let entries: Vec<Entry> = ["a.txt", "b.txt", "c.txt", "d.txt"]
         .iter()
-        .map(|name| Entry {
-            name: (*name).to_owned(),
-            kind: EntryKind::File,
-            size: 0,
-            modified: None,
-            created: None,
-            accessed: None,
-            attributes: Attributes::default(),
-            hidden: false,
-            owner: None,
-        })
+        .map(|name| Entry::new((*name).to_owned(), EntryKind::File))
         .collect();
     let state = PanelState {
         path: VfsPath::local("/data/work"),
@@ -226,8 +217,7 @@ fn open(entries: usize) -> ContextMenu {
         target: names(&["a.txt"]),
         row: 1,
         by_key: true,
-        items,
-        cursor: 0,
+        items: Menu::new(items),
         list: None,
         shell: false,
     }
@@ -237,9 +227,12 @@ fn open(entries: usize) -> ContextMenu {
 fn the_arrows_walk_around_and_enter_presses_the_entry_s_key() {
     let mut menu = open(3);
     assert_eq!(menu.key(&chord("ArrowUp")), MenuAction::Stay);
-    assert_eq!(menu.cursor, 2, "up from the first wraps to the last");
+    assert_eq!(menu.items.cursor, 2, "up from the first wraps to the last");
     assert_eq!(menu.key(&chord("ArrowDown")), MenuAction::Stay);
-    assert_eq!(menu.cursor, 0, "down from the last wraps to the first");
+    assert_eq!(
+        menu.items.cursor, 0,
+        "down from the last wraps to the first"
+    );
     menu.key(&chord("End"));
     assert_eq!(
         menu.key(&chord("Enter")),
@@ -261,7 +254,7 @@ fn escape_and_the_menu_keys_close_and_other_keys_are_swallowed() {
     for keys in ["F5", "a", "Ctrl+ArrowDown", "Tab"] {
         assert_eq!(menu.key(&chord(keys)), MenuAction::Stay, "{keys}");
     }
-    assert_eq!(menu.cursor, 0);
+    assert_eq!(menu.items.cursor, 0);
 }
 
 fn list(width: f32, height: f32) -> Rectangle {
@@ -370,11 +363,11 @@ fn a_letter_takes_its_entry_or_walks_those_starting_with_it() {
     );
     // "Copy to...", "Copy name", "Copy full path".
     assert_eq!(menu.key(&chord("c")), MenuAction::Stay);
-    assert_eq!(menu.cursor, 3);
+    assert_eq!(menu.items.cursor, 3);
     assert_eq!(menu.key(&chord("c")), MenuAction::Stay);
-    assert_eq!(menu.cursor, 8);
+    assert_eq!(menu.items.cursor, 8);
     assert_eq!(menu.key(&chord("Ctrl+c")), MenuAction::Stay);
-    assert_eq!(menu.cursor, 8, "Ctrl with a letter is no letter");
+    assert_eq!(menu.items.cursor, 8, "Ctrl with a letter is no letter");
 }
 
 /// RC-100-21: an entry runs its command through the key the person moved it to and shows that

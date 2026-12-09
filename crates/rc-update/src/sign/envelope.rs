@@ -13,7 +13,7 @@
 
 use anyhow::{Context, Result};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use ed25519_dalek::{Signature, Signer as _, SigningKey, Verifier as _, VerifyingKey};
+use ed25519_dalek::{Signature, Signer as _, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
 
@@ -129,7 +129,9 @@ pub fn verify_detached(key: &VerifyingKey, digest: &[u8; 32], encoded: &str) -> 
         .decode(encoded.trim())
         .context("decode signature")?;
     let signature = Signature::from_slice(&raw).context("invalid Ed25519 signature")?;
-    key.verify(digest, &signature)
+    // Strict (RC-120-26): `Verifier::verify` lets a small-order key or `R` through - the
+    // identity as a key with `R` the identity and `s` zero passes it for every message.
+    key.verify_strict(digest, &signature)
         .context("signature verification failed")
 }
 

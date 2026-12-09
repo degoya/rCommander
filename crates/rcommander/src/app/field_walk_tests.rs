@@ -1,10 +1,5 @@
-use rc_engine::Chord;
-
 use super::{next, tab};
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
-}
+use crate::app::harness::chord;
 
 #[test]
 fn tab_goes_forward_shift_tab_back_and_nothing_else_walks() {

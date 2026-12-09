@@ -102,6 +102,29 @@ fn a_known_secret_is_replaced_word_for_word() {
     assert_eq!(text_of(mask_response(untouched, &known)), "{\"a\":1}");
 }
 
+/// RC-120-28: every key of an object passes the mask once, renamed or not, and the renamed
+/// key takes the place of the one it replaces.
+#[test]
+fn each_key_passes_the_known_secrets_once() {
+    const KNOWN: &str = "plain-looking-words";
+    let calls = std::cell::Cell::new(0);
+    let known = |text: &str| {
+        calls.set(calls.get() + 1);
+        (text == KNOWN).then(|| "[redacted]".to_owned())
+    };
+    let mut value = serde_json::json!({ "a": 1, KNOWN: 2, "z": { "b": 3 } });
+    assert!(super::mask_value_with(&mut value, &known));
+    assert_eq!(calls.get(), 4, "a, the known one, z and b: once each");
+    assert_eq!(
+        value,
+        serde_json::json!({ "a": 1, "[redacted]": 2, "z": { "b": 3 } })
+    );
+    calls.set(0);
+    let mut plain = serde_json::json!({ "a": 1, "b": 2 });
+    assert!(!super::mask_value_with(&mut plain, &known));
+    assert_eq!(calls.get(), 2);
+}
+
 /// A key block in any answer - a terminal screen, a file window - loses its body.
 #[test]
 fn a_private_key_block_in_an_answer_is_masked() {

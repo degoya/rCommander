@@ -34,7 +34,7 @@ use self::{
     form::RuleMsg,
     keys::{Focus, KeyAction},
 };
-use super::{App, Effect, Message, dialog_windows::DialogWindow, field_walk};
+use super::{App, Effect, Message, dialog_windows::DialogWindow};
 use crate::i18n::{error_text, t};
 
 /// What the window's controls and the engine's answers say.
@@ -131,21 +131,8 @@ impl App {
         message: &Message,
     ) -> Option<Vec<Effect>> {
         let focus = self.associations.as_ref()?.focus;
-        let action = match message {
-            Message::Key(chord) => keys::key(focus, chord, false),
-            Message::KeyCaptured(chord) => keys::key(focus, chord, true),
-            Message::Press => return Some(Vec::new()),
-            _ => return None,
-        };
-        Some(match action {
-            KeyAction::Nothing => Vec::new(),
-            KeyAction::Walk(back) => vec![Effect::WalkFields {
-                back,
-                then: Some(moved),
-            }],
-            KeyAction::Follow => vec![Effect::Task(field_walk::focused().map(moved))],
-            KeyAction::Run(message) => self.on_associations(message),
-        })
+        let action = KeyAction::of(message, |chord, captured| keys::key(focus, chord, captured))?;
+        Some(action.effects(moved, |message| self.on_associations(message)))
     }
 
     /// A message of the window, or the rules read for the context menu.

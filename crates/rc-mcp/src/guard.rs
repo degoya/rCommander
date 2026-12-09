@@ -239,6 +239,15 @@ pub(crate) async fn refuse_sensitive_tree(
 /// folder's contents with.
 const TREE_PROBE: &str = "rcommander-probe";
 
+/// Whether `path` lies on another machine ([`rc_engine::network_path`]): a guard never opens it
+/// to see where it really leads, and judges it by its name (RC-120-24). The UNC gate (`unc.rs`)
+/// refuses every argument naming a share no mapped drive reaches, but a name a tool builds - by a
+/// rename or target mask, or read from a `.crc` file - is joined onto its folder before the
+/// command refuses it, and opening it would make Windows sign in to that server.
+pub(crate) fn on_another_machine(path: &Path) -> bool {
+    rc_engine::network_path(&path.to_string_lossy()).is_some()
+}
+
 async fn refuse_judged(
     engine: &Engine,
     panel: Option<PanelId>,
@@ -250,6 +259,17 @@ async fn refuse_judged(
     // backup's archive, stays what it is.
     let mut judged = Some(&path);
     while let Some(at) = judged {
+        // A share no mapped drive reaches is never opened (Windows would sign in to it), and
+        // unopened its contents cannot be judged - a copy of the database under another name
+        // among them: refused, as the UNC gate refuses such a share named in an argument. A
+        // mapped share is the person's: looked at like a local path.
+        if let Some(network) = rc_engine::network_path(&at.path.to_string_lossy())
+            && !crate::unc::reached(engine, &network).await
+        {
+            return Some(crate::unc::refusal(
+                &shown_path(&path).display().to_string(),
+            ));
+        }
         // Where it really leads first, then the name it was given (a link's or a missing file's).
         let real = engine.link_target(at).await;
         let mut reason = real.as_deref().and_then(&judge).or_else(|| judge(&at.path));

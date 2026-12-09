@@ -8,8 +8,9 @@
 //! the data folder, verifies against the same keys, withdrawals, switches and versions; every
 //! change is announced as `EngineEvent::PluginsChanged`. The
 //! `plugins.*` commands are in `plugin_admin/commands.rs`, `plugins.remove_old` in
-//! `plugin_admin/remove_old.rs` (RC-110-55); all but `plugins.list` are `GuiOnly`:
-//! installing, switching on or rolling back decides which foreign code runs.
+//! `plugin_admin/remove_old.rs` (RC-110-55), `plugins.revoke_key` and `plugins.revoke_digest` in
+//! `plugin_admin/revoke.rs` (RC-120-25); all but `plugins.list` are `GuiOnly`: installing,
+//! switching on, rolling back or revoking decides which foreign code runs.
 
 mod cache;
 mod commands;
@@ -17,6 +18,7 @@ mod error;
 mod info;
 mod listing;
 mod remove_old;
+mod revoke;
 
 use std::{
     collections::HashMap,
@@ -26,7 +28,8 @@ use std::{
 
 use rc_db::{Db, NewPluginExecution};
 use rc_plugin_host::{
-    ExecutionLog, ExecutionRecord, PluginHealth, PluginState, VersionChoice, installed,
+    ExecutionLog, ExecutionRecord, PluginHealth, PluginManifest, PluginState, VersionChoice,
+    installed,
 };
 use serde_json::Value;
 
@@ -45,12 +48,20 @@ use crate::recover::LockOrRecover as _;
 use crate::recover::LogPanic as _;
 use crate::{
     Engine, EngineError, EngineEvent,
+    plugins::stored_plugin_settings,
     settings::{CRASH_LIMIT_KEY, DEVELOPMENT_MODE_KEY, PLUGINS_ENABLED_KEY, stored_setting},
 };
 
 /// How many execution records wait for the database at most; past it a record is dropped, not
 /// queued without end while the database is slow.
 const EXECUTION_QUEUE: usize = 1024;
+
+/// The options every kind of plugin takes alike, from [`Engine::plugin_base_options`].
+pub(crate) struct PluginBase {
+    pub(crate) log: Arc<ExecutionLog>,
+    pub(crate) health: Arc<PluginHealth>,
+    pub(crate) settings: Vec<(String, String)>,
+}
 
 /// Where the plugins live and what is known about their calls.
 pub(crate) struct PluginDesk {
@@ -137,6 +148,20 @@ impl Engine {
         };
         health.set_crash_limit(limit);
         health
+    }
+
+    /// What every plugin the engine builds gets from it: the execution log (a fresh one before
+    /// [`Engine::attach_plugins`]), the health of `manifest`'s plugin and its settings as stored
+    /// now.
+    pub(crate) async fn plugin_base_options(&self, manifest: &PluginManifest) -> PluginBase {
+        PluginBase {
+            log: self
+                .plugin_execution_log()
+                .unwrap_or_else(|| Arc::new(ExecutionLog::new())),
+            health: self.plugin_health(&manifest.id).await,
+            settings: stored_plugin_settings(self.db().ok(), &manifest.id, &manifest.settings)
+                .await,
+        }
     }
 
     /// The start's work on the plugins, before anything runs one: an update installed last run

@@ -21,6 +21,7 @@ use crate::{
         settings::{Page, SettingsMessage, ShortcutsMsg, Tab, WorkspaceKeyMsg},
     },
     i18n::{error_text, t},
+    theme::layout,
 };
 
 impl App {
@@ -301,15 +302,10 @@ impl App {
         let Some(window) = self.workspaces.as_mut() else {
             return Vec::new();
         };
-        window.busy = false;
-        let outcome = match answer {
-            Ok(outcome) => outcome,
-            Err(code) => {
-                window.note = Some((error_text(code), true));
-                return Vec::new();
-            }
+        let Some(outcome) = layout::editor_answer(&mut window.busy, &mut window.note, answer)
+        else {
+            return Vec::new();
         };
-        window.note = None;
         match then {
             Then::Created => {
                 let id = calls::field::<WorkspaceId>(&outcome, "id");

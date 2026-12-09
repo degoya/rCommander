@@ -44,6 +44,7 @@
 mod book;
 mod dialog_window;
 mod file_ops;
+mod fitting;
 mod front;
 mod kinds;
 mod own;
@@ -61,6 +62,7 @@ use iced::{
 use rc_engine::Command;
 
 pub use self::book::{DialogWindow, DialogWindows};
+pub use self::fitting::form_report;
 pub(super) use self::kinds::first_field;
 use self::placing::dialog_settings;
 pub use self::placing::load;
@@ -83,6 +85,13 @@ pub enum DialogWindowMsg {
     },
     /// The content of the window of `kind`, one that fits its content, is `height` high.
     Fit { kind: DialogWindow, height: f32 },
+    /// The form area of the window of `kind` is `height` high: its content or itself
+    /// (RC-120-23).
+    Form {
+        kind: DialogWindow,
+        part: FormPart,
+        height: f32,
+    },
 }
 use super::{
     App, Effect, Message, connections, mcp_confirm, ssh_exec, window_state::WindowChange,
@@ -90,7 +99,7 @@ use super::{
 };
 use crate::{
     platform,
-    theme::{self, Tokens},
+    theme::{self, Tokens, form_area::FormPart},
 };
 
 impl App {
@@ -295,7 +304,14 @@ impl App {
                 since,
                 reused: true,
             };
-            return Task::done(Message::DialogWindow(ready));
+            // At its first height again, to be fitted to its form (RC-120-23).
+            let size = iced::Size::new(geometry.width, geometry.height);
+            let resized = if kind.has_form() {
+                window::resize(id, size)
+            } else {
+                Task::none()
+            };
+            return resized.chain(Task::done(Message::DialogWindow(ready)));
         }
         let (id, opened) = window::open(dialog_settings(kind, geometry));
         self.dialog_windows.opening(kind, id, geometry);
@@ -340,8 +356,9 @@ impl App {
                 let Some(id) = self.dialog_windows.id_of(kind) else {
                     return Vec::new();
                 };
-                vec![Effect::Task(fit_height(id, height))]
+                vec![Effect::Task(fitting::fit_height(id, height))]
             }
+            DialogWindowMsg::Form { kind, part, height } => self.form_reported(kind, part, height),
             DialogWindowMsg::Shown { id, since, reused } => {
                 self.dialog_windows.advance(id, false);
                 tracing::debug!(
@@ -465,11 +482,3 @@ fn stacked(mut layers: Vec<Element<'_, Message>>) -> Element<'_, Message> {
 #[cfg(test)]
 #[path = "dialog_windows_tests.rs"]
 mod tests;
-
-/// Window `id` as high as `content` and the body's padding, its width as it is. The content is
-/// measured in the interface's units; the window is sized without the text scale, so it is
-/// multiplied in (as `subscription.rs` does for the window's place).
-fn fit_height(id: window::Id, content: f32) -> Task<Message> {
-    let height = (content + 2.0 * theme::layout::DIALOG_PADDING) * theme::access::text_scale();
-    window::size(id).then(move |size| window::resize(id, iced::Size::new(size.width, height)))
-}

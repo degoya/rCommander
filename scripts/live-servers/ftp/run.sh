@@ -16,10 +16,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 source "$ROOT/scripts/lib/jobs.sh"
 # shellcheck source=../../lib/lock.sh
 source "$ROOT/scripts/lib/lock.sh"
+# shellcheck source=../../lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 rc_take_lock "$@"
 
 HERE="$ROOT/scripts/live-servers/ftp"
-LOGS="${RC_LIVE_LOGS:-/tmp/claude-$(id -u)/live-ftp}/$(date +%Y%m%d-%H%M%S)-$$"
+LOGS="$(rc_log_dir RC_LIVE_LOGS live-ftp)"
 mkdir -p "$LOGS"
 servers=("$@")
 [[ ${#servers[@]} -gt 0 ]] || servers=(vsftpd pureftpd proftpd)

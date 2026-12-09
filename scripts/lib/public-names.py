@@ -33,6 +33,8 @@ import re
 import subprocess
 import sys
 
+from public_exclude import excluded_by, excluded_paths
+
 WIKI = "wiki/"
 
 
@@ -44,21 +46,6 @@ def read_list(path):
             for number, line in enumerate(handle, 1)
             if line.strip() and not line.strip().startswith("#")
         ]
-
-
-def excluded_paths(listing):
-    """The entries of the exclude list, the way export-public.sh reads them."""
-    entries = []
-    with open(listing, encoding="utf-8") as handle:
-        for line in handle:
-            path = line.split("#", 1)[0].strip().rstrip("/")
-            if path:
-                entries.append(path)
-    return entries
-
-
-def is_excluded(path, entries):
-    return any(path == entry or path.startswith(entry + "/") for entry in entries)
 
 
 def terms(listing, findings):
@@ -141,7 +128,7 @@ def main(argv):
     excluded = excluded_paths(args.exclude) if args.exclude else []
     used = set()
     for path in files(args.tree):
-        if is_excluded(path, excluded):
+        if excluded_by(path, excluded) is not None:
             continue
         shown = WIKI + path if args.wiki else path
         for number, line in enumerate(text_lines(os.path.join(args.tree, path)), 1):

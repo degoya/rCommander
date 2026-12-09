@@ -3,22 +3,16 @@
 use std::time::{Duration, UNIX_EPOCH};
 
 use rc_engine::{Entry, EntryKind, VfsPath};
-use rc_vfs::{Attributes, BackendId};
+use rc_vfs::BackendId;
 
 use super::{REMOTE_MAX_BYTES, Source, ThumbKey, source};
 use crate::app::thumbnails::settings::ThumbSettings;
 
 fn file(name: &str, size: u64, seconds: u64) -> Entry {
     Entry {
-        name: name.to_owned(),
-        kind: EntryKind::File,
         size,
         modified: Some(UNIX_EPOCH + Duration::from_secs(seconds)),
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new(name.to_owned(), EntryKind::File)
     }
 }
 

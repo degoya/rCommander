@@ -12,7 +12,7 @@ use iced::{
     alignment::Horizontal,
     widget::{Column, Space, column, container, mouse_area, progress_bar, row, scrollable, stack},
 };
-use rc_engine::{JobKind, JobState, QueueEntry, Reorder, VfsPath, drive_of};
+use rc_engine::{JobKind, JobState, QueueEntry, Reorder, VfsPath};
 
 use super::{
     AllToggle, QueueMsg, QueueWindow,
@@ -89,30 +89,25 @@ impl App {
         window: &'a QueueWindow,
         tokens: &'static Tokens,
     ) -> Element<'a, Message> {
-        let lanes: Vec<String> = window
-            .entries
-            .iter()
-            .map(|entry| self.entry_lane(entry))
-            .collect();
-        // One lane for every job says nothing: its room goes to the paths (RC-010-26).
-        let one_lane = self.file_ops.hide_single_lane && single(&lanes);
+        // The lanes and the heights are laid down with the entries, not at every frame
+        // (`laid.rs`, RC-120-28). One lane for every job says nothing: its room goes to the
+        // paths (RC-010-26).
+        let one_lane = self.file_ops.hide_single_lane && single(&window.lanes);
         // Only the rows around the offset are built; the others keep their room (RC-080-45).
-        let heights: Vec<f32> = window
-            .entries
-            .iter()
-            .map(|entry| rows::height(&entry.job))
-            .collect();
-        let shown = rows::shown(&heights, window.scrolled);
+        let shown = rows::shown(&window.heights, window.scrolled);
         let mut built = Column::new().spacing(rows::SPACING);
         let at = shown.rows.start;
-        let chosen = window.entries[shown.rows.clone()]
+        let chosen = window
+            .entries
+            .get(shown.rows.clone())
+            .unwrap_or_default()
             .iter()
-            .zip(lanes.into_iter().skip(at));
+            .zip(window.lanes.iter().skip(at));
         for (index, (entry, lane)) in chosen.enumerate() {
             let cursor = window.selected == Some(entry.job.id);
             let marked = window.marked.contains(&entry.job.id);
             let alternate = theme::alternate(at + index);
-            let lane = (!one_lane).then_some(lane);
+            let lane = (!one_lane).then(|| lane.clone());
             built = built.push(self.entry_row(entry, lane, (cursor, marked, alternate), tokens));
         }
         let listed = column![
@@ -186,20 +181,6 @@ impl App {
         body.push(fit::help_line(t!("queue.keys"), tokens))
             .push(self.queue_buttons(window, selected))
             .into()
-    }
-
-    /// A job's lane as its column shows it. A job run at once waits for no lane: the column
-    /// marks its group (RC-010-25).
-    fn entry_lane(&self, entry: &QueueEntry) -> String {
-        if entry.at_once {
-            return t!("queue.at_once").to_owned();
-        }
-        entry
-            .job
-            .kind
-            .lane()
-            .map(|path| self.lane_label(path))
-            .unwrap_or_default()
     }
 
     /// One job's row; `lane` is `None` while the window leaves its column out.
@@ -362,18 +343,6 @@ impl App {
             secondary_icon_button(Icon::Close, t!("queue.close"), Some(msg(QueueMsg::Close))),
         ];
         button_row(answer, queue, job)
-    }
-
-    /// The lane a job writes to: the local file systems as one, a server or a share by its
-    /// drive bar label.
-    fn lane_label(&self, path: &VfsPath) -> String {
-        if path.backend == rc_vfs::BackendId::Local {
-            return t!("queue.lane_local").to_owned();
-        }
-        drive_of(&self.drive_bar.drives, path).map_or_else(
-            || rc_engine::shown_path(path).display().to_string(),
-            |drive| drive.label.clone(),
-        )
     }
 }
 

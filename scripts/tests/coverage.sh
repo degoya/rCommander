@@ -6,7 +6,8 @@
 # script says what to install; a run tests the workspace under coverage in RC_JOBS jobs and
 # RC_TEST_THREADS threads, writes the HTML and the table per crate (crates and plugins, the
 # registry left out, the total last); a failed test fails the run but the report is still
-# written; scripts/lib/coverage.py refuses a file that is no llvm-cov export.
+# written; the instrumented build (target/llvm-cov-target) is removed after the report;
+# scripts/lib/coverage.py refuses a file that is no llvm-cov export.
 #
 # Pure bash and python3: it runs in a second. check.sh --preflight runs it.
 #
@@ -30,7 +31,7 @@ has() { grep -qF -- "$2" "$1"; }
 mkdir -p "$REPO/scripts/lib" "$SCRATCH/bin"
 cp "$ROOT/scripts/coverage.sh" "$REPO/scripts/"
 cp "$ROOT/scripts/lib/coverage.py" "$ROOT/scripts/lib/tool-versions.sh" "$ROOT/scripts/lib/jobs.sh" \
-    "$ROOT/scripts/lib/lock.sh" "$REPO/scripts/lib/"
+    "$ROOT/scripts/lib/lock.sh" "$ROOT/scripts/lib/common.sh" "$REPO/scripts/lib/"
 
 # An llvm-cov summary: two files of one crate, one of a plugin, one of the registry.
 file() { printf '{"filename": "%s", "summary": {"lines": {"count": %d, "covered": %d}, "functions": {"count": %d, "covered": %d}}}' "$@"; }
@@ -76,8 +77,11 @@ expect_output "and it says what to install" "cargo install --locked cargo-llvm-c
 expect_true "no test was run" '! has "$CALLS" "llvm-cov nextest"'
 
 rm -f "$CALLS"
+mkdir -p "$REPO/target/llvm-cov-target/debug" "$REPO/target/debug"
 run_status "$COVERAGE"
 expect_status "a run with green tests passes" 0
+expect_true "the instrumented build is removed after the report, the ordinary one kept" \
+    '[[ ! -e "$REPO/target/llvm-cov-target" && -d "$REPO/target/debug" ]]'
 expect_true "the workspace is tested under coverage in RC_JOBS jobs and RC_TEST_THREADS threads" \
     'has "$CALLS" "cargo llvm-cov nextest --locked --workspace --no-report --no-fail-fast jobs=3 threads=5"'
 expect_true "the test files are left out of the report" 'has "$CALLS" "--ignore-filename-regex (_tests\.rs\$|/tests/)"'

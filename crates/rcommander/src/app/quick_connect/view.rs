@@ -3,7 +3,7 @@
 
 use iced::{
     Alignment, Element,
-    widget::{column, container, row, text_input},
+    widget::{column, row, text_input},
 };
 use rc_engine::VaultStateKind;
 use rc_vault::ExposeSecret as _;
@@ -190,11 +190,9 @@ fn labelled<'a>(
     input: text_input::TextInput<'a, Message>,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    row![
-        container(layout::caption(label, Some(tokens.text_secondary))).width(LABEL_WIDTH),
-        layout::keyed(focus::Stop::field(input, label), label)
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .into()
+    layout::label_row(
+        LABEL_WIDTH,
+        layout::caption(label, Some(tokens.text_secondary)),
+        layout::keyed(focus::Stop::field(input, label), label),
+    )
 }

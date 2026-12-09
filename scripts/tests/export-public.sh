@@ -42,9 +42,9 @@ git init -q --bare "$RC_PUBLIC_REMOTE"
 PRIVATE="$SCRATCH/private"
 mkdir -p "$PRIVATE/scripts/lib" "$PRIVATE/docs" "$PRIVATE/src"
 cp "$ROOT/scripts/export-public.sh" "$PRIVATE/scripts/"
-cp "$ROOT/scripts/lib/public.sh" "$ROOT/scripts/lib/release-tag.sh" \
+cp "$ROOT/scripts/lib/public.sh" "$ROOT/scripts/lib/release-tag.sh" "$ROOT/scripts/lib/common.sh" \
     "$ROOT/scripts/lib/public-links.py" "$ROOT/scripts/lib/public-names.py" \
-    "$PRIVATE/scripts/lib/"
+    "$ROOT/scripts/lib/public_exclude.py" "$PRIVATE/scripts/lib/"
 HOST="private.example""-host.test"
 printf '%s\n' 'docs/' 'AGENTS.md' 'scripts/public-names.txt' > "$PRIVATE/scripts/public-exclude.txt"
 printf '%s\n' "${HOST//./\\.}" > "$PRIVATE/scripts/public-names.txt"
@@ -85,7 +85,7 @@ export_public 1.0.0
 expect_status "a release is exported" 0
 expect "the commit names the release" "Release 1.0.0" "$(in_clone log -1 --format=%s)"
 expect "and is tagged" "$(in_clone rev-parse HEAD)" "$(in_clone rev-parse 'v1.0.0^{commit}')"
-expect "the public tree" "LICENSE README.md scripts/export-public.sh scripts/lib/public-links.py scripts/lib/public-names.py scripts/lib/public.sh scripts/lib/release-tag.sh scripts/public-exclude.txt scripts/public-names-allow.txt src/main.rs " \
+expect "the public tree" "LICENSE README.md scripts/export-public.sh scripts/lib/common.sh scripts/lib/public-links.py scripts/lib/public-names.py scripts/lib/public.sh scripts/lib/public_exclude.py scripts/lib/release-tag.sh scripts/public-exclude.txt scripts/public-names-allow.txt src/main.rs " \
     "$(in_clone ls-files | tr '\n' ' ')"
 expect_true "docs/, AGENTS.md and the private names are left out" \
     '[[ ! -e "$RC_PUBLIC_DIR/docs" && ! -e "$RC_PUBLIC_DIR/AGENTS.md" && ! -e "$RC_PUBLIC_DIR/scripts/public-names.txt" ]]'

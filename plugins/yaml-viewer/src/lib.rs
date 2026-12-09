@@ -15,7 +15,7 @@
 //! - **Classes, not colours.** A token names a class; the theme colours it.
 //! - **Moving on cancels.** Every window asks `should-stop` first.
 //! - **The text is UTF-8.** A byte that is not is written as U+FFFD, and token offsets count the
-//!   text written (`src/utf8.rs`), so they fall on its character boundaries.
+//!   text written (`rc_plugin_kit::utf8`), so they fall on its character boundaries.
 //! - **Nothing is resolved.** Anchors, aliases, tags and merge keys are shown as written.
 //!
 //! The text is the file's own: YAML is not reformatted, so the plugin has no setting.
@@ -34,15 +34,15 @@ pub mod structure;
 pub mod tokens;
 pub mod tree;
 pub mod types;
-mod utf8;
 mod walk;
 
 #[cfg(test)]
-mod test_support;
+use rc_plugin_kit::test_support;
 
 use events::Events;
 use lexer::Lexer;
 use lines::LineIndex;
+use rc_plugin_kit::utf8;
 use reader::{Bytes, Reader};
 use structure::{Builder, ParseError, Structure};
 use tree::Tree;

@@ -25,7 +25,7 @@ use winreg::{
 
 use super::{
     WslDistro, decode,
-    details::{Details, LxssEntry, assemble, from_registry, host_for_build},
+    details::{Details, LxssEntry, assemble, build_number, from_registry, host_for_build},
     query::{capture, names_from},
 };
 
@@ -90,11 +90,12 @@ fn registry_details() -> Option<Details> {
     Some(from_registry(default.as_deref(), &entries))
 }
 
-/// The Windows build number, e.g. 22631.
-fn windows_build() -> Option<u32> {
+/// The Windows build number, e.g. 22631, from the registry (`GetVersionEx` reports what the
+/// manifest allows, not the build).
+pub(super) fn windows_build() -> Option<u32> {
     let key = RegKey::predef(HKEY_LOCAL_MACHINE)
         .open_subkey(CURRENT_VERSION)
         .ok()?;
     let build: String = key.get_value("CurrentBuildNumber").ok()?;
-    build.trim().parse().ok()
+    build_number(&build)
 }

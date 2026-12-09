@@ -6,10 +6,7 @@
 //! contents; a compressed one must be unpacked all the way, behind the guard ([`super::decode`])
 //! that stops a bomb.
 
-use std::{
-    io::{BufReader, Read},
-    path::Path,
-};
+use std::{io::Read, path::Path};
 
 use tar::{Archive, Entries};
 
@@ -112,8 +109,7 @@ fn walk(
             visit_all(entries, visit, path)
         }
         Some(compression) => {
-            let stream = BufReader::new(source.stream()?);
-            let guard = decode::guarded(compression, stream, limits, path)
+            let guard = decode::guarded_stream(compression, source.stream()?, limits, path)
                 .map_err(|error| io_error(error, path))?;
             let mut archive = Archive::new(guard);
             let entries = archive.entries().map_err(|error| io_error(error, path))?;

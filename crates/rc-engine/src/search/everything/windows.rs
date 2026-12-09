@@ -43,7 +43,7 @@ use windows_sys::Win32::{
 };
 
 use super::{COPYDATA_QUERY2W, Everything, EverythingError, MAX_REPLY_BYTES, TIMEOUT, request};
-use crate::search::SearchCancel;
+use crate::{search::SearchCancel, text::wide};
 
 /// The IPC window classes: Everything 1.4, and 1.5's default instance.
 const CLASSES: [&str; 2] = [
@@ -293,9 +293,4 @@ unsafe extern "system" fn procedure(
     }
     // SAFETY: the message passes on unchanged to the default procedure, as a window must.
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
-}
-
-/// `text` as a NUL-terminated UTF-16 buffer.
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
 }

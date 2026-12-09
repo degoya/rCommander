@@ -131,6 +131,7 @@ pub fn tree_root(path: &VfsPath) -> VfsPath {
 
 /// The folders from the root of `path`'s location down to `path`, the root first: the levels a
 /// tree reads to show `path` unfolded.
+#[cfg(test)]
 #[must_use]
 pub fn tree_chain(path: &VfsPath) -> Vec<VfsPath> {
     let mut chain: Vec<VfsPath> = path

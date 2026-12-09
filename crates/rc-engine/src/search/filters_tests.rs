@@ -15,15 +15,9 @@ fn now() -> SystemTime {
 
 fn file(name: &str, size: u64, age_days: u64) -> Entry {
     Entry {
-        name: name.to_owned(),
-        kind: EntryKind::File,
         size,
         modified: Some(now() - Duration::from_secs(age_days * DAY)),
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new(name.to_owned(), EntryKind::File)
     }
 }
 

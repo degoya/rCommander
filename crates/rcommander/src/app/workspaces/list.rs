@@ -39,13 +39,7 @@ pub fn keep(
 
 /// The cursor moved by `by` rows among `shown`, staying in the list; the first row when the
 /// cursor is on none of them.
-pub fn step(shown: &[WorkspaceId], cursor: Option<WorkspaceId>, by: isize) -> Option<WorkspaceId> {
-    let Some(at) = cursor.and_then(|id| shown.iter().position(|shown| *shown == id)) else {
-        return shown.first().copied();
-    };
-    let last = shown.len().saturating_sub(1);
-    shown.get(at.saturating_add_signed(by).min(last)).copied()
-}
+pub use crate::app::list_window::step_among as step;
 
 /// The place among all of `rows` (0-based) that `id` takes one up (`up`) or one down; `None` at
 /// either end and for a workspace not listed.

@@ -161,3 +161,18 @@ fn an_unavailable_device_keeps_its_code_through_a_stream() {
     assert_eq!(gone.kind(), io::ErrorKind::NotConnected);
     assert_eq!(VfsError::from_io(gone, "/y").code(), "device_unavailable");
 }
+
+#[test]
+fn io_inner_finds_the_wrapped_failure_of_its_type_only() {
+    #[derive(Debug, thiserror::Error)]
+    #[error("session gone")]
+    struct Gone;
+
+    let wrapped = VfsError::Io {
+        path: "/x".into(),
+        source: io::Error::other(Gone),
+    };
+    assert!(wrapped.io_inner::<Gone>().is_some());
+    assert!(wrapped.io_inner::<io::Error>().is_none());
+    assert!(mapped(io::ErrorKind::NotFound).io_inner::<Gone>().is_none());
+}

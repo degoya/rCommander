@@ -18,7 +18,7 @@ use std::sync::Mutex;
 
 use rc_engine::{Command, Keymap, WorkspaceId, workspace_key, workspace_key_name};
 
-use super::{Action, Entry};
+use super::{Action, Entry, sort_by_label};
 use crate::recover::LockOrRecover as _;
 use crate::{i18n::t, platform::menu_bar::BarItem};
 
@@ -104,7 +104,7 @@ pub fn add_rows(entries: &mut Vec<Entry>, rows: &[WorkspaceRow]) {
             current: row.active,
         });
     }
-    entries.sort_by_key(|entry| entry.label.to_lowercase());
+    sort_by_label(entries);
 }
 
 /// The entries the menu `menu` starts with: for the Workspaces menu each workspace the window

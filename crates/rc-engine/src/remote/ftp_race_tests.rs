@@ -4,7 +4,7 @@
 use rc_remote::ftp::test_server::{self, Options, TestServer};
 
 use super::*;
-use crate::{Command, ConnectionDraft, Outcome, SecretParam, remote::sftp::tests::harness};
+use crate::{ConnectionDraft, remote::sftp::tests::harness};
 
 /// The FTP connection `files` to `server`, its password stored.
 async fn add_ftp(engine: &Engine, server: &TestServer) -> ConnectionId {
@@ -15,32 +15,7 @@ async fn add_ftp(engine: &Engine, server: &TestServer) -> ConnectionId {
         auth_method: AuthMethod::Password,
         ..ConnectionDraft::new("files", "127.0.0.1")
     };
-    let Ok(Outcome::Connection { connection }) = engine
-        .dispatch(Command::CreateConnection {
-            folder_id: None,
-            connection: draft,
-        })
-        .await
-    else {
-        panic!("a connection");
-    };
-    engine
-        .dispatch(Command::SaveConnection(crate::SaveConnectionRequest {
-            fields: crate::SaveFields::Update {
-                id: connection.id,
-                patch: crate::ConnectionPatch::default(),
-            },
-            secrets: vec![crate::SecretChange::Set {
-                kind: SecretKind::Password,
-                value: SecretParam::from(test_server::PASSWORD),
-            }],
-            login_script: None,
-            favourite: None,
-            credential: None,
-        }))
-        .await
-        .expect("password stored");
-    connection.id
+    crate::test_support::connection_with_password(engine, draft, test_server::PASSWORD).await
 }
 
 /// Waits until the server has `count` control connections open, for at most five seconds.

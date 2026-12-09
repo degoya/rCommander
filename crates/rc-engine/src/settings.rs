@@ -145,8 +145,14 @@ use crate::{Engine, EngineError, EngineEvent, Outcome, SettingsError};
 
 /// Settings the window sets through `settings.set` but an agent may not: the workspace applied
 /// at the next start may open terminals and SSH sessions, which an agent starts only through
-/// `workspaces_apply` with a person's answer (exec), never by naming it for the next start.
-const AGENT_MAY_NOT_SET: &[&str] = &[crate::workspaces::ON_START_KEY];
+/// `workspaces_apply` with a person's answer (exec), never by naming it for the next start. The
+/// terminal's clipboard and image switches are a person's choice too (RC-120-24).
+const AGENT_MAY_NOT_SET: &[&str] = &[
+    crate::workspaces::ON_START_KEY,
+    OSC52_COPY_KEY,
+    OSC52_REMOTE_KEY,
+    PASTE_IMAGE_KEY,
+];
 
 /// One setting as `settings.get` and `settings.set` report it: its value and its row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

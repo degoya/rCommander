@@ -32,6 +32,10 @@ pub struct PluginInfo {
     /// The signing key's id and fingerprint.
     pub key_id: String,
     pub key_fingerprint: Option<String>,
+    /// The signing key is one a person confirmed and has not revoked - not a compiled-in root:
+    /// `plugins.revoke_key` takes it back (RC-120-25).
+    #[serde(default)]
+    pub key_confirmed: bool,
     pub permissions: Permissions,
     /// Every installed version, newest first.
     pub versions: Vec<VersionInfo>,
@@ -131,6 +135,17 @@ pub enum PluginsOutcome {
     OldRemoved {
         removed: Vec<OldVersion>,
         skipped: Vec<OldVersion>,
+    },
+    /// `plugins.revoke_key` (RC-120-25): the key with this fingerprint is revoked; `revoked` is
+    /// `false` when it was revoked already.
+    KeyRevoked { fingerprint: String, revoked: bool },
+    /// `plugins.revoke_digest` (RC-120-25): the version is withdrawn by its content digest;
+    /// `revoked` is `false` when it was withdrawn already.
+    DigestRevoked {
+        id: String,
+        version: String,
+        digest: String,
+        revoked: bool,
     },
 }
 

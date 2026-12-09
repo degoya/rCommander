@@ -9,12 +9,14 @@ use iced::window;
 use rc_engine::JobId;
 
 pub use super::dialog_window::DialogWindow;
+use super::fitting::FormFit;
 use super::front::{self, HandBack, Up};
 use crate::app::{
     palette::menu_bar::MenuBar,
     refocus::Refocus,
     window_state::{Geometry, WindowChange, WindowState},
 };
+use crate::theme::form_area::FormPart;
 
 /// Where an open dialog window is on its way to the screen (RC-080-23): made, or taken back
 /// hidden, and not yet placed; being placed and shown - its main window may be locked already;
@@ -37,6 +39,8 @@ struct Open {
     /// The window that had the keyboard when it opened: it takes it back when this one goes
     /// (RC-080-73).
     opener: Option<window::Id>,
+    /// What its form area reported since it opened (RC-120-23).
+    form: FormFit,
 }
 
 #[derive(Debug, Default)]
@@ -183,6 +187,14 @@ impl DialogWindows {
             return open.state.geometry();
         }
         if let Some((_, stored)) = self.stored.iter().find(|(stored, _)| stored.key() == place) {
+            // A window with a form opens at its first height each time and is fitted to the
+            // form from there (RC-120-23); its width and place stay.
+            if kind.has_form() && !stored.maximized {
+                return Geometry {
+                    height: kind.default_size().height,
+                    ..*stored
+                };
+            }
             return *stored;
         }
         let size = kind.default_size();
@@ -219,7 +231,22 @@ impl DialogWindows {
             state: WindowState::new(Some(geometry)),
             stage,
             opener: self.focused.filter(|focused| *focused != id),
+            form: FormFit::default(),
         });
+    }
+
+    /// The form area of the open window of `kind` reported `height` for `part`: the window and
+    /// how much higher it gets, when it does (RC-120-23).
+    pub fn form_report(
+        &mut self,
+        kind: DialogWindow,
+        part: FormPart,
+        height: f32,
+    ) -> Option<(window::Id, f32)> {
+        let open = self.open.iter_mut().rev().find(|open| open.kind == kind)?;
+        open.form
+            .report(part, height)
+            .map(|missing| (open.id, missing))
     }
 
     /// The window of `kind` hidden since its dialog closed opens again at `geometry`, where it

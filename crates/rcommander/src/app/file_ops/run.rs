@@ -21,6 +21,10 @@ use crate::{
     i18n::{error_text, t},
 };
 
+/// The codes of a failure that is a note: the file was copied, only something the copy should
+/// have carried was not kept (RC-110-56, RC-120-26).
+const NOTES: [&str; 2] = ["zone_not_kept", "attributes_not_kept"];
+
 /// The commands that follow a finished operation of `panel`; `done` when it went through, so
 /// the cursor may go to what it made.
 pub fn follow_commands(panel: PanelId, follow: &FollowUp, done: bool) -> Vec<Command> {
@@ -199,7 +203,12 @@ impl App {
         let snapshot = &done.snapshot;
         let completed = snapshot.state == JobState::Completed;
         if let Some(failure) = snapshot.failures.last() {
-            self.pane_mut(panel).error = Some(if completed {
+            // Only notes: the files are there, the status line names what they lack.
+            let notes = snapshot
+                .failures
+                .iter()
+                .all(|each| NOTES.contains(&each.code.as_str()));
+            self.pane_mut(panel).error = Some(if completed && !notes {
                 t!("ops.failed_files", count = snapshot.failures.len())
             } else {
                 error_text(&failure.code)

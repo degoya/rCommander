@@ -10,6 +10,7 @@ use crate::{
         endpoint::guard_endpoint,
         folders::require_folder,
         jump,
+        names::{Named, require_free_name},
         order::{self, Kind},
         select_connections,
         validate::Fields,
@@ -144,7 +145,14 @@ impl Db {
         if let Some(folder) = folder {
             require_folder(&mut tx, folder).await?;
         }
-        require_free_name(&mut tx, folder, &current.name, Some(id)).await?;
+        require_free_name(
+            &mut tx,
+            Named::Connections,
+            folder,
+            &current.name,
+            Some(id.0),
+        )
+        .await?;
         sqlx::query(
             "UPDATE connections SET folder_id = ?, \
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
@@ -210,9 +218,9 @@ pub(super) async fn insert(
     if let Some(folder) = folder {
         require_folder(connection, folder).await?;
     }
-    require_free_name(connection, folder, &fields.name, None).await?;
+    require_free_name(connection, Named::Connections, folder, &fields.name, None).await?;
     jump::check(connection, None, fields.kind, fields.jump_id).await?;
-    let sort_order = next_sort_order(connection, folder).await?;
+    let sort_order = order::next_sort_order(connection, Kind::Connections, folder).await?;
     let done = sqlx::query(
         "INSERT INTO connections (folder_id, name, kind, host, port, username, auth_method, \
          key_path, default_view, start_directory, notes, ftp_data_mode, ftp_encoding, \
@@ -251,7 +259,14 @@ pub(super) async fn apply_patch(
 ) -> TreeResult<Connection> {
     let current = fetch(connection, id).await?;
     let fields = Fields::patched(&current, patch)?;
-    require_free_name(connection, current.folder_id, &fields.name, Some(id)).await?;
+    require_free_name(
+        connection,
+        Named::Connections,
+        current.folder_id,
+        &fields.name,
+        Some(id.0),
+    )
+    .await?;
     jump::check(connection, Some(id), fields.kind, fields.jump_id).await?;
     sqlx::query(
         "UPDATE connections SET name = ?, kind = ?, host = ?, port = ?, username = ?, \
@@ -292,45 +307,6 @@ pub(crate) async fn fetch(
         .await?
         .ok_or(ConnectionError::ConnectionNotFound { id })?;
     Ok(connection_from_row(&row)?)
-}
-
-/// Fails with [`ConnectionError::NameTaken`] when another connection of `folder` (other than
-/// `except`) has `name`, ignoring ASCII case like the unique index.
-pub(super) async fn require_free_name(
-    connection: &mut SqliteConnection,
-    folder: Option<FolderId>,
-    name: &str,
-    except: Option<ConnectionId>,
-) -> TreeResult<()> {
-    let taken: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM connections WHERE ifnull(folder_id, 0) = ifnull(?, 0) \
-         AND name = ? COLLATE NOCASE AND id <> ?)",
-    )
-    .bind(folder.map(|folder| folder.0))
-    .bind(name)
-    .bind(except.map_or(0, |id| id.0))
-    .fetch_one(&mut *connection)
-    .await?;
-    if taken {
-        return Err(ConnectionError::NameTaken {
-            name: name.to_owned(),
-        });
-    }
-    Ok(())
-}
-
-/// One past the largest `sort_order` in `folder`; 0 in an empty one.
-pub(super) async fn next_sort_order(
-    connection: &mut SqliteConnection,
-    folder: Option<FolderId>,
-) -> TreeResult<i64> {
-    Ok(sqlx::query_scalar(
-        "SELECT ifnull(max(sort_order) + 1, 0) FROM connections \
-         WHERE ifnull(folder_id, 0) = ifnull(?, 0)",
-    )
-    .bind(folder.map(|folder| folder.0))
-    .fetch_one(&mut *connection)
-    .await?)
 }
 
 #[cfg(test)]

@@ -58,16 +58,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 # shellcheck source=lib/public.sh
 source "$ROOT/scripts/lib/public.sh"
 cd "$ROOT"
 
-if [[ -z "${RC_WIKI:-}" ]]; then
-    # The main checkout, also from a worktree: the parent of the common git directory.
-    common="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || echo "$ROOT/.git")"
-    RC_WIKI="$(dirname "$(dirname "$common")")/rcommander.wiki"
-fi
-WIKI_SRC="$RC_WIKI"
+WIKI_SRC="$(rc_wiki_dir "$ROOT")"
 WIKI_DIR="${RC_PUBLIC_WIKI_DIR:-$HOME/projects/rCommander-public.wiki}"
 WIKI_REMOTE="${RC_PUBLIC_WIKI_REMOTE:-git@github.com:degoya/rCommander.wiki.git}"
 WIKI_BRANCH="${RC_PUBLIC_WIKI_BRANCH:-master}"
@@ -77,7 +74,7 @@ DO_PUSH=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --push) DO_PUSH=1; shift ;;
-        -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) rc_help_from_header "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; exit 2 ;;
         *)
             [[ -z "$VERSION" ]] || { echo "unexpected argument: $1" >&2; exit 2; }

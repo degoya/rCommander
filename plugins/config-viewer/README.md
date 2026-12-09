@@ -84,8 +84,8 @@ plain.
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`, `children`) and `probe`, with the host's
   promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one, the setting and `Format`
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`, the setting and `Format`
 - `src/lexer.rs`, `src/lexer/{ini,reg,env,toml,toml_values,sln}.rs` - the lexer a line at a time and
   the state a line starts in
 - `src/entry.rs` - what a line is to the tree: a header, an entry, or neither

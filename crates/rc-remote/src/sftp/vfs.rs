@@ -251,27 +251,22 @@ impl SftpVfs {
         }
     }
 
-    /// A regular file opened for reading; a directory is refused before it is opened (a server
-    /// opens one without complaint and fails the first read).
+    /// A regular file opened for reading; a directory is refused at once (a server opens one
+    /// without complaint and fails the first read). The look at the path goes out beside the
+    /// `OPEN`, not before it (RC-120-27): one round trip of waiting, and a handle opened on a
+    /// directory or on nothing is closed again.
     async fn open_file(&self, path: &Path) -> Result<File> {
         let wire = wire_path(path)?;
-        match self.probe(path).await? {
-            None => {
-                return Err(VfsError::NotFound {
-                    path: path.to_path_buf(),
-                });
-            }
-            Some(attrs) if attrs.is_dir() => {
-                return Err(VfsError::IsADirectory {
-                    path: path.to_path_buf(),
-                });
-            }
-            Some(_) => {}
+        let (found, opened) = tokio::join!(self.probe(path), self.files.open(wire));
+        match found? {
+            None => Err(VfsError::NotFound {
+                path: path.to_path_buf(),
+            }),
+            Some(attrs) if attrs.is_dir() => Err(VfsError::IsADirectory {
+                path: path.to_path_buf(),
+            }),
+            Some(_) => opened.map_err(|error| self.fail(error, path)),
         }
-        self.files
-            .open(wire)
-            .await
-            .map_err(|error| self.fail(error, path))
     }
 
     /// Opens `wire` for writing. A file it creates is created owner-only (`0600`, RC-080-67):
@@ -413,11 +408,25 @@ impl Vfs for SftpVfs {
     async fn set_attributes(&self, path: &Path, change: SetAttributes) -> Result<()> {
         self.change_attributes(path, change).await
     }
+
+    /// One `SETSTAT` for both, without a look first (RC-120-27).
+    async fn set_mtime_and_attributes(
+        &self,
+        path: &Path,
+        modified: Option<SystemTime>,
+        change: SetAttributes,
+    ) -> Result<()> {
+        self.set_both(path, modified, change).await
+    }
 }
 
 #[cfg(test)]
 #[path = "vfs_tests.rs"]
 pub(super) mod tests;
+
+#[cfg(test)]
+#[path = "vfs_requests_tests.rs"]
+mod requests_tests;
 
 // Unix modes: a Windows directory served knows only read-only.
 #[cfg(all(test, unix))]

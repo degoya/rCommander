@@ -70,19 +70,17 @@ pub(crate) fn entry(name: String, attrs: &FileAttributes) -> Entry {
     };
     let mode = attrs.permissions.map(|bits| bits & 0o7777);
     Entry {
-        hidden: name.starts_with('.'),
-        owner: owner::of_attrs(attrs),
-        name,
         size: if kind == EntryKind::File {
             attrs.size.unwrap_or(0)
         } else {
             0
         },
-        kind,
         modified: time_of(attrs),
-        created: None,
         accessed: accessed_of(attrs),
         attributes: mode.map(Attributes::from_mode).unwrap_or_default(),
+        hidden: name.starts_with('.'),
+        owner: owner::of_attrs(attrs),
+        ..Entry::new(name, kind)
     }
 }
 

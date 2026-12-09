@@ -6,11 +6,11 @@ use std::{
     fs::File,
     io::{self, BufWriter},
     path::Path,
-    time::SystemTime,
 };
 
-use jiff::tz::{AmbiguousOffset, TimeZone};
-use zip::{DateTime, ZipArchive, ZipWriter};
+// A DOS stamp is this machine's local time: what the conflict question shows.
+use rc_vfs::dos_time;
+use zip::{ZipArchive, ZipWriter};
 
 use super::{Old, Paced, Refused, Rewrite, Stats, normalize, open_old, refused};
 use crate::pack::{self, write::Feed};
@@ -111,29 +111,6 @@ pub(super) fn verify(job: &Rewrite, stats: &Stats) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-/// A DOS date and time, as this machine's local time: what the conflict question shows. The
-/// earlier of two when the clock went back, none when it skipped the hour.
-fn dos_time(stamp: DateTime) -> Option<SystemTime> {
-    let local = jiff::civil::DateTime::new(
-        i16::try_from(stamp.year()).ok()?,
-        i8::try_from(stamp.month()).ok()?,
-        i8::try_from(stamp.day()).ok()?,
-        i8::try_from(stamp.hour()).ok()?,
-        i8::try_from(stamp.minute()).ok()?,
-        i8::try_from(stamp.second()).ok()?,
-        0,
-    )
-    .ok()?;
-    let ambiguous = TimeZone::system().to_ambiguous_timestamp(local);
-    match ambiguous.offset() {
-        AmbiguousOffset::Gap { .. } => None,
-        _ => ambiguous
-            .earlier()
-            .ok()
-            .and_then(|time| SystemTime::try_from(time).ok()),
-    }
 }
 
 #[cfg(test)]

@@ -63,3 +63,49 @@ fn programs_installed_per_user_are_protected() {
         assert_eq!(protected_target(&path(parts)), None, "{parts:?}");
     }
 }
+
+/// RC-120-24: the update's own folders are the names `rc-update` guards, read from its list - a
+/// name added there is protected here without a second list.
+#[test]
+fn every_name_the_update_guards_is_protected() {
+    const UPDATE: &str = "an update's own folder";
+    for name in rc_update::install::GUARDED_NAMES {
+        let folder = format!("{name}0.36.0");
+        let folder = if name.ends_with('-') {
+            folder.as_str()
+        } else {
+            *name
+        };
+        assert_eq!(
+            protected_target(&path(&["Tools", "rCommander", folder, "x.dll"])),
+            Some(UPDATE),
+            "{name}"
+        );
+        let upper = folder.to_uppercase();
+        assert_eq!(
+            protected_target(&path(&["Tools", "rCommander", upper.as_str()])),
+            Some(UPDATE),
+            "{upper}"
+        );
+    }
+    for name in [".previously", "x.trash", ".update", ".failed"] {
+        assert_eq!(protected_target(&path(&["Tools", name])), None, "{name}");
+    }
+}
+
+/// RC-120-24: a path on another machine is never opened to see where it leads. On Unix `//x/y`
+/// is this machine's `/x/y`, so a look at it would find it: none is taken.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_path_on_another_machine_is_never_resolved() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let here = rc_engine::VfsPath::local(dir.path());
+    assert!(super::real_path(&here).await.is_some(), "resolved here");
+    let there = rc_engine::VfsPath::local(format!("/{}", dir.path().display()));
+    assert!(
+        crate::guard::on_another_machine(&there.path),
+        "{}",
+        there.path.display()
+    );
+    assert_eq!(super::real_path(&there).await, None);
+}

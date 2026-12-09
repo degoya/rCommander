@@ -39,10 +39,14 @@ pub struct DirUsage {
 }
 
 impl DirUsage {
-    /// Both counts together, as a sum over several starts.
+    /// Both counts together, as a sum over several starts. The sizes are a backend's or a
+    /// server's word: their sums saturate (RC-120-26).
     pub fn add(&mut self, other: &Self) {
-        self.bytes += other.bytes;
-        self.allocated = self.allocated.zip(other.allocated).map(|(a, b)| a + b);
+        self.bytes = self.bytes.saturating_add(other.bytes);
+        self.allocated = self
+            .allocated
+            .zip(other.allocated)
+            .map(|(a, b)| a.saturating_add(b));
         self.files += other.files;
         self.dirs += other.dirs;
         self.hard_links += other.hard_links;
@@ -257,11 +261,11 @@ fn count_file(
     }
     usage.files += 1;
     let bytes = if *kind == EntryKind::File { size } else { 0 };
-    usage.bytes += bytes;
+    usage.bytes = usage.bytes.saturating_add(bytes);
     usage.allocated = usage
         .allocated
         .zip(details.allocated)
-        .map(|(sum, more)| sum + more);
+        .map(|(sum, more)| sum.saturating_add(more));
     Some(Counted {
         bytes,
         allocated: details.allocated,

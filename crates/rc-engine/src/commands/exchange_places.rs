@@ -14,18 +14,15 @@ use rc_db::{HOTLIST_MAX_DEPTH, HOTLIST_MAX_NAME, HotlistItem, HotlistPatch, NewH
 use rc_vfs::{BackendId, VfsPath};
 
 use super::{
+    exchange_connections::folded,
     exchange_import::{choose, written},
     exchange_import_rows::{joined, refused, row},
 };
 use crate::{
     Engine, EngineError, EngineEvent, PanelId,
     exchange::{ExchangePart, ExchangeRow, ExportedHotlistItem, ExportedTab, RowStatus},
+    hotlist::location as location_of,
 };
-
-/// A name as the hotlist compares it.
-fn folded(name: &str) -> String {
-    name.trim().to_ascii_lowercase()
-}
 
 /// Whether `place` is on this machine's file systems and reads as a path.
 fn local(place: &VfsPath) -> bool {
@@ -42,11 +39,6 @@ fn local(place: &VfsPath) -> bool {
 /// distribution's share is this machine.
 pub(super) fn on_share(place: &VfsPath) -> bool {
     crate::network_path(&place.path.to_string_lossy()).is_some()
-}
-
-/// A place as the hotlist stores it.
-fn stored(place: &VfsPath) -> Result<String, EngineError> {
-    serde_json::to_string(place).map_err(|_| crate::tabs::TabsError::HotlistBadPath.into())
 }
 
 /// Whether the stored JSON `json` is `place`.
@@ -191,8 +183,9 @@ impl Engine {
             self.hotlist_path(&names, &own, here).await?;
             return Ok(());
         };
-        let location = stored(location)?;
-        let target = item.target.as_ref().map(stored).transpose()?;
+        // Stored as `hotlist.add` stores it, within its size (RC-120-24).
+        let location = location_of(location)?;
+        let target = item.target.as_ref().map(location_of).transpose()?;
         match there {
             Some(there) => {
                 let patch = HotlistPatch {

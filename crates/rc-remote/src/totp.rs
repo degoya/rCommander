@@ -36,19 +36,19 @@ pub const DEFAULT_PROMPT: &str = "(?i)verification code|one-time|otp|token";
 pub const MAX_SEED_CHARS: usize = 2048;
 
 /// Bytes a decoded key holds at least: 80 bits, the shortest seed services hand out.
-pub const MIN_KEY_BYTES: usize = 10;
+const MIN_KEY_BYTES: usize = 10;
 
 /// Bytes a decoded key holds at most.
 pub const MAX_KEY_BYTES: usize = 128;
 
 /// The digits a code may have.
-pub const DIGITS: std::ops::RangeInclusive<u32> = 6..=8;
+const DIGITS: std::ops::RangeInclusive<u32> = 6..=8;
 
 /// The seconds one code may stand for.
-pub const PERIOD_SECS: std::ops::RangeInclusive<u64> = 1..=300;
+const PERIOD_SECS: std::ops::RangeInclusive<u64> = 1..=300;
 
 /// The stable code of every refusal, as the engine answers it.
-pub const TOTP_SEED_INVALID: &str = "totp_seed_invalid";
+const TOTP_SEED_INVALID: &str = "totp_seed_invalid";
 
 /// The HMAC a code is made with.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

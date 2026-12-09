@@ -391,3 +391,25 @@ async fn a_row_over_mcp_keeps_the_calls_panel_pins() {
     // Without pins the same row runs.
     ran(crate::read_guard::as_mcp(engine.run_user_command("em_refresh", None, None)).await);
 }
+
+/// RC-120-24: the placeholders are read after the command's own awaits, so an MCP call finds
+/// both pinned folders again before it reads them (`%P`, `%T`): a moved panel is `panel_changed`.
+#[tokio::test]
+async fn the_placeholders_read_only_the_folders_the_call_pinned() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let engine = test_support::headless(dir.path()).await;
+    let elsewhere = crate::mcp_questions::McpPin {
+        panel: PanelId::Left,
+        path: rc_vfs::VfsPath::local(dir.path().join("elsewhere")),
+    };
+    let moved = crate::mcp_questions::with_mcp_pins(vec![elsewhere], async {
+        engine.param_context(PanelId::Right).map(|_| ())
+    })
+    .await
+    .expect_err("the target panel moved");
+    assert_eq!(moved.code(), "panel_changed");
+    assert!(
+        engine.param_context(PanelId::Right).is_ok(),
+        "no pins, no check"
+    );
+}

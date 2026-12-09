@@ -89,17 +89,8 @@ impl Engine {
         let list = self.tool_list().await;
         // The queue unpacks a RAR with the UnRAR program found now (RC-120-08).
         self.unrar_program().await;
-        let id = self.resolve(panel);
-        self.remember_selection(id, archives);
-        let (archives, target) = {
-            let state = self.state();
-            let other = &state.panel(id.other()).path;
-            // The folders the MCP write guard judged against (RC-080-42).
-            check_mcp_pin(id, &state.panel(id).path)?;
-            check_mcp_pin(id.other(), other)?;
-            let target = target.map_or_else(|| other.clone(), |path| resolve_path(other, path));
-            (sources_of(state.panel(id), archives)?, target)
-        };
+        let (archives, target) =
+            self.archive_job_paths(panel, archives, target, |_, _, other| other.clone())?;
         let kind = JobKind::Extract {
             archives,
             target,
@@ -123,26 +114,18 @@ impl Engine {
         options: JobOptions,
     ) -> Result<Outcome, EngineError> {
         let list = self.tool_list().await;
-        let id = self.resolve(panel);
-        self.remember_selection(id, sources);
-        let (sources, target) = {
-            let state = self.state();
-            let from = state.panel(id);
-            let other = &state.panel(id.other()).path;
-            check_mcp_pin(id, &from.path)?;
-            check_mcp_pin(id.other(), other)?;
-            let sources = sources_of(from, sources)?;
-            let target = match target {
-                Some(path) => resolve_path(other, path),
-                None if settings.each_own_archive => other.clone(),
-                None => other.join(format!(
-                    "{}.{}",
-                    default_archive_name(from, &sources),
-                    settings.format.extension()
-                )),
-            };
-            (sources, target)
-        };
+        let (sources, target) =
+            self.archive_job_paths(panel, sources, target, |from, sources, other| {
+                if settings.each_own_archive {
+                    other.clone()
+                } else {
+                    other.join(format!(
+                        "{}.{}",
+                        default_archive_name(from, sources),
+                        settings.format.extension()
+                    ))
+                }
+            })?;
         let kind = JobKind::Pack {
             sources,
             target,
@@ -167,17 +150,8 @@ impl Engine {
         options: JobOptions,
     ) -> Result<Outcome, EngineError> {
         let list = self.tool_list().await;
-        let id = self.resolve(panel);
-        self.remember_selection(id, sources);
-        let (sources, location) = {
-            let state = self.state();
-            let from = state.panel(id);
-            let other = &state.panel(id.other()).path;
-            check_mcp_pin(id, &from.path)?;
-            check_mcp_pin(id.other(), other)?;
-            let location = target.map_or_else(|| other.clone(), |path| resolve_path(other, path));
-            (sources_of(from, sources)?, location)
-        };
+        let (sources, location) =
+            self.archive_job_paths(panel, sources, target, |_, _, other| other.clone())?;
         let (archive, under) = self.update_target(&location).await?;
         settings.verify = self.setting_on(VERIFY_UPDATE_KEY).await;
         let kind = JobKind::ArchiveUpdate {
@@ -245,6 +219,32 @@ impl Engine {
             None,
             list,
         )?))
+    }
+
+    /// The start of an archive job that reads `panel` and writes beside the other panel: `names`
+    /// remembered as `panel`'s selection and taken as sources, `target` resolved against the
+    /// other panel's location (`default` of the panel, the sources and that location without
+    /// one), both panels' folders held to what the MCP write guard judged (RC-080-42).
+    fn archive_job_paths(
+        &self,
+        panel: Option<PanelId>,
+        names: &[String],
+        target: Option<&str>,
+        default: impl FnOnce(&PanelState, &[VfsPath], &VfsPath) -> VfsPath,
+    ) -> Result<(Vec<VfsPath>, VfsPath), EngineError> {
+        let id = self.resolve(panel);
+        self.remember_selection(id, names);
+        let state = self.state();
+        let from = state.panel(id);
+        let other = &state.panel(id.other()).path;
+        check_mcp_pin(id, &from.path)?;
+        check_mcp_pin(id.other(), other)?;
+        let sources = sources_of(from, names)?;
+        let target = match target {
+            Some(path) => resolve_path(other, path),
+            None => default(from, &sources, other),
+        };
+        Ok((sources, target))
     }
 
     /// The archive file and the folder inside it that `location` names: a place inside an

@@ -12,7 +12,9 @@ use rc_db::{DbError, StoredColumnSet};
 use super::{
     ColumnSet, ColumnSetError, ColumnSetId, ColumnSetSpec, ColumnSetsOutcome, MAX_SETS, clean_name,
 };
-use crate::{Engine, EngineError, EngineEvent, ListMode, Outcome, PanelChange, PanelId};
+use crate::{
+    Engine, EngineError, EngineEvent, ListMode, Outcome, PanelChange, PanelId, stored_rows,
+};
 
 /// A `column_sets.*` answer.
 fn answer(outcome: ColumnSetsOutcome) -> Outcome {
@@ -30,14 +32,9 @@ fn set_of(stored: StoredColumnSet) -> Result<ColumnSet, ColumnSetError> {
 
 /// A failed write: a name another set has, or the database's.
 fn write_error(error: DbError, name: &str) -> EngineError {
-    if error.is_unique_violation() {
-        ColumnSetError::NameTaken {
-            name: name.to_owned(),
-        }
-        .into()
-    } else {
-        EngineError::Database(error)
-    }
+    stored_rows::write_error(error, || ColumnSetError::NameTaken {
+        name: name.to_owned(),
+    })
 }
 
 impl Engine {
@@ -49,17 +46,10 @@ impl Engine {
     /// No database is attached, or the read fails.
     pub async fn column_sets(&self) -> Result<Vec<ColumnSet>, EngineError> {
         let stored = self.db()?.column_sets().await?;
-        Ok(stored
+        let rows = stored
             .into_iter()
-            .filter_map(|row| {
-                let id = row.id;
-                set_of(row)
-                    .map_err(|error| {
-                        tracing::warn!(id, code = error.code(), "a stored column set is left out");
-                    })
-                    .ok()
-            })
-            .collect())
+            .map(|row| (row.id, set_of(row).map_err(|error| error.code())));
+        Ok(stored_rows::readable(rows, "column set"))
     }
 
     /// The column set `id`, read and its spec parsed.

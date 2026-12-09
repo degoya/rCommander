@@ -13,6 +13,7 @@ use wasmtime::component::Linker;
 
 use crate::{
     ExecutionLog, PluginHealth, PluginIdentity,
+    calls::Calls,
     failure::{self, codes},
     link::link_viewer,
     manifest::{PluginManifest, PluginType, resolve_settings, validate_manifest},
@@ -29,7 +30,7 @@ mod validate;
 
 use call::Shared;
 /// The call helpers the secrets kind shares (RC-100-33).
-pub(crate) use call::{Ended, WALL_CLOCK_FACTOR, bounded, infallible, settle};
+pub(crate) use call::{Ended, bounded, infallible, settle};
 /// The rules of a plugin's own codes and parameters, a compare plugin's notices' too (RC-100-41).
 pub(crate) use convert::{plugin_code, plugin_params};
 use guest::ViewerIndices;
@@ -122,19 +123,21 @@ impl ViewerPlugin {
         })?;
         Ok(Self {
             shared: Arc::new(Shared {
-                identity: PluginIdentity {
-                    id: manifest.id.clone(),
-                    name: manifest.name.clone(),
-                    version: manifest.version.clone(),
-                    plugin_type: "viewer",
+                calls: Calls {
+                    identity: PluginIdentity {
+                        id: manifest.id.clone(),
+                        name: manifest.name.clone(),
+                        version: manifest.version.clone(),
+                        plugin_type: "viewer",
+                    },
+                    sandbox,
+                    log: options.log,
+                    health: options.health,
                 },
                 offered: viewer.outputs.clone(),
-                sandbox,
                 pre,
                 indices,
                 settings: resolve_settings(&manifest.settings, &options.settings),
-                log: options.log,
-                health: options.health,
                 output_limit: options.output_limit,
             }),
         })
@@ -142,40 +145,39 @@ impl ViewerPlugin {
 
     #[must_use]
     pub fn identity(&self) -> &PluginIdentity {
-        &self.shared.identity
+        &self.shared.calls.identity
     }
 
     /// The failure count and suspension; the person's Resume is [`PluginHealth::resume`].
     #[must_use]
     pub fn health(&self) -> &Arc<PluginHealth> {
-        &self.shared.health
+        &self.shared.calls.health
     }
 
     #[must_use]
     pub fn execution_log(&self) -> &Arc<ExecutionLog> {
-        &self.shared.log
+        &self.shared.calls.log
     }
 
     /// Asks the plugin whether it shows `source`, in a store of its own. `[match]` has already
     /// said yes; this is the plugin's finer answer.
     pub async fn probe(&self, source: Arc<dyn SourceReader>) -> Result<bool, Failure> {
-        self.shared.health.check()?;
-        let _running = self.shared.enter().await;
-        let invocation = self.shared.log.begin("probe");
-        let result = self.probe_in_store(source).await;
-        self.shared.finish(invocation, &result);
-        result
+        self.shared
+            .calls
+            .recorded("probe", self.probe_in_store(source))
+            .await
     }
 
     async fn probe_in_store(&self, source: Arc<dyn SourceReader>) -> Result<bool, Failure> {
         let shared = &self.shared;
         let mut store = shared.create_store(Arc::new(AtomicBool::new(false)))?;
         shared
+            .calls
             .sandbox
             .begin_call(&mut store, "probe")
             .map_err(failure::host_failed)?;
         let src = store.data_mut().streams.add_source(source);
-        let wall = shared.wall_clock();
+        let wall = shared.calls.wall_clock();
         let guest = match bounded(wall, shared.instantiate(&mut store)).await {
             Ended::Returned(guest) => guest,
             Ended::Trapped(error) => return Err(failure::stopped(Some(&error), false)),
@@ -195,12 +197,10 @@ impl ViewerPlugin {
         theme: &Theme,
         cancel: Arc<AtomicBool>,
     ) -> Result<ViewerSession, Failure> {
-        self.shared.health.check()?;
-        let _running = self.shared.enter().await;
-        let invocation = self.shared.log.begin("open");
-        let result = self.open_in_store(source, purpose, theme, cancel).await;
-        self.shared.finish(invocation, &result);
-        result
+        self.shared
+            .calls
+            .recorded("open", self.open_in_store(source, purpose, theme, cancel))
+            .await
     }
 
     async fn open_in_store(
@@ -213,11 +213,12 @@ impl ViewerPlugin {
         let shared = &self.shared;
         let mut store = shared.create_store(Arc::clone(&cancel))?;
         shared
+            .calls
             .sandbox
             .begin_call(&mut store, "open")
             .map_err(failure::host_failed)?;
         let src = store.data_mut().streams.add_source(source);
-        let wall = shared.wall_clock();
+        let wall = shared.calls.wall_clock();
         let guest = match bounded(wall, shared.instantiate(&mut store)).await {
             Ended::Returned(guest) => guest,
             Ended::Trapped(error) => {

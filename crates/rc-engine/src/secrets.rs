@@ -24,7 +24,10 @@
 mod fingerprints;
 mod key_path;
 
-use std::{fmt, sync::MutexGuard};
+use std::{
+    fmt,
+    sync::{Arc, MutexGuard},
+};
 
 use rc_vault::{ExposeSecret as _, FieldRef, MasterPassword, SecretString, Use, VaultError};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -283,10 +286,18 @@ impl Engine {
 
     /// `text` with every secret stored or read in this process replaced by `[redacted]`; `None`
     /// when none occurs. Locked or not: a secret that reached a terminal screen while the vault
-    /// was unlocked stays hidden after it locked. The MCP mask calls this on every answer.
+    /// was unlocked stays hidden after it locked.
     #[must_use]
     pub fn scrub_secrets(&self, text: &str) -> Option<String> {
         self.known_secrets().scrub(text, REDACTED)
+    }
+
+    /// The secrets known now, for many texts in a row: one lock, not one per text. The MCP mask
+    /// takes one per answer (RC-120-28); a secret remembered after it is not in it.
+    #[must_use]
+    pub fn secret_scrubber(&self) -> SecretScrubber {
+        let known = self.known_secrets();
+        SecretScrubber(Arc::clone(&*known))
     }
 
     /// Remembers `secret` - its fingerprint, never its value - for [`Engine::scrub_secrets`].
@@ -295,16 +306,37 @@ impl Engine {
         if value.chars().count() < MIN_SCRUB_LEN {
             return;
         }
-        let mut known = self.known_secrets();
+        let mut guard = self.known_secrets();
+        // A snapshot handed out keeps what it was given: the fingerprints are copied first.
+        let known = Arc::make_mut(&mut *guard);
         for fragment in fragments(value) {
             known.remember(fragment);
         }
     }
 
-    fn known_secrets(&self) -> MutexGuard<'_, Fingerprints> {
+    fn known_secrets(&self) -> MutexGuard<'_, Arc<Fingerprints>> {
         self.inner
             .known_secrets
             .lock_or_recover("secrets.known_secrets")
+    }
+}
+
+/// A snapshot of the secrets [`Engine::scrub_secrets`] knows ([`Engine::secret_scrubber`]):
+/// fingerprints only, never a value.
+#[derive(Clone)]
+pub struct SecretScrubber(Arc<Fingerprints>);
+
+impl SecretScrubber {
+    /// `text` with every secret of the snapshot replaced by `[redacted]`; `None` when none occurs.
+    #[must_use]
+    pub fn scrub(&self, text: &str) -> Option<String> {
+        self.0.scrub(text, REDACTED)
+    }
+}
+
+impl fmt::Debug for SecretScrubber {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretScrubber")
     }
 }
 

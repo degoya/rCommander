@@ -25,9 +25,9 @@ use windows::{
 };
 
 use super::com::{failed, take};
-use crate::device::{
-    DeviceResult, Object,
-    codes::{local_time, ole_date},
+use crate::{
+    device::{DeviceResult, Object, codes::ole_date},
+    local_civil_time,
 };
 
 /// The id of the device object, whose children are the storages.
@@ -104,7 +104,8 @@ fn date(values: &IPortableDeviceValues, key: &PROPERTYKEY) -> Option<SystemTime>
     }
     // SAFETY: a `VT_DATE` variant holds its date in the `date` field of the union.
     let days = unsafe { value.Anonymous.Anonymous.Anonymous.date };
-    local_time(ole_date(days)?)
+    // WPD hands a device's dates out as local time.
+    local_civil_time(ole_date(days)?)
 }
 
 /// The file or folder `id`, read with [`OBJECT_KEYS`] in `keys`. Its name is its file name, else

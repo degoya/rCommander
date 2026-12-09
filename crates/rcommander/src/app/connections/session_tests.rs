@@ -2,13 +2,13 @@
 //! engine on an in-memory database.
 
 use rc_engine::{
-    AuthMethod, Chord, Command, ConnectionDraft, ConnectionId, ConnectionKind, Outcome, PanelView,
-    VfsPath,
+    AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionKind, Outcome, PanelView, VfsPath,
 };
 use rc_vfs::BackendId;
 use tempfile::TempDir;
 
 use super::super::ConnMsg;
+use crate::app::harness::chord;
 use crate::{
     app::{Effect, Message, harness::Harness},
     i18n::{error_text, t},
@@ -16,10 +16,6 @@ use crate::{
 
 async fn harness() -> (TempDir, Harness) {
     Harness::temp_with_db().await
-}
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
 }
 
 #[tokio::test]

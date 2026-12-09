@@ -46,6 +46,16 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "Let a plugin suspended after repeated failures run again",
     },
     CommandSpec {
+        id: "plugins.revoke_digest",
+        class: CommandClass::GuiOnly,
+        summary: "Withdraw one installed plugin version by its content digest, with an optional reason; no document opens with it again and it never loads again (one already open keeps its session)",
+    },
+    CommandSpec {
+        id: "plugins.revoke_key",
+        class: CommandClass::GuiOnly,
+        summary: "Revoke a confirmed plugin signing key by its fingerprint; no document opens with a plugin signed by it again and none of them loads again (one already open keeps its session)",
+    },
+    CommandSpec {
         id: "plugins.rollback",
         class: CommandClass::GuiOnly,
         summary: "Run the previous installed version of a plugin instead of the current one",
@@ -93,6 +103,18 @@ macro_rules! commands {
             },
             "plugins.resume" => ResumePlugin {
                 id: String,
+            },
+            /// Withdraws the installed `version` of plugin `id` by its content digest
+            /// (RC-120-25); `reason` is kept beside the digest.
+            "plugins.revoke_digest" => RevokePluginDigest {
+                id: String,
+                version: String,
+                #[serde(default)]
+                reason: Option<String>,
+            },
+            /// Revokes the confirmed signing key with this fingerprint (RC-120-25).
+            "plugins.revoke_key" => RevokePluginKey {
+                fingerprint: String,
             },
             "plugins.rollback" => RollbackPlugin {
                 id: String,

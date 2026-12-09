@@ -9,6 +9,7 @@ use iced::{Rectangle, advanced::widget::Id};
 use rc_engine::{BarItem, BarPlace, BarSpec, ButtonAction, ButtonBarId, Chord, Command};
 
 use super::{App, BarFocus, Effect, drop, keys, view};
+use crate::app::popup::{self, Key, Menu};
 
 /// What a menu lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,16 +77,24 @@ pub fn item_rows(spec: &BarSpec, from: usize) -> Vec<usize> {
     (from..spec.items.len()).collect()
 }
 
-/// The row after (`forward`) or before `cursor` among `rows` that is a button; `cursor` itself
-/// at the end.
-fn step(spec: &BarSpec, rows: &[usize], cursor: usize, forward: bool) -> usize {
-    let is_button = |at: &&usize| spec.items.get(**at).and_then(BarItem::button).is_some();
-    let found = if forward {
-        rows.iter().filter(|at| **at > cursor).find(is_button)
-    } else {
-        rows.iter().rev().filter(|at| **at < cursor).find(is_button)
+/// A row of a menu: a button the cursor stops on, or a separator it passes.
+impl popup::Entry for BarItem {
+    fn enabled(&self) -> bool {
+        self.button().is_some()
+    }
+}
+
+/// What `chord` does in a menu of `spec`'s items from `from` on, the cursor on the item at
+/// `cursor` (`app/popup.rs`): the key - an item taken by its place in the bar - and the item the
+/// cursor is on after it.
+pub fn walk(spec: &BarSpec, from: usize, cursor: usize, chord: &Chord) -> (Key, usize) {
+    let rows: Vec<&BarItem> = spec.items.iter().skip(from).collect();
+    let mut menu = Menu::at(rows, cursor.saturating_sub(from));
+    let key = match menu.key(chord) {
+        Key::Take(at) => Key::Take(from + at),
+        other => other,
     };
-    found.copied().unwrap_or(cursor)
+    (key, from + menu.cursor)
 }
 
 impl App {
@@ -138,15 +147,11 @@ impl App {
         }
     }
 
-    /// The keys of the open menu: Up and Down, Home and End, Enter or Right picks (a sub-bar
-    /// opens over it), Left and Escape go back one, Escape on the first closes it.
+    /// The keys of the open menu, every drawn menu's (`app/popup.rs`): Up and Down wrap past the
+    /// separators, Home and End, Enter, Space or Right picks (a sub-bar opens over it), Left and
+    /// Escape go back one, Escape on the first closes it.
     fn bar_menu_key(&mut self, mut menu: OpenMenu, chord: &Chord) -> Vec<Effect> {
-        let plain = !chord.ctrl && !chord.alt && !chord.shift;
-        let rows = self.menu_rows(&menu);
-        let spec = self
-            .button_bar
-            .bar(menu.kind.bar())
-            .map(|bar| bar.spec.clone());
+        let plain = chord.is_plain();
         match chord.key.as_str() {
             "Escape" | "ArrowLeft" if plain => {
                 match menu.back.pop() {
@@ -159,18 +164,26 @@ impl App {
                 }
                 return Vec::new();
             }
-            "Enter" | "ArrowRight" | "Space" if plain => {
+            "ArrowRight" if plain => {
                 return self.pick_bar_row(menu.clone(), menu.cursor);
             }
-            "ArrowDown" | "ArrowUp" if plain => {
-                let forward = chord.key == "ArrowDown";
-                if let Some(spec) = &spec {
-                    menu.cursor = step(spec, &rows, menu.cursor, forward);
-                }
-            }
-            "Home" if plain => menu.cursor = rows.first().copied().unwrap_or(0),
-            "End" if plain => menu.cursor = rows.last().copied().unwrap_or(0),
             _ => {}
+        }
+        let MenuKind::Items { bar, from } = menu.kind;
+        let walked = self
+            .button_bar
+            .bar(bar)
+            .map(|bar| walk(&bar.spec, from, menu.cursor, chord));
+        if let Some((key, cursor)) = walked {
+            menu.cursor = cursor;
+            match key {
+                Key::Take(row) => return self.pick_bar_row(menu, row),
+                Key::Close => {
+                    self.button_bar.menu = None;
+                    return Vec::new();
+                }
+                Key::Stay | Key::Pass => {}
+            }
         }
         self.button_bar.menu = Some(menu);
         Vec::new()

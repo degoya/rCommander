@@ -9,8 +9,8 @@ use crate::{
     ScriptSecretRef, Step, exchange::ExportedTheme, settings::themes::ThemesState,
 };
 
-/// A name as the tree compares it: trimmed, ASCII lower case.
-pub(super) fn folded(name: &str) -> String {
+/// A name as the tree and the hotlist compare it: trimmed, ASCII lower case.
+pub(in crate::commands) fn folded(name: &str) -> String {
     name.trim().to_ascii_lowercase()
 }
 

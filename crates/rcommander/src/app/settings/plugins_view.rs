@@ -1,8 +1,9 @@
 //! Drawing the Plugins page's tab "Installed" (RC-100-20): "Install..." with the package's path,
 //! the preview of a package, the table of installed plugins - one stop of the focus ring -,
 //! "Remove old versions..." with its question (`plugins_old.rs`, RC-110-55) and
-//! the selected plugin's details with its buttons, versions, own settings and latest calls. The
-//! page's schema rows are its other tab, "Settings" (`tabs.rs`).
+//! the selected plugin's details with its buttons - "Revoke key..." and "Withdraw version..." with
+//! their question among them (`plugins_revoke.rs`, RC-120-25) -, versions, own settings and latest
+//! calls. The page's schema rows are its other tab, "Settings" (`tabs.rs`).
 
 use iced::{
     Alignment, Element, Length,
@@ -359,9 +360,13 @@ fn details<'a>(
             tokens
         ),
         buttons,
-        label(t!("settings.plugins.versions")),
+        super::plugins_revoke::buttons(page, plugin),
     ]
     .spacing(6);
+    if let Some(revoke) = &page.revoke {
+        column = column.push(super::plugins_revoke::question(revoke, tokens));
+    }
+    column = column.push(label(t!("settings.plugins.versions")));
     for version in &plugin.versions {
         let state = match version.refused.as_deref() {
             Some(code) => crate::i18n::error_text(code),

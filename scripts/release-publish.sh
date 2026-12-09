@@ -27,6 +27,9 @@
 #                                  GITHUB_REPOSITORY is degoya/rCommander - the real release never
 #                                  goes out without a manifest; anywhere else (a fork, a local
 #                                  run) a warning, no manifest, exit 0.
+#   HAS_KEY                        `require-key` alone: `true` when the secret is set
+#                                  (release.yml's `secrets.X != ''`, RC-120-37) - the gate never
+#                                  sees the key itself; anything else is the key's absence above.
 #   RC_PACK                        the packager (default `rc-pack` on PATH)
 #
 # The key never reaches a log or the command line: its content goes into a file only this user can
@@ -48,10 +51,10 @@ usage() {
     exit 2
 }
 
-# Whether the update key is there: 0 yes; 1 after an `::error::` in the release repository; 3 after
-# a `::warning::` anywhere else.
+# Whether the update key is there - `require_key true` when it is: 0 yes; 1 after an `::error::`
+# in the release repository; 3 after a `::warning::` anywhere else.
 require_key() {
-    [[ -z "${RCOMMANDER_UPDATE_SIGNING_KEY:-}" ]] || return 0
+    [[ "${1:-}" != true ]] || return 0
     if [[ "${GITHUB_REPOSITORY:-}" == "$RELEASE_REPOSITORY" ]]; then
         echo "::error::RCOMMANDER_UPDATE_SIGNING_KEY is not set; a release of $RELEASE_REPOSITORY carries its update manifest"
         return 1
@@ -69,7 +72,7 @@ update_manifest() {
         exit 2
     fi
     [[ -d "$dir" ]] || { echo "release-publish: $dir is not a directory" >&2; exit 2; }
-    require_key || { [[ $? -eq 3 ]] && exit 0 || exit 1; }
+    require_key "$([[ -z "$secret" ]] || echo true)" || { [[ $? -eq 3 ]] && exit 0 || exit 1; }
     command -v "$pack" > /dev/null || { echo "release-publish: the packager '$pack' is not there" >&2; exit 1; }
     channel=stable
     rc_is_prerelease "$version" && channel=beta
@@ -111,7 +114,7 @@ case "${1:-}" in
         ;;
     require-key)
         [[ $# -eq 1 ]] || usage
-        require_key || { [[ $? -eq 3 ]] && exit 0 || exit 1; }
+        require_key "${HAS_KEY:-}" || { [[ $? -eq 3 ]] && exit 0 || exit 1; }
         ;;
     update-manifest)
         [[ $# -eq 3 ]] || usage

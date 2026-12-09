@@ -7,8 +7,8 @@
 use std::fmt;
 
 use iced::{
-    Alignment, Background, Border, Color, Element, Length,
-    widget::{Column, Space, button, column, container, mouse_area, pick_list, row, text_input},
+    Alignment, Element, Length,
+    widget::{Column, button, column, container, mouse_area, pick_list, row, text_input},
 };
 use rc_engine::settings::{
     THEME_DARK_KEY, THEME_LIGHT_KEY,
@@ -119,23 +119,8 @@ fn mode_pick<'a>(
     .into()
 }
 
-/// A small square of `colour`, framed so white and black show on either look.
-pub(super) fn swatch<'a>(
-    colour: Color,
-    size: f32,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    container(Space::new().width(size).height(size))
-        .style(move |_| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border::default()
-                .rounded(3.0)
-                .width(1.0)
-                .color(tokens.stroke),
-            ..container::Style::default()
-        })
-        .into()
-}
+/// A small square of a colour (RC-120-31: the settings' one).
+pub(super) use crate::app::settings::view::swatch;
 
 /// A theme's tile: its window, lists, accent, marks and terminal side by side.
 fn tile<'a>(theme: &Theme, tokens: &'static Tokens) -> Element<'a, Message> {

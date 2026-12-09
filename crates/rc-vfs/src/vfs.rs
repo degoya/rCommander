@@ -180,6 +180,29 @@ pub trait Vfs: Send + Sync {
     /// `Unsupported` before anything changes.
     async fn set_attributes(&self, path: &Path, change: SetAttributes) -> Result<()>;
 
+    /// Gives a file just written the modification time `modified` (where given) and the
+    /// attributes `change` (where it changes any), as a copy keeps its source's (RC-120-27).
+    /// Both are tried, and the first refusal is returned. By default [`Vfs::set_mtime`], then
+    /// [`Vfs::set_attributes`]; SFTP sends both in one `SETSTAT`, the access time set to now
+    /// instead of looked up first.
+    async fn set_mtime_and_attributes(
+        &self,
+        path: &Path,
+        modified: Option<SystemTime>,
+        change: SetAttributes,
+    ) -> Result<()> {
+        let timed = match modified {
+            Some(modified) => self.set_mtime(path, modified).await,
+            None => Ok(()),
+        };
+        let changed = if change == SetAttributes::default() {
+            Ok(())
+        } else {
+            self.set_attributes(path, change).await
+        };
+        timed.and(changed)
+    }
+
     /// Makes the file at `path` - its data, and its name in its folder - durable before the
     /// caller goes on, such as a move removing its source: a crash or a pulled drive after the
     /// copy returned may otherwise lose what was only in the page cache. Nothing by default: a

@@ -20,7 +20,6 @@ use iced::{
         Column, Row, Space, container,
         image::{Handle, Image},
         mouse_area, responsive, text,
-        tooltip::{self, Tooltip},
     },
 };
 use rc_engine::{BarButton, BarItem, BarPlace, ButtonAction, ButtonBar, CommandKind};
@@ -33,7 +32,7 @@ use super::{
 use crate::{
     app::{
         App, Message,
-        drive_bar::{button_style, card_style},
+        drive_bar::{SMALL, button_style, with_tooltip},
         palette, user_commands,
     },
     i18n::t,
@@ -41,7 +40,8 @@ use crate::{
 };
 
 /// The text size of a button without a symbol.
-const SMALL: f32 = 12.0;
+/// The bar's words, as the drive bar's (RC-120-31).
+pub(super) use crate::app::drive_bar::small;
 /// The widest a button's text gets before its middle is cut.
 pub const MAX_TEXT: f32 = 120.0;
 /// The space between two items.
@@ -171,13 +171,6 @@ fn face<'a>(button: &BarButton, app: &'a App, room: f32) -> Element<'a, Message>
     parts.into()
 }
 
-pub(super) fn small<'a>(content: impl text::IntoFragment<'a>) -> text::Text<'a> {
-    text(content)
-        .size(SMALL)
-        .font(theme::UI_FONT)
-        .wrapping(text::Wrapping::None)
-}
-
 /// The estimated width of the item at `index` of `bar` in a horizontal bar.
 fn item_width(item: &BarItem, app: &App) -> f32 {
     match item {
@@ -259,19 +252,6 @@ fn item<'a>(
         .on_exit(wrap(BbMsg::Hover(place, index, false)))
         .interaction(Interaction::Pointer);
     with_tooltip(pressed.into(), label_of(button, app), tokens)
-}
-
-/// `content` with `hint` shown under it on hover.
-fn with_tooltip<'a>(
-    content: Element<'a, Message>,
-    hint: String,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let tip = container(small(hint)).padding([4, 8]);
-    Tooltip::new(content, tip, tooltip::Position::Bottom)
-        .gap(4)
-        .style(move |_| card_style(tokens))
-        .into()
 }
 
 /// The `»` of the bar at `place`: the items from `from` on as a menu.

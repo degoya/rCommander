@@ -15,10 +15,13 @@
 #   scripts/fuzz.sh tc_ini osc            # only these
 #   scripts/fuzz.sh --list                # the targets, one per line (takes no lock)
 #   scripts/fuzz.sh --build               # only build every target (or the ones named): the
-#                                         # stage `fuzz-build` of scripts/check.sh --full, so a
-#                                         # change that breaks a target is seen before the nightly
-#                                         # run; the same build directory and flags as a run, so
-#                                         # either warms the other
+#                                         # same build directory and flags as a run, so either
+#                                         # warms the other
+#   scripts/fuzz.sh --check               # only type-check every target (or the ones named),
+#                                         # `cargo fuzz check` with a run's flags: no code, no
+#                                         # sanitizer, no link (RC-120-36). The stage `fuzz-check`
+#                                         # of scripts/check.sh --full, so a change that breaks a
+#                                         # target's signature is seen before the nightly run
 #
 # Every target starts from the corpus it has grown in earlier runs plus the repository's test
 # data for its parser (seeds(), copied in once). A finding is libFuzzer's input file under
@@ -41,12 +44,14 @@
 #   RC_FUZZ_TOOLCHAIN  the nightly (default RC_FUZZ_NIGHTLY of tool-versions.sh)
 #   RC_FUZZ_TIMEOUT    seconds one input may take before libFuzzer calls it a hang (default 25)
 #
-# Exit 0 when no target found anything (--build: every target built); 1 when one found something
-# or did not build or run;
+# Exit 0 when no target found anything (--build, --check: every target built or checked); 1 when
+# one found something or did not build, check or run;
 # 2 on wrong arguments; 3 when the nightly or cargo-fuzz is not installed (nothing was run).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 MANIFEST="$ROOT/fuzz/Cargo.toml"
 
 # The targets: the [[bin]] names of fuzz/Cargo.toml, in its order.
@@ -71,12 +76,13 @@ rc_take_lock "$@"
 cd "$ROOT" || exit 1
 
 usage() {
-    echo "usage: scripts/fuzz.sh [<target>...] [--seconds N | --build] | --list" >&2
+    echo "usage: scripts/fuzz.sh [<target>...] [--seconds N | --build | --check] | --list" >&2
     exit 2
 }
 
 seconds=60
-build_only=0
+# `run`, or the cargo-fuzz command of --build and --check.
+action=run
 timed=0
 targets=()
 while [[ $# -gt 0 ]]; do
@@ -87,8 +93,9 @@ while [[ $# -gt 0 ]]; do
             timed=1
             shift 2
             ;;
-        --build)
-            build_only=1
+        --build | --check)
+            [[ "$action" == run ]] || usage
+            action="${1#--}"
             shift
             ;;
         -*) usage ;;
@@ -99,7 +106,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 [[ "$seconds" =~ ^[1-9][0-9]*$ ]] || usage
-[[ "$build_only" -eq 0 || "$timed" -eq 0 ]] || usage
+[[ "$action" == run || "$timed" -eq 0 ]] || usage
 TIMEOUT="${RC_FUZZ_TIMEOUT:-25}"
 if [[ ! "$TIMEOUT" =~ ^[1-9][0-9]*$ ]]; then
     echo "RC_FUZZ_TIMEOUT must be a positive whole number of seconds, not '$TIMEOUT'" >&2
@@ -140,7 +147,7 @@ if [[ -z "$HOST" ]]; then
 fi
 
 FUZZ_DIR="${RC_FUZZ_DIR:-$ROOT/target/fuzz}"
-LOG="${RC_FUZZ_LOGS:-/tmp/claude-$(id -u)/fuzz-$(basename "$ROOT")}/$(date +%Y%m%d-%H%M%S)-$$"
+LOG="$(rc_log_dir RC_FUZZ_LOGS "fuzz-$(basename "$ROOT")")"
 mkdir -p "$LOG" "$FUZZ_DIR/build" || exit 1
 
 # The files whose bytes start a target's corpus: the test data of its parser. The targets with
@@ -251,24 +258,29 @@ seed() {
 # the fuzz workspace needs on top (libfuzzer-sys) and drops the rest.
 cp -- "$ROOT/Cargo.lock" "$ROOT/fuzz/Cargo.lock" || exit 1
 
-# --build: the targets compiled and linked as a run would, nothing run. Every target in one cargo
-# call unless some were named.
-if [[ "$build_only" -eq 1 ]]; then
-    echo "==> building ${targets[*]} on $TOOLCHAIN (jobs: $JOBS, log: $LOG/build.log)"
+# --build: the targets compiled and linked as a run would, nothing run; --check: only
+# type-checked, with the same flags (cfg(fuzzing), debug assertions), so a parser's changed
+# signature still fails it. Every target in one cargo call unless some were named.
+if [[ "$action" != run ]]; then
+    case "$action" in
+        build) doing=building past=built ;;
+        check) doing=checking past=checked ;;
+    esac
+    echo "==> $doing ${targets[*]} on $TOOLCHAIN (jobs: $JOBS, log: $LOG/$action.log)"
     build_targets=("")
     [[ "$named" -eq 0 ]] || build_targets=("${targets[@]}")
     failed=0
     for target in "${build_targets[@]}"; do
-        # shellcheck disable=SC2086  # an empty target is no argument: cargo-fuzz then builds all
-        CARGO_BUILD_JOBS="$JOBS" cargo "+$TOOLCHAIN" fuzz build --fuzz-dir "$ROOT/fuzz" \
-            --target "$HOST" --target-dir "$FUZZ_DIR/build" --debug-assertions $target >> "$LOG/build.log" 2>&1 < /dev/null \
+        # shellcheck disable=SC2086  # an empty target is no argument: cargo-fuzz then takes all
+        CARGO_BUILD_JOBS="$JOBS" cargo "+$TOOLCHAIN" fuzz "$action" --fuzz-dir "$ROOT/fuzz" \
+            --target "$HOST" --target-dir "$FUZZ_DIR/build" --debug-assertions $target >> "$LOG/$action.log" 2>&1 < /dev/null \
             || failed=1
     done
     if [[ "$failed" -eq 0 ]]; then
-        echo "==> ${#targets[@]} fuzz targets built"
+        echo "==> ${#targets[@]} fuzz targets $past"
     else
-        echo "!! a fuzz target did not build; the end of $LOG/build.log:"
-        tail -n 40 "$LOG/build.log" | sed 's/^/   /'
+        echo "!! a fuzz target did not $action; the end of $LOG/$action.log:"
+        tail -n 40 "$LOG/$action.log" | sed 's/^/   /'
     fi
     exit "$failed"
 fi

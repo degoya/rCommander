@@ -5,7 +5,7 @@
 
 use std::{io::SeekFrom, path::Path, sync::Arc, time::SystemTime};
 
-use rc_vfs::{EntryKind, Result, SetAttributes, VfsError, WriteMode, WriteStream};
+use rc_vfs::{Entry, Result, SetAttributes, VfsError, WriteMode, WriteStream};
 use russh_sftp::{
     client::error::Error,
     protocol::{FileAttributes, OpenFlags, Packet, StatusCode},
@@ -17,6 +17,10 @@ use crate::tree::{self, TreeOps};
 
 /// OpenSSH's rename that replaces its target, as POSIX `rename` does; version "1".
 pub(super) const POSIX_RENAME: &str = "posix-rename@openssh.com";
+
+/// How many files of one folder a removal sends at once (RC-120-27), as many as a listing
+/// resolves links at once: each `REMOVE` is a round trip of its own.
+const REMOVALS_IN_FLIGHT: usize = 16;
 
 /// The data of an extended request that names two paths: each a length and its bytes.
 fn two_strings(first: &str, second: &str) -> Vec<u8> {
@@ -34,6 +38,17 @@ fn not_found(path: &Path) -> VfsError {
     VfsError::NotFound {
         path: path.to_path_buf(),
     }
+}
+
+/// `time` as SFTP version 3 carries it: whole seconds since 1970 in 32 bits.
+fn unix_seconds(path: &Path, time: SystemTime) -> Result<u32> {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u32::try_from(since.as_secs()).ok())
+        .ok_or_else(|| VfsError::Unsupported {
+            path: path.to_path_buf(),
+            operation: "a time before 1970 or after 2106 over SFTP",
+        })
 }
 
 impl SftpVfs {
@@ -214,14 +229,7 @@ impl SftpVfs {
 
     /// Sets the modification time; the access time stays (version 3 sets both at once).
     pub(super) async fn set_modified(&self, path: &Path, modified: SystemTime) -> Result<()> {
-        let mtime = modified
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .ok()
-            .and_then(|since| u32::try_from(since.as_secs()).ok())
-            .ok_or_else(|| VfsError::Unsupported {
-                path: path.to_path_buf(),
-                operation: "a time before 1970 or after 2106 over SFTP",
-            })?;
+        let mtime = unix_seconds(path, modified)?;
         let current = self.probe(path).await?.ok_or_else(|| not_found(path))?;
         let change = FileAttributes {
             atime: Some(current.atime.unwrap_or(mtime)),
@@ -233,6 +241,75 @@ impl SftpVfs {
 
     /// A new mode, or the owner's write bit on or off for read-only.
     pub(super) async fn change_attributes(&self, path: &Path, change: SetAttributes) -> Result<()> {
+        let Some(mode) = self.mode_of(path, change).await? else {
+            return Ok(());
+        };
+        let change = FileAttributes {
+            permissions: Some(mode),
+            ..FileAttributes::empty()
+        };
+        self.set_stat(path, change).await
+    }
+
+    /// The time and the attributes of a file just written in one `SETSTAT` (RC-120-27): the
+    /// access time is now instead of looked up first, and only read-only without a mode looks
+    /// at the rights it changes. A server that refuses the two together is asked for each
+    /// alone, so it keeps what it takes; the first refusal is the answer.
+    pub(super) async fn set_both(
+        &self,
+        path: &Path,
+        modified: Option<SystemTime>,
+        change: SetAttributes,
+    ) -> Result<()> {
+        let mtime = match modified.map(|time| unix_seconds(path, time)).transpose() {
+            Ok(mtime) => mtime,
+            // A time SFTP cannot carry: the rights alone; their refusal is the answer if they
+            // are refused, else the time's.
+            Err(refused) => {
+                self.change_attributes(path, change).await?;
+                return Err(refused);
+            }
+        };
+        let mode = self.mode_of(path, change).await?;
+        if mtime.is_none() && mode.is_none() {
+            // Nothing to set: no request.
+            return Ok(());
+        }
+        let now = unix_seconds(path, SystemTime::now()).ok();
+        let atime = mtime.map(|mtime| now.unwrap_or(mtime));
+        let both = FileAttributes {
+            atime,
+            mtime,
+            permissions: mode,
+            ..FileAttributes::empty()
+        };
+        let error = match self.set_stat(path, both).await {
+            Ok(()) => return Ok(()),
+            Err(error @ VfsError::NotFound { .. }) => return Err(error),
+            Err(error) if mtime.is_none() || mode.is_none() => return Err(error),
+            Err(error) => error,
+        };
+        tracing::debug!(
+            code = error.code(),
+            "the server refused time and rights together; each alone"
+        );
+        let timed = FileAttributes {
+            atime,
+            mtime,
+            ..FileAttributes::empty()
+        };
+        let rights = FileAttributes {
+            permissions: mode,
+            ..FileAttributes::empty()
+        };
+        let timed = self.set_stat(path, timed).await;
+        let rights = self.set_stat(path, rights).await;
+        timed.and(rights)
+    }
+
+    /// The mode `change` comes to: its own, or the rights there with the owner's write bit on or
+    /// off for read-only; `None` when it changes none.
+    async fn mode_of(&self, path: &Path, change: SetAttributes) -> Result<Option<u32>> {
         let mut mode = change.mode.map(|bits| bits & 0o7777);
         if let Some(readonly) = change.readonly {
             let base = match mode {
@@ -248,14 +325,7 @@ impl SftpVfs {
                 base | 0o200
             });
         }
-        let Some(mode) = mode else {
-            return Ok(());
-        };
-        let change = FileAttributes {
-            permissions: Some(mode),
-            ..FileAttributes::empty()
-        };
-        self.set_stat(path, change).await
+        Ok(mode)
     }
 
     async fn set_stat(&self, path: &Path, change: FileAttributes) -> Result<()> {
@@ -271,6 +341,8 @@ impl SftpVfs {
 }
 
 impl TreeOps for SftpVfs {
+    const REMOVALS_AT_ONCE: usize = REMOVALS_IN_FLIGHT;
+
     async fn kind_of(&self, path: &Path) -> Result<Option<bool>> {
         Ok(self.probe(path).await?.map(|attrs| attrs.is_dir()))
     }
@@ -279,15 +351,8 @@ impl TreeOps for SftpVfs {
         self.mkdir_one(path).await
     }
 
-    async fn entries_of(&self, dir: &Path) -> Result<Vec<(String, bool)>> {
-        let entries = self.list_dir(dir, false).await?;
-        Ok(entries
-            .into_iter()
-            .map(|entry| {
-                let is_dir = entry.kind == EntryKind::Dir;
-                (entry.name, is_dir)
-            })
-            .collect())
+    async fn dir_listing(&self, dir: &Path) -> Result<Vec<Entry>> {
+        self.list_dir(dir, false).await
     }
 
     async fn remove_one(&self, path: &Path) -> Result<()> {

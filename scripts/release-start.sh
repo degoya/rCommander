@@ -31,6 +31,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 # ~/.local/bin on PATH for the chain, as for check.sh (the reason is beside the function).
 # shellcheck source=lib/tool-versions.sh
 source "$ROOT/scripts/lib/tool-versions.sh"
@@ -47,7 +49,7 @@ for argument in "$@"; do
     case "$argument" in
         --chain) chain=1 ;;
         --push | --local | --resume) flags+=("$argument") ;;
-        -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) rc_help_from_header "$0"; exit 0 ;;
         -*) echo "unknown argument: $argument" >&2; exit 2 ;;
         *) version="$argument" ;;
     esac
@@ -57,7 +59,7 @@ if ! rc_release_version "$version"; then
     exit 2
 fi
 
-run_dir="${RC_RELEASE_RUN_DIR:-/tmp/claude-$(id -u)/release-$version}"
+run_dir="$(rc_tmp_dir RC_RELEASE_RUN_DIR "release-$version")"
 log="$run_dir/chain.log"
 pid_file="$run_dir/pid"
 exit_file="$run_dir/exit"

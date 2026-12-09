@@ -9,7 +9,7 @@ use rc_engine::{Chord, Command, JobId};
 use super::{
     QueueMsg,
     lists::{ListMsg, NameAction},
-    menu::{MenuAction, MenuKey, MenuMsg, QueueMenu},
+    menu::{self, MenuAction, MenuKey, MenuMsg},
     selection::started,
 };
 use crate::{
@@ -145,7 +145,7 @@ impl App {
         if let Some(job) = on.filter(|job| !window.chosen().contains(job)) {
             window.click(job, false, false);
         }
-        window.menu = Some(QueueMenu::new(window));
+        window.menu = Some(menu::open(window));
         Vec::new()
     }
 
@@ -155,7 +155,7 @@ impl App {
             return Vec::new();
         };
         let taken = match message {
-            MenuMsg::Pick(index) => menu.take(index),
+            MenuMsg::Pick(index) => menu::take(menu, index),
             MenuMsg::Hover(index) => {
                 menu.hover(index);
                 MenuKey::Stay
@@ -170,7 +170,7 @@ impl App {
         let Some(menu) = self.queue_window.as_mut().and_then(|w| w.menu.as_mut()) else {
             return Vec::new();
         };
-        let taken = menu.key(chord);
+        let taken = menu::key(menu, chord);
         self.after_menu(taken)
     }
 

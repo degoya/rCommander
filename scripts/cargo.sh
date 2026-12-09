@@ -9,6 +9,7 @@
 #   scripts/cargo.sh nextest run -p rc-process <filter>     # the smallest check while working
 #   scripts/cargo.sh clippy -p rc-vfs --all-targets -- -D warnings
 #   scripts/cargo.sh xwin build -p rcommander --target x86_64-pc-windows-msvc
+#   scripts/cargo.sh +nightly-2026-12-05 fuzz build --fuzz-dir fuzz   # a +toolchain stays first
 #
 # The lock, the memory threshold and sccache are scripts/lib/lock.sh's (RC_LOCK_FILE,
 # RC_LOCK_WAIT, RC_MIN_FREE_MB, RC_NO_LOCK; exit 199 without the lock, 198 without the memory),
@@ -21,14 +22,17 @@
 #
 # `cargo fmt`, `metadata`, `tree`, `update` and `deny` compile nothing and need no lock; they
 # pass through here all the same. The Bash guard (.claude/hooks/guard-bash.py) refuses the
-# compiling subcommands typed as bare `cargo` and names this script.
+# compiling subcommands typed as bare `cargo` (`rustc`, `fix`, `install`, `fuzz`, `llvm-cov` and
+# `miri` among them) and names this script.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 
 case "${1:-}" in
     "") echo "usage: scripts/cargo.sh <cargo arguments...>" >&2; exit 2 ;;
-    -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) rc_help_from_header "$0"; exit 0 ;;
 esac
 
 # shellcheck source=lib/jobs.sh

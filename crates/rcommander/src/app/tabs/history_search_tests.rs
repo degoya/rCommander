@@ -26,20 +26,28 @@ fn opened() -> (Popup, HistorySearch) {
 }
 
 fn labels(popup: &Popup) -> Vec<&str> {
-    popup.rows.iter().map(|row| row.label.as_str()).collect()
+    popup
+        .rows
+        .entries
+        .iter()
+        .map(|row| row.label.as_str())
+        .collect()
 }
 
 #[test]
 fn the_most_visited_folders_follow_the_history() {
     let (popup, search) = opened();
     assert_eq!(
-        popup.rows.len(),
+        popup.rows.entries.len(),
         6,
         "three folders, a heading, two frequent ones"
     );
-    assert!(popup.rows[3].action.is_none(), "the heading");
-    assert_eq!(popup.rows[4].detail, "9");
-    assert_eq!(popup.rows[5].action, Some(PopupAction::OpenFrequent(1)));
+    assert!(popup.rows.entries[3].action.is_none(), "the heading");
+    assert_eq!(popup.rows.entries[4].detail, "9");
+    assert_eq!(
+        popup.rows.entries[5].action,
+        Some(PopupAction::OpenFrequent(1))
+    );
     assert!(search.owns(&popup));
     assert!(!search.owns(&Popup::close_all(PanelId::Left)));
 }
@@ -59,14 +67,14 @@ fn typing_filters_the_history() {
         ["/docs", t!("history.frequent"), "/downloads"],
         "the heading stays above a matching folder"
     );
-    assert_eq!(popup.cursor, 0);
+    assert_eq!(popup.rows.cursor, 0);
     assert_eq!(
         popup.key(&key("Enter")),
         PopupKey::Take(PopupAction::HistoryJump(1))
     );
     // Escape empties the search first, then the list closes.
     assert_eq!(search.key(&key("Escape"), &mut popup), Some(PopupKey::Stay));
-    assert_eq!(popup.rows.len(), 6);
+    assert_eq!(popup.rows.entries.len(), 6);
     assert_eq!(search.key(&key("Escape"), &mut popup), None);
     assert_eq!(popup.key(&key("Escape")), PopupKey::Close);
 }

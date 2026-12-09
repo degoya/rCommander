@@ -20,7 +20,7 @@ use rc_engine::{Chord, Command, Engine, EngineEvent, ImportReport, Outcome};
 
 use super::{Page, SettingsMessage, wrap};
 use crate::{
-    app::{App, Effect, Message},
+    app::{App, Effect, Message, list_window::step_among},
     i18n::{counted::Counted, error_text, t},
 };
 
@@ -129,21 +129,13 @@ impl HostKeysPage {
 
     /// The selection one row up (`-1`) or down (`1`); the first row when none is selected.
     fn step(&mut self, by: isize) {
-        let Some(entries) = self
-            .entries
-            .as_deref()
-            .filter(|entries| !entries.is_empty())
-        else {
+        let Some(entries) = self.entries.as_deref() else {
             return;
         };
-        let at = self
-            .selected
-            .and_then(|item| entries.iter().position(|stored| stored.item() == item));
-        let next = match at {
-            None => 0,
-            Some(at) => at.saturating_add_signed(by).min(entries.len() - 1),
-        };
-        self.selected = Some(entries[next].item());
+        let items: Vec<Item> = entries.iter().map(Stored::item).collect();
+        if let Some(next) = step_among(&items, self.selected, by) {
+            self.selected = Some(next);
+        }
     }
 }
 

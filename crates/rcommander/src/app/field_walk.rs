@@ -39,6 +39,65 @@ pub fn walk_key(chord: &Chord) -> Option<Vec<Effect>> {
     tab(chord).map(|back| vec![Effect::WalkFields { back, then: None }])
 }
 
+/// What a key asks of a window that drives its own keys by the stop of its ring that has the
+/// keyboard - the associations', the own commands', the workspaces' and the symbol picker
+/// (RC-120-31); `M` is the window's message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyAction<M> {
+    Nothing,
+    /// Tab (`false`) or Shift+Tab (`true`): the next stop of the ring.
+    Walk(bool),
+    /// An access key moved the ring: which stop has the keyboard now.
+    Follow,
+    Run(M),
+}
+
+impl<M> KeyAction<M> {
+    /// The window's key `message` through its `key` - the chord and whether a field or a stop of
+    /// the ring captured it -, a click inside it (`Message::Press`) nothing; `None` for any other
+    /// message, which is not the window's.
+    pub fn of(message: &Message, key: impl FnOnce(&Chord, bool) -> Self) -> Option<Self> {
+        match message {
+            Message::Key(chord) => Some(key(chord, false)),
+            Message::KeyCaptured(chord) => Some(key(chord, true)),
+            Message::Press => Some(Self::Nothing),
+            _ => None,
+        }
+    }
+
+    /// The keys each such window reads first: a captured key is an access key that moved the
+    /// ring (Alt without Ctrl) or nothing; Tab and Shift+Tab walk the ring. `None`: the window's
+    /// own keys decide.
+    pub fn ring(chord: &Chord, captured: bool) -> Option<Self> {
+        if captured {
+            return Some(if chord.alt && !chord.ctrl {
+                Self::Follow
+            } else {
+                Self::Nothing
+            });
+        }
+        tab(chord).map(Self::Walk)
+    }
+
+    /// What the action does: a walk of the ring, after which `moved` says where the keys went -
+    /// as it does after an access key -, or `run` with the window's message.
+    pub fn effects(
+        self,
+        moved: fn(Option<Id>) -> Message,
+        run: impl FnOnce(M) -> Vec<Effect>,
+    ) -> Vec<Effect> {
+        match self {
+            Self::Nothing => Vec::new(),
+            Self::Walk(back) => vec![Effect::WalkFields {
+                back,
+                then: Some(moved),
+            }],
+            Self::Follow => vec![Effect::Task(focused().map(moved))],
+            Self::Run(message) => run(message),
+        }
+    }
+}
+
 /// The task behind [`Effect::WalkFields`].
 pub fn walk(back: bool) -> Task<Message> {
     operate(Survey {

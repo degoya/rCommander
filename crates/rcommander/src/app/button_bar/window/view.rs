@@ -7,7 +7,7 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Row, Space, column, container, mouse_area, row, scrollable, text},
+    widget::{Column, Row, Space, column, container, mouse_area, row, scrollable},
 };
 use rc_engine::{
     BarButton, BarItem, ButtonAction, ButtonBar, ButtonBarId,
@@ -20,7 +20,7 @@ use crate::{
         Message,
         browse::{self, PathField},
         symbol_picker,
-        user_commands::{Labeled, choice, command_fields, field, help, labeled},
+        user_commands::{Labeled, choice, command_fields, field, help, indented, labeled},
     },
     i18n::t,
     theme::{self, Tokens, fit, focus, icon::Icon, layout},
@@ -113,58 +113,40 @@ pub fn body<'a>(
             .align_y(Alignment::Center),
         );
     }
-    let main: Element<'a, Message> = match &window.import {
+    let main = match &window.import {
         Some(import) => import_page(import, tokens),
-        None => row![
-            container(items_side(window, bars, tokens))
-                .width(Length::FillPortion(2))
-                .height(Length::Fill),
-            container(form_side(window, bars, tokens))
-                .width(Length::FillPortion(3))
-                .height(Length::Fill),
-        ]
-        .spacing(16)
-        .height(Length::Fill)
-        .into(),
-    };
-    let note: Element<'a, Message> = match &window.note {
-        Some((note, error)) => {
-            let color = if *error {
-                tokens.status.danger
-            } else {
-                tokens.text_secondary
-            };
-            fit::label(note.as_str())
-                .color(color)
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .into()
-        }
-        None => Space::new().into(),
+        None => layout::list_and_form(
+            items_side(window, bars, tokens),
+            form_side(window, bars, tokens),
+        ),
     };
     let stored = window.bar.is_some() && !window.dirty;
-    let buttons = Row::new()
-        .push(container(note).width(Length::Fill))
-        .push(layout::secondary_button(
-            t!("button_bar.use_horizontal"),
-            stored.then(|| win(WinMsg::UseAs(rc_engine::BarPlace::Horizontal))),
-        ))
-        .push(layout::secondary_button(
-            t!("button_bar.use_vertical"),
-            stored.then(|| win(WinMsg::UseAs(rc_engine::BarPlace::Vertical))),
-        ))
-        .push(layout::primary_icon_button(
-            Icon::Save,
-            t!("button_bar.save"),
-            (window.dirty && !window.busy).then(|| win(WinMsg::Save)),
-        ))
-        .push(layout::secondary_icon_button(
-            Icon::Close,
-            t!("button_bar.close"),
-            Some(win(WinMsg::Close)),
-        ))
-        .spacing(12)
-        .align_y(Alignment::Center);
-    column![top, main, buttons].spacing(12).into()
+    let buttons = layout::editor_buttons(
+        None,
+        window.note.as_ref(),
+        [
+            layout::secondary_button(
+                t!("button_bar.use_horizontal"),
+                stored.then(|| win(WinMsg::UseAs(rc_engine::BarPlace::Horizontal))),
+            ),
+            layout::secondary_button(
+                t!("button_bar.use_vertical"),
+                stored.then(|| win(WinMsg::UseAs(rc_engine::BarPlace::Vertical))),
+            ),
+            layout::primary_icon_button(
+                Icon::Save,
+                t!("button_bar.save"),
+                (window.dirty && !window.busy).then(|| win(WinMsg::Save)),
+            ),
+            layout::secondary_icon_button(
+                Icon::Close,
+                t!("button_bar.close"),
+                Some(win(WinMsg::Close)),
+            ),
+        ],
+        tokens,
+    );
+    layout::editor_frame(Some(top.into()), main, buttons)
 }
 
 /// The words an item shows in the list.
@@ -312,7 +294,7 @@ fn form_side<'a>(
                 && let Some(browse) =
                     browse::button(PathField::ButtonProgram, &action.command, true)
             {
-                rows = rows.push(row![Space::new().width(148), browse]);
+                rows = rows.push(indented(browse));
             }
         }
         ButtonAction::SubBar(id) => {
@@ -363,9 +345,13 @@ fn form_side<'a>(
         .push(labeled(t!("button_bar.field.icon"), symbol))
         .push(help(t!("button_bar.help.icon"), tokens))
         .push(labeled(t!("button_bar.field.tooltip"), tooltip));
-    scrollable(rows.padding([0, 12]))
-        .height(Length::Fill)
-        .into()
+    // The form fits its window, the list beside it scrolls (RC-120-23).
+    crate::theme::form_area::form_area(
+        rows.padding([0, 12]),
+        crate::app::dialog_windows::form_report(
+            crate::app::dialog_windows::DialogWindow::ButtonBar,
+        ),
+    )
 }
 
 /// The import: the file, Read, and what it would make, bar by bar and button by button.

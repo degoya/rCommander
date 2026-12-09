@@ -99,8 +99,9 @@ expect_status "without a wiki nothing is written" 2
 # with a notice and exit 0; the data is still checked.
 mkdir -p "$TREE/scripts/lib"
 cp "$ROOT/scripts/keyboard-reference.sh" "$TREE/scripts/"
-cp "$ROOT/scripts/lib/keyboard_reference.py" "$ROOT/scripts/lib/mcp_coverage.py" "$TREE/scripts/lib/"
-cp "$ROOT/scripts/lib/generators.sh" "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/keyboard_reference.py" "$ROOT/scripts/lib/mcp_coverage.py" "$ROOT/scripts/lib/page_io.py" \
+    "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/generators.sh" "$ROOT/scripts/lib/common.sh" "$TREE/scripts/lib/"
 git init -q "$TREE"
 run_status env -u RC_WIKI "$TREE/scripts/keyboard-reference.sh" --check
 expect_status "no wiki beside the checkout: --check passes" 0

@@ -43,8 +43,8 @@ coloured up to 64 KiB and 4096 tokens; the rest stays plain.
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`, `children`) and `probe`, with the host's
   promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs`, `src/lexer/scan.rs`, `src/tokens.rs` - the lexer (a lexeme never spans a line;
   its mode carries a construct to the next) and the tokens of one line
 - `src/lines.rs`, `src/pretty.rs`, `src/text.rs` - the line index, the pretty printer, the text

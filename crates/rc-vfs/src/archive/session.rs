@@ -22,7 +22,7 @@ use std::{
 };
 
 use super::{
-    Stamp,
+    cache::Stamp,
     pipe::{self, PipeWriter, Pumped, Watch},
 };
 use crate::recover::LockOrRecover as _;

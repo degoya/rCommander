@@ -32,7 +32,7 @@ the times a person gets.
 | `Dockerfile` | OpenSSH, `sftp`, `sudo`, `vim` and `htop` on `alpine:3.22.2` (pinned by digest); user `tester`, dummy password `rc-live-dummy`, `sudo` with that password |
 | `sshd_config` | Password login, `internal-sftp`, `LogLevel DEBUG1` (every `userauth-request` is logged) |
 | `entrypoint.sh` | Host keys on the first start, `/srv/readonly` (0555) for a failing target, the SFTP log level of `SFTP_LOG` |
-| `ctl.sh` | `up`, `down`, and what the tests need from Docker: `rekey`, `kill-sessions`, `stop`/`start`, `kill`, `pause`/`unpause`, `sha256`, `exec`, `logs`, `fingerprints` |
+| `ctl.sh` | `up [<role>...]` (every role without one), `down`, and what the tests need from Docker: `rekey`, `kill-sessions`, `stop`/`start`, `kill`, `pause`/`unpause`, `sha256`, `exec`, `logs`, `fingerprints` |
 | `run.sh` | The run, as above |
 
 The servers, one container each (`rc-live-sftp-<role>`, network `rc-live-sftp-net`), on

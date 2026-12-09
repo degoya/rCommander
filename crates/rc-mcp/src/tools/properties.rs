@@ -24,7 +24,7 @@ use crate::{
     guard::{refuse_sensitive, refuse_sensitive_tree},
 };
 
-use super::panels::PanelArg;
+use super::{archive_ops::named, panels::PanelArg};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -303,19 +303,23 @@ impl RcMcpServer {
                     Ok(change) => change,
                     Err(refusal) => return Ok(refusal),
                 };
+                // No paths take the panel's selection, else its cursor: fixed here, so the guards
+                // judge exactly what changes (RC-120-24).
+                let paths = named(&self.context.engine, panel, params.paths.clone());
                 if let Some(refusal) = self
-                    .refuse_sensitive_paths(panel, params.paths.iter().map(String::as_str), true)
+                    .refuse_sensitive_paths(panel, paths.iter().map(String::as_str), true)
                     .await
                 {
                     return Ok(refusal);
                 }
-                let paths = params.paths.iter().map(String::as_str);
-                if let Some(refusal) = self.refuse_protected(panel, paths, params.recursive).await {
+                let judged = paths.iter().map(String::as_str);
+                if let Some(refusal) = self.refuse_protected(panel, judged, params.recursive).await
+                {
                     return Ok(refusal);
                 }
                 self.dispatch_mcp(Command::SetFileAttributes {
                     panel,
-                    paths: params.paths,
+                    paths,
                     change,
                     recursive: params.recursive,
                     apply_to: params.apply_to.into(),

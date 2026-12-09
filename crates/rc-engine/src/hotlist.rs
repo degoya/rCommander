@@ -44,13 +44,21 @@ pub struct HotlistEntry {
 
 impl HotlistEntry {
     fn from_item(item: HotlistItem) -> Self {
-        let read = |json: Option<&String>| json.and_then(|json| serde_json::from_str(json).ok());
+        let id = item.id;
+        // A row that does not read is shown without its place, and leaves a trace (RC-120-26).
+        let read = |json: Option<&String>, field: &str| {
+            json.and_then(|json| {
+                serde_json::from_str(json)
+                    .map_err(|_| tracing::warn!(id, field, "a stored hotlist place is left out"))
+                    .ok()
+            })
+        };
         Self {
-            id: item.id,
+            id,
             parent_id: item.parent_id,
             folder: item.is_folder(),
-            path: read(item.location.as_ref()),
-            target: read(item.target.as_ref()),
+            path: read(item.location.as_ref(), "location"),
+            target: read(item.target.as_ref(), "target"),
             name: item.name,
         }
     }
@@ -79,8 +87,9 @@ fn menu_order(items: Vec<HotlistItem>) -> Vec<HotlistEntry> {
     out
 }
 
-/// `path` as stored.
-fn location(path: &VfsPath) -> Result<String, EngineError> {
+/// `path` as stored, at most [`MAX_LOCATION`] bytes: the one rule of `hotlist.add`,
+/// `hotlist.update` and both imports (RC-120-24).
+pub(crate) fn location(path: &VfsPath) -> Result<String, EngineError> {
     serde_json::to_string(path)
         .ok()
         .filter(|json| json.len() <= MAX_LOCATION)

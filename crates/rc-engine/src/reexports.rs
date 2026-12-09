@@ -3,8 +3,8 @@
 //! their own on `rc-ops`, `rc-vfs`, `rc-db` and the rest (re-exported whole by `lib.rs`).
 
 pub use rc_checksum::{
-    Algorithm, ChecksumError, CombineReport, CreateReport, FileChecksum, Layout, MAX_PARTS,
-    SplitReport, VerifyEntry, VerifyReport, VerifyStatus, VerifySummary, plain_name,
+    Algorithm, ChecksumError, CombineReport, CreateReport, FileChecksum, Layout, MAX_CRC_FILE,
+    MAX_PARTS, SplitReport, VerifyEntry, VerifyReport, VerifyStatus, VerifySummary, plain_name,
 };
 pub use rc_db::{
     BackupError, BackupInfo, BackupReport, ErrorLogEntry, KnownHost, LogLevel, RestoreReport,
@@ -61,22 +61,16 @@ pub use crate::state::{
     Selection,
 };
 /// The self-update (RC-100-05 ... RC-100-07).
-pub use crate::updates::{
-    DownloadState, LastUpdate, REFUSAL_CODES as UPDATE_REFUSAL_CODES, UpdateNotice, UpdateRefusal,
-    UpdateStatus, notice_of as update_notice_of,
-};
+pub use crate::updates::{DownloadState, LastUpdate, UpdateNotice, UpdateRefusal, UpdateStatus};
 pub use rc_update::Offer as UpdateOffer;
 // The engine's own types moved here from `lib.rs`, to keep it under 500 lines.
 pub use crate::archives::{ArchiveInfo, archive_file, shown_path};
 pub use crate::certs::{
     CertificateAnswer, CertificateError, CertificateQuestion, CertificateQuestionKind,
 };
-pub use crate::comments::{DESCRIPTION_FILE, MAX_COMMENT};
 pub use crate::hotlist::HotlistEntry;
 // The workspaces (RC-100-68).
-pub use crate::keymap::{
-    MAX_WORKSPACE_KEY_DIGITS, WORKSPACE_KEY_PREFIX, workspace_key, workspace_key_name,
-};
+pub use crate::keymap::{workspace_key, workspace_key_name};
 pub use crate::registry::{CreateWorkspaceRequest, UpdateWorkspaceRequest};
 pub use crate::workspaces::{
     ApplyMode, PanelSpec, TabSpec, TermSpec, Workspace, WorkspaceError, WorkspaceId, WorkspaceSpec,
@@ -84,9 +78,7 @@ pub use crate::workspaces::{
 };
 // Jump hosts and local port forwards of SSH connections (RC-110-03).
 pub use crate::connections::{Forward, ForwardDraft, LOOPBACK, MAX_FORWARDS, MAX_JUMPS};
-pub use crate::forwards::{
-    ForwardChange, ForwardError, ForwardView, ForwardsOutcome, MAX_FORWARD_CONNECTIONS, is_loopback,
-};
+pub use crate::forwards::{ForwardChange, ForwardError, ForwardView, ForwardsOutcome, is_loopback};
 pub use crate::hostkeys::HopLabel;
 pub use crate::registry::SaveForwardRequest;
 // The column sets and the comments view (RC-100-90).
@@ -100,9 +92,7 @@ pub use crate::button_bars::{
     ButtonBarId, ButtonBarsOutcome, IconRef,
 };
 // The own commands and the Start menu (RC-100-86).
-pub use crate::keymap::{
-    MAX_START_KEY_DIGITS, START_KEY_PREFIX, own_command_key, start_key, start_key_name,
-};
+pub use crate::keymap::{START_KEY_PREFIX, own_command_key, start_key, start_key_name};
 pub use crate::user_commands::{
     AskRequest, AskSource, CommandKind, CommandRef, Show, StartItem, StartItemDraft, StartItemId,
     StartItemKind, UserCommand, UserCommandDraft, UserCommandError, UserCommandId,
@@ -113,13 +103,13 @@ pub use crate::associations::{AssociationVerb, Associations, FileAssociation};
 pub use crate::commands::viewer_window::ListerFiles;
 
 pub use crate::remote_edit::{
-    MAX_REMOTE_EDITS, RemoteEditChange, RemoteEditError, RemoteEditId, RemoteEditInfo,
-    RemoteEditQuestion, RemoteEditState, UploadChoice,
+    RemoteEditChange, RemoteEditError, RemoteEditId, RemoteEditInfo, RemoteEditQuestion,
+    RemoteEditState, UploadChoice,
 };
 pub use crate::search::{SearchCancel, SearchEvent, SearchHit, SearchQuery, SearchStats};
 pub use crate::secrets::{
     KeyFormat, KeyInfo, MAX_KEY_BYTES, MIN_MASTER_PASSWORD_LEN, REDACTED, SecretFlags, SecretKind,
-    SecretParam, SecretRef, StoredKey,
+    SecretParam, SecretRef, SecretScrubber, StoredKey,
 };
 pub use crate::sessions::{
     ChannelLease, SessionChange, SessionChannel, SessionPrefs, SessionStatus, SessionTestReport,
@@ -134,7 +124,7 @@ pub use crate::login_scripts::{
 };
 
 pub use crate::tabs::{
-    FrequentFolder, HISTORY_LIMIT, Relocated, TabId, TabView, TabsError,
+    FrequentFolder, Relocated, TabId, TabView, TabsError,
     requests::{
         AddHotlistFolderRequest, AddHotlistRequest, HistoryJumpRequest, LockTabRequest,
         MoveHotlistRequest, MoveTabRequest, NextTabRequest, OpenHotlistRequest, OpenTabRequest,

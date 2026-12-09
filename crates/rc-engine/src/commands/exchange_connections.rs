@@ -19,7 +19,8 @@ use std::collections::{HashMap, HashSet};
 
 use rc_vault::SecretString;
 
-use self::values::{endpoint, fit_themes, folded, ids_by_label, patch_of, renamed, same, walk};
+pub(super) use self::values::folded;
+use self::values::{endpoint, fit_themes, ids_by_label, patch_of, renamed, same, walk};
 use super::{
     exchange_import::{choose, written},
     exchange_import_rows::{joined, refused, row},

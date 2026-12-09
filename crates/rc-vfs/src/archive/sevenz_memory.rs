@@ -74,13 +74,15 @@ pub fn check_block(block: &Block, limits: &ArchiveLimits, path: &Path) -> Result
     limits.check_decoder_memory(block_memory(coders), path)
 }
 
-/// Checked before `Archive::read`: the coders of an encoded header, found where sevenz-rust2
-/// will look for it. A file that is no 7z, or has a plain header, is left to sevenz-rust2.
+/// Checked before `Archive::read`: the size the start header states for the next header, and
+/// the coders of an encoded header, found where sevenz-rust2 will look for it. A file that is no
+/// 7z, or has a plain header within the limit, is left to sevenz-rust2.
 ///
 /// # Errors
 ///
-/// The file does not read, an encoded header does not parse, or it asks for more decoder
-/// memory than the limits allow.
+/// The file does not read, the next header is stated larger than the decoder memory allowed
+/// (`archive_damaged`), an encoded header does not parse, or it asks for more decoder memory
+/// than the limits allow.
 pub fn check_header<R: Read + Seek>(
     reader: &mut R,
     limits: &ArchiveLimits,
@@ -125,6 +127,16 @@ pub fn check_header<R: Read + Seek>(
     let (Some(offset), Some(size)) = (number(12..20), number(20..28)) else {
         return Ok(());
     };
+    // The next header is read whole - its first byte below, all of it by sevenz-rust2, which
+    // bounds it only by the file's length: one stated over the decoder memory the limits allow
+    // is refused before a byte of it is read (RC-120-26), so a large sparse file or a server's
+    // stream cannot make either set the bytes aside.
+    if size > limits.max_decoder_memory {
+        return Err(VfsError::ArchiveDamaged {
+            path: path.to_path_buf(),
+            reason: format!("the header states {size} bytes"),
+        });
+    }
     let Some(at) = SIGNATURE_HEADER
         .checked_add(offset)
         .filter(|at| *at < length)

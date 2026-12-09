@@ -45,14 +45,15 @@ the rest stays plain.
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`) and `probe`, with the host's promises at the
   top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one, and the setting `Encoding`
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`, and the setting `Encoding`
 - `src/encoding.rs` - the file's bytes as UTF-8 text a line at a time (`rc-plugin-text`'s
   `Decoder`), and the UTF-8 check of `auto`
 - `src/lexer.rs`, `src/lexer/parts.rs` - the lexer, the state a line starts in, and the pieces of
   a command
 - `src/tokens.rs` - the tokens of the lines asked for
-- `src/lines.rs` - the line index; `src/reader.rs` - the windows and lines read
+- `src/lines.rs` - the line index (`rc-plugin-kit`'s, over the lexer's state); `src/reader.rs` -
+  the windows and lines read
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the `encoding` setting;
   the fields every bundled plugin shares are in `../metadata.toml`
 - `locales/en.json` - the plugin's name and the setting's label

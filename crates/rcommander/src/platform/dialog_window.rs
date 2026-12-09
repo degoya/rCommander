@@ -111,6 +111,20 @@ pub fn clamp(window: Rect, areas: &[Rect]) -> Rect {
     }
 }
 
+/// Keeps the dialog window `id` on the screen after it was fitted to its content (RC-120-23): on
+/// Windows no larger than the work area of the monitor it lies on ([`clamp`]); elsewhere the
+/// window manager keeps it there.
+#[cfg(windows)]
+pub fn keep_on_screen<T: Send + 'static>(id: window::Id) -> Task<T> {
+    window::run(id, super::windows::dialog_window::keep_on_screen).discard()
+}
+
+/// Elsewhere the window manager keeps a window on the screen.
+#[cfg(not(windows))]
+pub fn keep_on_screen<T: Send + 'static>(_id: window::Id) -> Task<T> {
+    Task::none()
+}
+
 /// Shows the dialog window `id`, opened invisible, over the main window `owner`, which takes no
 /// input while it is open when `modal`.
 #[cfg(windows)]

@@ -39,6 +39,7 @@ use windows_sys::Win32::{
 };
 
 use super::SessionEvent;
+use crate::text::wide;
 
 // The portable numbers `classify` matches are Windows' own.
 const _: () = assert!(
@@ -138,9 +139,4 @@ unsafe extern "system" fn procedure(
     }
     // SAFETY: the message passes on unchanged to the default procedure, as a window must.
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
-}
-
-/// `text` as a NUL-terminated UTF-16 buffer.
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
 }

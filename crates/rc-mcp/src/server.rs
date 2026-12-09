@@ -182,7 +182,7 @@ impl RcMcpServer {
     }
 
     /// Every tool, sorted by name, with its schema and hints, whatever the policy: what the
-    /// contract snapshot holds (`tests/tool_contract.rs`, RC-110-60).
+    /// contract snapshot holds (`tests/mcp/tool_contract.rs`, RC-110-60).
     #[must_use]
     pub fn tools() -> Vec<Tool> {
         Self::router().list_all()
@@ -226,25 +226,29 @@ impl RcMcpServer {
         audit: &mut Audit,
     ) -> Result<CallToolResponse, rmcp::ErrorData> {
         let tool = request.name.to_string();
+        // The call's arguments as they came stay with the audit, and the gate reads them there;
+        // the tool gets them back below - copied only for a call that runs and is logged, as the
+        // log is written after the answer (RC-120-28).
+        audit.arguments = request.arguments.take();
         // The client's cancel of this call reaches the engine command (RC-080-50).
         let cancel = context.ct.clone();
         let mut frozen = None;
         let mut judged = rc_engine::McpJudged::default();
         if self.tool_router.has_route(&tool) {
             audit.decision = Decision::Refused;
-            if let Some(refusal) = refuse_secrets(&tool, request.arguments.as_ref()) {
+            if let Some(refusal) = refuse_secrets(&tool, audit.arguments.as_ref()) {
                 return Ok(refusal.into());
             }
             // Arguments the tool would not take, before anyone is asked about them: a typo in a
             // key is refused, never dropped (RC-110-57).
             if let Some(listed) = self.tool_router.get(&tool)
                 && let Err(refusal) =
-                    crate::arguments::check(&tool, &listed.input_schema, request.arguments.as_ref())
+                    crate::arguments::check(&tool, &listed.input_schema, audit.arguments.as_ref())
             {
                 return Ok(refusal.into());
             }
             // A share on another machine, before anything opens it (RC-080-10).
-            let arguments = request.arguments.as_ref();
+            let arguments = audit.arguments.as_ref();
             if let Some(refusal) =
                 crate::unc::refuse_network(&self.context.engine, &tool, arguments).await
             {
@@ -263,7 +267,7 @@ impl RcMcpServer {
             let (class, judged_on) = crate::tools::effective_class(
                 &self.context.engine,
                 &tool,
-                request.arguments.as_ref(),
+                audit.arguments.as_ref(),
                 command_class,
             )
             .await;
@@ -298,7 +302,7 @@ impl RcMcpServer {
             if rule == Rule::Allowed
                 && settings.ask_outside_panels
                 && matches!(class, CommandClass::Read | CommandClass::Write)
-                && crate::roots::outside_panels(&self.context.engine, request.arguments.as_ref())
+                && crate::roots::outside_panels(&self.context.engine, audit.arguments.as_ref())
                     .await
             {
                 rule = Rule::Ask;
@@ -308,8 +312,7 @@ impl RcMcpServer {
             let remote = match rule {
                 Rule::Deny => None,
                 Rule::Allowed | Rule::Ask => {
-                    crate::remote_ask::remote(&self.context, &tool, request.arguments.as_ref())
-                        .await
+                    crate::remote_ask::remote(&self.context, &tool, audit.arguments.as_ref()).await
                 }
             };
             if remote.is_some() && rule == Rule::Allowed {
@@ -331,7 +334,7 @@ impl RcMcpServer {
                 Rule::Ask => {
                     // The person in the window decides; headless, a code where allowed.
                     let session = self.session(&context);
-                    let arguments = request.arguments.as_ref();
+                    let arguments = audit.arguments.as_ref();
                     let asked = crate::ask::ask(
                         &self.context,
                         &settings,
@@ -358,10 +361,23 @@ impl RcMcpServer {
                 }
             }
         }
-        let pins = frozen.map(|frozen| {
-            request.arguments = Some(frozen.arguments);
-            frozen.pins
-        });
+        let pins = match frozen {
+            // The tool runs with the frozen arguments; the audit keeps the call's own.
+            Some(frozen) => {
+                request.arguments = Some(frozen.arguments);
+                Some(frozen.pins)
+            }
+            // Not logged: the tool takes them as they are.
+            None if audit.enabled == Some(false) => {
+                request.arguments = audit.arguments.take();
+                None
+            }
+            // Logged after the answer: the one copy the log needs.
+            None => {
+                request.arguments.clone_from(&audit.arguments);
+                None
+            }
+        };
         // The code is the gate's: no tool reads it, and a parameter type that denies unknown
         // fields would refuse it (RC-110-57).
         if let Some(arguments) = request.arguments.as_mut() {
@@ -392,19 +408,12 @@ impl ServerHandler for RcMcpServer {
         // An inner call of a program is logged under its run (RC-120-10).
         let session = crate::code_mode::logged_session(self.session(&context));
         let tool = request.name.to_string();
-        let arguments = request.arguments.clone();
         let mut audit = Audit::default();
         let answer = self.call_gated(request, context, &mut audit).await;
-        let answer = mask::mask_response(answer, &|text: &str| engine.scrub_secrets(text));
-        crate::audit::record(
-            &self.context,
-            &session,
-            &tool,
-            &audit,
-            arguments.as_ref(),
-            &answer,
-        )
-        .await;
+        // One snapshot of the known secrets for the whole answer (RC-120-28).
+        let scrubber = engine.secret_scrubber();
+        let answer = mask::mask_response(answer, &|text: &str| scrubber.scrub(text));
+        crate::audit::record(&self.context, &session, &tool, audit, &answer).await;
         answer
     }
 

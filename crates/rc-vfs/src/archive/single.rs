@@ -4,10 +4,7 @@
 //! The formats store no reliable size, so the listing unpacks the stream once to count it,
 //! behind the guard that stops a bomb; the time is the compressed file's own.
 
-use std::{
-    io::{self, BufReader},
-    time::SystemTime,
-};
+use std::{io, time::SystemTime};
 
 use super::{
     ArchiveLimits, ArchiveSettings, Compression, decode,
@@ -81,8 +78,8 @@ fn read(
 
 fn open(source: &Source, compression: Compression, limits: ArchiveLimits) -> Result<decode::Guard> {
     let path = source.path();
-    let stream = BufReader::new(source.stream()?);
-    decode::guarded(compression, stream, limits, path).map_err(|error| io_error(error, path))
+    decode::guarded_stream(compression, source.stream()?, limits, path)
+        .map_err(|error| io_error(error, path))
 }
 
 /// The entry's name: `notes.txt.gz` holds `notes.txt`, `backup.tgz` holds `backup.tar`. A name

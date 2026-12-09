@@ -39,14 +39,16 @@ pub(super) struct Settle {
 }
 
 impl Settle {
-    /// `SETSTAT` with the rights; a refusal leaves the file owner-only, the safe side.
+    /// `SETSTAT` with the rights; a refusal leaves the file owner-only, the safe side, and is
+    /// logged as a warning: the upload stands, but without the rights it was to get
+    /// (RC-120-26).
     async fn run(self) {
         let change = FileAttributes {
             permissions: Some(self.mode),
             ..FileAttributes::empty()
         };
         if self.raw.setstat(self.wire, change).await.is_err() {
-            tracing::debug!("the server kept an upload owner-only");
+            tracing::warn!("the server kept an upload owner-only: it refused the rights");
         }
     }
 }

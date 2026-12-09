@@ -2,7 +2,7 @@
 
 use iced::{
     Alignment, Element,
-    widget::{Space, checkbox, row, text, text_input},
+    widget::{checkbox, row, text, text_input},
 };
 
 use super::{Field, Flag, MrMsg};
@@ -66,9 +66,7 @@ pub(super) fn labelled<'a>(
 }
 
 pub(super) fn indented<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    row![Space::new().width(label_width()), content.into()]
-        .spacing(8)
-        .into()
+    layout::indented(label_width(), content)
 }
 
 pub(super) fn field<'a>(

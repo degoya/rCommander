@@ -142,7 +142,9 @@ impl Engine {
         self.edits().edits.len()
     }
 
-    /// The edits whose change is not on the server: what quitting names.
+    /// The edits whose change is not on the server: what quitting names. The window filters its
+    /// own copy of [`Engine::remote_edits`] alike (`app/quit.rs`), so only the tests ask here.
+    #[cfg(test)]
     #[must_use]
     pub fn unsaved_remote_edits(&self) -> Vec<RemoteEditInfo> {
         self.remote_edits()

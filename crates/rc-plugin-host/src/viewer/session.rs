@@ -83,7 +83,7 @@ impl ViewerSession {
         let offered = self.offers(Output::is_textual);
         let (invocation, _running) = self.start(offered, "text").await?;
         let out = self.add_sink(sink);
-        let wall = self.shared.wall_clock();
+        let wall = self.shared.calls.wall_clock();
         let ended = bounded(wall, self.guest.call_text(&mut self.store, out)).await;
         let answered = self.settle(ended);
         let result = match self.close_sink(out, answered.is_ok()).await {
@@ -108,7 +108,7 @@ impl ViewerSession {
             .ok_or_else(request_too_large)?;
         let offered = self.offers(|output| output == Output::Highlighted);
         let (invocation, _running) = self.start(offered, "tokens").await?;
-        let wall = self.shared.wall_clock();
+        let wall = self.shared.calls.wall_clock();
         let ended = bounded(
             wall,
             self.guest.call_tokens(&mut self.store, first_line, count),
@@ -125,7 +125,7 @@ impl ViewerSession {
         let offered = self.offers(|output| output == Output::Image);
         let (invocation, _running) = self.start(offered, "image").await?;
         let out = self.add_sink(sink);
-        let wall = self.shared.wall_clock();
+        let wall = self.shared.calls.wall_clock();
         let ended = bounded(wall, self.guest.call_image(&mut self.store, out)).await;
         let answered = self.settle(ended);
         let result = match self.close_sink(out, answered.is_ok()).await {
@@ -155,7 +155,7 @@ impl ViewerSession {
         let offered = self.offers(|output| output == Output::Pages);
         let (invocation, _running) = self.start(offered, "page").await?;
         let out = self.add_sink(sink);
-        let wall = self.shared.wall_clock();
+        let wall = self.shared.calls.wall_clock();
         let ended = bounded(
             wall,
             self.guest
@@ -179,7 +179,7 @@ impl ViewerSession {
         let depth = self.tree.depth_below(node)?;
         let offered = self.offers(|output| output == Output::Tree);
         let (invocation, _running) = self.start(offered, "children").await?;
-        let wall = self.shared.wall_clock();
+        let wall = self.shared.calls.wall_clock();
         let ended = bounded(wall, self.guest.call_children(&mut self.store, node)).await;
         let result = self
             .settle(ended)
@@ -201,7 +201,7 @@ impl ViewerSession {
         let offered = self.offers(|output| output == Output::Pages);
         let (invocation, _running) = self.start(offered, "search").await?;
         let pages = self.document.pages.unwrap_or(0);
-        let wall = self.shared.wall_clock();
+        let wall = self.shared.calls.wall_clock();
         let ended = bounded(
             wall,
             self.guest
@@ -238,17 +238,18 @@ impl ViewerSession {
                 codes::PLUGIN_OUTPUT_NOT_OFFERED,
             ));
         }
-        self.shared.health.check()?;
-        let running = self.shared.enter().await;
+        self.shared.calls.health.check()?;
+        let running = self.shared.calls.enter().await;
         self.shared
+            .calls
             .sandbox
             .begin_call(&mut self.store, operation)
             .map_err(failure::host_failed)?;
-        Ok((self.shared.log.begin(operation), running))
+        Ok((self.shared.calls.log.begin(operation), running))
     }
 
     fn end<T>(&mut self, invocation: Invocation, result: Result<T, Failure>) -> Result<T, Failure> {
-        self.shared.finish(invocation, &result);
+        self.shared.calls.finish(invocation, &result);
         result
     }
 

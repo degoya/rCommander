@@ -14,8 +14,8 @@ use super::{
     menu::{MenuItem, MenuMsg},
 };
 use crate::{
-    app::{Message, context_menu::keys},
-    theme::{self, Tokens, fit::line},
+    app::{Message, context_menu::keys, popup},
+    theme::{Tokens, fit::line},
 };
 
 const MENU_WIDTH: f32 = 300.0;
@@ -34,23 +34,19 @@ pub(super) fn with_menu<'a>(
         return list;
     };
     let entries = menu
-        .items
+        .entries
         .iter()
         .enumerate()
         .map(|(index, item)| entry(item, index, index == menu.cursor, tokens));
-    let card = container(column(entries).padding(4))
-        .width(MENU_WIDTH)
-        .style(move |_| theme::dialog(tokens));
-    let close = msg(MenuMsg::Close);
-    let layer = mouse_area(
+    let card = popup::card(column(entries), MENU_WIDTH, tokens);
+    let layer = popup::layer(
         container(card)
             .padding(8)
             .width(Length::Fill)
             .height(Length::Fill)
             .align_x(Horizontal::Right),
-    )
-    .on_press(close.clone())
-    .on_right_press(close);
+        msg(MenuMsg::Close),
+    );
     stack![list, layer].into()
 }
 
@@ -67,7 +63,7 @@ fn entry<'a>(
     } else {
         tokens.text_secondary
     };
-    let face = container(
+    let face = popup::face(
         row![
             line(item.label.as_str()).color(color).width(Length::Fill),
             line(keys::of_text(item.key).unwrap_or_default()).color(tokens.text_secondary),
@@ -75,11 +71,10 @@ fn entry<'a>(
         .spacing(16)
         .padding([0, 10])
         .align_y(Alignment::Center),
-    )
-    .height(theme::ROW_HEIGHT)
-    .width(Length::Fill)
-    .align_y(Alignment::Center)
-    .style(move |_| theme::row(tokens, cursor, true, false));
+        cursor,
+        tokens,
+    );
+    // focus-ring: pointer only (an entry of the menu, worked by the menu's own keys)
     mouse_area(face)
         .on_press(msg(MenuMsg::Pick(index)))
         .on_enter(msg(MenuMsg::Hover(index)))

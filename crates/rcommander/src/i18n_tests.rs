@@ -1,3 +1,5 @@
+use std::{collections::BTreeSet, fs, path::Path};
+
 use super::{
     Catalogue, english, error_text, fill, fill_in, lookup, number, plural, plural_form, resolve,
 };
@@ -139,6 +141,69 @@ fn every_error_code_has_a_message() {
         .filter(|key| !english().contains_key(key))
         .collect();
     assert!(missing.is_empty(), "keys missing in en.json: {missing:?}");
+}
+
+/// The words the sources under `dir` quote, their tests aside: every `"word"` of lower-case
+/// letters, digits, `_` and `.` - each error code a crate names, in its `ALL_CODES` or where it
+/// refuses.
+fn quoted_words(dir: &Path, into: &mut BTreeSet<String>) {
+    let Ok(read) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in read.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            quoted_words(&path, into);
+            continue;
+        }
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if !name.ends_with(".rs") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).expect("a source file reads");
+        let bytes = text.as_bytes();
+        for (at, _) in text.match_indices('"') {
+            let word = bytes[at + 1..]
+                .iter()
+                .take_while(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || matches!(**byte, b'_' | b'.')
+                })
+                .count();
+            if word > 0 && bytes.get(at + 1 + word) == Some(&b'"') {
+                into.insert(text[at + 1..at + 1 + word].to_owned());
+            }
+        }
+    }
+}
+
+/// The other way round (RC-120-31): every text under `error.<code>` has its code - a word the
+/// sources of the workspace's crates quote, or a refusal of the Total Commander import (`tc_` and
+/// its skip's code, made at run time). A text whose code went away is not left behind.
+#[test]
+fn every_error_message_has_its_code() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut named = BTreeSet::new();
+    for krate in fs::read_dir(&crates).expect("the crates folder").flatten() {
+        quoted_words(&krate.path().join("src"), &mut named);
+    }
+    assert!(
+        named.contains("permission_denied"),
+        "the sources were not read"
+    );
+    for skip in rc_engine::import::total_commander::TcSkip::ALL {
+        named.insert(format!("tc_{}", skip.code()));
+    }
+    let orphans: Vec<&str> = english()
+        .keys()
+        .filter_map(|key| key.strip_prefix("error."))
+        .filter(|code| !named.contains(*code))
+        .collect();
+    assert!(orphans.is_empty(), "texts without a code: {orphans:?}");
 }
 
 /// Every stable code of the ssh_config import - status, skip reason, warning - has a text

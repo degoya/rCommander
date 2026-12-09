@@ -9,8 +9,7 @@ use rc_db::inventory::{
 };
 use rc_plugin_api::inventory::{InventoryHost, Protocol};
 use rc_plugin_host::{
-    ExecutionLog, InstalledPlugin, InventoryList, InventoryOptions, InventoryPlugin, PluginType,
-    secret_slots,
+    InstalledPlugin, InventoryList, InventoryOptions, InventoryPlugin, PluginType, secret_slots,
 };
 use rc_plugin_types::{Failure, FailureKind};
 use rc_remote::ftp::HttpsTls;
@@ -24,8 +23,7 @@ use super::{
 use crate::recover::LogPanic as _;
 use crate::{
     ConnectionKind, DefaultView, Engine, EngineError, EngineEvent, Outcome, TreeChange, TreeItem,
-    plugins::{failure_code, stored_plugin_settings},
-    secret_sources::refused_ports,
+    plugin_admin::PluginBase, plugins::failure_code, secret_sources::refused_ports,
 };
 
 /// The most refusals a report names; the rest are only counted.
@@ -238,17 +236,15 @@ impl Engine {
                 secrets.push((slot, value));
             }
         }
+        let PluginBase {
+            log,
+            health,
+            settings,
+        } = self.plugin_base_options(&package.manifest).await;
         let options = InventoryOptions {
-            log: self
-                .plugin_execution_log()
-                .unwrap_or_else(|| Arc::new(ExecutionLog::new())),
-            health: self.plugin_health(&package.manifest.id).await,
-            settings: stored_plugin_settings(
-                self.db().ok(),
-                &package.manifest.id,
-                &package.manifest.settings,
-            )
-            .await,
+            log,
+            health,
+            settings,
             address: Some(source.address.clone()),
             secrets,
             refused_ports: refused_ports(),

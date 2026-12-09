@@ -34,10 +34,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 # shellcheck source=lib/public-ci.sh
 source "$ROOT/scripts/lib/public-ci.sh"
 # shellcheck source=lib/workspace-version.sh
 source "$ROOT/scripts/lib/workspace-version.sh"
+# shellcheck source=lib/release-tag.sh
+source "$ROOT/scripts/lib/release-tag.sh"
 cd "$ROOT"
 
 usage() {
@@ -52,7 +56,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --platforms) [[ $# -ge 2 ]] || usage; platforms="$2"; shift 2 ;;
         --ref) [[ $# -ge 2 ]] || usage; ref="$2"; shift 2 ;;
-        -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) rc_help_from_header "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; usage ;;
         *) [[ -z "$target" ]] || usage; target="$1"; shift ;;
     esac
@@ -83,9 +87,10 @@ while IFS= read -r image; do
     case " ${images[*]} " in *" $image "*) ;; *) images+=("$image") ;; esac
 done <<< "$image_list"
 
-# export-public.sh names the version in its commit message; it takes X.Y.Z or X.Y.Z-beta.N.
+# export-public.sh names the version in its commit message; it takes the release's forms only
+# (lib/release-tag.sh), so any other is cut to its X.Y.Z.
 version="$(git show "$commit:Cargo.toml" | rc_workspace_version)"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || version="${version%%[-+]*}"
+rc_release_version "$version" || version="${version%%[-+]*}"
 [[ -n "$version" ]] || { echo "no workspace version in $ref:Cargo.toml" >&2; exit 2; }
 
 echo "==> $target (${commit:0:12}, tree ${tree:0:12}) on GitHub as $public_branch"

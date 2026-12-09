@@ -1,7 +1,8 @@
 use std::fs;
 
+use crate::comments::DESCRIPTION_FILE;
 use crate::test_support;
-use crate::{Command, DESCRIPTION_FILE, Engine, Outcome};
+use crate::{Command, Engine, Outcome};
 
 async fn engine() -> (tempfile::TempDir, Engine) {
     test_support::engine(&[("notes.txt", "x"), ("my file.txt", "y")]).await
@@ -72,7 +73,7 @@ async fn a_missing_entry_or_comment_is_refused() {
         .await
         .expect_err("refused");
     assert_eq!(asked.code(), "property_invalid");
-    let long = "x".repeat(crate::MAX_COMMENT + 1);
+    let long = "x".repeat(crate::comments::MAX_COMMENT + 1);
     let too_long = engine
         .dispatch(set("notes.txt", &long))
         .await

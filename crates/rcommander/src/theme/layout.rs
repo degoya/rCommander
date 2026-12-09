@@ -10,6 +10,7 @@
 //! [`access`].
 
 mod access;
+mod form;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -28,6 +29,10 @@ use super::{
 };
 
 pub use access::{caption, captioned, captioned_beside, check, keyed, marked_icon_button};
+pub use form::{
+    Labeled, choice, editor_answer, editor_buttons, editor_frame, indented, label_row,
+    list_and_form, small_icon_button,
+};
 
 /// A question or a prompt: a few lines and its buttons.
 pub const SMALL_DIALOG_WIDTH: f32 = 480.0;

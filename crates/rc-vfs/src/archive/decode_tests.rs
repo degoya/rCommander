@@ -2,9 +2,10 @@ use std::{
     fs::File,
     io::{self, Read},
     path::Path,
+    sync::{Arc, Mutex},
 };
 
-use super::{decoder, guarded};
+use super::{STREAM_BUFFER, decoder, guarded, guarded_stream};
 use crate::{
     VfsError,
     archive::{
@@ -35,6 +36,49 @@ fn every_compression_unpacks_its_fixture() {
             .read_to_end(&mut unpacked)
             .expect(name);
         assert_eq!(unpacked, payload(), "{name}");
+    }
+}
+
+/// The archive file's stream, noting how many bytes each read asked it for.
+struct Asked {
+    inner: io::Cursor<Vec<u8>>,
+    asked: Arc<Mutex<Vec<usize>>>,
+}
+
+impl Read for Asked {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.asked.lock().expect("asked").push(buf.len());
+        self.inner.read(buf)
+    }
+}
+
+/// RC-120-27: under every decoder the archive file is read 256 KiB at a time - each read a
+/// `block_on` on the outer backend, a request on a server - and zstd's own buffer is the one.
+#[test]
+fn the_archive_stream_is_read_a_large_buffer_at_a_time() {
+    let cases = [
+        ("single.txt.gz", Compression::Gzip),
+        ("single.txt.xz", Compression::Xz),
+        ("single.txt.bz2", Compression::Bzip2),
+        ("single.txt.zst", Compression::Zstd),
+        ("frames.txt.zst", Compression::Zstd),
+    ];
+    for (name, compression) in cases {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let stream = Asked {
+            inner: io::Cursor::new(std::fs::read(fixture(name)).expect(name)),
+            asked: Arc::clone(&asked),
+        };
+        let limits = ArchiveLimits::default();
+        let mut guard = guarded_stream(compression, stream, limits, Path::new(name)).expect(name);
+        let mut unpacked = Vec::new();
+        guard.read_to_end(&mut unpacked).expect(name);
+        assert_eq!(unpacked, payload(), "{name}");
+        let asked = asked.lock().expect("asked").clone();
+        assert!(
+            !asked.is_empty() && asked.iter().all(|&len| len >= STREAM_BUFFER),
+            "{name}: {asked:?}"
+        );
     }
 }
 

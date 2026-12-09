@@ -1,10 +1,10 @@
 //! The tree's context menu (RC-100-63): a right click on a row, Shift+F10 or the context-menu
 //! key opens it at the cursor's row. It lists the toolbar's actions and a new connection, a new
 //! folder and a copy, each with its key; an action that cannot run is greyed out and passed by
-//! the arrows. Drawn and worked like the file list's own menu (`app/context_menu/`): the arrows,
-//! Home and End move, Enter or Space run the entry, Escape closes; any other key closes it and
-//! works the tree. Opening measures the tree's side and its list, so the card stands under the
-//! row even in a scrolled list ([`spot`]).
+//! the arrows. Drawn and worked like every menu rCommander draws (`app/popup.rs`): the arrows,
+//! Home and End move and wrap at the end, Enter or Space run the entry, Escape closes; any other
+//! key closes it and works the tree. Opening measures the tree's side and its list, so the card
+//! stands under the row even in a scrolled list ([`spot`]).
 
 use iced::{
     Point, Rectangle, Task, Vector,
@@ -21,14 +21,15 @@ use super::{
     view::{TREE_SCROLL_ID, TREE_SIDE_ID},
 };
 use crate::{
-    app::{Effect, Message},
+    app::{
+        Effect, Message,
+        popup::{self, Entry, Key, Menu},
+    },
     theme,
 };
 
 /// The menu's width.
 pub const MENU_WIDTH: f32 = 260.0;
-/// The card's padding and border above and below its entries.
-const CARD_FRAME: f32 = 2.0 * 4.0 + 2.0;
 /// Pixels a level of the tree indents (`view/tree.rs`) and the room of a row's sign.
 const INDENT: f32 = 16.0;
 const SIGN: f32 = 24.0;
@@ -44,14 +45,31 @@ pub struct TreeMenu {
     pub at: Option<Point>,
 }
 
+/// An entry of the menu, in [`TreeAction::MENU`]'s order: whether it can run on the node at the
+/// cursor.
+struct Item(bool);
+
+impl Entry for Item {
+    fn enabled(&self) -> bool {
+        self.0
+    }
+}
+
 impl ConnectionManager {
+    /// The menu's entries as the tree stands now, on `cursor` - else on the first that can run.
+    fn entries(&self, cursor: usize) -> Menu<Item> {
+        let items = TreeAction::MENU
+            .into_iter()
+            .map(|action| Item(self.can(action)))
+            .collect();
+        Menu::at(items, cursor)
+    }
+
     /// Shift+F10, the context-menu key or a right click: the menu opens at the cursor's row,
     /// on its first entry that can run.
     pub(super) fn open_menu(&mut self) -> Vec<Effect> {
         self.pending = None;
-        let cursor = (0..TreeAction::MENU.len())
-            .find(|&at| self.can(TreeAction::MENU[at]))
-            .unwrap_or(0);
+        let cursor = self.entries(0).cursor;
         self.edit.menu = Some(TreeMenu { cursor, at: None });
         let rows = self.tree.rows();
         let (row, depth) = self
@@ -63,56 +81,48 @@ impl ConnectionManager {
 
     /// The menu's own messages.
     pub(super) fn menu_message(&mut self, message: TreeMsg) -> Vec<Effect> {
+        let Some(cursor) = self.edit.menu.as_ref().map(|menu| menu.cursor) else {
+            return Vec::new();
+        };
+        let mut entries = self.entries(cursor);
         let Some(menu) = self.edit.menu.as_mut() else {
             return Vec::new();
         };
         match message {
             TreeMsg::Placed(Some(at)) => menu.at = Some(at),
             TreeMsg::Placed(None) | TreeMsg::MenuClose => self.edit.menu = None,
-            TreeMsg::MenuHover(at) if at < TreeAction::MENU.len() => menu.cursor = at,
+            TreeMsg::MenuHover(at) => {
+                entries.hover(at);
+                menu.cursor = entries.cursor;
+            }
             _ => {}
         }
         Vec::new()
     }
 
-    /// A key while the menu is open: `None` when it closed the menu and the tree takes the key.
+    /// A key while the menu is open (`app/popup.rs`): `None` when it closed the menu and the tree
+    /// takes the key.
     pub(super) fn menu_key(&mut self, chord: &Chord) -> Option<Vec<Effect>> {
-        let menu = self.edit.menu.as_ref()?;
-        let plain = !chord.ctrl && !chord.alt && !chord.shift;
-        let count = TreeAction::MENU.len();
-        let runs = |at: usize| self.can(TreeAction::MENU[at]);
-        let step = |from: usize, forward: bool| {
-            let order: Vec<usize> = if forward {
-                (from + 1..count).collect()
-            } else {
-                (0..from).rev().collect()
-            };
-            order.into_iter().find(|&at| runs(at)).unwrap_or(from)
-        };
-        let cursor = menu.cursor;
-        let moved = match chord.key.as_str() {
-            "ArrowDown" if plain => Some(step(cursor, true)),
-            "ArrowUp" if plain => Some(step(cursor, false)),
-            "Home" | "PageUp" if plain => Some((0..count).find(|&at| runs(at)).unwrap_or(cursor)),
-            "End" | "PageDown" if plain => {
-                Some((0..count).rev().find(|&at| runs(at)).unwrap_or(cursor))
+        let mut entries = self.entries(self.edit.menu.as_ref()?.cursor);
+        match entries.key(chord) {
+            Key::Stay => {
+                if let Some(menu) = self.edit.menu.as_mut() {
+                    menu.cursor = entries.cursor;
+                }
+                Some(Vec::new())
             }
-            _ => None,
-        };
-        if let Some(to) = moved {
-            if let Some(menu) = self.edit.menu.as_mut() {
-                menu.cursor = to;
+            Key::Take(at) => {
+                self.edit.menu = None;
+                Some(self.act(TreeAction::MENU[at]))
             }
-            return Some(Vec::new());
-        }
-        let action = TreeAction::MENU[cursor.min(count - 1)];
-        let can = self.can(action);
-        self.edit.menu = None;
-        match chord.key.as_str() {
-            "Enter" | "Space" if plain && can => Some(self.act(action)),
-            "Enter" | "Space" | "Escape" | "ContextMenu" if plain => Some(Vec::new()),
-            "F10" if chord.shift && !chord.ctrl && !chord.alt => Some(Vec::new()),
-            _ => None,
+            Key::Close => {
+                self.edit.menu = None;
+                Some(Vec::new())
+            }
+            Key::Pass => {
+                self.edit.menu = None;
+                None
+            }
         }
     }
 }
@@ -128,7 +138,7 @@ pub fn spot(
     (row, depth): (usize, usize),
     entries: usize,
 ) -> Point {
-    let card = entries as f32 * theme::ROW_HEIGHT + CARD_FRAME;
+    let card = popup::card_height(entries);
     let pitch = theme::ROW_HEIGHT + ROW_SPACING;
     let under = list.y + (row as f32 + 1.0) * pitch - scrolled;
     let under = if under < list.y || under > list.y + list.height {

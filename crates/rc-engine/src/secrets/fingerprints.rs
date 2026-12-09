@@ -34,7 +34,7 @@ struct Fingerprint {
 }
 
 /// The fingerprints of one length.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Group {
     hashes: HashSet<u64>,
     /// How many fingerprints carry each tag.
@@ -42,6 +42,7 @@ struct Group {
 }
 
 /// The fingerprints of the secrets this process has seen, by length.
+#[derive(Clone)]
 pub(crate) struct Fingerprints {
     keys: RandomState,
     base: u64,

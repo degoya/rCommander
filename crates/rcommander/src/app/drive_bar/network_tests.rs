@@ -246,7 +246,7 @@ async fn a_network_drive_s_context_menu_disconnects_it() {
         .as_ref()
         .expect("a context menu");
     assert_eq!(
-        context.actions,
+        context.actions.entries,
         [DriveAction::MapNetwork, DriveAction::UnmapNetwork]
     );
     harness.press("ArrowDown").await;

@@ -7,8 +7,10 @@ name: Release
 # (RC-110-73), then SHA256SUMS over them, its keyless Sigstore signature, the signed update
 # manifests and the GitHub release, whose text is the version's section of RELEASE-NOTES.md. The deb and rpm packages are built from the two Linux tarballs (RC-100-54).
 # After the release the package channels follow it (RC-100-52 ... RC-100-54): the Homebrew tap,
-# the Scoop bucket, winget and the apt and dnf repository, one job each. The only workflow that
-# reads a secret.
+# the Scoop bucket and winget in one job's matrix, the apt and dnf repository in a job of its own.
+# The only workflow that reads a secret. No checkout keeps its token in .git/config
+# (`persist-credentials: false`, RC-120-37) but the tap's and the bucket's, whose deploy key the
+# push needs.
 on:
   push:
     tags:
@@ -44,6 +46,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: The tag is the workspace version
         shell: bash
         env:
@@ -60,7 +64,7 @@ jobs:
       - name: The update key is there
         shell: bash
         env:
-          RCOMMANDER_UPDATE_SIGNING_KEY: ${{ secrets.RCOMMANDER_UPDATE_SIGNING_KEY }}
+          HAS_KEY: ${{ secrets.RCOMMANDER_UPDATE_SIGNING_KEY != '' }}
         run: scripts/release-publish.sh require-key
       - uses: ./.github/actions/setup-rust
         with:
@@ -102,67 +106,14 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # One package per system and architecture, each from the signed plugins above, downloaded into
-  # the ignored artifacts/plugins/ so the tree stays clean and VERSION.txt names the tag's commit.
-  # The x86_64 macOS binary is cross-compiled on the Apple Silicon runner: Apple's toolchain
-  # builds both, and rDownloader's Intel runner took 53 minutes for the same work.
+  # One package per system and architecture, each from the signed plugins above: package.yml, the
+  # job ci.yml builds its two packages with (RC-120-37).
   packages:
     needs: plugins
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
-            package: scripts/package-windows.sh
-            artifact: windows-x64
-          # Both Linux binaries on the same Ubuntu release, so they share the glibc floor.
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            package: scripts/package-linux.sh --arch x64
-            artifact: linux-x64
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            package: scripts/package-linux.sh --arch arm64
-            artifact: linux-arm64
-          - os: macos-15
-            target: aarch64-apple-darwin
-            package: scripts/package-macos.sh --arch aarch64
-            artifact: macos-aarch64
-          - os: macos-15
-            target: x86_64-apple-darwin
-            package: scripts/package-macos.sh --arch x86_64
-            artifact: macos-x86_64
-    name: package (${{ matrix.artifact }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
-        with:
-          targets: ${{ matrix.target }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: plugins
-          path: artifacts/plugins
-      - name: Build and package
-        shell: bash
-        env:
-          PACKAGE: ${{ matrix.package }}
-          # The macOS runner has three cores and 7 GB.
-          RC_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
-        run: |
-          read -r -a command <<< "${PACKAGE}"
-          "${command[@]}" --plugins artifacts/plugins
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package-${{ matrix.artifact }}
-          path: |
-            artifacts/windows/*.zip
-            artifacts/linux/*.tar.gz
-            artifacts/macos/*.zip
-          if-no-files-found: error
-          retention-days: 3
+    uses: ./.github/workflows/package.yml
+    with:
+      plugins-artifact: plugins
+      retention: 3
 
   # RC-100-54: the deb and the rpm of each architecture, from the finished tarballs, so they hold
   # exactly their files (scripts/package-deb-rpm.sh); nfpm packs both architectures on one runner
@@ -173,6 +124,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: package-linux-*
@@ -209,12 +162,16 @@ jobs:
   # (scripts/release-assets.sh sbom): `rcommander-<version>.cdx.json` and
   # `rcommander-<version>-plugins.cdx.tar.gz`, into SHA256SUMS with the packages. cargo-cyclonedx
   # reads `cargo metadata` and compiles nothing of the workspace; installing it builds a
-  # third-party crate, so in a job of its own without a secret and with read rights only.
+  # third-party crate, so in a job of its own without a secret and with read rights only. Built from
+  # source at every release on purpose (RC-120-37): no cache and no unverified binary among the
+  # signed release's inputs, and the job runs beside the packages, off the run's critical path.
   sbom:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-rust
       - name: Install cargo-cyclonedx
         shell: bash
@@ -249,6 +206,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       # The packager is fetched by its own artifact name, outside release-assets/: out of a merged
       # download any artifact carrying a file named rc-pack could become the program that writes
       # the update manifest (rDownloader's security review).
@@ -312,119 +270,83 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: release-assets/*
 
-  # RC-100-52, RC-100-53, RC-100-54: the package channels follow the published release, one job
-  # each, from scripts/release-channels.sh and scripts/release-repositories.sh. Only the newest
-  # plain vX.Y.Z tag moves a channel, so a re-run of an old tag or a pre-release cannot move one
-  # back. A channel whose secret is missing (before the owner made it, or in a fork) is skipped
-  # with a notice; every job continues on error, since the release is out by then and nothing
-  # here may fail it - a failed channel shows as a failed job of the run. Each job gets the
-  # secret it reads and nothing else, and nothing prints one.
+  # RC-100-52, RC-100-53, RC-100-54: the package channels follow the published release, from
+  # scripts/release-channels.sh and scripts/release-repositories.sh. Only the newest plain vX.Y.Z
+  # tag moves a channel, so a re-run of an old tag or a pre-release cannot move one back. A channel
+  # whose secret is missing (before the owner made it, or in a fork) is skipped with a notice;
+  # every job continues on error, since the release is out by then and nothing here may fail it -
+  # a failed channel shows as a failed job of the run. A gate sees only whether its secret is set
+  # (`HAS_KEY`, RC-120-37), a step gets the secret it reads and nothing else, and nothing prints
+  # one.
   #
-  # The tap and the bucket are pushed with a write deploy key of their own repository,
+  # The Homebrew tap, the Scoop bucket and winget share the gate and the render (RC-120-37). The
+  # tap and the bucket are pushed with a write deploy key of their own repository,
   # <owner>/homebrew-rcommander and <owner>/scoop-rcommander (HOMEBREW_TAP_DEPLOY_KEY,
   # SCOOP_BUCKET_DEPLOY_KEY); actions/checkout clones with it and leaves the SSH remote for the
-  # push.
-  homebrew:
-    needs: publish
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Decide whether the tap moves
-        id: gate
-        shell: bash
-        env:
-          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-          REF_NAME: ${{ github.ref_name }}
-        run: scripts/release-channels.sh gate tap
-      - name: Render the cask and the formula
-        if: steps.gate.outputs.move == 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REF_NAME: ${{ github.ref_name }}
-        run: scripts/release-channels.sh render
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.gate.outputs.move == 'true'
-        with:
-          repository: ${{ github.repository_owner }}/homebrew-rcommander
-          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-          path: tap
-      - name: Push the cask and the formula to the tap
-        if: steps.gate.outputs.move == 'true'
-        shell: bash
-        env:
-          CHECKOUT: tap
-          RENDERED: rendered/homebrew
-          REF_NAME: ${{ github.ref_name }}
-        run: scripts/release-channels.sh push
-
-  scoop:
-    needs: publish
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Decide whether the bucket moves
-        id: gate
-        shell: bash
-        env:
-          SCOOP_BUCKET_DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
-          REF_NAME: ${{ github.ref_name }}
-        run: scripts/release-channels.sh gate bucket
-      - name: Render the manifest
-        if: steps.gate.outputs.move == 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REF_NAME: ${{ github.ref_name }}
-        run: scripts/release-channels.sh render
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.gate.outputs.move == 'true'
-        with:
-          repository: ${{ github.repository_owner }}/scoop-rcommander
-          ssh-key: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
-          path: bucket
-      - name: Push the manifest to the bucket
-        if: steps.gate.outputs.move == 'true'
-        shell: bash
-        env:
-          CHECKOUT: bucket
-          RENDERED: rendered/scoop
-          REF_NAME: ${{ github.ref_name }}
-        run: scripts/release-channels.sh push
-
-  # The winget manifests as a pull request to microsoft/winget-pkgs, opened by komac (pinned with
-  # its checksum) from the fork <account>/winget-pkgs of the token in WINGET_TOKEN (a classic token
-  # with public_repo, or a fine-grained one with write access to the fork); the token reaches
+  # push. winget's manifests go as a pull request to microsoft/winget-pkgs, opened by komac (pinned
+  # with its checksum) from the fork <account>/winget-pkgs of the token in WINGET_TOKEN (a classic
+  # token with public_repo, or a fine-grained one with write access to the fork); the token reaches
   # komac and gh through the environment only. Microsoft's validation and review follow; the
   # account's open pull requests for an older version are then closed as superseded.
-  winget:
+  channels:
     needs: publish
+    name: channel (${{ matrix.channel }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: tap
+            secret: HOMEBREW_TAP_DEPLOY_KEY
+            repository: homebrew-rcommander
+            rendered: rendered/homebrew
+          - channel: bucket
+            secret: SCOOP_BUCKET_DEPLOY_KEY
+            repository: scoop-rcommander
+            rendered: rendered/scoop
+          - channel: winget
+            secret: WINGET_TOKEN
+            repository: ""
+            rendered: ""
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Decide whether winget gets this release
+        with:
+          persist-credentials: false
+      - name: Decide whether the ${{ matrix.channel }} moves
         id: gate
         shell: bash
         env:
-          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          CHANNEL: ${{ matrix.channel }}
+          HAS_KEY: ${{ secrets[matrix.secret] != '' }}
           REF_NAME: ${{ github.ref_name }}
-        run: scripts/release-channels.sh gate winget
-      - name: Render the manifests
+        run: scripts/release-channels.sh gate "${CHANNEL}"
+      - name: Render the files of the ${{ matrix.channel }}
         if: steps.gate.outputs.move == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REF_NAME: ${{ github.ref_name }}
         run: scripts/release-channels.sh render
+      # The one checkout that keeps its credentials: the deploy key the push needs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.move == 'true' && matrix.repository != ''
+        with:
+          repository: ${{ github.repository_owner }}/${{ matrix.repository }}
+          ssh-key: ${{ secrets[matrix.secret] }}
+          path: ${{ matrix.channel }}
+      - name: Push the files to the ${{ matrix.channel }}
+        if: steps.gate.outputs.move == 'true' && matrix.repository != ''
+        shell: bash
+        env:
+          CHECKOUT: ${{ matrix.channel }}
+          RENDERED: ${{ matrix.rendered }}
+          REF_NAME: ${{ github.ref_name }}
+        run: scripts/release-channels.sh push
       - name: Submit the manifests to winget-pkgs
         id: winget
-        if: steps.gate.outputs.move == 'true'
+        if: steps.gate.outputs.move == 'true' && matrix.channel == 'winget'
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
@@ -455,12 +377,14 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Decide whether the repository moves
         id: gate
         shell: bash
         env:
-          PACKAGES_DEPLOY_KEY: ${{ secrets.PACKAGES_DEPLOY_KEY }}
-          PACKAGES_GPG_KEY: ${{ secrets.PACKAGES_GPG_KEY }}
+          HAS_DEPLOY_KEY: ${{ secrets.PACKAGES_DEPLOY_KEY != '' }}
+          HAS_GPG_KEY: ${{ secrets.PACKAGES_GPG_KEY != '' }}
           REF_NAME: ${{ github.ref_name }}
         run: scripts/release-repositories.sh gate
       - name: Download the release's deb and rpm packages

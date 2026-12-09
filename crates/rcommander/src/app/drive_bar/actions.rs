@@ -9,7 +9,7 @@
 use rc_engine::{Chord, Drive, DriveGroup, DriveKind, PanelId};
 
 use crate::{
-    app::menu_letter::{self, Letter},
+    app::popup::{self, Key, Menu},
     i18n::t,
 };
 
@@ -28,6 +28,12 @@ impl DriveAction {
             Self::MapNetwork => t!("drives.action_map"),
             Self::UnmapNetwork => t!("drives.action_unmap"),
         }
+    }
+}
+
+impl popup::Entry for DriveAction {
+    fn label(&self) -> Option<&str> {
+        Some(Self::label(*self))
     }
 }
 
@@ -69,8 +75,8 @@ pub struct DriveContext {
     pub panel: PanelId,
     /// The drive's id.
     pub drive: String,
-    pub actions: Vec<DriveAction>,
-    pub cursor: usize,
+    /// The actions and the one the keyboard is on.
+    pub actions: Menu<DriveAction>,
 }
 
 /// What a key does to the open context menu.
@@ -82,47 +88,22 @@ pub enum ContextKey {
 }
 
 impl DriveContext {
-    /// Arrows, Home and End move, Enter or Space run the entry, a letter runs the one entry
-    /// starting with it (`menu_letter`), Escape and the menu keys close; every other key is
-    /// swallowed, as by a Win32 menu.
+    /// Every drawn menu's keys (`app/popup.rs`): the arrows wrap, Home and End, Enter or Space
+    /// run the entry, a letter runs the one entry starting with it (`menu_letter`), Escape and the
+    /// menu keys close; every other key is swallowed, as by a Win32 menu.
     pub fn key(&mut self, chord: &Chord) -> ContextKey {
-        if menu_letter::is_letter(chord) {
-            let labels = self.actions.iter().map(|action| Some(action.label()));
-            return match menu_letter::letter(&chord.key, labels, self.cursor) {
-                Letter::None => ContextKey::Stay,
-                Letter::Move(index) => {
-                    self.cursor = index;
-                    ContextKey::Stay
-                }
-                Letter::Take(index) => ContextKey::Run(self.actions[index]),
-            };
-        }
-        let plain = chord.is_plain();
-        let last = self.actions.len().saturating_sub(1);
-        match chord.key.as_str() {
-            "Escape" | "ContextMenu" => ContextKey::Close,
-            "F10" if chord.shift => ContextKey::Close,
-            "ArrowUp" if plain => {
-                self.cursor = self.cursor.saturating_sub(1);
-                ContextKey::Stay
-            }
-            "ArrowDown" if plain => {
-                self.cursor = (self.cursor + 1).min(last);
-                ContextKey::Stay
-            }
-            "Home" | "PageUp" if plain => {
-                self.cursor = 0;
-                ContextKey::Stay
-            }
-            "End" | "PageDown" if plain => {
-                self.cursor = last;
-                ContextKey::Stay
-            }
-            "Enter" | "Space" if plain => self
+        let key = self
+            .actions
+            .letter(chord)
+            .unwrap_or_else(|| self.actions.key(chord));
+        match key {
+            Key::Stay | Key::Pass => ContextKey::Stay,
+            Key::Close => ContextKey::Close,
+            Key::Take(at) => self
                 .actions
-                .get(self.cursor)
+                .entries
+                .get(at)
                 .map_or(ContextKey::Close, |action| ContextKey::Run(*action)),
-            _ => ContextKey::Stay,
         }
     }
 }

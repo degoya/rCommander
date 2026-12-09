@@ -10,12 +10,10 @@ pub mod view;
 
 use std::fmt;
 
-use rc_engine::Chord;
+// The window keeps at most as many questions as the engine does: `MAX_QUESTIONS`.
+use rc_engine::{Chord, MAX_QUESTIONS};
 
 use crate::i18n::error_text;
-
-/// How many questions the window keeps at most, as many as the engine does.
-const MAX_QUESTIONS: usize = 32;
 
 /// A question of the engine's, as a trust dialog asks it.
 pub trait Question {

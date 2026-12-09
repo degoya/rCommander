@@ -12,11 +12,7 @@
 //! [`SecretsPlugin::checkin`] gives it back. A source whose manifest does not say so, or a
 //! component of an earlier contract, is asked neither (`not-supported`, `plugin_invalid`).
 
-use std::{
-    future::Future,
-    sync::{Arc, atomic::AtomicBool},
-    time::Duration,
-};
+use std::sync::{Arc, atomic::AtomicBool};
 
 use rc_plugin_api::secrets::{SecretEntry, SecretField, SourceState};
 use rc_plugin_types::{Failure, FailureKind};
@@ -25,12 +21,13 @@ use wasmtime::{Store, component::InstancePre, component::Linker};
 
 use crate::{
     ExecutionLog, PluginHealth, PluginIdentity,
+    calls::Calls,
     failure::{self, codes},
     http::HttpGrant,
     link::link_secrets,
     manifest::{PluginManifest, PluginType, net_http, resolve_settings, validate_manifest},
     runtime::{PluginStoreState, SandboxEngine, http_granted, settings_granted},
-    viewer::{Ended, WALL_CLOCK_FACTOR, bounded, infallible, settle},
+    viewer::{Ended, bounded, infallible, settle},
 };
 
 mod guest;
@@ -61,14 +58,11 @@ pub struct SecretsPlugin {
 }
 
 struct Shared {
-    identity: PluginIdentity,
-    sandbox: SandboxEngine,
+    calls: Calls,
     pre: InstancePre<PluginStoreState>,
     indices: SecretsIndices,
     settings: Vec<(String, String)>,
     http: Option<HttpGrant>,
-    log: Arc<ExecutionLog>,
-    health: Arc<PluginHealth>,
     /// `[secrets] checkout = true`: a PAM system, asked to lend rather than to get.
     lends: bool,
 }
@@ -131,19 +125,21 @@ impl SecretsPlugin {
             .transpose()?;
         Ok(Self {
             shared: Arc::new(Shared {
-                identity: PluginIdentity {
-                    id: manifest.id.clone(),
-                    name: manifest.name.clone(),
-                    version: manifest.version.clone(),
-                    plugin_type: "secrets",
+                calls: Calls {
+                    identity: PluginIdentity {
+                        id: manifest.id.clone(),
+                        name: manifest.name.clone(),
+                        version: manifest.version.clone(),
+                        plugin_type: "secrets",
+                    },
+                    sandbox,
+                    log: options.log,
+                    health: options.health,
                 },
-                sandbox,
                 pre,
                 indices,
                 settings: resolve_settings(&manifest.settings, &options.settings),
                 http,
-                log: options.log,
-                health: options.health,
                 lends,
             }),
         })
@@ -156,30 +152,36 @@ impl SecretsPlugin {
         self.shared.lends
     }
 
+    /// The plugin as its calls see it.
+    fn calls(&self) -> &Calls {
+        &self.shared.calls
+    }
+
     #[must_use]
     pub fn identity(&self) -> &PluginIdentity {
-        &self.shared.identity
+        &self.shared.calls.identity
     }
 
     /// The failure count and suspension; the person's Resume is [`PluginHealth::resume`].
     #[must_use]
     pub fn health(&self) -> &Arc<PluginHealth> {
-        &self.shared.health
+        &self.shared.calls.health
     }
 
     #[must_use]
     pub fn execution_log(&self) -> &Arc<ExecutionLog> {
-        &self.shared.log
+        &self.shared.calls.log
     }
 
     /// Whether the manager answers now: ready, locked, unreachable, or the plugin unlicensed.
     pub async fn status(&self) -> Result<SourceState, Failure> {
-        self.recorded("status", async {
-            let (mut store, guest) = self.enter("status").await?;
-            let ended = bounded(self.wall_clock(), guest.call_status(&mut store)).await;
-            settle(infallible(ended), false, &mut false).map(validate::state)
-        })
-        .await
+        self.calls()
+            .recorded("status", async {
+                let (mut store, guest) = self.enter("status").await?;
+                let ended = bounded(self.calls().wall_clock(), guest.call_status(&mut store)).await;
+                settle(infallible(ended), false, &mut false).map(validate::state)
+            })
+            .await
     }
 
     /// At most `limit` (and [`MAX_SEARCH_ENTRIES`]) entries matching `query`: titles, users and
@@ -192,16 +194,17 @@ impl SecretsPlugin {
             ));
         }
         let limit = limit.min(MAX_SEARCH_ENTRIES);
-        self.recorded("search", async {
-            let (mut store, guest) = self.enter("search").await?;
-            let ended = bounded(
-                self.wall_clock(),
-                guest.call_search(&mut store, query, limit),
-            )
-            .await;
-            validate::entries(settle(ended, false, &mut false)?, limit)
-        })
-        .await
+        self.calls()
+            .recorded("search", async {
+                let (mut store, guest) = self.enter("search").await?;
+                let ended = bounded(
+                    self.calls().wall_clock(),
+                    guest.call_search(&mut store, query, limit),
+                )
+                .await;
+                validate::entries(settle(ended, false, &mut false)?, limit)
+            })
+            .await
     }
 
     /// The secret `field` of entry `id`, an id a search handed out.
@@ -212,16 +215,17 @@ impl SecretsPlugin {
                 codes::PLUGIN_REQUEST_TOO_LARGE,
             ));
         }
-        self.recorded("get", async {
-            let (mut store, guest) = self.enter("get").await?;
-            let ended = bounded(
-                self.wall_clock(),
-                guest.call_get(&mut store, id, validate::field(field)),
-            )
-            .await;
-            validate::secret(settle(ended, false, &mut false)?)
-        })
-        .await
+        self.calls()
+            .recorded("get", async {
+                let (mut store, guest) = self.enter("get").await?;
+                let ended = bounded(
+                    self.calls().wall_clock(),
+                    guest.call_get(&mut store, id, validate::field(field)),
+                )
+                .await;
+                validate::secret(settle(ended, false, &mut false)?)
+            })
+            .await
     }
 
     /// Lends the secret `field` of entry `id` for a session, with the person's `reason` when the
@@ -241,16 +245,17 @@ impl SecretsPlugin {
                 codes::PLUGIN_REQUEST_TOO_LARGE,
             ));
         }
-        self.recorded("checkout", async {
-            let (mut store, guest) = self.enter("checkout").await?;
-            let ended = bounded(
-                self.wall_clock(),
-                guest.call_checkout(&mut store, id, validate::field(field), reason),
-            )
-            .await;
-            validate::lease(settle(ended, false, &mut false)?)
-        })
-        .await
+        self.calls()
+            .recorded("checkout", async {
+                let (mut store, guest) = self.enter("checkout").await?;
+                let ended = bounded(
+                    self.calls().wall_clock(),
+                    guest.call_checkout(&mut store, id, validate::field(field), reason),
+                )
+                .await;
+                validate::lease(settle(ended, false, &mut false)?)
+            })
+            .await
     }
 
     /// Gives the lease `lease_id` back, one [`Self::checkout`] handed out.
@@ -264,17 +269,17 @@ impl SecretsPlugin {
                 codes::PLUGIN_REQUEST_TOO_LARGE,
             ));
         }
-        self.recorded("checkin", async {
-            let (mut store, guest) = self.enter("checkin").await?;
-            let ended = bounded(self.wall_clock(), guest.call_checkin(&mut store, lease_id)).await;
-            settle(ended, false, &mut false)
-        })
-        .await
-    }
-
-    /// The longest the caller waits for one call.
-    fn wall_clock(&self) -> Duration {
-        self.shared.sandbox.timeout() * WALL_CLOCK_FACTOR
+        self.calls()
+            .recorded("checkin", async {
+                let (mut store, guest) = self.enter("checkin").await?;
+                let ended = bounded(
+                    self.calls().wall_clock(),
+                    guest.call_checkin(&mut store, lease_id),
+                )
+                .await;
+                settle(ended, false, &mut false)
+            })
+            .await
     }
 
     /// A fresh store for one call, the call begun and the component instantiated in it.
@@ -284,16 +289,18 @@ impl SecretsPlugin {
     ) -> Result<(Store<PluginStoreState>, SecretsGuest), Failure> {
         let shared = &self.shared;
         let mut store = shared
+            .calls
             .sandbox
             .create_store(
-                &shared.identity.id,
-                &shared.identity.version,
+                &shared.calls.identity.id,
+                &shared.calls.identity.version,
                 Arc::new(AtomicBool::new(false)),
             )
             .map_err(failure::host_failed)?;
         store.data_mut().settings = shared.settings.clone();
         store.data_mut().http = shared.http.clone();
         shared
+            .calls
             .sandbox
             .begin_call(&mut store, operation)
             .map_err(failure::host_failed)?;
@@ -301,36 +308,11 @@ impl SecretsPlugin {
             let instance = shared.pre.instantiate_async(&mut store).await?;
             shared.indices.load(&mut store, &instance)
         };
-        match bounded(self.wall_clock(), instantiated).await {
+        match bounded(self.calls().wall_clock(), instantiated).await {
             Ended::Returned(guest) => Ok((store, guest)),
             Ended::Trapped(error) => Err(failure::stopped(Some(&error), false)),
             Ended::OverTime => Err(failure::stopped(None, false)),
         }
-    }
-
-    /// Runs one call unless the plugin is suspended, files its record and counts a malfunction
-    /// towards suspension, as a viewer's calls are.
-    async fn recorded<T>(
-        &self,
-        operation: &'static str,
-        call: impl Future<Output = Result<T, Failure>>,
-    ) -> Result<T, Failure> {
-        let shared = &self.shared;
-        shared.health.check()?;
-        // The call's store is made and its budget begun only once a place is free (RC-080-43).
-        let _running = shared.health.enter(shared.sandbox.max_concurrent()).await;
-        let invocation = shared.log.begin(operation);
-        let result = call.await;
-        let outcome = shared.log.finish(&shared.identity, invocation, &result);
-        if outcome.counts_as_failure() && shared.health.record_failure() {
-            tracing::warn!(
-                code = "plugin_suspended",
-                plugin_id = shared.identity.id.as_str(),
-                plugin_version = shared.identity.version.as_str(),
-                "a plugin failed repeatedly and is suspended until it is resumed"
-            );
-        }
-        result
     }
 }
 

@@ -7,7 +7,7 @@
 //! whose spec no longer reads is left out of the list with a warning. Every change announces
 //! [`EngineEvent::WorkspacesChanged`].
 
-use rc_db::{DbError, StoredWorkspace, WorkspacePatch};
+use rc_db::{DbError, StoredWorkspace, WorkspacePatch, connections::ConnectionError};
 use serde_json::Value;
 
 use super::{
@@ -18,6 +18,7 @@ use crate::{
     ConnectionId, CreateWorkspaceRequest, Engine, EngineError, EngineEvent, Outcome,
     UpdateWorkspaceRequest,
     settings::themes::{ThemeMode, load},
+    stored_rows,
 };
 
 /// A `workspaces.*` answer.
@@ -49,14 +50,9 @@ fn theme_id(id: Option<String>) -> Option<String> {
 
 /// A failed write: a name another workspace has, or the database's.
 fn write_error(error: DbError, name: &str) -> EngineError {
-    if error.is_unique_violation() {
-        WorkspaceError::NameTaken {
-            name: name.to_owned(),
-        }
-        .into()
-    } else {
-        EngineError::Database(error)
-    }
+    stored_rows::write_error(error, || WorkspaceError::NameTaken {
+        name: name.to_owned(),
+    })
 }
 
 impl Engine {
@@ -69,17 +65,13 @@ impl Engine {
     pub async fn workspaces(&self) -> Result<Vec<Workspace>, EngineError> {
         let active = self.active_workspace();
         let stored = self.db()?.workspaces().await?;
-        Ok(stored
-            .into_iter()
-            .filter_map(|row| {
-                let id = row.id;
-                workspace_of(row, active)
-                    .map_err(|error| {
-                        tracing::warn!(id, code = error.code(), "a stored workspace is left out");
-                    })
-                    .ok()
-            })
-            .collect())
+        let rows = stored.into_iter().map(|row| {
+            (
+                row.id,
+                workspace_of(row, active).map_err(|error| error.code()),
+            )
+        });
+        Ok(stored_rows::readable(rows, "workspace"))
     }
 
     /// `workspaces.list`.
@@ -218,14 +210,18 @@ impl Engine {
     }
 
     /// The connections of `spec` that exist.
+    ///
+    /// # Errors
+    ///
+    /// No database, or a read fails - not taken for a connection that is gone (RC-120-26).
     pub(super) async fn spec_context(
         &self,
         spec: &WorkspaceSpec,
     ) -> Result<SpecContext, EngineError> {
-        let db = self.db()?;
+        self.db()?;
         let mut context = SpecContext::default();
         for id in spec.connections() {
-            if db.connection(id).await.is_ok() {
+            if self.connection_exists(id).await? {
                 context.connections.insert(id);
             }
         }
@@ -296,11 +292,20 @@ impl Engine {
         Ok(())
     }
 
-    /// Whether the connection `id` is in the connection tree.
-    pub(super) async fn connection_exists(&self, id: ConnectionId) -> bool {
-        match self.db() {
-            Ok(db) => db.connection(id).await.is_ok(),
-            Err(_) => false,
+    /// Whether the connection `id` is in the connection tree; without a database there is none.
+    ///
+    /// # Errors
+    ///
+    /// A read fails: only "not found" is a connection that is gone, a database error is no
+    /// answer (RC-120-26).
+    pub(super) async fn connection_exists(&self, id: ConnectionId) -> Result<bool, EngineError> {
+        let Ok(db) = self.db() else {
+            return Ok(false);
+        };
+        match db.connection(id).await {
+            Ok(_) => Ok(true),
+            Err(ConnectionError::ConnectionNotFound { .. }) => Ok(false),
+            Err(error) => Err(error.into()),
         }
     }
 }

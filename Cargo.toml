@@ -77,6 +77,10 @@ portable-pty = "0.9"
 # Property tests only (dev-dependency); without the fork and timeout runners.
 proptest = { version = "1", default-features = false, features = ["std"] }
 rand = "0.10"
+# The scaffold the bundled plugins share (RC-120-29): the viewer world's types, the windowed line
+# reader, the line index, the UTF-8 text writer and, behind `test-support`, the tests' source and
+# sink. MIT, builds for wasm32; the SDK's templates keep their own copy.
+rc-plugin-kit = { path = "crates/rc-plugin-kit" }
 # The text encodings the bundled plugins read (RC-100-22): BOM detection and a streaming decoder
 # from UTF-8, UTF-16 and three code pages; no dependency, builds for wasm32.
 rc-plugin-text = { path = "crates/rc-plugin-text" }

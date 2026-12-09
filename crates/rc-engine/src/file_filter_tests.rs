@@ -4,18 +4,12 @@ use super::*;
 
 fn file(name: &str, mode: Option<u32>) -> Entry {
     Entry {
-        name: name.to_owned(),
-        kind: EntryKind::File,
         size: 1,
-        modified: None,
-        created: None,
-        accessed: None,
         attributes: Attributes {
             mode,
             ..Attributes::default()
         },
-        hidden: false,
-        owner: None,
+        ..Entry::new(name.to_owned(), EntryKind::File)
     }
 }
 

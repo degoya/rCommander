@@ -26,6 +26,9 @@ use serde::{Deserialize, Serialize};
 
 mod ascii;
 mod fold;
+mod off_thread;
+
+pub(crate) use off_thread::{sorted, sorted_copy};
 
 /// What a panel sorts by.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

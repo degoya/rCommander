@@ -9,10 +9,7 @@ mod panel;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{
-        Column, Row, Space, button, column, container, mouse_area, row, scrollable, text,
-        text_input,
-    },
+    widget::{Column, Row, Space, column, container, mouse_area, row, scrollable, text_input},
 };
 
 use super::{NameFor, Pending, Shown, WorkspaceWindow, WsMsg, keys::Focus, list};
@@ -65,62 +62,44 @@ pub fn body<'a>(
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let key = shown.key.clone();
-    let main = row![
-        // The list and the form share the width, 2:3.
-        container(list_side(window, &shown.rows, tokens))
-            .width(Length::FillPortion(2))
-            .height(Length::Fill),
-        container(form::side(window, &shown, key, tokens))
-            .width(Length::FillPortion(3))
-            .height(Length::Fill),
-    ]
-    .spacing(16)
-    .height(Length::Fill);
-    let note: Element<'a, Message> = match &window.note {
-        Some((note, error)) => {
-            let color = if *error {
-                tokens.status.danger
-            } else {
-                tokens.text_secondary
-            };
-            fit::label(note.as_str())
-                .color(color)
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .into()
-        }
-        None => Space::new().into(),
-    };
+    let main = layout::list_and_form(
+        list_side(window, &shown.rows, tokens),
+        form::side(window, &shown, key, tokens),
+    );
     let chosen = window.cursor.is_some();
     let idle = !window.busy;
-    let buttons = Row::new()
-        .push(layout::secondary_icon_button(
-            Icon::Save,
-            t!("workspaces.capture"),
-            (chosen && idle).then(|| wrap(WsMsg::Capture)),
-        ))
-        .push(container(note).width(Length::Fill))
-        .push(layout::primary_icon_button(
-            Icon::Confirm,
-            t!("workspaces.apply"),
-            (chosen && idle).then(|| wrap(WsMsg::Apply)),
-        ))
-        .push(layout::secondary_icon_button(
-            Icon::Save,
-            t!("workspaces.save"),
-            window
-                .form
-                .as_ref()
-                .filter(|form| form.dirty && idle)
-                .map(|_| wrap(WsMsg::Save)),
-        ))
-        .push(layout::secondary_icon_button(
-            Icon::Close,
-            t!("workspaces.close"),
-            Some(wrap(WsMsg::Close)),
-        ))
-        .spacing(12)
-        .align_y(Alignment::Center);
-    column![main, buttons].spacing(12).into()
+    let capture = layout::secondary_icon_button(
+        Icon::Save,
+        t!("workspaces.capture"),
+        (chosen && idle).then(|| wrap(WsMsg::Capture)),
+    );
+    let buttons = layout::editor_buttons(
+        Some(capture),
+        window.note.as_ref(),
+        [
+            layout::primary_icon_button(
+                Icon::Confirm,
+                t!("workspaces.apply"),
+                (chosen && idle).then(|| wrap(WsMsg::Apply)),
+            ),
+            layout::secondary_icon_button(
+                Icon::Save,
+                t!("workspaces.save"),
+                window
+                    .form
+                    .as_ref()
+                    .filter(|form| form.dirty && idle)
+                    .map(|_| wrap(WsMsg::Save)),
+            ),
+            layout::secondary_icon_button(
+                Icon::Close,
+                t!("workspaces.close"),
+                Some(wrap(WsMsg::Close)),
+            ),
+        ],
+        tokens,
+    );
+    layout::editor_frame(None, main, buttons)
 }
 
 /// The left side: the filter, the rows, the question or the name field, the buttons, the keys.
@@ -296,10 +275,5 @@ fn small<'a>(
     title: &'static str,
     message: Option<WsMsg>,
 ) -> Element<'a, Message> {
-    let message = message.map(wrap);
-    let face = button(layout::marked_icon_button(icon, title))
-        .padding([4, 10])
-        .style(button::secondary)
-        .on_press_maybe(message.clone());
-    layout::keyed(focus::Stop::button(face, title, message), title)
+    layout::small_icon_button(icon, title, message.map(wrap))
 }

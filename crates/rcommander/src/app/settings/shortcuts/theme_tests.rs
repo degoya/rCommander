@@ -2,11 +2,12 @@
 //! moved from another row after the question, removed again; Escape closes the panel.
 
 use rc_db::Db;
-use rc_engine::{Chord, settings::KEYMAP_KEY, settings::themes};
+use rc_engine::{settings::KEYMAP_KEY, settings::themes};
 use tempfile::TempDir;
 
 use super::super::{ShortcutsMsg, ShortcutsPage, page_message};
 use super::*;
+use crate::app::harness::chord;
 use crate::app::{
     Message,
     harness::Harness,
@@ -33,10 +34,6 @@ async fn harness(root: &TempDir) -> Harness {
         .send(Message::Settings(SettingsMessage::Tab(Tab::Shortcuts)))
         .await;
     harness
-}
-
-fn chord(text: &str) -> Chord {
-    text.parse().expect("a chord")
 }
 
 fn page(harness: &Harness) -> &ShortcutsPage {

@@ -137,6 +137,10 @@ impl App {
             entry.job.state = state;
             entry.job.progress = progress.clone();
         }
+        // A row that got its file's line, or lost it, is as tall as that (RC-120-28).
+        if let Some(window) = self.queue_window.as_mut() {
+            window.measure(job);
+        }
     }
 
     /// Pause all, Resume all or Cancel all: every job of the bar, the last first, so a job

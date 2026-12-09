@@ -48,13 +48,14 @@ fn the_menu_opens_on_the_panel_s_drive() {
 fn arrows_home_and_end_move_and_enter_takes_the_entry() {
     let mut menu = DriveMenu::new(PanelId::Left, &drives(), None);
     assert_eq!(key(&mut menu, "ArrowUp"), MenuAction::Stay);
-    assert_eq!(menu.cursor, 0, "the first entry is the top");
+    assert_eq!(menu.cursor, 4, "the first wraps to the last (RC-120-30)");
+    key(&mut menu, "ArrowDown");
+    assert_eq!(menu.cursor, 0, "the last wraps to the first");
     key(&mut menu, "ArrowDown");
     key(&mut menu, "ArrowDown");
     assert_eq!(menu.cursor, 2);
     key(&mut menu, "End");
-    key(&mut menu, "ArrowDown");
-    assert_eq!(menu.cursor, 4, "the last entry is the bottom");
+    assert_eq!(menu.cursor, 4);
     key(&mut menu, "Home");
     assert_eq!(menu.cursor, 0);
     key(&mut menu, "ArrowDown");
@@ -311,7 +312,12 @@ fn the_keys_work_on_the_scoped_list_only() {
     press(&mut menu, "End");
     assert_eq!(menu.cursor, 2);
     press(&mut menu, "ArrowDown");
-    assert_eq!(menu.cursor, 2, "the folder's last server is the bottom");
+    assert_eq!(
+        menu.cursor, 0,
+        "the folder's last server wraps to its first"
+    );
+    press(&mut menu, "ArrowUp");
+    assert_eq!(menu.cursor, 2);
     assert_eq!(
         press(&mut menu, "Enter"),
         MenuAction::Pick("server:c".into())

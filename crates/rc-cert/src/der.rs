@@ -76,6 +76,7 @@ impl<'a> Elements<'a> {
     }
 
     /// The tag of the next element, if any.
+    #[cfg(test)]
     #[must_use]
     pub fn peek_tag(&self) -> Option<u8> {
         self.rest.first().copied()

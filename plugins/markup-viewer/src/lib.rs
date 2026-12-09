@@ -32,7 +32,6 @@ mod guest;
 mod lang;
 mod lexer;
 pub mod lines;
-mod reader;
 pub mod tokens;
 pub mod types;
 
@@ -40,6 +39,7 @@ pub mod types;
 mod test_support;
 
 pub use lang::Lang;
+use rc_plugin_kit::reader;
 pub use rc_plugin_text::Encoding;
 use rc_plugin_text::{Decoder, detect};
 

@@ -69,12 +69,12 @@ it gets two tokens at most (the host allows 4096).
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`, `children`) and `probe`, with the host's
   promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `sink` interface from `rc-plugin-kit`,
+  and the `source` interface, whose `name` is borrowed
 - `src/classify.rs` - what each line is, and the state the next one starts in
 - `src/tokens.rs` - the tokens of the lines asked for
 - `src/tree.rs`, `src/tree/paths.rs` - the files and hunks, and where a header names a path
-- `src/lines.rs` - the line index
+- `src/lines.rs` - the line index (`rc-plugin-kit`'s, over the lexer's state)
 - `src/reader.rs`, `src/utf8.rs` - the lines read through windows, and the UTF-8 the text is
   written in
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits; the fields every bundled

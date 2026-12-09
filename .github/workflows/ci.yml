@@ -60,6 +60,8 @@ jobs:
       platforms: ${{ steps.platforms.outputs.platforms }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: The runner images of this run
         id: platforms
         shell: bash
@@ -107,6 +109,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Free runner disk
         if: runner.os != 'Windows'
         uses: ./.github/actions/free-runner-disk
@@ -114,18 +118,28 @@ jobs:
         with:
           components: clippy
           save: true
+      # The local gate's own stages (scripts/check.sh --stage, RC-120-37), so the two cannot
+      # drift; a build job per core.
       - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        shell: bash
+        env:
+          RC_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
+          RC_CLIPPY_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
+        run: scripts/check.sh --stage clippy
       # `--all-targets` switches on the dev-dependencies' features in every library; the
-      # libraries as they ship are linted only by this second run.
+      # libraries as they ship are linted only by this second run - natively here, through
+      # cargo-xwin in check.sh's `windows-lib`.
       - name: Clippy, the libraries as they ship
         if: runner.os == 'Windows'
         run: cargo clippy --locked --workspace -- -D warnings
-      # Two build jobs keep the links' memory down; the macOS runners have 7 GB.
+      # Two build jobs keep the links' memory down; the macOS runners have 7 GB. The profile `ci`
+      # writes target/nextest/ci/junit.xml.
       - name: Tests
+        shell: bash
         env:
-          CARGO_BUILD_JOBS: 2
-        run: cargo nextest run --locked --workspace --no-fail-fast -P ci
+          RC_JOBS: 2
+          NEXTEST_PROFILE: ci
+        run: scripts/check.sh --stage tests
       - name: Upload the test report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -155,6 +169,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Free runner disk
         uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/rust-tests-cache
@@ -163,12 +179,10 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Clippy for wasm32, the plugins and the crates they share
         shell: bash
-        run: |
-          packages=(-p rc-plugin-types -p rc-plugin-text -p rc-plugin-api)
-          for manifest in plugins/*/Cargo.toml; do
-            packages+=(-p "$(sed -n '/^name = /{s/^name = "\(.*\)"/\1/p;q}' "${manifest}")")
-          done
-          cargo clippy --locked --target wasm32-unknown-unknown "${packages[@]}" -- -D warnings
+        env:
+          RC_JOBS: 4
+          RC_CLIPPY_JOBS: 4
+        run: scripts/check.sh --stage wasm32-clippy
       # RC_WASM_TOOLS_VERSION of scripts/lib/tool-versions.sh (scripts/tests/tool-versions.sh).
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
@@ -183,56 +197,21 @@ jobs:
           retention-days: 3
 
   # The Windows zip and the Linux x64 tarball as release.yml builds them - the release profile,
-  # --locked, with `plugins`' unsigned packages (RC-120-02): the release chain's verify-artifacts
-  # takes them from the run of the release commit instead of building them on the workstation, so
-  # a release profile that does not build shows before the tag. Only in a run of every system
-  # (a wave's Windows-only run leaves them out) and not on a push to main, as `macos-package`.
+  # --locked, with `plugins`' unsigned packages (RC-120-02), by the same workflow, package.yml
+  # (RC-120-37): the release chain's verify-artifacts takes them from the run of the release commit
+  # instead of building them on the workstation, so a release profile that does not build shows
+  # before the tag. Only in a run of every system (a wave's Windows-only run leaves them out) and
+  # not on a push to main, as `macos-package`.
   package:
     needs: [checks, plugins]
     if: ${{ contains(needs.checks.outputs.platforms, 'windows-2025') && contains(needs.checks.outputs.platforms, '"ubuntu-24.04"') && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
-            package: scripts/package-windows.sh
-            artifact: windows-x64
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            package: scripts/package-linux.sh --arch x64
-            artifact: linux-x64
-    name: package (${{ matrix.artifact }})
-    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
-        with:
-          targets: ${{ matrix.target }}
-      # Into the ignored artifacts/, so the tree stays clean and VERSION.txt names the commit.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dev-plugins
-          path: artifacts/dev-plugins
-      - name: Build and package
-        shell: bash
-        env:
-          PACKAGE: ${{ matrix.package }}
-          RC_JOBS: 4
-        run: |
-          read -r -a command <<< "${PACKAGE}"
-          "${command[@]}" --plugins artifacts/dev-plugins
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package-${{ matrix.artifact }}
-          path: |
-            artifacts/windows/*.zip
-            artifacts/linux/*.tar.gz
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/package.yml
+    with:
+      artifacts: '["windows-x64","linux-x64"]'
+      plugins-artifact: dev-plugins
+      retention: 7
 
   # rCommander.app for both architectures, as release.yml builds it, with `plugins`' unsigned
   # packages (RC-100-44): the bundle's layout, Info.plist, the ad hoc signature and, on Apple Silicon, a
@@ -257,6 +236,8 @@ jobs:
       RC_JOBS: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-rust
         with:
           targets: ${{ matrix.arch }}-apple-darwin

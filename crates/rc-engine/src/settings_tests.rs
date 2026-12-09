@@ -476,3 +476,16 @@ async fn a_switch_reads_stored_else_its_default_and_off_for_no_switch() {
     assert!(!stored_bool(&db, THEME_KEY).await, "no switch");
     assert!(!stored_bool(&db, "no.such.key").await, "unknown");
 }
+
+/// RC-120-24: the terminal's clipboard and image switches change from the window, not by MCP.
+#[tokio::test]
+async fn an_agent_may_not_set_the_terminal_clipboard_switches() {
+    let (_dir, engine) = engine_with(Db::open_in_memory().await.expect("db")).await;
+    let on = json!(true);
+    for key in [OSC52_COPY_KEY, OSC52_REMOTE_KEY, PASTE_IMAGE_KEY] {
+        let set = || engine.set_setting(key, &on);
+        let refused = crate::read_guard::as_mcp(set()).await.expect_err(key);
+        assert_eq!(refused.code(), "setting_protected", "{key}");
+        set().await.expect(key);
+    }
+}

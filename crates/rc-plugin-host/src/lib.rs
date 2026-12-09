@@ -25,6 +25,7 @@
 
 mod bindings;
 mod call_gate;
+mod calls;
 mod compare;
 mod compile_cache;
 mod conformance;

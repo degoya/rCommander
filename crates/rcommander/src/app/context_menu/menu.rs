@@ -21,17 +21,13 @@ use rc_engine::{Chord, NameFormat, PanelId};
 
 use crate::{
     app::{
-        menu_letter::{self, Letter},
         panel::Pane,
+        popup::{self, Key, Menu},
     },
     i18n::t,
     theme,
 };
 
-/// The width of rCommander's own menu, in logical pixels.
-pub const MENU_WIDTH: f32 = 280.0;
-/// The space above and below the menu's entries inside its card.
-pub const MENU_PADDING: f32 = 4.0;
 /// How far right of the list's edge the menu starts, past the cursor's pill.
 const INDENT: f32 = 24.0;
 /// The list's own padding above its first row (`file_list.rs`).
@@ -133,6 +129,12 @@ pub enum Choice {
 pub struct Item {
     pub label: String,
     pub choice: Choice,
+}
+
+impl popup::Entry for Item {
+    fn label(&self) -> Option<&str> {
+        Some(&self.label)
+    }
 }
 
 impl Item {
@@ -256,10 +258,8 @@ pub struct ContextMenu {
     pub row: usize,
     /// Opened by Shift+F10 or the context-menu key rather than a click.
     pub by_key: bool,
-    /// rCommander's entries.
-    pub items: Vec<Item>,
-    /// The entry the keyboard is on.
-    pub cursor: usize,
+    /// rCommander's entries and the one the keyboard or the pointer is on.
+    pub items: Menu<Item>,
     /// The panel's list in the window, once measured; the menu is drawn from then on.
     pub list: Option<Rectangle>,
     /// The Explorer's menu is wanted (a local folder on Windows); rCommander's is the fallback.
@@ -277,54 +277,25 @@ pub enum MenuAction {
 }
 
 impl ContextMenu {
-    /// A key while the menu is open: arrows, Home and End move, Enter or Space take the entry,
-    /// a letter takes the one entry starting with it or moves to the next of several
-    /// (`menu_letter`), Escape and the menu keys close it; every other key is swallowed, as by a
-    /// Win32 menu.
+    /// A key while the menu is open, as every drawn menu takes it (`app/popup.rs`): the arrows
+    /// wrap, Home and End, Enter or Space take the entry, a letter takes the one entry starting
+    /// with it or moves to the next of several (`menu_letter`), Escape and the menu keys close it;
+    /// every other key is swallowed, as by a Win32 menu.
     pub fn key(&mut self, chord: &Chord) -> MenuAction {
-        if menu_letter::is_letter(chord) {
-            let labels = self.items.iter().map(|item| Some(item.label.as_str()));
-            return match menu_letter::letter(&chord.key, labels, self.cursor) {
-                Letter::None => MenuAction::Stay,
-                Letter::Move(index) => {
-                    self.cursor = index;
-                    MenuAction::Stay
-                }
-                Letter::Take(index) => MenuAction::Run(self.items[index].choice.clone()),
-            };
-        }
-        let plain = chord.is_plain();
-        let last = self.items.len().saturating_sub(1);
-        match chord.key.as_str() {
-            "Escape" | "ContextMenu" => MenuAction::Close,
-            "F10" if chord.shift => MenuAction::Close,
-            "ArrowUp" if plain => {
-                self.cursor = self.cursor.checked_sub(1).unwrap_or(last);
-                MenuAction::Stay
-            }
-            "ArrowDown" if plain => {
-                self.cursor = if self.cursor >= last {
-                    0
-                } else {
-                    self.cursor + 1
-                };
-                MenuAction::Stay
-            }
-            "Home" | "PageUp" if plain => {
-                self.cursor = 0;
-                MenuAction::Stay
-            }
-            "End" | "PageDown" if plain => {
-                self.cursor = last;
-                MenuAction::Stay
-            }
-            "Enter" | "Space" if plain => self
+        let key = self
+            .items
+            .letter(chord)
+            .unwrap_or_else(|| self.items.key(chord));
+        match key {
+            Key::Stay | Key::Pass => MenuAction::Stay,
+            Key::Close => MenuAction::Close,
+            Key::Take(at) => self
                 .items
-                .get(self.cursor)
+                .entries
+                .get(at)
                 .map_or(MenuAction::Close, |item| {
                     MenuAction::Run(item.choice.clone())
                 }),
-            _ => MenuAction::Stay,
         }
     }
 }
@@ -345,7 +316,7 @@ pub fn place(entries: usize, pane: &Pane, row: usize, list: Rectangle) -> Point 
     let height = if entries == 0 {
         0.0
     } else {
-        entries as f32 * theme::ROW_HEIGHT + 2.0 * MENU_PADDING
+        entries as f32 * theme::ROW_HEIGHT + 2.0 * popup::PADDING
     };
     let row_height = theme::fonts::list().row_height();
     let below = LIST_TOP + (line + 1) as f32 * row_height;
@@ -358,7 +329,7 @@ pub fn place(entries: usize, pane: &Pane, row: usize, list: Rectangle) -> Point 
     // the narrowest one they are counted by (RC-080-44).
     let column_width = list.width / pane.columns().max(1) as f32;
     let x = (INDENT + column as f32 * column_width)
-        .min(list.width - MENU_WIDTH)
+        .min(list.width - popup::WIDTH)
         .max(0.0);
     Point::new(list.x + x, list.y + y)
 }

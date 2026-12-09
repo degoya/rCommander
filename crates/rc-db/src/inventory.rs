@@ -9,6 +9,7 @@ use sqlx::{Connection as _, SqliteConnection};
 use crate::{
     Db, DbError,
     connections::{ConnectionId, FolderId},
+    secret_slot::{self, SecretTable},
 };
 
 mod folders;
@@ -23,7 +24,8 @@ pub const INVENTORY_SECRET_COLUMN: &str = "value_enc";
 /// The longest source name, address and slot name stored.
 pub const MAX_SOURCE_NAME_CHARS: usize = 255;
 pub const MAX_SOURCE_ADDRESS_CHARS: usize = 2048;
-const MAX_SLOT_CHARS: usize = 32;
+/// The longest slot name; `rc_plugin_host::valid_slot` holds a manifest's slots to the same rule.
+pub const MAX_SLOT_CHARS: usize = 32;
 
 /// A source's id. Never reused once deleted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -322,40 +324,12 @@ impl Db {
         let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
         read_source(&mut tx, source).await?;
         self.check_vault_key(&mut tx).await?;
-        let existing: Option<i64> = sqlx::query_scalar(
-            "SELECT id FROM inventory_source_secrets WHERE source_id = ? AND slot = ?",
-        )
-        .bind(source.0)
-        .bind(slot)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let id = match existing {
-            Some(id) => id,
-            None => {
-                // An empty value until it is sealed below, in the same transaction.
-                sqlx::query(
-                    "INSERT INTO inventory_source_secrets (source_id, slot, value_enc) \
-                     VALUES (?, ?, zeroblob(0))",
-                )
-                .bind(source.0)
-                .bind(slot)
-                .execute(&mut *tx)
-                .await?
-                .last_insert_rowid()
-            }
-        };
-        let cipher = match seal(&id.to_string()) {
-            Ok(cipher) => cipher,
-            Err(error) => return Ok(Err(error)),
-        };
-        sqlx::query(
-            "UPDATE inventory_source_secrets SET value_enc = ?, \
-             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
-        )
-        .bind(cipher)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+        let sealed =
+            secret_slot::seal_into_row(&mut tx, SecretTable::Inventory, source.0, slot, seal)
+                .await?;
+        if let Err(error) = sealed {
+            return Ok(Err(error));
+        }
         tx.commit().await?;
         Ok(Ok(()))
     }
@@ -454,8 +428,11 @@ fn checked(draft: &InventorySourceDraft) -> InventoryResult<InventorySourceDraft
     })
 }
 
-/// A slot name: 1 to 32 of `a-z`, `0-9`, `_`, as the plugin host reads `secrets`.
-fn valid_slot(slot: &str) -> bool {
+/// A slot name: 1 to 32 of `a-z`, `0-9`, `_`, as the plugin host reads `secrets`
+/// (`rc_plugin_host::valid_slot`). Neither crate reaches the other; a test in `rc-engine`, which
+/// reaches both, holds the two rules together (RC-120-32).
+#[must_use]
+pub fn valid_slot(slot: &str) -> bool {
     !slot.is_empty()
         && slot.len() <= MAX_SLOT_CHARS
         && slot

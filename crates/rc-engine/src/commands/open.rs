@@ -32,12 +32,8 @@ impl Engine {
         path: Option<&str>,
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
-        let (directory, cursor) = {
-            let state = self.state();
-            let panel = state.panel(id);
-            check_mcp_pin(id, &panel.path)?;
-            (panel.path.clone(), panel.cursor_entry().cloned())
-        };
+        let (directory, cursor) = self.place_and_cursor(id);
+        check_mcp_pin(id, &directory)?;
         let listed = cursor.clone().filter(|_| path.is_none());
         let (target, is_dir) = match path {
             Some(path) => {

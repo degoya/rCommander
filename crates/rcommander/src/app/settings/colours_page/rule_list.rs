@@ -141,7 +141,7 @@ pub(in crate::app::settings) fn rules<'a>(
                 t!("settings.colours.rule_light"),
                 light_field,
             ))
-            .push(swatch(light_colour, tokens))
+            .push(swatch(light_colour, 20.0, tokens))
             .push(choose(
                 t!("settings.colours.choose_short"),
                 PickTarget::Rule { index, dark: false },
@@ -150,7 +150,7 @@ pub(in crate::app::settings) fn rules<'a>(
                 t!("settings.colours.rule_dark"),
                 dark_field,
             ))
-            .push(swatch(dark_colour, tokens))
+            .push(swatch(dark_colour, 20.0, tokens))
             .push(choose(
                 t!("settings.colours.choose_short"),
                 PickTarget::Rule { index, dark: true },

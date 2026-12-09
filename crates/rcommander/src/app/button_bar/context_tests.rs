@@ -1,12 +1,9 @@
 use iced::{Point, Rectangle, Size};
-use rc_engine::{BarPlace, Chord};
+use rc_engine::BarPlace;
 
 use super::{BarMenu, Entry, Level, MenuKey, SIZES, entries, items, spot};
 use crate::app::button_bar::BarSettings;
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
-}
+use crate::app::harness::chord;
 
 fn rect(x: f32, y: f32, width: f32, height: f32) -> Rectangle {
     Rectangle::new(Point::new(x, y), Size::new(width, height))
@@ -144,7 +141,10 @@ fn the_menu_stands_by_its_button_inside_the_bar() {
     assert_eq!(spot(BarPlace::Horizontal, bar, None), Point::new(8.0, 68.0));
     let far = rect(990.0, 32.0, 32.0, 32.0);
     let at = spot(BarPlace::Horizontal, bar, Some(far));
-    assert!(at.x + super::MENU_WIDTH <= bar.x + bar.width, "{at:?}");
+    assert!(
+        at.x + crate::app::popup::WIDTH <= bar.x + bar.width,
+        "{at:?}"
+    );
     let vertical = rect(500.0, 60.0, 36.0, 600.0);
     let button = rect(502.0, 100.0, 32.0, 32.0);
     assert_eq!(

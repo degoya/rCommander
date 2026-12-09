@@ -1,11 +1,11 @@
-//! Drawing a bar's context menu (RC-110-15, `context.rs`): the file list's card
-//! (`app/context_menu/view.rs`) - a check mark before flat buttons and the size in force, `>`
+//! Drawing a bar's context menu (RC-110-15, `context.rs`): every drawn menu's card
+//! (`app/popup.rs`) - a check mark before flat buttons and the size in force, `>`
 //! after Symbol size -, on a layer over the window that closes it at a click beside it.
 
 use iced::{
     Alignment, Element, Length,
     mouse::Interaction,
-    widget::{column, container, mouse_area, pin, row, stack, text},
+    widget::{column, mouse_area, pin, row, stack, text},
 };
 
 use super::{
@@ -16,10 +16,10 @@ use super::{
 use crate::{
     app::{
         App, Message,
-        context_menu::{MENU_PADDING, MENU_WIDTH},
+        popup::{self, PADDING as MENU_PADDING, WIDTH as MENU_WIDTH},
     },
     theme::{
-        self, TEXT_SIZE, Tokens,
+        TEXT_SIZE, Tokens,
         ellipsis::middle_ellipsis,
         fit::line,
         icon::{self, Icon},
@@ -56,14 +56,8 @@ pub fn with_context<'a>(
         .into_iter()
         .enumerate()
         .map(|(index, item)| entry(item, index, index == menu.cursor, tokens));
-    let card = container(column(entries).padding(MENU_PADDING))
-        .width(MENU_WIDTH)
-        .style(move |_| theme::dialog(tokens));
-    let close = menu_message(CtxMsg::Close);
-    // focus-ring: pointer only (the layer that closes the menu)
-    let layer = mouse_area(pin(card).x(at.x).y(at.y))
-        .on_press(close.clone())
-        .on_right_press(close);
+    let card = popup::card(column(entries), MENU_WIDTH, tokens);
+    let layer = popup::layer(pin(card).x(at.x).y(at.y), menu_message(CtxMsg::Close));
     stack![base, layer].into()
 }
 
@@ -82,7 +76,7 @@ fn entry<'a>(
     };
     let label = middle_ellipsis(&item.label, LABEL_WIDTH, TEXT_SIZE).into_owned();
     let opens = if item.opens { OPENS } else { "" };
-    let face = container(
+    let face = popup::face(
         row![
             text(mark)
                 .font(icon::FONT)
@@ -94,11 +88,9 @@ fn entry<'a>(
         .spacing(6)
         .padding([0, 10])
         .align_y(Alignment::Center),
-    )
-    .height(theme::ROW_HEIGHT)
-    .width(Length::Fill)
-    .align_y(Alignment::Center)
-    .style(move |_| theme::row(tokens, cursor, true, false));
+        cursor,
+        tokens,
+    );
     // focus-ring: pointer only (an entry of the menu, worked by the menu's own keys)
     mouse_area(face)
         .on_enter(menu_message(CtxMsg::Hover(index)))

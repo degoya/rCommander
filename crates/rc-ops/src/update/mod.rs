@@ -33,7 +33,7 @@ use std::{
     fs::{File, OpenOptions},
     io::{self, BufWriter, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
 
 use rc_vfs::{ArchiveFormat, ArchiveLimits, BackendId, VfsPath};
@@ -317,17 +317,11 @@ pub(crate) fn needed_space(archive: u64, added: u64) -> u64 {
     archive.saturating_add(added).saturating_add(1 << 20)
 }
 
-/// A Windows FILETIME (100 ns since 1601) as a time; `None` for 0, which means unset.
+/// A Windows FILETIME (100 ns since 1601) as a time, read as the archive's own listing reads it
+/// ([`rc_vfs::file_time`]); `None` for 0, which means unset. Before 1970 counts as unknown: an
+/// update only shows it in a conflict question.
 pub(crate) fn file_time(ticks: u64) -> Option<SystemTime> {
-    const TICKS_PER_SECOND: u64 = 10_000_000;
-    const SECONDS_1601_TO_1970: u64 = 11_644_473_600;
-    if ticks == 0 {
-        return None;
-    }
-    // Before 1970 counts as unknown: an update only shows it in a conflict question.
-    let seconds = (ticks / TICKS_PER_SECOND).checked_sub(SECONDS_1601_TO_1970)?;
-    let nanos = u32::try_from((ticks % TICKS_PER_SECOND) * 100).ok()?;
-    SystemTime::UNIX_EPOCH.checked_add(Duration::new(seconds, nanos))
+    rc_vfs::file_time(ticks).filter(|time| *time >= SystemTime::UNIX_EPOCH)
 }
 
 /// A reader of the old archive that waits while the job is paused and stops once it is

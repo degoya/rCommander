@@ -67,6 +67,17 @@ expect_true "the lock is free afterwards" 'flock -n "$RC_LOCK_FILE" true'
 run_status "$CARGO_SH" fail
 expect_status "cargo's exit code comes back" 7
 
+# A leading +toolchain reaches cargo first, as the guard's advice for fuzzing has it (RC-120-35).
+RC_JOBS=3 run_status "$CARGO_SH" +nightly-2026-12-05 fuzz build --fuzz-dir fuzz
+expect_status "a +toolchain run" 0
+expect_output "every argument" "count: 5"
+expect_true "the toolchain as cargo's first argument, the rest in order" \
+    '[[ "$output" == *$'"'"'count: 5\narg: [+nightly-2026-12-05]\narg: [fuzz]\narg: [build]\n'"'"'* ]]'
+expect_output "under the build lock" "lock: held"
+expect_output "with the jobs" "jobs: 3 "
+RC_JOBS=4 RC_CLIPPY_JOBS=2 run_status "$CARGO_SH" +1.100.0 clippy --workspace
+expect_output "a +toolchain clippy over the workspace still takes RC_CLIPPY_JOBS" "jobs: 2 "
+
 RC_JOBS=4 RC_CLIPPY_JOBS=2 run_status "$CARGO_SH" clippy --workspace --all-targets -- -D warnings
 expect_output "a clippy over the workspace takes RC_CLIPPY_JOBS" "jobs: 2 "
 RC_JOBS=4 RC_CLIPPY_JOBS=2 run_status "$CARGO_SH" clippy -p rc-vfs

@@ -153,6 +153,10 @@ pub enum OpsError {
     /// has no streams (FAT) or refused it. The copy stands.
     #[error("{}: copied without its mark that it came from the internet", path.display())]
     ZoneNotKept { path: PathBuf },
+    /// A file or folder was copied but the target did not take its time or its rights while the
+    /// job keeps them (RC-120-26). The copy stands.
+    #[error("{}: copied without its time stamp or permissions", path.display())]
+    AttributesNotKept { path: PathBuf },
 }
 
 impl OpsError {
@@ -198,6 +202,7 @@ impl OpsError {
         "target_in_transfer",
         "device_busy",
         "zone_not_kept",
+        "attributes_not_kept",
     ];
 
     /// The stable code.
@@ -244,6 +249,7 @@ impl OpsError {
             Self::TargetInTransfer { .. } => "target_in_transfer",
             Self::DeviceBusy => "device_busy",
             Self::ZoneNotKept { .. } => "zone_not_kept",
+            Self::AttributesNotKept { .. } => "attributes_not_kept",
         }
     }
 

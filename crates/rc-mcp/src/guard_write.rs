@@ -58,9 +58,10 @@ fn is_local(at: &VfsPath) -> bool {
 }
 
 /// Where `at` really is on the local backend: its longest existing part with links and junctions
-/// resolved, the rest appended; `None` on another backend or when no part of it exists.
+/// resolved, the rest appended; `None` on another backend, on another machine (never opened,
+/// [`crate::guard::on_another_machine`]) or when no part of it exists.
 async fn real_path(at: &VfsPath) -> Option<PathBuf> {
-    if !is_local(at) {
+    if !is_local(at) || crate::guard::on_another_machine(&at.path) {
         return None;
     }
     let mut existing = at.path.as_path();

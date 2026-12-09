@@ -4,7 +4,8 @@
 #
 # - check-sdk-templates.sh passes on the tree's SDK and names each gap: a template's contract
 #   copy that differs, a `min_app_version` or a CI pin that is not the workspace version, a
-#   template folder no world names, a template file the executable does not compile in;
+#   template folder no world names, a template file the executable does not compile in, a
+#   template that names rc-plugin-kit and a shape that differs from the crate's (RC-120-29);
 # - wit-reference.sh reads the tree's contract completely, refuses a construct it does not know
 #   and a job id outside a parenthesis, writes the wiki page between its markers, and --check
 #   tells a current page from a stale one;
@@ -29,7 +30,9 @@ source "$ROOT/scripts/tests/lib/expect.sh"
 
 # --- check-sdk-templates.sh ---------------------------------------------------------------
 
-mkdir -p "$TREE/crates/rc-plugin-api/src" "$TREE/crates/rcommander/src/plugin_cli" "$TREE/scripts/lib"
+mkdir -p "$TREE/crates/rc-plugin-api/src" "$TREE/crates/rcommander/src/plugin_cli" "$TREE/scripts/lib" \
+    "$TREE/crates/rc-plugin-kit/src"
+cp "$ROOT/crates/rc-plugin-kit/src/types.rs" "$TREE/crates/rc-plugin-kit/src/"
 cp "$ROOT/Cargo.toml" "$TREE/"
 cp -r "$ROOT/crates/rc-plugin-api/wit" "$TREE/crates/rc-plugin-api/"
 cp "$ROOT/crates/rc-plugin-api/src/lib.rs" "$TREE/crates/rc-plugin-api/src/"
@@ -46,6 +49,8 @@ sed -i 's/^min_app_version = ".*"$/min_app_version = "0.0.1"/' "$TEMPLATE/manife
 sed -i 's/^  RCOMMANDER_VERSION: .*$/  RCOMMANDER_VERSION: 9.9.9/' "$TREE/sdk/ci/plugin.yml"
 mkdir -p "$TREE/sdk/templates/packer"
 echo "notes" > "$TEMPLATE/NOTES.md"
+sed -i 's/^    Markdown,$/    Markup,/' "$TEMPLATE/src/types.rs"
+printf 'rc-plugin-kit = { path = "../../crates/rc-plugin-kit" }\n' >> "$TEMPLATE/Cargo.toml"
 run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"
 expect_status "a template out of step fails" 1
 expect_output "a changed contract copy" "wit/rcommander.wit is not the current contract"
@@ -53,7 +58,9 @@ expect_output "an old min_app_version" "says min_app_version 0.0.1, the workspac
 expect_output "a CI pin" "sdk/ci/plugin.yml pins rCommander 9.9.9"
 expect_output "a folder no world names" "sdk/templates/packer belongs to no world"
 expect_output "a file not compiled in" "sdk/templates/viewer/NOTES.md is not compiled in"
-expect_output "every finding counted" "5 finding(s)"
+expect_output "a shape the crate does not have" 'sdk/templates/viewer/src/types.rs: `enum Output` has `Markup`, rc-plugin-kit'"'"'s has not'
+expect_output "a template that needs the crate" "sdk/templates/viewer names rc-plugin-kit"
+expect_output "every finding counted" "7 finding(s)"
 
 # --- wit-reference.sh ---------------------------------------------------------------------
 

@@ -4,7 +4,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use rc_vfs::{Attributes, Entry, EntryKind, LocalFs, VfsPath};
+use rc_vfs::{Entry, EntryKind, LocalFs, VfsPath};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
@@ -329,17 +329,7 @@ async fn a_root_that_is_no_directory_is_an_error_and_cancelling_stops() {
 }
 
 fn entry(name: &str) -> Entry {
-    Entry {
-        name: name.into(),
-        kind: EntryKind::File,
-        size: 0,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
+    Entry::new(name, EntryKind::File)
 }
 
 #[test]

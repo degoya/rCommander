@@ -163,6 +163,7 @@ impl MemoryFile {
     }
 }
 
+// One impl serves every bundled viewer: their `types::Source` is `rc_plugin_kit`'s (RC-120-29).
 impl rc_plugin_config_viewer::types::Source for MemoryFile {
     fn size(&self) -> u64 {
         self.bytes.len() as u64
@@ -177,52 +178,6 @@ impl rc_plugin_config_viewer::types::Source for MemoryFile {
         offset: u64,
         length: u32,
     ) -> Result<Vec<u8>, rc_plugin_config_viewer::types::Failure> {
-        Ok(self.window(offset, length))
-    }
-}
-
-impl rc_plugin_json_viewer::types::Source for MemoryFile {
-    fn size(&self) -> u64 {
-        self.bytes.len() as u64
-    }
-
-    fn name(&self) -> String {
-        self.name.clone()
-    }
-
-    fn read_at(
-        &mut self,
-        offset: u64,
-        length: u32,
-    ) -> Result<Vec<u8>, rc_plugin_json_viewer::types::Failure> {
-        Ok(self.window(offset, length))
-    }
-}
-
-impl rc_plugin_yaml_viewer::types::Source for MemoryFile {
-    fn size(&self) -> u64 {
-        self.bytes.len() as u64
-    }
-
-    fn read_at(
-        &mut self,
-        offset: u64,
-        length: u32,
-    ) -> Result<Vec<u8>, rc_plugin_yaml_viewer::types::Failure> {
-        Ok(self.window(offset, length))
-    }
-}
-
-impl rc_plugin_xml_viewer::types::Source for MemoryFile {
-    fn size(&self) -> u64 {
-        self.bytes.len() as u64
-    }
-
-    fn read_at(
-        &mut self,
-        offset: u64,
-        length: u32,
-    ) -> Result<Vec<u8>, rc_plugin_xml_viewer::types::Failure> {
         Ok(self.window(offset, length))
     }
 }

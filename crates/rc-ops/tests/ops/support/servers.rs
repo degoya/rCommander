@@ -12,7 +12,8 @@ use rc_remote::{
     sftp::SftpLimits,
     ssh::{SessionOptions, SshTarget},
     testkit::{
-        MemoryCredentials, MemoryGate, PASSWORD, ServerOptions, SftpServe, TestServer, host_key_a,
+        MemoryCredentials, MemoryGate, PASSWORD, ServerOptions, SftpRequests, SftpServe,
+        TestServer, host_key_a,
     },
 };
 use secrecy::SecretString;
@@ -29,6 +30,8 @@ pub struct Sftp {
     pub served: tempfile::TempDir,
     _session: SshSession,
     pub vfs: Arc<SftpVfs>,
+    /// What the server was asked (RC-120-27).
+    pub requests: SftpRequests,
 }
 
 impl Sftp {
@@ -56,6 +59,7 @@ impl Sftp {
     }
 
     async fn serving(served: tempfile::TempDir, serve: SftpServe, limits: SftpLimits) -> Self {
+        let requests = serve.requests.clone();
         let server = TestServer::start(ServerOptions {
             sftp: Some(serve),
             ..ServerOptions::new(host_key_a())
@@ -87,6 +91,7 @@ impl Sftp {
             served,
             _session: session,
             vfs: Arc::new(vfs),
+            requests,
         }
     }
 

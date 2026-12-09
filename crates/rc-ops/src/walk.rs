@@ -45,12 +45,13 @@ fn subtree(items: &[Item], rel: &Path) -> (u64, u64) {
     tally(items.iter().filter(|item| item.rel.starts_with(rel)))
 }
 
-/// Files and bytes of `items`.
+/// Files and bytes of `items`. A size is what a backend or a server said: the sum saturates
+/// (RC-120-26).
 fn tally<'a>(items: impl Iterator<Item = &'a Item>) -> (u64, u64) {
     items
         .filter(|item| item.is_file())
         .fold((0, 0), |(files, bytes), item| {
-            (files + 1, bytes + item.entry.size)
+            (files + 1, bytes.saturating_add(item.entry.size))
         })
 }
 
@@ -193,8 +194,7 @@ impl Runner {
                     inside = into;
                 }
                 if item.entry.kind != EntryKind::Dir {
-                    self.progress.files_total += 1;
-                    self.progress.bytes_total += item.entry.size;
+                    self.progress.add_total(item.entry.size);
                     items.push(item);
                     if follow {
                         marks.push(mark);

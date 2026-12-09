@@ -11,8 +11,9 @@ use std::path::Path;
 
 use crate::{ChecksumError, names};
 
-/// The largest `.crc` file read; Total Commander's are a few dozen bytes.
-pub(crate) const MAX_CRC_FILE: u64 = 64 * 1024;
+/// The largest `.crc` file read; Total Commander's are a few dozen bytes. `rc-mcp` reads no more
+/// of one for the name it gives.
+pub const MAX_CRC_FILE: u64 = 64 * 1024;
 
 /// What a `.crc` file says.
 #[derive(Debug, Clone, PartialEq, Eq)]

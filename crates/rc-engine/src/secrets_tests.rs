@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use rc_db::{Db, SECRET_COLUMNS};
-use rc_vault::{ManualClock, Vault};
+use rc_vault::{ManualClock, SecretString, Vault};
 
 use super::*;
 use crate::test_support;
@@ -213,6 +213,28 @@ async fn short_secrets_are_not_remembered() {
         .await
         .expect("store");
     assert_eq!(engine.scrub_secrets("abc abc"), None);
+}
+
+/// RC-120-28: the mask's snapshot scrubs what was known when it was taken, and a secret
+/// remembered later is in the next snapshot, not in the one handed out.
+#[tokio::test]
+async fn a_scrubber_keeps_the_secrets_it_was_taken_with() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let engine = test_support::headless(root.path()).await;
+    engine.remember_secret(&SecretString::from("first-canary-1234"));
+    let before = engine.secret_scrubber();
+    engine.remember_secret(&SecretString::from("second-canary-5678"));
+    let after = engine.secret_scrubber();
+    let text = "first-canary-1234 second-canary-5678";
+    assert_eq!(
+        before.scrub(text).expect("the first"),
+        format!("{REDACTED} second-canary-5678")
+    );
+    assert_eq!(
+        after.scrub(text).expect("both"),
+        format!("{REDACTED} {REDACTED}")
+    );
+    assert_eq!(after.scrub(text), engine.scrub_secrets(text));
 }
 
 #[tokio::test]

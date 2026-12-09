@@ -69,7 +69,8 @@ pub const APPLY_COMMAND: &str = "apply-update";
 pub const TEST_FAIL_START_ENV: &str = "RC_UPDATE_TEST_FAIL_START";
 
 /// The names below the program folder and `<data>/update` that only the update writes: guarded
-/// targets for MCP's write tools (RC-080-09).
+/// targets for MCP's write tools (RC-080-09), which read this list (RC-120-24). A name ending in
+/// `-` begins a folder's name (`.update-<version>`); any other is the whole name, lower case.
 pub const GUARDED_NAMES: &[&str] = &[".update-", ".previous", ".trash", ".failed-"];
 
 /// `<data>/update`.

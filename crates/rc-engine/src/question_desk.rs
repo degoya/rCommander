@@ -19,8 +19,9 @@ use std::{
 
 use crate::recover::LockOrRecover as _;
 
-/// How many questions wait at most; the oldest goes when another comes.
-pub(crate) const MAX_QUESTIONS: usize = 32;
+/// How many questions wait at most; the oldest goes when another comes. The window keeps as many
+/// (`rcommander::app::trust`).
+pub const MAX_QUESTIONS: usize = 32;
 
 /// How long a "once" grant waits for the connection it allows.
 pub(crate) const ALLOWANCE_VALID_FOR: Duration = Duration::from_secs(300);

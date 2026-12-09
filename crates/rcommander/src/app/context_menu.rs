@@ -21,19 +21,17 @@ mod view;
 
 use std::collections::HashSet;
 
-use iced::{
-    Rectangle, Task,
-    advanced::widget::{Id, Operation, operate, operation::Outcome},
-};
+use iced::{Rectangle, Task, advanced::widget::Id};
 use rc_engine::{Algorithm, Chord, Command, CursorTarget, PanelId, PanelView, VfsPath};
 
 pub use self::menu::ContextMenu;
-// The menus drawn in a dialog take the file list's measures (the Themes tab's, RC-110-09).
 use self::menu::{Choice, MenuAction, Target};
-pub(super) use self::menu::{MENU_PADDING, MENU_WIDTH};
 pub(super) use self::view::with_menu;
-use super::{App, Effect, Message, checksum::is_checksum_file, panel::Pane};
-use crate::platform::shell_menu::{self, Anchor, ShellOutcome, ShellRequest};
+use super::{App, Effect, Message, checksum::is_checksum_file, panel::Pane, popup::Menu};
+use crate::{
+    platform::shell_menu::{self, Anchor, ShellOutcome, ShellRequest},
+    theme,
+};
 
 #[derive(Debug, Clone)]
 pub enum ContextMessage {
@@ -61,7 +59,7 @@ impl App {
             ContextMessage::Measured(list) => self.measured(list),
             ContextMessage::Hover(index) => {
                 if let Some(menu) = &mut self.context_menu {
-                    menu.cursor = index.min(menu.items.len().saturating_sub(1));
+                    menu.items.hover(index);
                 }
                 Vec::new()
             }
@@ -157,8 +155,7 @@ impl App {
             target,
             row,
             by_key,
-            items,
-            cursor: 0,
+            items: Menu::new(items),
             list: None,
             shell,
         });
@@ -252,6 +249,7 @@ impl App {
         };
         let own = open
             .items
+            .entries
             .iter()
             .map(|item| match item.key().and_then(keys::of_chord) {
                 Some(key) => format!("{}\t{key}", item.label),
@@ -270,7 +268,7 @@ impl App {
     fn shell_closed(&mut self, open: ContextMenu, outcome: ShellOutcome) -> Vec<Effect> {
         match outcome {
             ShellOutcome::Dismissed => Vec::new(),
-            ShellOutcome::Run(index) => match open.items.get(index) {
+            ShellOutcome::Run(index) => match open.items.entries.get(index) {
                 Some(item) => self.run_entry(open.panel, item.choice.clone()),
                 None => Vec::new(),
             },
@@ -293,10 +291,9 @@ impl App {
 
     /// rCommander's own menu in place of the Explorer's, which could not be made.
     fn fall_back(&mut self, mut open: ContextMenu) {
-        open.items = self.items(open.panel, &open.target, false);
+        open.items = Menu::new(self.items(open.panel, &open.target, false));
         open.shell = false;
-        open.cursor = 0;
-        self.context_menu = (!open.items.is_empty()).then_some(open);
+        self.context_menu = (!open.items.entries.is_empty()).then_some(open);
     }
 
     /// An entry of rCommander's for `panel`: the menu closes and its key runs, as if pressed, or
@@ -358,33 +355,8 @@ pub(super) fn list_id(panel: PanelId) -> Id {
 
 /// Finds where the list of `panel` is in the window.
 fn measure(panel: PanelId) -> Task<Message> {
-    operate(ListBounds {
-        id: list_id(panel),
-        found: None,
-    })
-    .map(|list| Message::ContextMenu(ContextMessage::Measured(list)))
-}
-
-/// A widget operation that finds the bounds of the container with `id`.
-struct ListBounds {
-    id: Id,
-    found: Option<Rectangle>,
-}
-
-impl Operation<Option<Rectangle>> for ListBounds {
-    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Option<Rectangle>>)) {
-        operate(self);
-    }
-
-    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
-        if id == Some(&self.id) {
-            self.found = Some(bounds);
-        }
-    }
-
-    fn finish(&self) -> Outcome<Option<Rectangle>> {
-        Outcome::Some(self.found)
-    }
+    theme::bounds::of(list_id(panel))
+        .map(|list| Message::ContextMenu(ContextMessage::Measured(list)))
 }
 
 #[cfg(test)]

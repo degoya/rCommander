@@ -9,7 +9,10 @@ use rmcp::{RoleClient, model::CallToolRequestParams, service::RunningService};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{mapped, network_arguments, refused_whatever_is_mapped};
+use super::{
+    NAME_ARGUMENTS, PATH_ARGUMENTS, mapped, network_arguments, refused_whatever_is_mapped,
+};
+use crate::RcMcpServer;
 use crate::test_support::Fixture;
 
 fn object(value: Value) -> rmcp::model::JsonObject {
@@ -55,6 +58,173 @@ fn every_path_argument_is_judged_and_nothing_else() {
             "{arguments}"
         );
     }
+}
+
+/// RC-120-24: the names of entries a tool joins onto its folder are judged like paths - a share
+/// named as one would take the folder's place.
+#[test]
+fn a_name_that_is_a_share_is_judged_too() {
+    for (tool, arguments) in [
+        (
+            "multi_rename_apply",
+            json!({ "names": ["a.txt"], "new_names": [r"\\attacker\share\a.txt"] }),
+        ),
+        (
+            "files_checksum_create",
+            json!({ "names": [r"\\attacker\share"], "algorithm": "sha256" }),
+        ),
+        (
+            "files_checksum_create",
+            json!({ "names": ["a"], "algorithm": "sha256", "file_name": "//attacker/share/x" }),
+        ),
+        (
+            "files_combine",
+            json!({ "path": "a.001", "target_name": r"\\attacker\share\a" }),
+        ),
+        (
+            "archives_delete",
+            json!({ "entries": [r"\\attacker\share"] }),
+        ),
+    ] {
+        assert_eq!(
+            named(tool, arguments.clone()).len(),
+            1,
+            "{tool}: {arguments}"
+        );
+    }
+    let plain = json!({ "names": ["a.txt", "b.txt"], "new_names": ["c.txt", "d.txt"] });
+    assert!(named("multi_rename_apply", plain).is_empty());
+}
+
+/// The text arguments that name nothing on this machine, each with why (RC-120-24): what
+/// [`every_text_argument_is_a_path_a_name_or_said_not_to_be`] holds every tool to. A new tool's
+/// `folder: String` fails it until the name is in `PATH_ARGUMENTS` or here.
+const NOT_PATHS: &[(&str, &str)] = &[
+    ("agent_fingerprint", "an SSH agent key's fingerprint"),
+    ("changed_at", "a moment"),
+    (
+        "clipboard",
+        "text for new names, judged as the new name it builds",
+    ),
+    (
+        "code",
+        "Code Mode's program; each call it makes passes this gate",
+    ),
+    ("command", "a command line run on an SSH server"),
+    ("comment", "a file comment's text"),
+    ("confirmation", "a confirmation code"),
+    ("contains", "text the error log is filtered by"),
+    ("created", "a moment"),
+    ("cursor", "a page's cursor"),
+    ("date_format", "a date format"),
+    ("distro", "a WSL distribution's name"),
+    ("drive", "a drive as drives_list names it, looked up there"),
+    ("extension_mask", "a rename mask"),
+    ("filter", "text a list is filtered by"),
+    ("host", "a server's host name"),
+    ("hosts", "host names of an SSH config"),
+    ("id", "a plugin's or a theme's id"),
+    ("key", "a setting's key; a path setting's value is judged"),
+    ("mask", "a file name mask"),
+    ("masks", "file name masks"),
+    ("mode", "Unix permissions"),
+    ("modified", "a moment"),
+    (
+        "name",
+        "a stored item's name, a search's name mask or an entry looked up in a listing",
+    ),
+    ("name_mask", "a rename mask"),
+    ("new_name", "a preset's or a saved filter's new name"),
+    ("notes", "a connection's notes"),
+    ("only", "names of an import file's entries"),
+    ("opened_at", "a moment"),
+    ("pattern", "a panel filter"),
+    ("query", "text a secret source is searched for"),
+    ("rename_mask", "a target mask, judged as the name it builds"),
+    ("shell", "a shell profile's id"),
+    ("source", "a secret source's id"),
+    ("start_directory", "a folder on the connection's server"),
+    ("stdin", "input for a command on an SSH server"),
+    ("table", "a retention table's name"),
+    (
+        "text",
+        "text typed into a terminal, or names matched against a panel's entries",
+    ),
+    ("theme_dark", "a theme's id"),
+    ("theme_light", "a theme's id"),
+    ("time_format", "a time format"),
+    ("title", "a tab's title"),
+    ("totp_prompt", "the prompt a one-time code answers"),
+    ("username", "a login name"),
+];
+
+/// RC-120-24: every text argument of every tool - a string or a list of them, a fixed set of
+/// values aside - is judged as a path or a name, or is listed in [`NOT_PATHS`] with a reason.
+/// The gates judge the top level; what lies below it is the tool's.
+#[test]
+fn every_text_argument_is_a_path_a_name_or_said_not_to_be() {
+    let mut unjudged = Vec::new();
+    for tool in RcMcpServer::router().list_all() {
+        let schema = Value::Object((*tool.input_schema).clone());
+        let Some(properties) = schema["properties"].as_object() else {
+            continue;
+        };
+        for (name, property) in properties {
+            let name = name.as_str();
+            let known = PATH_ARGUMENTS.contains(&name)
+                || NAME_ARGUMENTS.contains(&name)
+                || NOT_PATHS.iter().any(|(not, _)| *not == name);
+            if !known && takes_text(&schema, property) {
+                unjudged.push(format!("{}.{name}", tool.name));
+            }
+        }
+    }
+    assert!(
+        unjudged.is_empty(),
+        "text arguments neither judged as a path or a name nor in NOT_PATHS: {unjudged:?}"
+    );
+    for (name, reason) in NOT_PATHS {
+        assert!(!reason.is_empty(), "{name}: a reason");
+        assert!(!PATH_ARGUMENTS.contains(name), "{name}: judged after all");
+        assert!(!NAME_ARGUMENTS.contains(name), "{name}: judged after all");
+    }
+}
+
+/// Whether `property` of `schema` takes free text: a string without a fixed set of values, or a
+/// list of them, in any of its forms; a `$ref` is read from the schema's `$defs`.
+fn takes_text(schema: &Value, property: &Value) -> bool {
+    if let Some(reference) = property.get("$ref").and_then(Value::as_str) {
+        let name = reference.trim_start_matches("#/$defs/");
+        return schema["$defs"]
+            .get(name)
+            .is_some_and(|definition| takes_text(schema, definition));
+    }
+    if property.get("enum").is_some() || property.get("const").is_some() {
+        return false;
+    }
+    let types: Vec<&str> = match property.get("type") {
+        Some(Value::String(one)) => vec![one.as_str()],
+        Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    };
+    if types.contains(&"string") {
+        return true;
+    }
+    if types.contains(&"array")
+        && property
+            .get("items")
+            .is_some_and(|items| takes_text(schema, items))
+    {
+        return true;
+    }
+    ["anyOf", "oneOf", "allOf"].iter().any(|key| {
+        property
+            .get(*key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .any(|form| takes_text(schema, form))
+    })
 }
 
 #[test]

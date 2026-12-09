@@ -312,8 +312,8 @@ impl Engine {
 }
 
 /// The one destructive tool whose question offers "allow for this session" (bound to its
-/// terminal by the gate).
-const SCREEN_TOOL: &str = "terminal_read_screen";
+/// terminal by the gate, `rc-mcp`'s `ask.rs`).
+pub const SCREEN_TOOL: &str = "terminal_read_screen";
 
 /// The offer a question makes: a destructive tool gets none - but reading a terminal's screen,
 /// which may be allowed on that terminal for the session (RC-080-66, owner 2026-11-05) - a write

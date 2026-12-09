@@ -3,20 +3,27 @@
 //! Into the recycle bin, each source goes in one call - the bin takes a folder whole, and it
 //! can be restored whole. Permanently, the plan is walked backwards: files first, each
 //! directory once it is empty; a directory still holding a skipped entry is left standing
-//! without a further question. Links are removed, never followed.
+//! without a further question. Links are removed, never followed. On an SFTP server the files
+//! between two directories of the plan go [`REMOVALS_AT_ONCE`] at a time (RC-120-27), each
+//! removal a round trip of its own; their outcomes are taken in the plan's order, so the
+//! failures and the counts are what one at a time gives. FTP and the disks go one at a time.
 
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use rc_vfs::{EntryKind, Vfs, VfsError, VfsPath};
+use futures_util::future;
+use rc_vfs::{BackendId, EntryKind, Vfs, VfsError, VfsPath};
 
 use crate::{
     DeleteMode, Failure, JobState, OpsError,
     runner::{Runner, Step, Stop, attempt},
-    walk::Subtrees,
+    walk::{Item, Subtrees},
 };
+
+/// How many files of a server's folder a permanent delete has on their way at once.
+const REMOVALS_AT_ONCE: usize = 16;
 
 /// Creates the directory `path`, refusing one that exists.
 async fn make_dir(vfs: &dyn Vfs, path: &Path) -> Result<(), Step> {
@@ -37,7 +44,6 @@ impl Runner {
         mode: DeleteMode,
     ) -> Result<(), Stop> {
         let items = self.plan(sources).await?;
-        let src = Arc::clone(&self.src);
         match (mode, self.trash.clone()) {
             (DeleteMode::Trash, Some(trash)) => {
                 let mut subtrees = Subtrees::new(&items);
@@ -67,37 +73,80 @@ impl Runner {
                     return Err(Stop::Failed(Failure::new(source, &error)));
                 }
             }
-            (DeleteMode::Permanent, _) => {
-                // Entries (and their ancestors) that stay because something was skipped.
-                let mut kept: Vec<PathBuf> = Vec::new();
-                for item in items.iter().rev() {
-                    self.checkpoint().await?;
-                    let at = self.src_path(&item.path);
-                    if item.entry.kind == EntryKind::Dir {
-                        if kept.iter().any(|rel| rel.starts_with(&item.rel)) {
-                            continue;
-                        }
-                        let removed = attempt!(
-                            self,
-                            &at,
-                            src.remove_dir(&item.path, false).await.map_err(Step::from)
-                        );
-                        if removed.is_none() {
-                            kept.push(item.rel.clone());
-                        }
-                        continue;
-                    }
-                    self.progress.current = Some(at.clone());
-                    let removed = attempt!(
-                        self,
-                        &at,
-                        src.remove_file(&item.path).await.map_err(Step::from)
-                    );
-                    if removed.is_none() {
-                        kept.push(item.rel.clone());
-                    }
-                    self.count_done(1, item.entry.size);
+            (DeleteMode::Permanent, _) => self.delete_permanently(&items).await?,
+        }
+        Ok(())
+    }
+
+    /// The plan backwards: files first, each directory once it is empty.
+    async fn delete_permanently(&mut self, items: &[Item]) -> Result<(), Stop> {
+        let src = Arc::clone(&self.src);
+        let at_once = match self.src_id {
+            BackendId::Sftp { .. } => REMOVALS_AT_ONCE,
+            _ => 1,
+        };
+        // Entries (and their ancestors) that stay because something was skipped.
+        let mut kept: Vec<PathBuf> = Vec::new();
+        let backwards: Vec<&Item> = items.iter().rev().collect();
+        let mut next = 0;
+        while let Some(&item) = backwards.get(next) {
+            self.checkpoint().await?;
+            if item.entry.kind == EntryKind::Dir {
+                next += 1;
+                if kept.iter().any(|rel| rel.starts_with(&item.rel)) {
+                    continue;
                 }
+                let at = self.src_path(&item.path);
+                let removed = attempt!(
+                    self,
+                    &at,
+                    src.remove_dir(&item.path, false).await.map_err(Step::from)
+                );
+                if removed.is_none() {
+                    kept.push(item.rel.clone());
+                }
+                continue;
+            }
+            let files: Vec<&Item> = backwards[next..]
+                .iter()
+                .take(at_once)
+                .take_while(|item| item.entry.kind != EntryKind::Dir)
+                .copied()
+                .collect();
+            next += files.len();
+            // At most `at_once` files, so all of them go at once; `join_all` keeps their order.
+            // (A stream's `map` closure here makes the job's future not `Send` for every
+            // lifetime, which `tokio::spawn` needs.)
+            let removals: Vec<_> = files
+                .iter()
+                .map(|file| src.remove_file(&file.path))
+                .collect();
+            let outcomes: Vec<rc_vfs::Result<()>> = future::join_all(removals).await;
+            // Once a file of the batch was tried again, the batch's earlier answers are stale: what
+            // made them fail may be gone, so each later file is removed again rather than
+            // reported with the old error (as one at a time would).
+            let mut stale = false;
+            for (file, outcome) in files.into_iter().zip(outcomes) {
+                let at = self.src_path(&file.path);
+                self.progress.current = Some(at.clone());
+                // The removal done above, then - on a retry - once more.
+                let mut done = Some(outcome);
+                let removed = attempt!(
+                    self,
+                    &at,
+                    match done.take() {
+                        Some(outcome) if !stale || outcome.is_ok() => outcome,
+                        _ => {
+                            stale = true;
+                            src.remove_file(&file.path).await
+                        }
+                    }
+                    .map_err(Step::from)
+                );
+                if removed.is_none() {
+                    kept.push(file.rel.clone());
+                }
+                self.count_done(1, file.entry.size);
             }
         }
         Ok(())

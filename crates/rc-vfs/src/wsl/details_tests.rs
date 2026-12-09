@@ -86,3 +86,11 @@ fn a_root_parses_back_to_its_distribution() {
     assert_eq!(parsed.distro, "Ubuntu-24.04");
     assert_eq!(parsed.linux_path, "/");
 }
+
+#[test]
+fn the_build_number_reads_from_the_registry_text() {
+    assert_eq!(build_number("22631"), Some(22631));
+    assert_eq!(build_number(" 19045 \n"), Some(19045));
+    assert_eq!(build_number(""), None);
+    assert_eq!(build_number("10.0"), None);
+}

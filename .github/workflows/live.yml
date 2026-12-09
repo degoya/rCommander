@@ -57,9 +57,15 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Free runner disk
         uses: ./.github/actions/free-runner-disk
+      # The cache holds the test profile, which the FTP suite builds; the SFTP suite's release-test
+      # build would only download it (RC-120-37).
       - uses: ./.github/actions/rust-tests-cache
+        with:
+          cache: ${{ matrix.suite == 'ftp' }}
       - name: Docker
         run: docker version
       # The suite's own script: it builds the images, starts the servers, runs the ignored tests

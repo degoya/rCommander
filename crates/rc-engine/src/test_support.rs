@@ -10,7 +10,7 @@ use rc_vfs::VfsPath;
 use tempfile::TempDir;
 
 use crate::{
-    Command, ConnectionId, ConnectionPatch, Drive, Engine, Outcome, PanelSnapshot,
+    Command, ConnectionDraft, ConnectionId, ConnectionPatch, Drive, Engine, Outcome, PanelSnapshot,
     SaveConnectionRequest, SaveFields, SecretChange, SecretKind, SecretParam, TabView,
 };
 
@@ -172,6 +172,30 @@ pub(crate) fn store_secret(id: ConnectionId, kind: SecretKind, value: SecretPara
 /// The stored secret of `kind` removed from the connection `id`, as the manager's form removes it.
 pub(crate) fn clear_secret(id: ConnectionId, kind: SecretKind) -> Command {
     save_secret(id, SecretChange::Clear { kind })
+}
+
+/// The connection `draft` created at the top of the tree with `password` stored for it, as a test
+/// that logs in to a server needs it.
+pub(crate) async fn connection_with_password(
+    engine: &Engine,
+    draft: ConnectionDraft,
+    password: &str,
+) -> ConnectionId {
+    let Ok(Outcome::Connection { connection }) = engine
+        .dispatch(Command::CreateConnection {
+            folder_id: None,
+            connection: draft,
+        })
+        .await
+    else {
+        panic!("a connection");
+    };
+    let password = SecretParam::from(password);
+    engine
+        .dispatch(store_secret(connection.id, SecretKind::Password, password))
+        .await
+        .expect("password stored");
+    connection.id
 }
 
 fn save_secret(id: ConnectionId, change: SecretChange) -> Command {

@@ -11,7 +11,8 @@ name: Fuzz
 #   gh workflow run fuzz.yml -f seconds=60 -f targets='mcp_request ssh_config'
 on:
   schedule:
-    # Mondays, 03:17 UTC: off the hour, when GitHub's scheduler is busiest.
+    # Sundays, 03:17 UTC: off the hour, when GitHub's scheduler is busiest, and a day before the
+    # live suites' Monday run (live.yml).
     - cron: "17 3 * * 0"
   workflow_dispatch:
     inputs:
@@ -55,6 +56,8 @@ jobs:
       TARGETS: ${{ inputs.targets || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Free runner disk
         uses: ./.github/actions/free-runner-disk
       # The one pin of the nightly and of cargo-fuzz: scripts/lib/tool-versions.sh. RUSTUP_TOOLCHAIN

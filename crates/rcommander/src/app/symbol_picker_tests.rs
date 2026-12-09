@@ -1,14 +1,8 @@
 use iced::widget::Id;
-use rc_engine::{
-    Chord,
-    user_commands::symbols::{self, Category},
-};
+use rc_engine::user_commands::symbols::{self, Category};
 
 use super::*;
-
-fn chord(text: &str) -> Chord {
-    text.parse().expect("a chord")
-}
+use crate::app::harness::chord;
 
 fn picker() -> SymbolPicker {
     SymbolPicker::open("", "Notepad", 24, [])

@@ -55,14 +55,14 @@ coloured up to 1 MiB and 4096 tokens; the rest stays plain.
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`), `probe`, the setting and the MySQL
   reading, with the host's promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs` - the lexer, the state a line starts in, comments, strings, names and bodies;
   `src/lexer/code.rs` words, numbers, operators, variables and what opens a string;
   `src/lexer/words.rs` the tables of keywords, types and literals
 - `src/tokens.rs` - the tokens of the lines asked for, a line's text decoded
-- `src/lines.rs` - the line index; `src/reader.rs` - the windows read and the lines of each
-  encoding
+- `src/lines.rs` - the line index over the lexer's state; the windows read and the lines of
+  each encoding are `rc-plugin-kit`'s reader
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the `encoding` setting;
   the fields every bundled plugin shares are in `../metadata.toml`
 - `locales/` - the plugin's name, description and the setting's label in English, German, French

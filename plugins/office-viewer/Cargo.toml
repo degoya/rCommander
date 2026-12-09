@@ -17,10 +17,12 @@ publish = false
 [dependencies]
 flate2.workspace = true
 quick-xml = { version = "0.42", default-features = false }
+rc-plugin-kit.workspace = true
 
-# The tests write their packages with zip's writer, natively only.
+# The tests write their packages with zip's writer, natively only: the workspace's zip, which
+# the native crates build anyway.
 [dev-dependencies]
-zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+zip.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen.workspace = true

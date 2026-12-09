@@ -13,7 +13,7 @@ use rc_engine::{PanelId, TabView, shown_path};
 
 use super::{DragMsg, TabsMessage, editor::HotlistEditor, overflow, popup::Popup, reorder::gap_at};
 use crate::{
-    app::{App, Message, dialog_windows::DialogWindow},
+    app::{App, Message, dialog_windows::DialogWindow, popup},
     i18n::t,
     theme::{
         self, Tokens, fit, focus,
@@ -256,8 +256,7 @@ pub(in crate::app) fn with_tabs_overlay<'a>(
         PanelId::Left => row![card, beside],
         PanelId::Right => row![beside, card],
     };
-    // focus-ring: pointer only (the layer that closes the menu)
-    let layer = mouse_area(
+    let layer = popup::layer(
         container(placed)
             .padding(Padding {
                 top: POPUP_TOP,
@@ -267,13 +266,13 @@ pub(in crate::app) fn with_tabs_overlay<'a>(
             })
             .width(Length::Fill)
             .height(Length::Fill),
-    )
-    .on_press(wrap(TabsMessage::ClosePopup));
+        wrap(TabsMessage::ClosePopup),
+    );
     stack![base, layer].into()
 }
 
 fn popup_card<'a>(popup: &'a Popup, tokens: &'static Tokens) -> Element<'a, Message> {
-    let rows = popup.rows.iter().enumerate().map(|(index, entry)| {
+    let rows = popup.rows.entries.iter().enumerate().map(|(index, entry)| {
         let heading = entry.action.is_none();
         let label = fit::line(entry.label.as_str()).color(if heading {
             tokens.text_secondary
@@ -295,7 +294,7 @@ fn popup_card<'a>(popup: &'a Popup, tokens: &'static Tokens) -> Element<'a, Mess
         if let Some(key) = &entry.key {
             line = line.push(fit::line(key.as_str()).color(tokens.text_secondary));
         }
-        let cursor = index == popup.cursor;
+        let cursor = index == popup.rows.cursor;
         let current = entry.current;
         let face = container(line)
             .height(theme::ROW_HEIGHT)
@@ -313,11 +312,13 @@ fn popup_card<'a>(popup: &'a Popup, tokens: &'static Tokens) -> Element<'a, Mess
             })
             .into()
     });
-    container(scrollable(column(rows).padding(4)).id(super::POPUP_SCROLL_ID))
-        .width(POPUP_WIDTH)
-        .max_height(POPUP_MAX_HEIGHT)
-        .style(move |_| theme::dialog(tokens))
-        .into()
+    popup::card(
+        scrollable(column(rows)).id(super::POPUP_SCROLL_ID),
+        POPUP_WIDTH,
+        tokens,
+    )
+    .max_height(POPUP_MAX_HEIGHT)
+    .into()
 }
 
 fn editor_card<'a>(editor: &'a HotlistEditor, tokens: &'static Tokens) -> Element<'a, Message> {

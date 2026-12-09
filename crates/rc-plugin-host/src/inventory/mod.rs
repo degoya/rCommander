@@ -8,11 +8,7 @@
 //! plugin names it as a `{{secret:<slot>}}` marker the host fills in on the way out, and every
 //! value is masked out of its log lines, its failures and its answers (`http/markers.rs`).
 
-use std::{
-    future::Future,
-    sync::{Arc, atomic::AtomicBool},
-    time::Duration,
-};
+use std::sync::{Arc, atomic::AtomicBool};
 
 use rc_plugin_types::{Failure, FailureKind};
 use secrecy::SecretString;
@@ -22,12 +18,13 @@ use wasmtime::{Store, component::InstancePre, component::Linker};
 use crate::{
     ExecutionLog, PluginHealth, PluginIdentity,
     bindings::rcommander::plugin::types,
+    calls::Calls,
     failure::{self, codes},
     http::{HttpGrant, loopback_port},
     link::link_secrets,
     manifest::{PluginManifest, PluginType, resolve_settings, secret_slots, validate_manifest},
     runtime::{PluginStoreState, SandboxEngine, http_granted, settings_granted},
-    viewer::{Ended, WALL_CLOCK_FACTOR, bounded, settle},
+    viewer::{Ended, bounded, settle},
 };
 
 mod guest;
@@ -68,14 +65,11 @@ pub struct InventoryPlugin {
 }
 
 struct Shared {
-    identity: PluginIdentity,
-    sandbox: SandboxEngine,
+    calls: Calls,
     pre: InstancePre<PluginStoreState>,
     indices: InventoryIndices,
     settings: Vec<(String, String)>,
     http: Option<HttpGrant>,
-    log: Arc<ExecutionLog>,
-    health: Arc<PluginHealth>,
 }
 
 impl InventoryPlugin {
@@ -152,50 +146,59 @@ impl InventoryPlugin {
         };
         Ok(Self {
             shared: Arc::new(Shared {
-                identity: PluginIdentity {
-                    id: manifest.id.clone(),
-                    name: manifest.name.clone(),
-                    version: manifest.version.clone(),
-                    plugin_type: "inventory",
+                calls: Calls {
+                    identity: PluginIdentity {
+                        id: manifest.id.clone(),
+                        name: manifest.name.clone(),
+                        version: manifest.version.clone(),
+                        plugin_type: "inventory",
+                    },
+                    sandbox,
+                    log: options.log,
+                    health: options.health,
                 },
-                sandbox,
                 pre,
                 indices,
                 settings: resolve_settings(&manifest.settings, &options.settings),
                 http,
-                log: options.log,
-                health: options.health,
             }),
         })
     }
 
+    /// The plugin as its calls see it.
+    fn calls(&self) -> &Calls {
+        &self.shared.calls
+    }
+
     #[must_use]
     pub fn identity(&self) -> &PluginIdentity {
-        &self.shared.identity
+        &self.shared.calls.identity
     }
 
     /// The failure count and suspension; the person's Resume is [`PluginHealth::resume`].
     #[must_use]
     pub fn health(&self) -> &Arc<PluginHealth> {
-        &self.shared.health
+        &self.shared.calls.health
     }
 
     #[must_use]
     pub fn execution_log(&self) -> &Arc<ExecutionLog> {
-        &self.shared.log
+        &self.shared.calls.log
     }
 
     /// Every host of the inventory, checked: at most [`rc_plugin_api::inventory::MAX_HOSTS`]
     /// (more is `plugin_inventory_too_large`), each breaking a rule left out and counted, every
     /// stored secret masked out of the text.
     pub async fn list(&self) -> Result<InventoryList, Failure> {
-        self.recorded("list", async {
+        let listed = async {
             let (mut store, guest) = self.enter("list").await?;
-            let ended = bounded(self.wall_clock(), guest.call_list(&mut store)).await;
+            let ended = bounded(self.calls().wall_clock(), guest.call_list(&mut store)).await;
             let mask = |text: &str| self.mask(text);
             validate::hosts(settle(self.masked_answer(ended), false, &mut false)?, &mask)
-        })
-        .await
+        };
+        // The record is filed masked, as the caller sees the failure.
+        let masked = async { listed.await.map_err(|failure| self.masked(failure)) };
+        self.calls().recorded("list", masked).await
     }
 
     /// The plugin's own failure masked before the host reads and cuts it, so a cut never leaves
@@ -232,11 +235,6 @@ impl InventoryPlugin {
         failure
     }
 
-    /// The longest the caller waits for one call.
-    fn wall_clock(&self) -> Duration {
-        self.shared.sandbox.timeout() * WALL_CLOCK_FACTOR
-    }
-
     /// A fresh store for one call, the call begun and the component instantiated in it.
     async fn enter(
         &self,
@@ -244,16 +242,18 @@ impl InventoryPlugin {
     ) -> Result<(Store<PluginStoreState>, InventoryGuest), Failure> {
         let shared = &self.shared;
         let mut store = shared
+            .calls
             .sandbox
             .create_store(
-                &shared.identity.id,
-                &shared.identity.version,
+                &shared.calls.identity.id,
+                &shared.calls.identity.version,
                 Arc::new(AtomicBool::new(false)),
             )
             .map_err(failure::host_failed)?;
         store.data_mut().settings = shared.settings.clone();
         store.data_mut().http = shared.http.clone();
         shared
+            .calls
             .sandbox
             .begin_call(&mut store, operation)
             .map_err(failure::host_failed)?;
@@ -261,35 +261,11 @@ impl InventoryPlugin {
             let instance = shared.pre.instantiate_async(&mut store).await?;
             shared.indices.load(&mut store, &instance)
         };
-        match bounded(self.wall_clock(), instantiated).await {
+        match bounded(self.calls().wall_clock(), instantiated).await {
             Ended::Returned(guest) => Ok((store, guest)),
             Ended::Trapped(error) => Err(failure::stopped(Some(&error), false)),
             Ended::OverTime => Err(failure::stopped(None, false)),
         }
-    }
-
-    /// Runs one call unless the plugin is suspended, files its record (masked, as the caller
-    /// sees it) and counts a malfunction towards suspension, as a secret source's calls are.
-    async fn recorded<T>(
-        &self,
-        operation: &'static str,
-        call: impl Future<Output = Result<T, Failure>>,
-    ) -> Result<T, Failure> {
-        let shared = &self.shared;
-        shared.health.check()?;
-        let _running = shared.health.enter(shared.sandbox.max_concurrent()).await;
-        let invocation = shared.log.begin(operation);
-        let result = call.await.map_err(|failure| self.masked(failure));
-        let outcome = shared.log.finish(&shared.identity, invocation, &result);
-        if outcome.counts_as_failure() && shared.health.record_failure() {
-            tracing::warn!(
-                code = "plugin_suspended",
-                plugin_id = shared.identity.id.as_str(),
-                plugin_version = shared.identity.version.as_str(),
-                "a plugin failed repeatedly and is suspended until it is resumed"
-            );
-        }
-        result
     }
 }
 

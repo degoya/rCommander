@@ -5,7 +5,9 @@
 //! every platform and tested there.
 //!
 //! A theme the window no longer offers for its mode (deleted, or of the other mode) shows as
-//! Default, and the next pick stores none for it, as a connection's form does (RC-100-51).
+//! Default, and the next pick stores none for it, as a connection's form does (RC-100-51). A
+//! stored list that does not read at all (an older or hand-edited value) shows as empty, and the
+//! next pick writes the list anew without it: the section says so first (RC-120-26).
 
 use std::fmt;
 
@@ -73,13 +75,23 @@ pub(super) fn known_rows(text: &str, state: &ThemesState) -> Vec<WslTheme> {
     rows
 }
 
-/// The distributions' themes the draft holds, without one the window does not offer for its mode.
-pub(super) fn drafted_rows(draft: &Draft, state: &ThemesState) -> Vec<WslTheme> {
-    let text = match draft.field(WSL_THEMES_KEY) {
+/// The setting's text in the draft.
+fn drafted_text(draft: &Draft) -> &str {
+    match draft.field(WSL_THEMES_KEY) {
         Some(Field::Text(text)) => text.as_str(),
         _ => "",
-    };
-    known_rows(text, state)
+    }
+}
+
+/// The distributions' themes the draft holds, without one the window does not offer for its mode.
+pub(super) fn drafted_rows(draft: &Draft, state: &ThemesState) -> Vec<WslTheme> {
+    known_rows(drafted_text(draft), state)
+}
+
+/// Whether `text` does not read as the setting: [`known_rows`] shows it as empty, and a pick
+/// replaces it.
+fn unreadable(text: &str) -> bool {
+    parse_wsl_themes(text).is_none()
 }
 
 /// `rows` with the theme of the light or the `dark` mode of `distro` set to `id` (`None`: the
@@ -178,13 +190,14 @@ pub(super) fn section<'a>(
     } else {
         lines.width(Length::Shrink).into()
     };
-    column![
-        label(t!("settings.themes.wsl")),
-        body,
-        hint(t!("settings.themes.wsl_help"), tokens),
-    ]
-    .spacing(6)
-    .into()
+    let mut parts = column![label(t!("settings.themes.wsl"))].spacing(6);
+    if unreadable(drafted_text(draft)) {
+        parts = parts.push(hint(t!("settings.themes.wsl_unreadable"), tokens));
+    }
+    parts
+        .push(body)
+        .push(hint(t!("settings.themes.wsl_help"), tokens))
+        .into()
 }
 
 #[cfg(test)]

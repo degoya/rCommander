@@ -4,10 +4,7 @@ use rc_engine::Keymap;
 
 use super::*;
 use crate::app::harness::Harness;
-
-fn chord(text: &str) -> Chord {
-    text.parse().expect("a chord")
-}
+use crate::app::harness::chord;
 
 /// The rows where network drives are mapped (Windows).
 fn standard() -> Vec<Entry> {

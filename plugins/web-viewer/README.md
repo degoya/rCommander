@@ -72,8 +72,8 @@ its line is `invalid`.
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`) and `probe`, with the host's promises at
   the top; `src/language.rs` - the language by extension or first bytes
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs`, `src/lexer/` - the lexer: the frames and the boundaries between them in
   `lexer.rs`, a module per language - `html.rs`, `css.rs`, `js.rs` and `js_words.rs`, `jsx.rs`
   (template strings and JSX), `php.rs` - with `scan.rs` (what they share), `words.rs` (the word

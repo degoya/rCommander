@@ -1,6 +1,7 @@
-//! The drive menu's keyboard, as Total Commander's Alt+F1 menu: arrows, Home and End move,
-//! Enter or Space take the entry, a drive's letter takes that drive at once, another letter
-//! moves to the next entry starting with it, Escape closes. Alt+F1 and Alt+F2 close the menu of
+//! The drive menu's keyboard, as Total Commander's Alt+F1 menu and every drawn menu
+//! (`app/popup.rs`): arrows, Home and End move and wrap at the end, Enter or Space take the
+//! entry, a drive's letter takes that drive at once, another letter moves to the next entry
+//! starting with it, Escape closes. Alt+F1 and Alt+F2 close the menu of
 //! their own panel or move to the other panel's. Under the drives stand the network drive actions
 //! (`actions.rs`), reached by the arrows like a drive. Shift+F10 and the context-menu key open the
 //! context menu of the drive under the cursor, as a right click on it does (RC-080-16).
@@ -17,6 +18,7 @@ use super::{
     actions::DriveAction,
     overflow::{BarItem, bar_items},
 };
+use crate::app::popup::{self, Key, Menu};
 
 /// What the menu lists, by where it was opened.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -73,6 +75,8 @@ enum Stop {
     Disconnect(usize),
 }
 
+impl popup::Entry for Stop {}
+
 impl DriveMenu {
     /// The menu of `panel` with every entry, its cursor on the drive `current` when it is listed.
     #[cfg(test)]
@@ -113,38 +117,28 @@ impl DriveMenu {
     /// What `chord` does with `drives` listed.
     pub fn key(&mut self, chord: &Chord, drives: &[Drive]) -> MenuAction {
         let stops = stops(drives, self);
-        let last = stops.len().saturating_sub(1);
         let plain = !chord.ctrl && !chord.alt;
         match chord.key.as_str() {
-            "Escape" => MenuAction::Close,
-            "ContextMenu" => self.context(drives, &stops),
-            "F10" if chord.shift && !chord.ctrl && !chord.alt => self.context(drives, &stops),
-            "F1" if chord.alt => self.toggle(PanelId::Left),
-            "F2" if chord.alt => self.toggle(PanelId::Right),
-            "ArrowUp" if plain => {
-                self.cursor = self.cursor.saturating_sub(1);
-                MenuAction::Stay
+            "ContextMenu" => return self.context(drives, &stops),
+            "F10" if chord.shift && !chord.ctrl && !chord.alt => {
+                return self.context(drives, &stops);
             }
-            "ArrowDown" if plain => {
-                self.cursor = (self.cursor + 1).min(last);
-                MenuAction::Stay
-            }
-            "Home" | "PageUp" if plain => {
-                self.cursor = 0;
-                MenuAction::Stay
-            }
-            "End" | "PageDown" if plain => {
-                self.cursor = last;
-                MenuAction::Stay
-            }
-            "Enter" | "Space" if plain => match stops.get(self.cursor) {
-                Some(Stop::Drive(index)) => MenuAction::Pick(drives[*index].id.clone()),
-                Some(Stop::Action(action)) => MenuAction::Run(*action),
-                Some(Stop::Disconnect(index)) => MenuAction::Disconnect(drives[*index].id.clone()),
-                None => MenuAction::Stay,
+            "F1" if chord.alt => return self.toggle(PanelId::Left),
+            "F2" if chord.alt => return self.toggle(PanelId::Right),
+            key if plain && key.chars().count() == 1 => return self.letter(key, drives, &stops),
+            _ => {}
+        }
+        let mut menu = Menu::at(stops.iter().collect(), self.cursor);
+        let key = menu.key(chord);
+        self.cursor = menu.cursor;
+        match key {
+            Key::Stay | Key::Pass => MenuAction::Stay,
+            Key::Close => MenuAction::Close,
+            Key::Take(at) => match stops[at] {
+                Stop::Drive(index) => MenuAction::Pick(drives[index].id.clone()),
+                Stop::Action(action) => MenuAction::Run(action),
+                Stop::Disconnect(index) => MenuAction::Disconnect(drives[index].id.clone()),
             },
-            key if plain && key.chars().count() == 1 => self.letter(key, drives, &stops),
-            _ => MenuAction::Stay,
         }
     }
 

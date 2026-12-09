@@ -25,15 +25,10 @@ impl App {
     /// The keys while the picker is open over the window: its own (`symbol_picker::key`).
     pub(super) fn bar_picker_keys(&mut self, message: &Message) -> Option<Vec<Effect>> {
         let focus = self.button_bar.window.as_ref()?.picker.as_ref()?.focus;
-        let action = match message {
-            Message::Key(chord) => symbol_picker::key(focus, chord, false),
-            Message::KeyCaptured(chord) => symbol_picker::key(focus, chord, true),
-            Message::Press => return Some(Vec::new()),
-            _ => return None,
-        };
-        Some(symbol_picker::effects(action, moved, |message| {
-            self.on_bar_window(WinMsg::Picker(message))
-        }))
+        let action = symbol_picker::KeyAction::of(message, |chord, captured| {
+            symbol_picker::key(focus, chord, captured)
+        })?;
+        Some(action.effects(moved, |message| self.on_bar_window(WinMsg::Picker(message))))
     }
 
     /// "Choose symbol...": the picker over the form, on the button's symbol (RC-110-10).

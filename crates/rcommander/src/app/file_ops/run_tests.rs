@@ -101,3 +101,25 @@ async fn a_batch_over_at_once_reads_the_panels_again_once() {
     assert_eq!(jobs.foreground().map(|job| job.id()), Some(2002));
     assert_eq!(refreshes(&harness.app.on_job(2002, finished())), 2);
 }
+
+/// RC-120-26: a job whose only failures are notes - copied, but without the time or the zone -
+/// names the note in the status line, not files that "failed".
+#[tokio::test]
+async fn a_note_is_named_not_counted_as_failed() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut harness = Harness::headless(root.path()).await;
+    let mut snapshot = job(905, JobState::Running, None);
+    snapshot.failures.push(rc_engine::Failure {
+        path: VfsPath::local("/src/905.txt"),
+        code: "attributes_not_kept".to_owned(),
+        message: String::new(),
+        target: None,
+    });
+    let jobs = &mut harness.app.file_ops.jobs;
+    let _ = jobs.adopt(snapshot, PanelId::Left, FollowUp::Refresh, true);
+    let _ = harness.app.on_job(905, finished());
+    assert_eq!(
+        harness.app.pane(PanelId::Left).error.as_deref(),
+        Some(crate::i18n::error_text("attributes_not_kept").as_str())
+    );
+}

@@ -42,10 +42,11 @@ pub use vfs::SftpVfs;
 
 /// How long one request may wait for its answer unless the caller says otherwise.
 pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long a whole listing may take unless the caller says otherwise.
-pub const DEFAULT_LISTING_TIMEOUT: Duration = Duration::from_secs(300);
+/// How long a whole listing may take unless the caller says otherwise: the local file systems'
+/// limit.
+pub use rc_vfs::DEFAULT_LISTING_TIMEOUT;
 /// How many names one directory may list unless the caller says otherwise.
-pub const DEFAULT_MAX_ENTRIES: usize = crate::listed_name::MAX_ENTRIES;
+const DEFAULT_MAX_ENTRIES: usize = crate::listed_name::MAX_ENTRIES;
 /// The rights a completed upload gets unless the caller says otherwise: `rw-r--r--`.
 pub const DEFAULT_UPLOAD_MODE: u32 = 0o644;
 

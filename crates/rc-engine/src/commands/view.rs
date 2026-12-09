@@ -4,24 +4,27 @@
 
 use std::sync::Arc;
 
+use rc_vfs::{Entry, VfsPath};
+
 use crate::{
     Engine, EngineError, EngineEvent, Outcome, PanelChange, PanelId, SortKey, SortOrder,
     settings::{SORT_NAMES_KEY, SORT_NUMBERS_KEY, stored_setting},
-    sort::{NameOrder, names_for, set_names, sort_entries},
+    sort::{NameOrder, names_for, set_names, sorted, sorted_copy},
 };
 
 /// The setting that keeps `panel.toggle_hidden`'s choice across restarts.
 pub(crate) const SHOW_HIDDEN_KEY: &str = "panels.show_hidden";
 
 impl Engine {
-    /// `panel.sort`: the entries sorted again, outside the lock; the cursor stays on its entry.
-    /// A quick filter in force stays: the whole listing is sorted and filtered again.
-    pub(crate) fn sort(
+    /// `panel.sort`: the entries sorted again, outside the lock - a long listing off the async
+    /// workers (`sort/off_thread.rs`, RC-120-28); the cursor stays on its entry. A quick filter
+    /// in force stays: the whole listing is sorted and filtered again.
+    pub(crate) async fn sort(
         &self,
         panel: Option<PanelId>,
         key: SortKey,
         descending: Option<bool>,
-    ) -> Outcome {
+    ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
         let (entries, order, names) = {
             let mut state = self.state();
@@ -33,8 +36,7 @@ impl Engine {
             panel.sort = order;
             (panel.listed(), order, names_for(&panel.path))
         };
-        let mut sorted = entries.to_vec();
-        sort_entries(&mut sorted, order, names);
+        let sorted = sorted_copy(Arc::clone(&entries), order, names).await?;
         let snapshot = {
             let mut state = self.state();
             let active = state.active == id;
@@ -55,7 +57,24 @@ impl Engine {
             panel: id,
             change: PanelChange::Listing,
         });
-        Outcome::Panel(snapshot)
+        Ok(Outcome::Panel(snapshot))
+    }
+
+    /// `entries` of `path`, listed in `sort`, in the order panel `id` has by now, with that
+    /// order: a sort chosen while the listing ran is applied here, before the state lock is
+    /// taken, so that `PanelState::next` finds them in order (RC-120-28).
+    pub(crate) async fn in_panel_order(
+        &self,
+        id: PanelId,
+        path: &VfsPath,
+        entries: Vec<Entry>,
+        sort: SortOrder,
+    ) -> Result<(Vec<Entry>, SortOrder), EngineError> {
+        let now = self.state().panel(id).sort;
+        if now == sort {
+            return Ok((entries, sort));
+        }
+        Ok((sorted(entries, now, names_for(path)).await?, now))
     }
 
     /// `panel.toggle_hidden`: both panels read again with or without their hidden and system

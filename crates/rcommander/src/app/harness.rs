@@ -7,7 +7,7 @@
 use std::{collections::VecDeque, fs, path::Path};
 
 use rc_db::Db;
-use rc_engine::{Chord, Engine, EngineEvent, Keymap, PanelId, VfsPath};
+use rc_engine::{Chord, Engine, EngineEvent, Entry, EntryKind, Keymap, PanelId, VfsPath};
 use tempfile::TempDir;
 use tokio::sync::broadcast::{self, error::TryRecvError};
 
@@ -18,6 +18,20 @@ use super::{
     run_job,
     viewer::document::{Answer, DocumentSource, Token, TreeNode},
 };
+
+/// A key as the keymap writes it (`Ctrl+Shift+Tab`): the tests' one way to make a chord
+/// (RC-120-31).
+pub fn chord(keys: &str) -> Chord {
+    keys.parse().expect("a chord")
+}
+
+/// A listing's entry `name` of `kind` and `size` bytes, with no times, attributes or owner.
+pub fn entry(name: &str, kind: EntryKind, size: u64) -> Entry {
+    Entry {
+        size,
+        ..Entry::new(name.to_owned(), kind)
+    }
+}
 
 /// A temporary folder holding `entries`, in order: a name ending in `/` is a folder, any other
 /// a file with the text beside it; missing parents are created. The same as `rc-engine`'s

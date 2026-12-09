@@ -2,7 +2,10 @@
 //! own now ([`App::wanted_windows`]), what a dialog's window draws ([`App::dialog_layers`]), its
 //! title and the field that takes the keyboard when it opens ([`first_field`]).
 
-use iced::{Element, widget::sensor};
+use iced::{
+    Element, Length,
+    widget::{scrollable, sensor},
+};
 
 use super::{DialogWindow, DialogWindowMsg};
 use crate::{
@@ -341,7 +344,8 @@ pub(in crate::app) fn first_field(kind: DialogWindow) -> Option<&'static str> {
 }
 
 /// `body` measured, where the window of `kind` fits its content: each size it takes is the
-/// window's new height (RC-120-15).
+/// window's new height (RC-120-15). It scrolls, so it is measured at its own height even where
+/// the window is smaller - and scrolls where the screen is (RC-120-23).
 fn fitted(kind: DialogWindow, body: Element<'_, Message>) -> Element<'_, Message> {
     if !kind.fits_content() {
         return body;
@@ -352,7 +356,10 @@ fn fitted(kind: DialogWindow, body: Element<'_, Message>) -> Element<'_, Message
             height: size.height,
         })
     };
-    sensor(body).on_show(fit).on_resize(fit).into()
+    scrollable(sensor(body).on_show(fit).on_resize(fit))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
 }
 
 #[cfg(test)]

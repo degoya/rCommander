@@ -42,7 +42,7 @@ pub const AGENT_FAILED: &str = "agent_failed";
 pub const AGENT_WAIT: Duration = Duration::from_secs(1);
 
 /// The named pipe of the Windows OpenSSH agent service (`ssh-agent`).
-pub const OPENSSH_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
+const OPENSSH_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
 
 /// The setting that picks the agents on Windows, a [`WindowsAgents`].
 pub const AGENT_SOURCES_KEY: &str = "ssh.agent_sources";

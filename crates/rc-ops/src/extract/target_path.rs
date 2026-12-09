@@ -10,7 +10,9 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::{OpsError, check_name};
+use rc_vfs::{Entry, EntryKind, Vfs};
+
+use crate::{OpsError, check_name, runner::Step};
 
 /// The path of the entry `parts` below `root`, or why it is refused.
 pub(crate) fn below(root: &Path, parts: &[&str]) -> Result<PathBuf, &'static str> {
@@ -44,6 +46,21 @@ pub(crate) fn parts(rel: &Path) -> Option<Vec<&str>> {
             _ => None,
         })
         .collect()
+}
+
+/// Refuses writing through a link that stands where the file goes; what the look found, which
+/// the conflict check takes instead of a look of its own (RC-120-27).
+pub(crate) async fn not_a_link(dst: &dyn Vfs, dest: &Path) -> Result<rc_vfs::Result<Entry>, Step> {
+    match dst.stat(dest).await {
+        Ok(entry) if matches!(entry.kind, EntryKind::Symlink { .. }) => {
+            Err(OpsError::UnsafeEntry {
+                path: dest.to_path_buf(),
+                reason: "a link in the target folder",
+            }
+            .into())
+        }
+        seen => Ok(seen),
+    }
 }
 
 #[cfg(test)]

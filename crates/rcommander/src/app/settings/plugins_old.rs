@@ -165,11 +165,17 @@ pub(super) fn update(
 }
 
 impl App {
-    /// The page's keys while its question is open: Enter removes, Escape cancels; `None` for
-    /// every other key, and while no question is open.
+    /// The page's keys while a question is open: Enter removes (or revokes, `plugins_revoke.rs`),
+    /// Escape cancels; `None` for every other key, and while no question is open.
     pub(super) fn plugins_key(&mut self, chord: &Chord) -> Option<Vec<Effect>> {
         let dialog = self.settings.as_mut()?;
-        if dialog.page != Page::Plugins || !dialog.plugins.old.asking || !chord.is_plain() {
+        if dialog.page != Page::Plugins || !chord.is_plain() {
+            return None;
+        }
+        if dialog.plugins.revoke.is_some() {
+            return super::plugins_revoke::key(&mut dialog.plugins, &mut dialog.note, chord);
+        }
+        if !dialog.plugins.old.asking {
             return None;
         }
         let message = match chord.key.as_str() {

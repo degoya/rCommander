@@ -29,7 +29,9 @@ use crate::{
 /// What stands in for a content block the mask cannot walk.
 const WITHHELD: &str = "[content withheld: it cannot be checked for credentials]";
 
-/// The word-for-word pass: `text` with the known secrets replaced, `None` when none occurs.
+/// The word-for-word pass: `text` with the known secrets replaced, `None` when none occurs. The
+/// callers hand in one snapshot of the secrets per answer ([`rc_engine::SecretScrubber`]), so a
+/// long answer takes the engine's lock once, not once per string (RC-120-28).
 pub(crate) type Known<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 /// The answer of one tool call with every credential masked and every `known` secret replaced.
@@ -123,10 +125,22 @@ pub(crate) fn mask_value_with(value: &mut Value, known: Known<'_>) -> bool {
         }),
         Value::Object(map) => {
             let mut changed = false;
-            if map.keys().any(|key| mask_string(key, known).is_some()) {
-                let entries = std::mem::take(map);
-                for (key, nested) in entries {
-                    map.insert(mask_string(&key, known).unwrap_or(key), nested);
+            // Each key goes through the mask once (RC-120-28); the map is built anew only when
+            // one changed, and nothing is allocated when none does.
+            let mut renamed = Vec::new();
+            for (at, key) in map.keys().enumerate() {
+                if let Some(masked) = mask_string(key, known) {
+                    renamed.push((at, masked));
+                }
+            }
+            if !renamed.is_empty() {
+                let mut renamed = renamed.into_iter().peekable();
+                for (at, (key, nested)) in std::mem::take(map).into_iter().enumerate() {
+                    let key = match renamed.next_if(|(next, _)| *next == at) {
+                        Some((_, masked)) => masked,
+                        None => key,
+                    };
+                    map.insert(key, nested);
                 }
                 changed = true;
             }

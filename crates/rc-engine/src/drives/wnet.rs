@@ -19,9 +19,8 @@
 )]
 
 use std::{
-    ffi::{OsStr, c_void},
+    ffi::c_void,
     mem::size_of,
-    os::windows::ffi::OsStrExt,
     ptr::{null, null_mut},
 };
 
@@ -33,6 +32,8 @@ use windows_sys::Win32::{
         WNetCloseEnum, WNetEnumResourceW, WNetGetConnectionW, WNetOpenEnumW,
     },
 };
+
+use crate::text::wide;
 
 #[link(name = "mpr", kind = "raw-dylib")]
 unsafe extern "system" {
@@ -205,9 +206,4 @@ unsafe fn text_at(at: *const u16) -> Option<String> {
     // SAFETY: the `length` units before the NUL were just read.
     let units = unsafe { std::slice::from_raw_parts(at, length) };
     Some(String::from_utf16_lossy(units)).filter(|text| !text.is_empty())
-}
-
-/// `text` as a NUL-terminated UTF-16 string.
-fn wide(text: &str) -> Vec<u16> {
-    OsStr::new(text).encode_wide().chain([0]).collect()
 }

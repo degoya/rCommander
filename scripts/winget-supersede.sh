@@ -21,6 +21,9 @@
 #
 set -euo pipefail
 
+# shellcheck source=lib/release-tag.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/release-tag.sh"
+
 REPO="${RC_WINGET_REPO:-microsoft/winget-pkgs}"
 IDENTIFIER="degoya.rCommander"
 # The version from a title komac gives a pull request: `Add version: ...`, `New version: ...` or,
@@ -35,10 +38,10 @@ title_version() {
     esac
 }
 
-[[ $# -ge 1 && $# -le 2 && "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || {
+if [[ $# -lt 1 || $# -gt 2 ]] || ! rc_release_version "$1"; then
     echo "usage: scripts/winget-supersede.sh <version> [<komac log>]" >&2
     exit 2
-}
+fi
 version="$1"
 log="${2:-}"
 
@@ -87,7 +90,7 @@ closed=0
 while IFS=$'\t' read -r number author title; do
     [[ -n "$number" && "$number" != "$new" && "$author" == "$me" ]] || continue
     old="$(title_version "$title")" || continue
-    [[ "$old" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || continue
+    rc_release_version "$old" || continue
     older "$old" "$version" || continue
     if gh pr close "$number" --repo "$REPO" --comment "Superseded by #${new}" > /dev/null; then
         echo "closed #${number} (${IDENTIFIER} ${old}), superseded by #${new}"

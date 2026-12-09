@@ -12,6 +12,14 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.36.0
+
+- The SVG viewer draws gradients and masks in linear colour, honours a path's declared length and symbol sizes, and draws filters faster.
+- The PDF viewer copes better with damaged files and no longer crashes on deeply nested drawing instructions.
+- Testing a connection in the connection manager now shows a turning circle and a note while the test runs, until the server answers.
+- In the multi-rename dialog the labels no longer cover their fields in German and other languages with longer words.
+- The workspaces window opens larger, so a workspace fits without scrolling, and on Windows no dialog window opens taller or wider than the screen.
+
 ## 0.35.0
 
 - Sorted by size, folders whose size you counted with Alt+Shift+Enter or Space move to their place by that size as soon as it is known.

@@ -1,12 +1,14 @@
-//! Where resvg 0.50 puts its intermediate canvases, computed as resvg computes them: the canvas
-//! of an isolated group (`render_group`, `render_layer`, `resvg-0.50.0/src/render.rs:49-153`),
-//! the largest one a drawing allows (`max_filter_bbox`, `src/lib.rs:86-97`), a filter's region
-//! and the canvas of an `feImage` (`apply_inner`, `apply_image`, `src/filter/mod.rs:357-384,
-//! 873-901`). `None` wherever resvg draws nothing.
+//! Where resvg 0.51 puts its intermediate canvases, computed as resvg computes them: the canvas
+//! of an isolated group (`render_group`, `render_layer`, `resvg-0.51.0/src/render.rs:51-180`),
+//! the largest one a drawing allows (`max_filter_bbox`, `src/lib.rs:92-103`), and the canvas of
+//! an `feImage`, which filtra 0.1 hands resvg to draw into (`render_image`, `src/filter.rs`;
+//! `covered_pixels`, `filtra-0.1.1/src/plan/planner.rs:449-465`). `None` wherever resvg draws
+//! nothing. A layer without a filter is no larger than the part of the canvas it lands on
+//! (`needed_bbox`, new in 0.51); counting it within the largest layer counts more, never less.
 
 use resvg::tiny_skia::{IntRect, Transform};
 use resvg::usvg::Group;
-use resvg::usvg::filter::{Filter, Kind, Primitive};
+use resvg::usvg::filtra_types::Rect;
 
 /// The largest canvas resvg allows a layer on a canvas of `size`: four times the canvas around
 /// it, clamped (`max_filter_bbox`).
@@ -66,7 +68,7 @@ pub fn layer(group: &Group, transform: Transform, max_bbox: IntRect) -> Option<L
     let inverse = rest.invert()?;
     let max_bbox = max_bbox.to_rect().transform(inverse)?.round_out()?;
     let transform = inverse.pre_concat(transform);
-    // usvg 0.50: an empty group has no layer box; nothing to draw, as for a failed transform.
+    // usvg 0.51: an empty group has no layer box; nothing to draw, as for a failed transform.
     let bbox = group.layer_bounding_box()?.transform(transform)?;
     let rect = if filtered {
         // The filter region is the canvas: no margin.
@@ -96,47 +98,52 @@ pub fn layer(group: &Group, transform: Transform, max_bbox: IntRect) -> Option<L
     })
 }
 
-/// The region a filter draws in on a source canvas of `source` at `transform`, within the
-/// source, and the transform its primitives are drawn at.
+/// The scale and translation filtra draws a filter at on a layer drawn at `transform`
+/// (`resvg-0.51.0/src/filter.rs`, `apply`): the rotation and skew are the layer's.
 #[must_use]
-pub fn filter_region(
-    filter: &Filter,
-    transform: Transform,
-    source: (u32, u32),
-) -> Option<(IntRect, Transform)> {
-    let region = filter.rect().transform(transform)?.to_int_rect();
-    let region = fit(region, IntRect::from_xywh(0, 0, source.0, source.1)?)?;
-    let transform = transform.post_translate(-region.x() as f32, -region.y() as f32);
-    Some((region, transform))
+pub fn filter_transform(transform: Transform) -> filtra::Transform {
+    let (sx, sy) = transform.get_scale();
+    filtra::Transform::new(sx, sy, transform.tx, transform.ty)
 }
 
-/// The canvases a primitive takes besides its result: a copy of each input it reads, which it
-/// takes from the source or from a result it shares (`get_input`, `Image::take`). At most two,
-/// and a merge one per node.
-#[must_use]
-pub fn inputs(kind: &Kind) -> u64 {
-    match kind {
-        Kind::Flood(_) | Kind::Image(_) | Kind::Turbulence(_) => 0,
-        Kind::Blend(_) | Kind::Composite(_) | Kind::DisplacementMap(_) => 2,
-        Kind::Merge(merge) => merge.inputs().len() as u64,
-        _ => 1,
+/// The pixels `rect` covers at `transform`, as filtra rounds them out (`covered_pixels`).
+fn covered(rect: Rect, transform: filtra::Transform) -> Option<IntRect> {
+    let drawn = rect.width > 0.0 && rect.height > 0.0;
+    if !(drawn && transform.sx.abs() > 0.0 && transform.sy.abs() > 0.0) {
+        return None;
     }
+    let [x0, x1] = [rect.x, rect.x + rect.width].map(|x| x * transform.sx + transform.tx);
+    let [y0, y1] = [rect.y, rect.y + rect.height].map(|y| y * transform.sy + transform.ty);
+    IntRect::from_ltrb(
+        x0.min(x1).floor() as i32,
+        y0.min(y1).floor() as i32,
+        x0.max(x1).ceil() as i32,
+        y0.max(y1).ceil() as i32,
+    )
 }
 
-/// The transform and largest layer an `feImage` primitive draws its content at, into a canvas
-/// of the filter's `region` (`apply_image`).
+/// The transform and canvas an `feImage` primitive of `subregion` draws its content at: its
+/// subregion within the filter's `region` and the layer `canvas` it filters, the content placed
+/// at the subregion's corner (`render_image`, `resvg-0.51.0/src/filter.rs`).
 #[must_use]
 pub fn image(
-    primitive: &Primitive,
-    region: IntRect,
-    transform: Transform,
-) -> Option<(Transform, IntRect)> {
-    let subregion = primitive.rect().transform(transform)?.to_int_rect();
-    let (sx, sy) = transform.get_scale();
-    let transform =
-        Transform::from_row(sx, 0.0, 0.0, sy, subregion.x() as f32, subregion.y() as f32);
-    Some((
-        transform,
-        IntRect::from_xywh(0, 0, region.width(), region.height())?,
-    ))
+    subregion: Rect,
+    region: Rect,
+    transform: filtra::Transform,
+    canvas: (u32, u32),
+) -> Option<(Transform, (u32, u32))> {
+    let bounds = IntRect::from_xywh(0, 0, canvas.0, canvas.1)?;
+    let rect = fit(
+        covered(subregion, transform)?,
+        fit(covered(region, transform)?, bounds)?,
+    )?;
+    let placed = Transform::from_row(
+        transform.sx,
+        0.0,
+        0.0,
+        transform.sy,
+        subregion.x * transform.sx + transform.tx - rect.x() as f32,
+        subregion.y * transform.sy + transform.ty - rect.y() as f32,
+    );
+    Some((placed, (rect.width(), rect.height())))
 }

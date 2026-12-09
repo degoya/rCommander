@@ -70,9 +70,11 @@ impl Rect {
 }
 
 /// `window` where it can be grabbed: unchanged while enough of its title band lies on one of
-/// the `areas` (the monitors' work areas, the primary first); else moved onto the area it
-/// overlaps most, or onto the first when it overlaps none, no larger than that area and inside
-/// it. Without areas it stays.
+/// the `areas` (the monitors' work areas, the primary first) and it is no larger than the area
+/// it overlaps most - a larger one shrinks to that area and moves inside it, so a first size
+/// beyond a small screen fits it (RC-120-22); else moved onto the area it overlaps most, or onto
+/// the first when it overlaps none, no larger than that area and inside it. Without areas it
+/// stays.
 #[must_use]
 #[cfg_attr(
     not(windows),
@@ -87,9 +89,6 @@ pub fn clamp(window: Rect, areas: &[Rect]) -> Rect {
         band.overlap(*area)
             .is_some_and(|seen| seen.width >= MIN_VISIBLE.min(window.width))
     });
-    if grabbable {
-        return window;
-    }
     let target = areas
         .iter()
         .copied()
@@ -99,6 +98,9 @@ pub fn clamp(window: Rect, areas: &[Rect]) -> Rect {
     let Some(area) = target else {
         return window;
     };
+    if grabbable && window.width <= area.width && window.height <= area.height {
+        return window;
+    }
     let width = window.width.min(area.width);
     let height = window.height.min(area.height);
     Rect {

@@ -2,7 +2,7 @@
 name = "rc-plugin-svg-viewer"
 description = "rCommander's bundled SVG viewer plugin: the picture rendered with resvg, and the source coloured as XML"
 # The plugin's own version (manifest.toml, CHANGES.md), not the workspace's.
-version = "0.1.8"
+version = "0.1.9"
 edition.workspace = true
 rust-version.workspace = true
 # Plugins are MIT, as rDownloader's (docs/plugins.md, "SDK"). The bundled font is OFL-1.1
@@ -10,7 +10,8 @@ rust-version.workspace = true
 license = "MIT"
 publish = false
 
-# resvg renders (it re-exports usvg, tiny-skia and, with `text`, fontdb); roxmltree parses the
+# resvg renders (it re-exports usvg and tiny-skia; the bundled font comes through the plugin's own
+# font resolver, no fontdb); roxmltree parses the
 # document once for the `<use>` budget and for usvg; flate2 inflates `.svgz` under a limit. The
 # source text and its tokens are the XML viewer's (RC-100-15), taken as a library: without its
 # guest binding, so its WIT exports do not clash with this plugin's. The guest binding
@@ -26,6 +27,9 @@ roxmltree.workspace = true
 kurbo = { version = "0.13", default-features = false }
 simplecss = "0.2"
 svgtypes = "0.16"
+# The pixel budget asks filtra, resvg's filter engine, for the buffers it plans for a filter
+# (`filtra::Plan`, RC-120-17), at the version resvg 0.51 takes; its features are resvg's.
+filtra = { version = "0.1", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen.workspace = true

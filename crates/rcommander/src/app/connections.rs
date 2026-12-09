@@ -130,6 +130,8 @@ pub struct ConnectionManager {
     pub note: Option<(String, bool)>,
     /// A save runs.
     pub busy: bool,
+    /// A connection test runs: the note says so and Test waits for its answer (RC-120-20).
+    pub testing: bool,
     /// The import page, while it is shown.
     pub import: Option<ImportDialog>,
     /// The page of the import from Total Commander, while it is shown.

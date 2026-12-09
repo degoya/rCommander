@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.9
+
+Draws with resvg 0.51: gradients and masks with `color-interpolation="linearRGB"`, `pathLength`
+for dashes and text paths, and the size of a `<symbol>` show as the SVG specification asks;
+filters are drawn by resvg's new filter engine, and the "too complex" check counts what it
+plans for them. Text keeps the bundled font, now loaded without a font database.
+
 ## 0.1.8
 
 Speaks German, French and Spanish: its name, description and error messages follow rCommander's

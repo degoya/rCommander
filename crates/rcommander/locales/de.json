@@ -1788,6 +1788,7 @@
   "connections.source.state.failed": "fehlgeschlagen",
   "connections.test": "Verbindung &testen",
   "connections.tested": "Die Verbindung funktioniert: sie hat sich mit dem Gespeicherten angemeldet.",
+  "connections.testing": "Die Verbindung wird getestet...",
   "connections.connect": "&Verbinden",
   "connections.disconnect": "T&rennen",
   "connections.session.none": "Keine Sitzung offen.",

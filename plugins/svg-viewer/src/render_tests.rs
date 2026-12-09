@@ -379,8 +379,12 @@ fn an_ordinary_picture_with_arcs_groups_a_filter_and_a_mask_is_drawn() {
     let document = roxmltree::Document::parse(&text).expect("parses");
     let cost = budget::expanded(&document, Cost::LIMIT);
     assert!(cost.curves < 100, "{cost:?}");
-    let tree = usvg::Tree::from_xmltree(&document, &options(Arc::new(Remaining::new(Cost::LIMIT))))
-        .expect("builds");
+    let tree = usvg::Tree::from_xmltree(
+        &document,
+        &Options::default(),
+        &resolvers(Arc::new(Remaining::new(Cost::LIMIT))),
+    )
+    .expect("builds");
     let pixels = canvas_pixels(
         &tree,
         (1024, 1024),

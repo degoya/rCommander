@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{self, FontResolver, ImageHrefResolver, Options, fontdb};
+use resvg::usvg::{self, FontData, FontKey, FontResolver, ImageHrefResolver, Options, Resolvers};
 
 use crate::budget::{self, Cost, Remaining, read_as_svg};
 use crate::code;
@@ -31,21 +31,16 @@ const RASTER_MAGIC: [&[u8]; 4] = [b"\x89PNG", b"\xff\xd8", b"GIF8", b"RIFF"];
 /// What usvg may use: the bundled font for every `font-family`, `data:` images only - an `href`
 /// to a file or a URL resolves to nothing, a gzip stream inside a `data:` URL is not inflated
 /// (usvg would do it without a limit), and an SVG inside one nested beyond [`MAX_DEPTH`] is not
-/// parsed. An SVG inside a `data:` URL draws no image of its own: usvg 0.50 would hand it this
-/// resolver again, one nesting inside the next, each with its own recursion on the stack. Each
-/// time usvg reads such an SVG, its expanded elements are taken from `remaining`; one that does
-/// not fit is not read.
+/// parsed. An SVG inside a `data:` URL draws no image of its own: usvg 0.51 would hand it these
+/// resolvers again (`Tree::from_data_nested`), one nesting inside the next, each with its own
+/// recursion on the stack. Each time usvg reads such an SVG, its expanded elements are taken from
+/// `remaining`; one that does not fit is not read.
 #[must_use]
-pub fn options(remaining: Arc<Remaining>) -> Options<'static> {
-    let mut fonts = fontdb::Database::new();
-    fonts.load_font_data(FONT.to_vec());
+pub fn resolvers(remaining: Arc<Remaining>) -> Resolvers<'static> {
     let data_only = ImageHrefResolver::default_data_resolver();
-    Options {
-        resources_dir: None,
-        fontdb: Arc::new(fonts),
-        font_resolver: bundled_font(),
-        image_href_resolver: ImageHrefResolver {
-            resolve_data: Box::new(move |mime, data, options| {
+    Resolvers {
+        image_href: ImageHrefResolver {
+            resolve_data: Box::new(move |mime, data, options, _| {
                 let raster = RASTER_MAGIC.iter().any(|magic| data.starts_with(magic));
                 if is_gzip(&data) || (!raster && !depth_within(&data, MAX_DEPTH)) {
                     return None;
@@ -60,34 +55,45 @@ pub fn options(remaining: Arc<Remaining>) -> Options<'static> {
                 } else {
                     data
                 };
-                data_only(mime, data, &without_images(Arc::clone(&options.fontdb)))
+                data_only(mime, data, options, &without_images())
             }),
-            resolve_string: Box::new(|_, _| None),
+            resolve_string: Box::new(|_, _, _| None),
         },
-        ..Options::default()
+        font: &BUNDLED_FONT,
     }
 }
 
-/// The bundled font for every `font-family`.
-fn bundled_font() -> FontResolver<'static> {
-    FontResolver {
-        select_font: Box::new(|_, fonts| fonts.faces().next().map(|face| face.id)),
-        ..FontResolver::default()
+/// The bundled font for every `font-family`, and no fallback: a character it lacks is not drawn.
+struct BundledFont;
+
+static BUNDLED_FONT: BundledFont = BundledFont;
+
+/// The one face [`BundledFont`] knows.
+const BUNDLED: FontKey = FontKey(0);
+
+impl FontResolver for BundledFont {
+    fn select_font(&self, _: &usvg::Font) -> Option<FontKey> {
+        Some(BUNDLED)
+    }
+
+    fn select_fallback(&self, _: char, _: &usvg::Font, _: &[FontKey]) -> Option<FontKey> {
+        None
+    }
+
+    fn load(&self, key: FontKey) -> Option<FontData> {
+        (key == BUNDLED).then(|| FontData::new(FONT, 0))
     }
 }
 
-/// The options of an SVG inside a `data:` URL: the same font, and no image resolved at all, as
+/// The resolvers of an SVG inside a `data:` URL: the same font, and no image resolved at all, as
 /// usvg 0.45 read one.
-fn without_images(fontdb: Arc<fontdb::Database>) -> Options<'static> {
-    Options {
-        resources_dir: None,
-        fontdb,
-        font_resolver: bundled_font(),
-        image_href_resolver: ImageHrefResolver {
-            resolve_data: Box::new(|_, _, _| None),
-            resolve_string: Box::new(|_, _| None),
+fn without_images() -> Resolvers<'static> {
+    Resolvers {
+        image_href: ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_string: Box::new(|_, _, _| None),
         },
-        ..Options::default()
+        font: &BUNDLED_FONT,
     }
 }
 
@@ -125,8 +131,12 @@ pub fn render(svg: &[u8], settings: Settings) -> Result<Pixmap, Failure> {
         elements: Cost::LIMIT.elements - count.elements,
         curves: Cost::LIMIT.curves - count.curves,
     }));
-    let tree = usvg::Tree::from_xmltree(&document, &options(Arc::clone(&remaining)))
-        .map_err(|_| not_svg())?;
+    let tree = usvg::Tree::from_xmltree(
+        &document,
+        &Options::default(),
+        &resolvers(Arc::clone(&remaining)),
+    )
+    .map_err(|_| not_svg())?;
     drop(document);
     if remaining.exceeded() {
         return Err(Failure::coded(FailureKind::BadData, code::TOO_COMPLEX));

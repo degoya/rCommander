@@ -1788,6 +1788,7 @@
   "connections.source.state.failed": "failed",
   "connections.test": "&Test connection",
   "connections.tested": "The connection works: it logged in with what is stored.",
+  "connections.testing": "Testing the connection...",
   "connections.connect": "&Connect",
   "connections.disconnect": "&Disconnect",
   "connections.session.none": "No session open.",

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::budget::{Cost, Remaining};
-use crate::render::options;
+use crate::render::resolvers;
 
 const ANY: u64 = u64::MAX - 1;
 
@@ -10,8 +10,8 @@ const ANY: u64 = u64::MAX - 1;
 const TWO_RECTS: &str = r#"<rect width="10" height="10"/><rect width="5" height="5"/>"#;
 
 fn tree(svg: &str) -> usvg::Tree {
-    let options = options(Arc::new(Remaining::new(Cost::LIMIT)));
-    usvg::Tree::from_str(svg, &options).expect("the test SVG builds")
+    let resolvers = resolvers(Arc::new(Remaining::new(Cost::LIMIT)));
+    usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers).expect("the test SVG builds")
 }
 
 /// The pattern tiles of `tree` on a 100 x 100 canvas at `transform`, up to `limit + 1`.
@@ -145,20 +145,21 @@ fn a_mask_and_a_clip_path_take_canvases_of_the_group_s_size() {
         <g clip-path="url(#c)">{TWO_RECTS}</g>"##
     );
     // usvg cuts the group's canvas to the clip path (`calculate_bounding_boxes`,
-    // `usvg-0.50.0/src/tree/mod.rs:1913-1937`): 5 x 5 and the margin, twice.
+    // `usvg-0.51.0/src/tree/mod.rs:1939-1963`): 5 x 5 and the margin, twice.
     assert_eq!(layer_pixels(&clip), 2 * 9 * 9);
 }
 
 #[test]
-fn a_filter_takes_its_region_for_each_primitive_and_each_input() {
+fn a_filter_takes_its_planned_buffers_and_a_kernel_s_scratch() {
     let filter = format!(
         r##"<filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="10" height="10">
             <feFlood flood-color="red"/><feOffset dx="1"/>
         </filter>
         <g filter="url(#f)">{TWO_RECTS}</g>"##
     );
-    // The canvas is the region (10 x 10); the flood makes one, the offset one and a copy.
-    assert_eq!(layer_pixels(&filter), 100 + 100 + 2 * 100);
+    // The canvas is the region (10 x 10); filtra plans a buffer for the flood and one for the
+    // offset (RC-120-17), and a kernel's scratch counts three canvases.
+    assert_eq!(layer_pixels(&filter), 100 + 2 * 100 + 3 * 100);
 }
 
 #[test]
@@ -203,4 +204,25 @@ fn the_walk_stops_beyond_the_layer_limit_and_beyond_its_nodes() {
         over
     );
     assert!(!walk(&tree, (100, 100), Transform::identity(), limit, 9).exceeds(limit));
+}
+
+/// RC-120-17: the content of an `feImage` is drawn into the image's buffer, and a layer inside
+/// it takes a canvas of its own, at most the image's size.
+#[test]
+fn an_fe_image_draws_its_content_into_the_image_s_canvas() {
+    let filter = |primitive: &str| {
+        format!(
+            r##"<defs><g id="c" opacity="0.5">{TWO_RECTS}</g></defs>
+            <filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="10" height="10">
+                {primitive}
+            </filter>
+            <g filter="url(#f)">{TWO_RECTS}</g>"##
+        )
+    };
+    let flood = layer_pixels(&filter(r#"<feFlood flood-color="red"/>"#));
+    let image = layer_pixels(&filter(r##"<feImage href="#c"/>"##));
+    // The same buffer and scratch, and the half-transparent group's layer within the 10 x 10
+    // image.
+    assert_eq!(flood, 100 + 100 + 3 * 100);
+    assert_eq!(image, flood + 100);
 }

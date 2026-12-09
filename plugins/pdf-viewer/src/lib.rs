@@ -1,6 +1,6 @@
 //! rCommander's bundled PDF viewer (RC-100-99): the text of a PDF page by page (`text`, first)
 //! and what the document says about itself (`tree`: information dictionary, page count, version,
-//! encryption, page size), read with hayro 0.9 (pure Rust, MIT/Apache-2.0).
+//! encryption, page size), read with hayro 0.10 (pure Rust, MIT/Apache-2.0).
 //!
 //! - **Read whole, within a limit.** hayro parses a document in memory, so `open` reads the file
 //!   through `read-at` in windows of 1 MiB, at most [`MAX_PDF_BYTES`] (the manifest's

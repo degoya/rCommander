@@ -1,4 +1,4 @@
-//! Which markers and patterns an element names, gathered as usvg 0.50 gathers its presentation
+//! Which markers and patterns an element names, gathered as usvg 0.51 gathers its presentation
 //! attributes (`src/parser/svgtree/parse.rs:244-377`): the element's own attributes, then the
 //! rules of the document's style sheets that match it, then its `style` attribute. The budget
 //! does not resolve the cascade: every value any of the three declares counts, which can only
@@ -86,7 +86,7 @@ impl<'a> Own<'a> {
         } else if value.trim() == "inherit" {
             declared.inherits = true;
         } else if let Ok(link) = svgtypes::FuncIRI::from_str(value) {
-            // A marker link (`FromValue for SvgNode`, `src/parser/svgtree/mod.rs:1139-1148`).
+            // A marker link (`FromValue for SvgNode`, `src/parser/svgtree/mod.rs:1140-1149`).
             declared.ids.push(link.0);
         }
     }
@@ -135,7 +135,7 @@ impl<'a> Styles<'a> {
     }
 }
 
-/// The style sheets as usvg 0.50 collects them (`style_texts`, `src/parser/svgtree/parse.rs:
+/// The style sheets as usvg 0.51 collects them (`style_texts`, `src/parser/svgtree/parse.rs:
 /// 697-711`): every `<style>` without a `type`, with an empty one or `text/css` in any case, all
 /// its text children joined - a comment or an element between them does not end the sheet.
 #[must_use]

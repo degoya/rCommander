@@ -156,10 +156,18 @@ pub fn body<'a>(manager: &'a ConnectionManager, tokens: &'static Tokens) -> Elem
             } else {
                 tokens.text_secondary
             };
-            label(note.as_str())
+            let note = label(note.as_str())
                 .color(color)
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .into()
+                .wrapping(text::Wrapping::WordOrGlyph);
+            // A running test turns a circle beside its note (RC-120-20).
+            if manager.testing {
+                row![theme::spinner::spinner(tokens.accent), note]
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .into()
+            } else {
+                note.into()
+            }
         }
         None => Space::new().into(),
     };

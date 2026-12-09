@@ -20,13 +20,18 @@ impl ConnectionManager {
             ConnMsg::Disconnect(id) => (Then::Changed, Command::DisconnectSession { id }),
             _ => return Vec::new(),
         };
-        self.note = None;
+        // A test can take as long as the server's timeouts: the note says it runs.
+        self.testing = matches!(then, Then::Tested(_));
+        self.note = self
+            .testing
+            .then(|| (t!("connections.testing").to_owned(), false));
         vec![run(then, command)]
     }
 
     /// A locked vault refused Connect or Test of `id`: the unlock prompt runs it again once it
     /// opened the vault; the note says so when the open prompt runs something else already.
     pub(super) fn session_refused(&mut self, then: Then, id: ConnectionId) -> Vec<Effect> {
+        self.testing = false;
         let command = match then {
             Then::Tested(_) => Command::TestConnection { id },
             _ => Command::ConnectSession { id },
@@ -40,6 +45,7 @@ impl ConnectionManager {
 
     /// How a test went, as the note under the form.
     pub(super) fn tested(&mut self, result: Result<Outcome, &'static str>) {
+        self.testing = false;
         self.note = Some(match result {
             Ok(_) => (t!("connections.tested").to_owned(), false),
             Err(code) => (error_text(code), true),

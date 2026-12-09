@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use super::super::ConnMsg;
 use crate::{
     app::{Effect, Message, harness::Harness},
-    i18n::error_text,
+    i18n::{error_text, t},
 };
 
 async fn harness() -> (TempDir, Harness) {
@@ -90,10 +90,20 @@ async fn test_reports_how_the_stored_connection_went() {
         panic!("a connection, got {created:?}");
     };
     harness.press("Ctrl+F").await;
+    // While it runs (RC-120-20): the note says so, and Test waits for the answer.
+    let manager = harness.app.connections.as_mut().expect("open");
+    let effects = manager.session_message(ConnMsg::Test(connection.id));
+    assert_eq!(effects.len(), 1, "the test runs");
+    assert!(manager.testing);
+    assert_eq!(
+        manager.note,
+        Some((t!("connections.testing").to_owned(), false))
+    );
     harness
         .send(Message::Connections(ConnMsg::Test(connection.id)))
         .await;
     let manager = harness.app.connections.as_ref().expect("open");
+    assert!(!manager.testing, "the answer ends the test");
     assert_eq!(
         manager.note,
         Some((error_text("ftp_connect_failed"), true)),

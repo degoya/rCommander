@@ -46,6 +46,16 @@ fn a_window_larger_than_the_monitor_it_lands_on_shrinks_to_it() {
     assert_eq!(clamp(window, &AREAS), rect(0, 0, 1920, 1040));
 }
 
+/// RC-120-22: a first size taller than a small screen's work area - the workspaces' 780 at 150 %
+/// is about 1200 pixels - shrinks to it and stays on it.
+#[test]
+fn a_window_taller_than_its_monitor_shrinks_to_it_where_it_is() {
+    let window = rect(300, 20, 1650, 1200);
+    assert_eq!(clamp(window, &AREAS), rect(270, 0, 1650, 1040));
+    let on_second = rect(2000, 100, 1650, 1500);
+    assert_eq!(clamp(on_second, &AREAS), rect(2000, 0, 1650, 1400));
+}
+
 #[test]
 fn a_window_moves_to_the_monitor_it_overlaps_most() {
     // Its title bar is above the screens; most of its body is on the second monitor.

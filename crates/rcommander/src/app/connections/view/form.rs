@@ -123,8 +123,8 @@ pub(super) fn actions<'a>(manager: &ConnectionManager) -> Actions<'a> {
     let Some(form) = manager.form.as_ref().filter(|_| manager.prompt.is_none()) else {
         return Actions::default();
     };
-    // A test: of the connection as stored, so not while the form has edits.
-    let stored = form.id().filter(|_| !form.dirty);
+    // A test: of the connection as stored, so not while the form has edits or a test runs.
+    let stored = form.id().filter(|_| !form.dirty && !manager.testing);
     Actions {
         left: vec![layout::secondary_icon_button(
             Icon::Test,

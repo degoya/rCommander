@@ -1788,6 +1788,7 @@
   "connections.source.state.failed": "échec",
   "connections.test": "&Tester la connexion",
   "connections.tested": "La connexion fonctionne : elle s'est connectée avec ce qui est enregistré.",
+  "connections.testing": "Test de la connexion...",
   "connections.connect": "Se &connecter",
   "connections.disconnect": "Se &déconnecter",
   "connections.session.none": "Aucune session ouverte.",

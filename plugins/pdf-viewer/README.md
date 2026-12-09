@@ -1,6 +1,6 @@
 # PDF viewer
 
-rCommander's bundled viewer plugin for `.pdf` files (RC-100-99), on hayro 0.9 (pure Rust,
+rCommander's bundled viewer plugin for `.pdf` files (RC-100-99), on hayro 0.10 (pure Rust,
 MIT OR Apache-2.0). Two views of one document, switched like the viewer's own modes:
 
 - **text** (first) - each page's text after a `Page n` line, a blank line between pages. A PDF

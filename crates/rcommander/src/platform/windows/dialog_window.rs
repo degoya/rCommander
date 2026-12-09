@@ -70,7 +70,8 @@ pub fn release(main: &dyn window::Window) {
     }
 }
 
-/// Moves `dialog` onto the monitors' work areas when its title bar is on none of them.
+/// Moves `dialog` onto the monitors' work areas when its title bar is on none of them, and
+/// shrinks it to the one it lies on when it is larger (RC-120-22).
 fn place(dialog: HWND) {
     let mut frame = RECT {
         left: 0,

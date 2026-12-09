@@ -274,7 +274,8 @@ impl DialogWindow {
             Self::JobError => Size::new(720.0, 260.0),
             Self::Progress => Size::new(720.0, 280.0),
             Self::Question(question) => question.default_size(),
-            Self::Workspaces => Size::new(1000.0, 680.0),
+            // A workspace with one tab a panel fits without scrolling (RC-120-22).
+            Self::Workspaces => Size::new(1100.0, 780.0),
             Self::Tree => Size::new(560.0, 560.0),
             Self::Commands => Size::new(1000.0, 680.0),
             Self::Associations => Size::new(1000.0, 680.0),

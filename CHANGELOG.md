@@ -5,6 +5,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-09
+
+### Changed
+
+- Dependencies before 0.36.0, all semver-compatible (`cargo update`, 10 packages): `jiff` 1.1.1
+  (with `jiff-core`, `jiff-static`), `ml-kem` 0.3.7, `module-lattice` 0.2.6, `rand` 0.10.5,
+  `serde` 1.0.230 (with `serde_core`, `serde_derive`) and `unicode-segmentation` 1.14.0; `ml-kem`
+  is russh's key exchange, verified against the live servers (RC-110-69).
+
+- **SVG viewer on resvg 0.51** (RC-120-17, plugin 0.1.9): `linearRGB` gradients and masks,
+  `pathLength` and `<symbol>` sizes as the specification asks; filters drawn by filtra. The plugin
+  brings its own font resolver (the bundled Lato, no fontdb); the pixel budget asks filtra for the
+  buffers it plans (`filtra::Plan`) and counts a kernel's scratch, an `feImage`'s content in its
+  own canvas. fontdb leaves the lock.
+- **PDF viewer on hayro 0.10** (RC-120-18, plugin 0.1.1): malformed files handled better, no
+  stack overflow on deeply nested colour spaces, functions, patterns and Type 3 glyphs; the
+  device takes the group's isolated and knockout flags.
+
+### Fixed
+
+- **A running connection test shows** (RC-120-20): Test connection in the connection manager
+  turns a circle and writes *Testing the connection...* under the form (`theme::spinner`, a
+  canvas that asks for its own frames) and waits for its answer before it can be
+  pressed again; before, nothing showed until the server answered or its timeouts ran out.
+- **Multi-rename labels no longer cover their fields** (RC-120-21): the label column is as wide
+  as its longest label in the language shown (at least 150), and a label wraps by word; the
+  German ones ran over their fields.
+- **The workspaces window opens large enough** (RC-120-22): 1100 x 780 at its first opening, so
+  a workspace with one tab a panel fits without scrolling; a size it was left at stays. On
+  Windows a dialog window larger than the work area of the monitor it lies on shrinks to it.
+
 ## [0.35.0] - 2026-12-08
 
 ### Added

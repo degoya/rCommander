@@ -1,9 +1,9 @@
-//! The count behind [`crate::budget::expanded`]: every element as often as usvg 0.50 builds
+//! The count behind [`crate::budget::expanded`]: every element as often as usvg 0.51 builds
 //! it, and with it the cubic curves of its arcs (`segments.rs`, RC-100-78). A `<use>` copies
 //! what it references; a shape draws the content of its markers once at the start, once at the
-//! end and once at each vertex between (`src/parser/marker.rs:41-66, 218-264`); a painted shape,
+//! end and once at each vertex between (`src/parser/marker.rs:45-70, 227-273`); a painted shape,
 //! and each glyph run of a text, takes a copy of the content of each pattern it is painted with
-//! (`Paint::to_user_coordinates`, `src/parser/paint_server.rs:1005-1051`). Markers and patterns
+//! (`Paint::to_user_coordinates`, `src/parser/paint_server.rs:1032-1078`). Markers and patterns
 //! inside those, and their `<use>`, count the same way.
 //!
 //! Which markers and patterns apply is [`crate::refs`]' over-count, inherited as usvg inherits
@@ -14,7 +14,7 @@
 //! refused: the count cannot follow it, and refusing is never less than usvg draws.
 //!
 //! A `textPath` makes usvg convert the shape it names once more (`resolve_text_flow_href`,
-//! `src/parser/text.rs:407-426`), or its own `path` (SVG 2, `resolve_text_flow_path`, 389-405):
+//! `src/parser/text.rs:414-433`), or its own `path` (SVG 2, `resolve_text_flow_path`, 396-412):
 //! it counts the curves of either, the largest of every element of the id, since usvg links the
 //! last one (`src/parser/svgtree/parse.rs:119-125`).
 
@@ -29,7 +29,7 @@ use crate::segments::{Shape, shape, text_path};
 const XLINK: &str = "http://www.w3.org/1999/xlink";
 
 /// The shapes usvg turns into paths and may put markers on (`convert_element_impl`,
-/// `src/parser/converter.rs:569-580`).
+/// `src/parser/converter.rs:568-579`).
 const SHAPES: [&str; 7] = [
     "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
 ];
@@ -369,7 +369,7 @@ impl<'a, 'input> Count<'a, 'input> {
     }
 
     /// The patterns whose content `pattern` takes: the first of its `href` chain with element
-    /// children (`find_pattern_with_children`, `src/parser/paint_server.rs:257-276`), every one
+    /// children (`find_pattern_with_children`, `src/parser/paint_server.rs:266-285`), every one
     /// that may be it when an id names several.
     fn owners(&self, pattern: NodeId) -> Vec<NodeId> {
         let mut owners = Vec::new();

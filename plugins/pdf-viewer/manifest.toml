@@ -5,7 +5,7 @@ plugin_type = "viewer"
 api_version = "0.6.0"
 id = "01a1b720-fdd6-75dd-a577-079e819e4742"
 name = "PDF viewer"
-version = "0.1.0"
+version = "0.1.1"
 
 [match]
 extensions = ["pdf"]

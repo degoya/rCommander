@@ -1,18 +1,18 @@
-//! The pixel budgets of the drawing: the canvases resvg 0.50 allocates besides the picture's own,
+//! The pixel budgets of the drawing: the canvases resvg 0.51 allocates besides the picture's own,
 //! summed before anything is drawn, as resvg walks the built tree.
 //!
 //! - **Pattern tiles** (RC-100-77). resvg draws a pattern not tile by tile: each time a path is
 //!   filled or stroked with one, it draws one tile into a canvas of its own, at the scale the
 //!   path is drawn at, and repeats that canvas as a shader (`render_pattern_pixmap`,
-//!   `resvg-0.50.0/src/path.rs:179-208`). A pattern inside a tile is drawn again for every tile
+//!   `resvg-0.51.0/src/path.rs:259-292`). A pattern inside a tile is drawn again for every tile
 //!   canvas. At most [`MAX_PATTERN_PIXELS`] together.
 //! - **Intermediate canvases** (RC-100-78). A group with an opacity below 1, a clip path, a mask,
 //!   a filter or a blend mode is drawn into a canvas the size of its layer bounding box
 //!   (`layers.rs`), nested ones each into their own. On that canvas a clip path takes one more
 //!   canvas, and one more for each clipped group inside it (`src/clip.rs`); a mask one canvas
-//!   and two one-byte masks, counted as one more (`src/mask.rs`); a filter a copy of the source
-//!   where its region is smaller, and each primitive its result and a copy of each input over
-//!   the region (`apply_inner`, `src/filter/mod.rs:357-528`). An embedded SVG is drawn into a
+//!   and two one-byte masks, counted as one more (`src/mask.rs`); a filter the buffers filtra
+//!   plans for its results and a kernel's scratch (`src/filter.rs`, `filtra::Plan`). An
+//!   embedded SVG is drawn into a
 //!   canvas of the one it is drawn on (`render_vector`, `src/image.rs:37-54`). At most
 //!   [`MAX_LAYER_PIXELS`] together: a budget of their own, since a filter over the whole
 //!   picture takes a dozen canvases of its size where a pattern takes one small tile.
@@ -21,6 +21,7 @@
 //! applies to, so the walk visits at most [`MAX_DRAWN_NODES`] nodes.
 
 use resvg::tiny_skia::{IntRect, Transform};
+use resvg::usvg::filtra_types::Primitive;
 use resvg::usvg::{self, Group, ImageKind, Node, Paint};
 
 use crate::budget::MAX_EXPANDED_ELEMENTS;
@@ -34,6 +35,11 @@ pub const MAX_PATTERN_PIXELS: u64 = 1 << 24;
 /// bytes a pixel, the plugin's whole memory (`manifest.toml`). A drop shadow over the whole
 /// largest picture (2048 x 2048) takes some 13 canvases of its size, 55 M pixels.
 pub const MAX_LAYER_PIXELS: u64 = 1 << 26;
+
+/// The canvases a filter kernel takes as its own scratch while it runs, besides the planned
+/// buffers: morphology's copy of its columns and its band of rows, a blur's two planes with their
+/// padding.
+const FILTER_SCRATCH: u64 = 3;
 
 /// The most nodes resvg may draw, masks, clip paths and filter pictures as often as they apply:
 /// four times the element budget.
@@ -149,7 +155,7 @@ impl Walk {
         Ok(())
     }
 
-    /// The children of `parent` (`render_nodes`, `src/render.rs:10-47`).
+    /// The children of `parent` (`render_nodes`, `src/render.rs:12-49`).
     fn nodes(&mut self, parent: &Group, frame: Frame) -> Result<(), Spent> {
         for node in parent.children() {
             self.visit()?;
@@ -183,7 +189,7 @@ impl Walk {
     }
 
     /// A group: drawn in place, or into a canvas of its own with its filters, clip path and mask
-    /// (`render_group`, `render_layer`, `src/render.rs:49-153`).
+    /// (`render_group`, `render_layer`, `src/render.rs:51-180`).
     fn group(&mut self, group: &Group, frame: Frame) -> Result<(), Spent> {
         let transform = frame.transform.pre_concat(group.transform());
         if !group.should_isolate() {
@@ -212,31 +218,30 @@ impl Walk {
         Ok(())
     }
 
-    /// A filter over the canvas of `frame`, and the content of its `feImage` primitives.
+    /// A filter over the canvas of `frame`, and the content of its `feImage` primitives. filtra
+    /// plans the buffers of its results before it draws (`Plan`), as many as are alive at once,
+    /// each as large as the largest image it holds; a kernel adds a scratch of its own while it
+    /// runs (morphology a copy of its columns and a band of rows, a blur its two planes), counted
+    /// as [`FILTER_SCRATCH`] canvases.
     fn filter(&mut self, filter: &usvg::filter::Filter, frame: Frame) -> Result<(), Spent> {
-        let Some((region, transform)) =
-            layers::filter_region(filter, frame.transform, frame.canvas)
-        else {
-            return Ok(());
-        };
-        let pixels = area((region.width(), region.height()));
-        if (region.x(), region.y(), region.width(), region.height())
-            != (0, 0, frame.canvas.0, frame.canvas.1)
-        {
-            // The source cropped to the region.
-            self.layer(pixels)?;
-        }
-        for primitive in filter.primitives() {
-            self.layer(pixels.saturating_mul(1 + layers::inputs(primitive.kind())))?;
-            if let usvg::filter::Kind::Image(image) = primitive.kind()
-                && let Some((transform, max_bbox)) = layers::image(primitive, region, transform)
+        let transform = layers::filter_transform(frame.transform);
+        let plan = filtra::Plan::new(filter, transform, frame.canvas.0, frame.canvas.1);
+        let buffers = u64::try_from(plan.buffer_count())
+            .unwrap_or(u64::MAX)
+            .saturating_mul(plan.buffer_size());
+        self.layer(buffers.saturating_add(area(frame.canvas).saturating_mul(FILTER_SCRATCH)))?;
+        for (node, subregion) in filter.nodes().iter().zip(filter.subregions()) {
+            if let Primitive::Image(root) = &node.primitive
+                && let Some((transform, canvas)) =
+                    layers::image(subregion, filter.region, transform, frame.canvas)
+                && let Some(max_bbox) = IntRect::from_xywh(0, 0, canvas.0, canvas.1)
             {
                 let frame = Frame {
                     transform,
                     max_bbox,
-                    canvas: (region.width(), region.height()),
+                    canvas,
                 };
-                self.nodes(image.root(), frame)?;
+                self.nodes(root, frame)?;
             }
         }
         Ok(())
@@ -253,7 +258,7 @@ impl Walk {
         }
     }
 
-    /// What a clip path fills (`draw_children`, `clip_group`, `src/clip.rs:30-98`): a clipped
+    /// What a clip path fills (`draw_children`, `clip_group`, `src/clip.rs:30-99`): a clipped
     /// group inside it takes one more canvas.
     fn clip_children(&mut self, parent: &Group, frame: Frame) -> Result<(), Spent> {
         for child in parent.children() {
@@ -315,8 +320,8 @@ impl Walk {
         if self.total.patterns > self.limit.patterns {
             return Err(Spent);
         }
-        // resvg 0.50 draws the content at the tile's whole pixels over its size
-        // (`render_pattern_pixmap`, `resvg-0.50.0/src/path.rs:196-198`), not at the scale.
+        // resvg 0.51 draws the content at the tile's whole pixels over its size
+        // (`render_pattern_pixmap`, `resvg-0.51.0/src/path.rs:274-278`), not at the scale.
         let tile = Frame {
             transform: Transform::from_scale(
                 width as f32 / rect.width(),

@@ -2,7 +2,7 @@
 //! glyph with a Unicode value to [`Layout`] at its position. Paths, images, clips and groups are
 //! ignored; hayro still decodes what the content stream names, within the store's limits.
 //!
-//! The interface follows hayro-interpret 0.9's own `examples/extract_html.rs`.
+//! The interface follows hayro-interpret 0.10's own `examples/extract_html.rs`.
 
 use hayro_interpret::font::GlyphRun;
 use hayro_interpret::hayro_cmap::BfString;
@@ -29,7 +29,15 @@ impl Device<'_> for TextDevice {
 
     fn push_clip_path(&mut self, _: &ClipPath) {}
 
-    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'_>>, _: BlendMode) {}
+    fn push_transparency_group(
+        &mut self,
+        _: f32,
+        _: Option<SoftMask<'_>>,
+        _: BlendMode,
+        _: bool,
+        _: bool,
+    ) {
+    }
 
     fn draw_glyph_run(&mut self, glyph_run: &GlyphRun<'_, '_>, props: DrawProps<'_>, _: &DrawMode) {
         for glyph in glyph_run.glyphs() {

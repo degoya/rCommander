@@ -1788,6 +1788,7 @@
   "connections.source.state.failed": "error",
   "connections.test": "&Probar conexión",
   "connections.tested": "La conexión funciona: inició sesión con lo que está guardado.",
+  "connections.testing": "Probando la conexión...",
   "connections.connect": "&Conectar",
   "connections.disconnect": "&Desconectar",
   "connections.session.none": "No hay ninguna sesión abierta.",

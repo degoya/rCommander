@@ -27,7 +27,7 @@ pub use crate::drives::{
 pub use crate::error::{
     CompareError, EngineError, ImportError, MultiRenameError, SessionError, SettingsError,
 };
-pub use crate::event::{EngineEvent, PanelChange, TerminalChange};
+pub use crate::event::{DockColumn, EngineEvent, PanelChange, TerminalChange};
 pub use crate::file_filter::FileFilter;
 pub use crate::flat::{FlatSource, FlatView, MAX_FLAT_ENTRIES};
 pub use crate::hostkeys::{HostKeyAnswer, HostKeyQuestion, HostKeyQuestionKind};

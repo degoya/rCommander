@@ -139,6 +139,9 @@ pub const MENUS: &[Menu] = &[
             Entry("panel.file_filter"),
             Entry("panel.toggle_ignore_list"),
             Entry("panel.toggle_quick_view"),
+            // The columns beside the panels (RC-120-39).
+            Entry("view.toggle_favorites_column"),
+            Entry("view.toggle_preview_column"),
             // The folder trees (RC-100-88).
             Entry("panel.show_tree"),
             Entry("panel.cycle_separate_tree"),

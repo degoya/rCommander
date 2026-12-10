@@ -6,7 +6,8 @@
 //!
 //! The panel the cursor moves in keeps the keys; Tab into the Quick View gives them to the
 //! viewer there (scrolling, modes, search, text size), and Tab back returns them. A text size
-//! set there stays while the cursor moves on (RC-020-12).
+//! set there stays while the cursor moves on (RC-020-12). Docked in the preview column it
+//! follows the active panel instead and takes the keys after Shift+Tab (`dock.rs`, RC-120-39).
 
 use rc_engine::{Entry, PanelId, VfsPath};
 
@@ -17,6 +18,9 @@ use super::{lister::Lister, quick_follow::Running};
 pub struct Quick {
     /// The panel whose cursor it follows; the other one shows it.
     pub source: PanelId,
+    /// Shown in the preview column (RC-120-39), following the active panel, instead of in the
+    /// other panel.
+    pub docked: bool,
     pub shown: QuickShown,
     /// The text size the files are shown at while the cursor moves on; `None` for the
     /// settings' (RC-020-12).
@@ -31,10 +35,19 @@ impl Quick {
     pub fn new(source: PanelId) -> Self {
         Self {
             source,
+            docked: false,
             shown: QuickShown::Nothing,
             text_size: None,
             turn: 0,
             running: None,
+        }
+    }
+
+    /// The preview column's Quick View of `source`, the active panel (RC-120-39).
+    pub fn docked(source: PanelId) -> Self {
+        Self {
+            docked: true,
+            ..Self::new(source)
         }
     }
 

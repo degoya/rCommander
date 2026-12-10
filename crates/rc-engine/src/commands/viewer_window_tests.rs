@@ -1,7 +1,7 @@
 use tempfile::TempDir;
 
 use crate::test_support;
-use crate::{Command, CursorTarget, EngineEvent, PanelId, VfsPath};
+use crate::{Command, CommandClass, CursorTarget, DockColumn, EngineEvent, PanelId, VfsPath};
 
 fn tree() -> TempDir {
     test_support::tree(&[("sub/", ""), ("notes.txt", "hello\n")])
@@ -105,4 +105,41 @@ fn both_read_from_the_keymap_spelling() {
         serde_json::from_str(r#"{"command":"panel.toggle_quick_view","params":{}}"#)
             .expect("quick view");
     assert_eq!(quick, Command::ToggleQuickView { panel: None });
+}
+
+/// RC-120-39: each column's command announces the column and what is asked; the window keeps
+/// which columns show, so the answer is the active panel's.
+#[tokio::test]
+async fn the_column_commands_announce_their_column() {
+    let root = tree();
+    let engine = test_support::headless(root.path()).await;
+    let mut events = engine.subscribe();
+    let shown = engine
+        .dispatch(Command::ToggleFavoritesColumn { shown: Some(true) })
+        .await
+        .expect("announces");
+    assert!(matches!(shown, crate::Outcome::Panel(_)));
+    assert_eq!(
+        events.try_recv().ok(),
+        Some(EngineEvent::DockColumn {
+            column: DockColumn::Favorites,
+            shown: Some(true)
+        })
+    );
+    engine
+        .dispatch(Command::TogglePreviewColumn { shown: None })
+        .await
+        .expect("announces");
+    assert_eq!(
+        events.try_recv().ok(),
+        Some(EngineEvent::DockColumn {
+            column: DockColumn::Preview,
+            shown: None
+        })
+    );
+    let turned: Command =
+        serde_json::from_str(r#"{"command":"view.toggle_preview_column","params":{}}"#)
+            .expect("the keymap's spelling");
+    assert_eq!(turned, Command::TogglePreviewColumn { shown: None });
+    assert_eq!(turned.spec().class, CommandClass::Read);
 }

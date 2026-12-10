@@ -85,6 +85,7 @@ fn list_side<'a>(window: &'a AssocWindow, tokens: &'static Tokens) -> Element<'a
         lines = lines.push(row_view(*at, &window.rules[*at], state, tokens));
     }
     let list = container(scrollable(lines).width(Length::Fill).height(Length::Fill))
+        .padding(1)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| theme::panel(tokens, active));

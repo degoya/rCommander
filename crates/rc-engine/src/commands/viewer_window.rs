@@ -1,13 +1,15 @@
 //! `view.open` (F3) and `panel.toggle_quick_view` (Ctrl+Q): the window's viewer is wanted. The
 //! engine names the file and announces it; reading and drawing are the window's, through
-//! [`Engine::open_for_view`] and the GUI-free model in [`crate::viewer`].
+//! [`Engine::open_for_view`] and the GUI-free model in [`crate::viewer`]. The columns beside the
+//! panels (`view.toggle_favorites_column`, `view.toggle_preview_column`, RC-120-39) are announced
+//! the same way: which show is the window's state.
 
 use rc_vfs::{VfsError, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Engine, EngineError, EngineEvent, Outcome, PanelId, settings::STEP_THROUGH_SELECTION_KEY,
-    viewer::FileWindow,
+    DockColumn, Engine, EngineError, EngineEvent, Outcome, PanelId,
+    settings::STEP_THROUGH_SELECTION_KEY, viewer::FileWindow,
 };
 
 /// Which files N and P step through in a Lister (RC-100-91): the window keeps the list, the
@@ -97,6 +99,15 @@ impl Engine {
             panel: snapshot.panel,
         });
         Outcome::Panel(snapshot)
+    }
+
+    /// `view.toggle_favorites_column` and `view.toggle_preview_column` (RC-120-39): announces
+    /// that a column beside the panels is to be shown (`Some(true)`), hidden (`Some(false)`) or
+    /// turned over (`None`) for the session; which columns show is the window's state, so the
+    /// answer is the active panel's.
+    pub(crate) fn toggle_dock_column(&self, column: DockColumn, shown: Option<bool>) -> Outcome {
+        self.publish(EngineEvent::DockColumn { column, shown });
+        Outcome::Panel(self.snapshot(None))
     }
 
     /// `path` opened for the viewer: its size read, nothing of its contents

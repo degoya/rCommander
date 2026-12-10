@@ -4,9 +4,9 @@
 # libraries are copied beside stand-ins for every script a stage calls, and stand-ins for cargo,
 # rustup, shellcheck, actionlint and gitleaks on PATH record when each compiling stage starts and
 # ends. --full runs the preflight as a lane beside clippy and still writes one summary in the
-# stages' order, with the wall time and the lowest memory seen; the Windows lane runs after the
-# tests by default and beside them with RC_CHECK_WINDOWS=parallel, unless RC_MIN_FREE_MB is not
-# available then; a failure in either lane fails the run and is named while every other stage
+# stages' order, with the wall time and the lowest memory seen; the Windows lane runs beside the
+# tests by default (RC_CHECK_WINDOWS=parallel), unless RC_MIN_FREE_MB is not available then, and
+# after them with RC_CHECK_WINDOWS=serial; a failure in either lane fails the run and is named while every other stage
 # still runs; the fuzz stage is `fuzz.sh --check`; an RC_CHECK_WINDOWS other than serial or
 # parallel is refused; --preflight alone compiles nothing. --stage <name> runs that one stage,
 # its output on the console, the lock only for a compiling one; a skip of it fails, an unknown
@@ -115,7 +115,9 @@ run_status "$CHECK" --full
 expect_status "a --full whose stages all pass passes" 0
 expect_output "and says so" "==> all requested checks passed"
 expect_true "the preflight ran as a lane beside clippy" 'before "$(at start clippy)" "$(at end fmt)"'
-expect_true "the Windows lane ran after the tests by default" '! before "$(at start windows-clippy)" "$(at end tests)"'
+expect_output "by default the Windows lane runs beside the tests" "the windows lane runs beside the tests"
+expect_true "the Windows lane ran beside the tests" \
+    'before "$(at start windows-clippy)" "$(at end tests)" && before "$(at start tests)" "$(at end windows-lib)"'
 expect_true "the fuzz stage only type-checks the targets" 'grep -q "start fuzz --check$" "$CALLS"'
 expect_true "one summary: the preflight's stages first, then the compiling ones in their order" \
     '[[ "$(stages)" == "fmt syntax shellcheck actionlint script-tests gitleaks "* && "$(stages)" == *" sdk-templates "*"$compiled" ]]'
@@ -124,11 +126,9 @@ expect_output "and the lowest memory the run saw" "lowest MemAvailable"
 expect_output "a green --full on a clean tree leaves its stamp" "green stamp for"
 
 rm -f "$CALLS"
-RC_CHECK_WINDOWS=parallel run_status "$CHECK" --full
-expect_status "with RC_CHECK_WINDOWS=parallel it passes too" 0
-expect_output "it says where the Windows lane runs" "the windows lane runs beside the tests"
-expect_true "the Windows lane ran beside the tests" \
-    'before "$(at start windows-clippy)" "$(at end tests)" && before "$(at start tests)" "$(at end windows-lib)"'
+RC_CHECK_WINDOWS=serial run_status "$CHECK" --full
+expect_status "with RC_CHECK_WINDOWS=serial it passes too" 0
+expect_true "the Windows lane ran after the tests" '! before "$(at start windows-clippy)" "$(at end tests)"'
 expect_true "and the summary keeps the stages' order" '[[ "$(stages)" == *"$compiled" ]]'
 
 rm -f "$CALLS"

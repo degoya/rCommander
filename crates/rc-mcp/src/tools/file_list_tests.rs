@@ -5,8 +5,8 @@ use rmcp::{handler::server::wrapper::Parameters, model::CallToolResult};
 use serde_json::Value;
 
 use super::{
-    MaskParams, ModeArg, OpenParams, SelectAction, SelectParams, SetViewParams, ShowHiddenParams,
-    ShowTreeParams, SortKeyArg, SortParams,
+    ColumnParams, MaskParams, ModeArg, OpenParams, SelectAction, SelectParams, SetViewParams,
+    ShowHiddenParams, ShowTreeParams, SortKeyArg, SortParams,
 };
 use crate::test_support::{Fixture, hidden_file};
 use crate::{RcMcpServer, coverage::command_of};
@@ -191,6 +191,35 @@ async fn panel_show_tree_switches_between_the_tree_and_the_files() {
     assert_eq!(files["view"], "files");
 }
 
+/// RC-120-39: the columns' tools announce their column to the window, which keeps what shows,
+/// and answer the active panel's state.
+#[tokio::test]
+async fn the_column_tools_announce_their_column_to_the_window() {
+    let (_root, server, engine) = server().await;
+    let mut events = engine.subscribe();
+    let mut announced = || loop {
+        if let rc_engine::EngineEvent::DockColumn { column, shown } =
+            events.try_recv().expect("an event")
+        {
+            break (column, shown);
+        }
+    };
+    let shown = server
+        .view_favorites_column(Parameters(ColumnParams { shown: Some(true) }))
+        .await
+        .expect("answer");
+    assert!(
+        body(&shown)["panel"].is_string(),
+        "the active panel's state"
+    );
+    assert_eq!(announced(), (rc_engine::DockColumn::Favorites, Some(true)));
+    server
+        .view_preview_column(Parameters(ColumnParams { shown: None }))
+        .await
+        .expect("answer");
+    assert_eq!(announced(), (rc_engine::DockColumn::Preview, None));
+}
+
 /// A directory only: a file would really be handed to the system here.
 #[tokio::test]
 async fn file_open_enters_a_directory() {
@@ -227,6 +256,8 @@ fn file_open_runs_something_and_the_rest_only_reads() {
         "panel_set_view",
         "panel_show_hidden",
         "panel_show_tree",
+        "view_favorites_column",
+        "view_preview_column",
     ] {
         assert_eq!(class(tool), CommandClass::Read, "{tool}");
     }

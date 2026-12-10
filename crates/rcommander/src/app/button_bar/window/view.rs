@@ -206,6 +206,7 @@ fn items_side<'a>(
         lines = lines.push(mouse_area(shown).on_press(win(WinMsg::Select(at))));
     }
     let list = container(scrollable(lines).width(Length::Fill).height(Length::Fill))
+        .padding(1)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| theme::panel(tokens, true));

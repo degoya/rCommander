@@ -154,6 +154,7 @@ fn list_side<'a>(
         lines = lines.push(name_field(window));
     }
     let list = container(scrollable(lines).width(Length::Fill).height(Length::Fill))
+        .padding(1)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| theme::panel(tokens, active));

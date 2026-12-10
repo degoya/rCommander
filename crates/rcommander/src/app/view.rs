@@ -2,7 +2,8 @@
 //! the command line (`cmdline/view.rs`), the function-key bar and the status bar. A panel is its
 //! path bar (`path_bar.rs`), its file list, terminal or folder tree, and its status line
 //! (`file_list.rs`); a separate folder tree stands left of each panel's body or left of both
-//! panels (`tree/view.rs`, RC-100-88).
+//! panels (`tree/view.rs`, RC-100-88), the favorites and preview columns beside both
+//! (`viewer/dock.rs`, RC-120-39).
 //! The panels share their area as the divider between them says (`resize.rs`, RC-010-20). The
 //! button bar stands under the menu bar, the vertical one beside the divider; the drive bar, the
 //! command line and the status bar each show while their setting says so (`button_bar.rs`,
@@ -75,6 +76,9 @@ impl App {
             Some(beside) => row![beside, panels].height(Length::Fill).into(),
             None => panels,
         };
+        // The favorites and preview columns stand beside them, outside their area too
+        // (`viewer/dock.rs`, RC-120-39).
+        let panels = self.with_columns(panels, tokens);
         let shows = self.button_bar.settings;
         let mut bottom = column![].spacing(4);
         if shows.command_line {

@@ -18,8 +18,10 @@ impl App {
     /// cursor goes to the row, and a double-click opens it as Enter does - in this order, as one
     /// job. A double-click on `..` goes up.
     pub(super) fn pointing(&mut self, panel: PanelId, row: usize, open: bool) -> Effect {
-        // The list takes the keyboard from its separate tree (RC-100-88).
+        // The list takes the keyboard from its separate tree (RC-100-88) and from the preview
+        // column (RC-120-39).
         self.tree.focus = false;
+        self.viewers.dock.keys = false;
         let mut commands = Vec::with_capacity(3);
         if panel != self.active {
             commands.push(Command::SwitchActivePanel { panel: Some(panel) });

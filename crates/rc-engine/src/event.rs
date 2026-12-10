@@ -152,6 +152,14 @@ pub enum EngineEvent {
     QuickView {
         panel: PanelId,
     },
+    /// A column beside the panels is to be shown (`Some(true)`), hidden (`Some(false)`) or
+    /// turned over (`None`) for the session (`view.toggle_favorites_column`,
+    /// `view.toggle_preview_column`, RC-120-39). Which columns show is the window's state.
+    DockColumn {
+        column: DockColumn,
+        #[serde(default)]
+        shown: Option<bool>,
+    },
     /// The terminal of a panel is to be laid over both panels, or the two panels shown again
     /// (`terminal.maximize`, Ctrl+A-umlaut, RC-040-05); the panel shows its terminal already.
     /// Which panel is maximized is the window's state.
@@ -306,6 +314,16 @@ pub enum EngineEvent {
     ButtonBarFocus {
         bar: crate::BarPlace,
     },
+}
+
+/// A column the window can show beside the panels (RC-120-39).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DockColumn {
+    /// The drive menu's entries, left of the panels.
+    Favorites,
+    /// Quick View, right of the panels, following the active panel.
+    Preview,
 }
 
 /// What about a panel changed.

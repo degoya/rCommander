@@ -2,6 +2,13 @@
 //! stood when the keyboard opened it (`place.rs`), with the lines its scope lists (`menu.rs`). An
 //! open connection's row shows the plug and "Connected"; its context menu is this card too, with
 //! "Disconnect" under the connection (RC-110-38).
+//!
+//! The same entries stand as the favorites column left of the panels while it is shown
+//! ([`dock`], RC-120-39, from public pull request degoya/rCommander#27 by jheaton141): a card of
+//! its own on the panels' look, without the network actions, without a cursor and without the
+//! detail column; a click shows the entry in the active panel, and the panel's current drive is
+//! marked as its drive button is. The keyboard has these entries in the drive menu (Alt+F1,
+//! Alt+F2), with their context menus.
 
 use iced::{
     Alignment, Element, Length, Padding, Size,
@@ -11,14 +18,14 @@ use iced::{
 use rc_engine::{Drive, DriveGroup, PanelId};
 
 use super::{
-    DriveMenu, DriveMessage, MENU_SCROLL_ID,
-    menu::{MenuLine, lines},
+    DOCK_SCROLL_ID, DriveMenu, DriveMessage, MENU_SCROLL_ID,
+    menu::{MenuLine, Scope, lines},
     network_view,
     place::{self, Anchor},
-    view::{CONNECTED, display_name, kind_symbol, line_text, small},
+    view::{CONNECTED, button_style, display_name, kind_symbol, line_text, small},
 };
 use crate::{
-    app::{App, Message, popup},
+    app::{App, Message, popup, viewer::FAVORITES_WIDTH},
     i18n::t,
     theme::{self, Tokens, fit},
 };
@@ -108,6 +115,61 @@ fn menu_card<'a>(
     .into()
 }
 
+/// The favorites column while it stands (RC-120-39): the drive menu's entries for the active
+/// panel; `None` while it does not.
+pub(in crate::app) fn dock<'a>(
+    app: &'a App,
+    tokens: &'static Tokens,
+) -> Option<Element<'a, Message>> {
+    app.dock_shown()
+        .favorites
+        .then(|| dock_card(app, app.active, tokens))
+}
+
+/// The favorites column's card for `panel`: every entry of the drive menu under the headings of
+/// its groups and folders.
+fn dock_card<'a>(app: &'a App, panel: PanelId, tokens: &'static Tokens) -> Element<'a, Message> {
+    let drives = &app.drive_bar.drives;
+    // The whole list without the network actions; the column draws no cursor.
+    let menu = DriveMenu {
+        panel,
+        cursor: 0,
+        actions: Vec::new(),
+        scope: Scope::All,
+    };
+    let current = app.current_drive(panel).map(|drive| drive.id.as_str());
+    let mut items: Vec<Element<'a, Message>> = lines(drives, &menu)
+        .into_iter()
+        .filter_map(|line| match line {
+            MenuLine::Group(group) => Some(group_header(group, tokens)),
+            MenuLine::Folder(folder) => Some(folder_header(folder, tokens)),
+            MenuLine::Entry { drive, indent, .. } => {
+                let drive = &drives[drive];
+                let open = app.drive_bar.is_open(&drive.id);
+                let shown = current == Some(drive.id.as_str());
+                Some(dock_row(drive, panel, indent, open, shown, tokens))
+            }
+            // The whole list without actions has neither actions nor "Disconnect".
+            MenuLine::Actions | MenuLine::Action(..) | MenuLine::Disconnect { .. } => None,
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(
+            container(small(t!("drives.menu_empty")).color(tokens.text_secondary))
+                .padding([6, 10])
+                .into(),
+        );
+    }
+    let list = scrollable(column(items).padding(popup::PADDING)).id(DOCK_SCROLL_ID);
+    container(list)
+        .padding(1)
+        .width(FAVORITES_WIDTH)
+        .height(Length::Fill)
+        .clip(true)
+        .style(move |_| theme::panel(tokens, false))
+        .into()
+}
+
 fn group_header<'a>(group: DriveGroup, tokens: &'static Tokens) -> Element<'a, Message> {
     let title = match group {
         DriveGroup::Drives => t!("drives.group_drives"),
@@ -129,6 +191,38 @@ fn folder_header<'a>(folder: &[String], tokens: &'static Tokens) -> Element<'a, 
         .into()
 }
 
+/// A drive's line: its symbol and name, and in the menu (`detail`) what it holds or that it is
+/// connected; a server in a folder stands indented under the folder's heading.
+fn entry_line<'a>(
+    drive: &'a Drive,
+    indent: bool,
+    open: bool,
+    detail: bool,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
+    let symbol = if open {
+        CONNECTED
+    } else {
+        kind_symbol(drive.kind)
+    };
+    let mut line = row![
+        fit::line(symbol).width(22),
+        fit::line(display_name(drive)).width(Length::Fill),
+    ];
+    if detail {
+        let info = if open {
+            t!("drives.connected").to_owned()
+        } else {
+            line_text(drive)
+        };
+        line = line.push(fit::line(info).color(tokens.text_secondary));
+    }
+    line.spacing(6)
+        .padding(Padding::from([0, 8]).left(if indent { 8.0 + FOLDER_INDENT } else { 8.0 }))
+        .align_y(Alignment::Center)
+        .into()
+}
+
 fn menu_row<'a>(
     drive: &'a Drive,
     panel: PanelId,
@@ -137,20 +231,7 @@ fn menu_row<'a>(
     open: bool,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let (symbol, info) = if open {
-        (CONNECTED, t!("drives.connected").to_owned())
-    } else {
-        (kind_symbol(drive.kind), line_text(drive))
-    };
-    let line = row![
-        fit::line(symbol).width(22),
-        fit::line(display_name(drive)).width(Length::Fill),
-        fit::line(info).color(tokens.text_secondary),
-    ]
-    .spacing(6)
-    .padding(Padding::from([0, 8]).left(if indent { 8.0 + FOLDER_INDENT } else { 8.0 }))
-    .align_y(Alignment::Center);
-    let face = container(line)
+    let face = container(entry_line(drive, indent, open, true, tokens))
         .height(theme::ROW_HEIGHT)
         .width(Length::Fill)
         .align_y(Alignment::Center)
@@ -165,6 +246,40 @@ fn menu_row<'a>(
         )))
         .interaction(Interaction::Pointer)
         .into()
+}
+
+/// A drive's row in the favorites column: a click shows it in `panel`, the active one; the
+/// panel's current drive (`current`) is marked as its drive button is.
+fn dock_row<'a>(
+    drive: &'a Drive,
+    panel: PanelId,
+    indent: bool,
+    open: bool,
+    current: bool,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
+    let face = container(entry_line(drive, indent, open, false, tokens))
+        .height(theme::ROW_HEIGHT)
+        .width(Length::Fill)
+        .align_y(Alignment::Center)
+        .clip(true)
+        .style(move |_| {
+            if current {
+                button_style(tokens, true)
+            } else {
+                theme::row(tokens, false, true, false)
+            }
+        });
+    // focus-ring: pointer only (the drive menu, Alt+F1 and Alt+F2, has them for the keyboard)
+    mouse_area(face)
+        .on_press(dock_pick(panel, drive))
+        .interaction(Interaction::Pointer)
+        .into()
+}
+
+/// What a click on `drive` in the favorites column sends: the drive shown in `panel`.
+fn dock_pick(panel: PanelId, drive: &Drive) -> Message {
+    Message::Drive(DriveMessage::Pick(panel, drive.id.clone()))
 }
 
 /// "Disconnect" under an open connection in its context menu: its session ends.
@@ -196,3 +311,7 @@ fn disconnect_row<'a>(
         .interaction(Interaction::Pointer)
         .into()
 }
+
+#[cfg(test)]
+#[path = "menu_view_tests.rs"]
+mod tests;

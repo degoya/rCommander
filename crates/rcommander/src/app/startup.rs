@@ -387,6 +387,9 @@ impl App {
         let token_colors = app.token_colors_task();
         // How long Quick View waits for the cursor on a server (RC-110-28).
         let quick_pause = app.quick_pause_task();
+        // Which of the columns beside the panels stand (RC-120-39); the preview column reads
+        // nothing before the first key or click.
+        let columns = app.dock_task();
         // Whether tabs are dragged and the menus show their keys (RC-010-24).
         let tabs = app.tabs_settings_task();
         // How the terminals copy their selection (RC-040-07).
@@ -440,6 +443,7 @@ impl App {
                 text_zoom,
                 token_colors,
                 quick_pause,
+                columns,
                 tabs,
                 terminal_copy,
                 cmdline,

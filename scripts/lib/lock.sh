@@ -33,7 +33,8 @@
 #                   one of the caller's ancestors and the lock is held: a process that merely
 #                   inherited the variable (a daemon the run started, a stale export) takes the
 #                   lock like any other
-#   RC_NO_SCCACHE=1 do not put sccache in front of rustc even where it is installed
+#   RC_NO_SCCACHE=1 do not put sccache in front of rustc even where it is installed or a cargo
+#                   config names it (`build.rustc-wrapper`): exports an empty RUSTC_WRAPPER
 #   SCCACHE_CACHE_SIZE  the cache's ceiling (default 40G), read only by an sccache server this
 #                   run starts; a server already running keeps its size. The size that always
 #                   holds is `[cache.disk] size` in ~/.config/sccache/config (docs/development.md)
@@ -77,8 +78,15 @@ rc_wait_for_memory() {
 # Puts sccache in front of rustc when it is installed, so a worktree's first build is served from
 # the cache instead of compiled again. sccache cannot cache incremental output, so
 # CARGO_INCREMENTAL=0 comes with it. A RUSTC_WRAPPER the caller already set is theirs.
+# RC_NO_SCCACHE=1 exports an empty RUSTC_WRAPPER instead: cargo reads an empty one as "no
+# wrapper", over a `build.rustc-wrapper` in ~/.cargo/config.toml, which unset would still put
+# sccache in front (RC-120-36).
 rc_use_sccache() {
-    [[ "${RC_NO_SCCACHE:-0}" = 1 || -n "${RUSTC_WRAPPER:-}" ]] && return 0
+    [[ -n "${RUSTC_WRAPPER:-}" ]] && return 0
+    if [[ "${RC_NO_SCCACHE:-0}" = 1 ]]; then
+        export RUSTC_WRAPPER=
+        return 0
+    fi
     local sccache
     sccache="$(command -v sccache 2> /dev/null)" || return 0
     export RUSTC_WRAPPER="$sccache"

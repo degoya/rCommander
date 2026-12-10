@@ -1,4 +1,5 @@
-//! A file's contents as the viewer reads them (RC-020-07).
+//! A file's contents as the viewer reads them (RC-020-07), and the columns beside the panels
+//! (RC-120-39).
 
 use super::{CommandClass, CommandSpec};
 
@@ -24,6 +25,16 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         class: CommandClass::Read,
         summary: "Open a file in the window's viewer (Lister): text, binary, hex or image",
     },
+    CommandSpec {
+        id: "view.toggle_favorites_column",
+        class: CommandClass::Read,
+        summary: "Show or hide the column of drives, devices, WSL and servers left of the panels for this session",
+    },
+    CommandSpec {
+        id: "view.toggle_preview_column",
+        class: CommandClass::Read,
+        summary: "Show or hide the Quick View column right of the panels, following the active panel, for this session",
+    },
 ];
 
 /// This group's [`super::Command`] variants, each after its id: `command.rs` gathers the
@@ -48,6 +59,20 @@ macro_rules! commands {
             "panel.toggle_quick_view" => ToggleQuickView {
                 #[serde(default)]
                 panel: Option<PanelId>,
+            },
+            /// The drive menu's entries as a column left of the panels, shown or hidden for the
+            /// session (`shown`; `None` turns it over); announced as
+            /// [`crate::EngineEvent::DockColumn`] (RC-120-39).
+            "view.toggle_favorites_column" => ToggleFavoritesColumn {
+                #[serde(default)]
+                shown: Option<bool>,
+            },
+            /// Quick View docked in a column right of the panels, shown or hidden for the session
+            /// (`shown`; `None` turns it over); announced as [`crate::EngineEvent::DockColumn`]
+            /// (RC-120-39).
+            "view.toggle_preview_column" => TogglePreviewColumn {
+                #[serde(default)]
+                shown: Option<bool>,
             },
         } }
     };

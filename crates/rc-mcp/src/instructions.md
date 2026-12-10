@@ -215,7 +215,9 @@ lists as servers, `connections_set_folder_favourite` which folders are buttons f
 A panel shows its files or one of its terminals: `terminal_open` shows the new terminal in its
 panel, `terminal_show` shows another, `show_files` turns the panel back to its files while the shell
 keeps running. `panel_show_tree` shows the folder tree of a panel's drive in its place, or its files
-again; the panel keeps its folder.
+again; the panel keeps its folder. `view_favorites_column` and `view_preview_column` show or hide
+the window's columns beside the panels for the session - the drive menu's entries and a Quick View
+that follows the active panel; they change what the person sees, not what a tool reads.
 
 `multi_rename_preview` shows what a multi-rename (masks, case, search and replace, counter) would
 do, `multi_rename_apply` carries it out as a job - never with a conflict, never overwriting - and

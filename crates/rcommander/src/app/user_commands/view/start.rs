@@ -62,6 +62,7 @@ pub(super) fn tree_side<'a>(
         ));
     }
     let tree = container(scrollable(lines).width(Length::Fill).height(Length::Fill))
+        .padding(1)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| theme::panel(tokens, active));

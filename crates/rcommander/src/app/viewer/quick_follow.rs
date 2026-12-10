@@ -22,7 +22,7 @@ use std::{
 use iced::{Task, task};
 use rc_db::Db;
 use rc_engine::{
-    Command, Outcome, PanelId, VfsPath,
+    Command, Outcome, PanelId, PanelView, VfsPath,
     settings::{QUICK_VIEW_PAUSE_DEFAULT_MS, QUICK_VIEW_PAUSE_KEY, stored_setting},
 };
 use rc_vfs::BackendId;
@@ -110,10 +110,13 @@ impl App {
         Task::perform(load(db), |pause| wrap(ViewerMessage::QuickPause(pause)))
     }
 
-    /// Ctrl+Q from `panel`: Quick View of its cursor in the other panel, or off again.
+    /// Ctrl+Q from `panel`: Quick View of its cursor in the other panel, or off again - as in
+    /// Total Commander, also while the preview column stands (RC-120-39). A docked Quick View
+    /// makes way for it; closed again, the column follows the cursor once more.
     pub(super) fn toggle_quick(&mut self, panel: PanelId) -> Vec<Effect> {
-        if self.viewers.quick.take().is_some() {
-            return Vec::new();
+        self.viewers.dock.keys = false;
+        if self.viewers.quick.take().is_some_and(|quick| !quick.docked) {
+            return self.dock_start();
         }
         self.viewers.quick = Some(Quick::new(panel));
         self.quick_show()
@@ -122,8 +125,12 @@ impl App {
     /// What Quick View is to show for its panel's cursor; the outer `None` without a Quick
     /// View, the inner one on `..` or in an empty directory.
     fn quick_wanted(&self) -> Option<Option<(VfsPath, bool)>> {
-        let source = self.viewers.quick.as_ref()?.source;
-        let pane = self.pane(source);
+        let quick = self.viewers.quick.as_ref()?;
+        let pane = self.pane(quick.source);
+        // The preview column shows nothing for a panel showing its terminal or its tree.
+        if quick.docked && pane.state.view != PanelView::Files {
+            return Some(None);
+        }
         let entry = if pane.on_parent() {
             None
         } else {

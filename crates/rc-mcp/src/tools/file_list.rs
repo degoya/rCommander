@@ -1,6 +1,6 @@
 //! The file-list tools: a panel's order, its view (full, brief, a column set, the comments),
 //! hidden entries, the selection by mask (Num+, Num-) or extension, and opening an entry as Enter
-//! does.
+//! does; and the columns the window shows beside the panels (RC-120-39).
 
 use rc_engine::{Command, ListMode, SortKey};
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
@@ -114,6 +114,14 @@ pub(crate) struct ShowHiddenParams {
     /// `true` shows hidden and system entries, `false` hides them; omitted, it switches.
     #[serde(default)]
     pub show: Option<bool>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ColumnParams {
+    /// `true` shows the column, `false` hides it; omitted, it switches.
+    #[serde(default)]
+    pub shown: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -279,6 +287,32 @@ impl RcMcpServer {
         self.run(Command::OpenFile {
             panel: params.panel.map(Into::into),
             path: params.path,
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Show or hide the window's favorites column for this session: the drive menu's entries (drives, devices, WSL, servers) left of the panels; omitted shown switches. Purely visual: drives_list reads the same entries, and a window too narrow for the panels beside it leaves the column out. The setting panels.favorites_column is the column at the next start. Answers the active panel's state."
+    )]
+    pub(crate) async fn view_favorites_column(
+        &self,
+        Parameters(params): Parameters<ColumnParams>,
+    ) -> ToolResult {
+        self.run(Command::ToggleFavoritesColumn {
+            shown: params.shown,
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Show or hide the window's preview column for this session: Quick View right of the panels, following the active panel's cursor; omitted shown switches. Purely visual: files_read_text and files_read_hex read what it shows, and a window too narrow for the panels beside it leaves the column out. The setting panels.preview_column is the column at the next start. Answers the active panel's state."
+    )]
+    pub(crate) async fn view_preview_column(
+        &self,
+        Parameters(params): Parameters<ColumnParams>,
+    ) -> ToolResult {
+        self.run(Command::TogglePreviewColumn {
+            shown: params.shown,
         })
         .await
     }

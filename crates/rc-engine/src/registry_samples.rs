@@ -371,6 +371,9 @@ pub(super) fn one_of_each() -> Vec<Command> {
         Command::ShowTerminal {
             terminal: TermId(1),
         },
+        // The columns beside the panels (RC-120-39).
+        Command::ToggleFavoritesColumn { shown: Some(true) },
+        Command::TogglePreviewColumn { shown: None },
     ]
     .into_iter()
     .chain(super::samples_more::more())

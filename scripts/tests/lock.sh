@@ -6,6 +6,8 @@
 # get the lock gives up with 199, one that cannot get the memory with 198; and RC_LOCK_HELD is
 # trusted only from an ancestor that holds the lock - a stale `1`, a live PID that is no
 # ancestor, or an ancestor while the lock is free all take the lock like any other run.
+# RC_NO_SCCACHE=1 exports an empty RUSTC_WRAPPER, so a `build.rustc-wrapper` in a cargo config
+# cannot put sccache back in front of rustc (RC-120-36).
 #
 # bash and flock (util-linux); a second or two, most of it the two one-second waits. check.sh
 # --preflight runs it.
@@ -36,7 +38,7 @@ if ! command -v flock > /dev/null 2>&1; then
     exit 0
 fi
 
-unset RC_LOCK_HELD RC_NO_LOCK
+unset RC_LOCK_HELD RC_NO_LOCK RUSTC_WRAPPER
 export RC_LOCK_FILE="$SCRATCH/build.lock" RC_MIN_FREE_MB=0 RC_NO_SCCACHE=1 RC_LOCK_WAIT=2
 LOCKED="$SCRATCH/locked.sh"
 cat > "$LOCKED" <<EOF
@@ -46,6 +48,7 @@ source "$ROOT/scripts/lib/lock.sh"
 rc_take_lock "\$@"
 if flock -n "\$RC_LOCK_FILE" true; then echo "lock: free"; else echo "lock: held"; fi
 echo "args: \$# [\${1:-}]"
+bash -c 'echo "wrapper: [\${RUSTC_WRAPPER-unset}]"'
 case "\${1:-}" in
     chain) "\$0" inner ;;
     fail) exit 7 ;;
@@ -58,6 +61,9 @@ run_status "$LOCKED" "a b" c
 expect_status "a locked script runs" 0
 expect_output "it runs under the lock" "lock: held"
 expect_output "its arguments survive the re-exec" "args: 2 [a b]"
+expect_output "RC_NO_SCCACHE=1 exports an empty RUSTC_WRAPPER" "wrapper: []"
+RUSTC_WRAPPER=/bin/true run_status "$LOCKED"
+expect_output "a RUSTC_WRAPPER the caller set is theirs" "wrapper: [/bin/true]"
 run_status "$LOCKED" fail
 expect_status "its exit code comes back" 7
 run_status "$LOCKED" chain

@@ -31,7 +31,7 @@ use super::{
     ViewerMessage, copy,
     find::{BarKind, FindOption},
     lister::{Lister, Shown, Zoom},
-    quick::{DirSummary, QuickShown},
+    quick::{DirSummary, Quick, QuickShown},
     spans::{self, SpanHighlighter},
     tree_view, wrap,
 };
@@ -85,14 +85,42 @@ impl App {
         side: PanelId,
         tokens: &'static Tokens,
     ) -> Option<Element<'_, Message>> {
-        let quick = self.viewers.quick.as_ref().filter(|q| q.target() == side)?;
-        Some(match &quick.shown {
-            QuickShown::File(lister) => container(lister_view(lister, tokens, false))
-                .padding(4)
-                .into(),
-            QuickShown::Dir { path, summary } => dir_view(path, summary.as_ref(), tokens),
-            QuickShown::Nothing => center(line(t!("viewer.quick_nothing"))).into(),
-        })
+        let quick = self
+            .viewers
+            .quick
+            .as_ref()
+            .filter(|q| !q.docked && q.target() == side)?;
+        Some(quick_content(quick, tokens))
+    }
+
+    /// The preview column's body (RC-120-39): the docked Quick View once it follows the cursor;
+    /// before that, and while Ctrl+Q's Quick View shows in a panel, what the column waits for.
+    pub(crate) fn quick_dock_body(&self, tokens: &'static Tokens) -> Element<'_, Message> {
+        let note = match self.viewers.quick.as_ref() {
+            Some(quick) if quick.docked && quick.turn > 0 => {
+                return quick_content(quick, tokens);
+            }
+            Some(quick) if !quick.docked => t!("viewer.dock_in_panel"),
+            _ => t!("viewer.dock_waiting"),
+        };
+        center(fit::prose(note).color(tokens.text_secondary))
+            .padding(16)
+            .into()
+    }
+}
+
+fn quick_content<'a>(quick: &'a Quick, tokens: &'static Tokens) -> Element<'a, Message> {
+    let nothing = if quick.docked {
+        t!("viewer.dock_nothing")
+    } else {
+        t!("viewer.quick_nothing")
+    };
+    match &quick.shown {
+        QuickShown::File(lister) => container(lister_view(lister, tokens, false))
+            .padding(4)
+            .into(),
+        QuickShown::Dir { path, summary } => dir_view(path, summary.as_ref(), tokens),
+        QuickShown::Nothing => center(line(nothing)).into(),
     }
 }
 

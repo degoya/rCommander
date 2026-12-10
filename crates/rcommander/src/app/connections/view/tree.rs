@@ -57,6 +57,7 @@ pub(super) fn side<'a>(
                 .width(Length::Fill)
                 .height(Length::Fill),
         )
+        .padding(1)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| theme::panel(tokens, active));

@@ -231,6 +231,8 @@ impl App {
     /// A click in tree `id`: a separate tree takes the keyboard and its panel becomes active; a
     /// click in the tree in a panel's place gives the keyboard back to it.
     fn tree_clicked(&mut self, id: TreeId) -> Vec<Effect> {
+        // Either way the preview column gives the keyboard back (RC-120-39).
+        self.viewers.dock.keys = false;
         let TreeId::Separate(panel) = id else {
             if matches!(id, TreeId::Panel(_)) {
                 self.tree.focus = false;

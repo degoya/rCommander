@@ -12,6 +12,11 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.38.0
+
+- Two optional columns beside the panels: your drives, devices, WSL and servers as a list on the left, and Quick View docked on the right, following the active panel. Show them in Settings or the View menu.
+- Dialog windows sized to their content no longer show a scroll bar that went away when the window was a pixel larger, and the lists in the connection manager, workspaces and other windows keep a closed frame.
+
 ## 0.37.0
 
 - Dialog windows open as large as their content needs, so forms no longer show scroll bars where the screen has room; lists inside them scroll.

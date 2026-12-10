@@ -138,6 +138,7 @@ fn saved_list<'a>(dialog: &'a FileFilterDialog, tokens: &'static Tokens) -> Elem
         lines = lines.push(shown);
     }
     let list = container(scrollable(lines).width(Length::Fill).height(Length::Fill))
+        .padding(1)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| theme::panel(tokens, true));

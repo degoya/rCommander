@@ -130,6 +130,7 @@ fn shelves<'a>(
         lines = lines.push(mouse_area(line).on_press(map(PickerMsg::Shelf(*shelf))));
     }
     let boxed = container(scrollable(lines).width(Length::Fill).height(Length::Fill))
+        .padding(1)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| theme::panel(tokens, active));

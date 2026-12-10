@@ -160,11 +160,9 @@ impl App {
 
     /// Whether the wheel is heard: the keys are on, Ctrl is held and a viewer shows a file.
     pub(in crate::app) fn wheel_sizes_text(&self) -> bool {
-        let quick_file = self
-            .viewers
-            .quick
-            .as_ref()
-            .is_some_and(|quick| matches!(quick.shown, QuickShown::File(_)));
+        let quick_file = self.viewers.quick.as_ref().is_some_and(|quick| {
+            matches!(quick.shown, QuickShown::File(_)) && (!quick.docked || self.viewers.dock.keys)
+        });
         self.viewers.text_zoom.enabled
             && self.modifiers_held().ctrl
             && (quick_file || !self.viewers.open.is_empty())
@@ -261,7 +259,8 @@ impl App {
     }
 
     /// The viewer the wheel in `window` sizes: a Lister's own window, else the Lister over the
-    /// main window, else Quick View while its panel is the active one.
+    /// main window, else Quick View while it has the keys - its panel the active one, or the
+    /// preview column after Shift+Tab (RC-120-39).
     fn wheel_target(&self, window: window::Id) -> Option<u64> {
         if let Some(DialogWindow::Lister(id)) = self.dialog_windows.kind_of(window) {
             return Some(id);
@@ -271,7 +270,7 @@ impl App {
         }
         let quick = self.viewers.quick.as_ref()?;
         match &quick.shown {
-            QuickShown::File(lister) if quick.target() == self.active => Some(lister.id),
+            QuickShown::File(lister) if self.quick_has_keys(quick) => Some(lister.id),
             _ => None,
         }
     }

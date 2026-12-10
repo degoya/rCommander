@@ -6,15 +6,18 @@
 //! entries: no file operation from a tree in this stage (the job file's "out of scope" list).
 //!
 //! Alt+F10 (`tree_dialog`) opens the tree dialog, Shift+Tab (`tree_focus`) moves the keyboard
-//! between the file list and its separate tree, as in Total Commander; both are window keys of
-//! the keymap.
+//! between the file list and its separate tree, as in Total Commander - and on to the preview
+//! column while it shows a file (RC-120-39); both are window keys of the keymap.
 
 use std::time::Instant;
 
 use rc_engine::{Chord, Command, PanelView, tree::SeparateTree};
 
 use super::{Change, DirTree, TreeCall, TreeId, model::Step};
-use crate::app::{App, Effect};
+use crate::app::{
+    App, Effect,
+    viewer::{KeysAt, next_keys},
+};
 
 /// The window key of the tree dialog (Alt+F10).
 pub const DIALOG_KEY: &str = "tree_dialog";
@@ -176,13 +179,23 @@ impl App {
         }
     }
 
-    /// Shift+Tab: the keyboard between the active panel's list and its separate tree, while it
-    /// has one and shows no terminal.
+    /// Shift+Tab: the keyboard from the active panel's list to its separate tree, while it has
+    /// one and shows no terminal, on to the preview column while it shows a file (RC-120-39),
+    /// and back to the list.
     fn toggle_tree_focus(&mut self) {
         let active = self.active;
         let beside = self.tree.mode != SeparateTree::Off
             && self.tree.separate[active.index()].is_some()
             && self.pane(active).state.view != PanelView::Terminal;
-        self.tree.focus = beside && !self.tree.focus;
+        let at = if self.viewers.dock.keys {
+            KeysAt::Preview
+        } else if self.tree.focus {
+            KeysAt::Tree
+        } else {
+            KeysAt::List
+        };
+        let next = next_keys(at, beside, self.dock_takes_keys());
+        self.tree.focus = next == KeysAt::Tree;
+        self.viewers.dock.keys = next == KeysAt::Preview;
     }
 }

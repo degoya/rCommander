@@ -5,6 +5,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-10
+
+### Added
+
+- **Favorites and preview columns beside the panels** (RC-120-39, from public PR #27 by
+  jheaton141): the drive menu's entries as a column left of the panels (a click shows the entry
+  in the active panel, its current drive marked) and Quick View docked in a column right of them,
+  following the active panel's cursor. Settings `panels.favorites_column` and
+  `panels.preview_column` (off, Settings, Lists) say which stand at the start;
+  `view.toggle_favorites_column` and `view.toggle_preview_column` (View menu, palette; MCP
+  `view_favorites_column`, `view_preview_column`, with an optional `shown`) show or hide one for
+  the session. The preview column reads nothing before the first key or click, shows nothing for
+  a terminal or tree panel, and makes way for Ctrl+Q, which stays Quick View in the other panel
+  as in Total Commander. Shift+Tab gives it Quick View's keys while it shows a file (after the
+  separate tree); Escape, Tab or a click give them back. A window too narrow for the panels' least
+  width hides the preview column first, then the favorites column.
+
+### Changed
+
+- **`check.sh --full` runs the Windows lane beside the tests by default** (RC-120-36): measured
+  after a change in `rc-engine`, 288 s instead of 536 s, with at least 27 GiB free; below
+  `RC_MIN_FREE_MB` it still waits for the tests, and `RC_CHECK_WINDOWS=serial` keeps the old order.
+- `scripts/testlist.sh --since` is a test on Windows only, as `--smoke` (RC-110-89, owner
+  2026-12-10): a release's test list leaves out the acceptance boxes of Linux and macOS and says
+  how many.
+- Semver-compatible updates before 0.38.0 (`cargo update`): ahash 0.8.17, cpufeatures 0.3.2,
+  serial2 0.2.40, siphasher 1.0.5.
+- CI: `taiki-e/install-action` 2.90.16 in the tests cache, `ci.yml`, `fuzz.yml` and `release.yml`
+  (public PR #28, Dependabot).
+- Live servers: the SFTP container on `alpine` 3.25.0 (public PR #29, Dependabot).
+- `p521` 0.14.1 (`cargo update`), for RUSTSEC-2026-0662. 0.37.0 was not affected: it already
+  resolves `ecdsa` 0.17.1, which the advisory names as the fix on `p521` 0.14.0; the audit flags
+  the `p521` version alone. Every CI run's `cargo deny` was red from it.
+- `scripts/testlist.sh --smoke` is a test on Windows only (RC-110-89, owner 2026-12-10): the smoke
+  list leaves out the acceptance boxes of Linux and macOS, and `--apply` never ticks one under an
+  area's smoke tick. The 21 such boxes the Windows smoke after 0.31.0 had ticked are open again.
+
+### Fixed
+
+- Dialog windows fitted to their content (Copy, New folder, ...) no longer show a scroll bar for
+  the fraction of a pixel the system rounds away: the height is rounded up to whole screen pixels
+  and any shortfall grows the window; at a Windows text size above 100 % such a window is no
+  longer that much too tall. The lists of the connection manager, workspaces, associations,
+  button bars, own commands, start menu, file filter and symbol picker keep their rows inside the
+  frame's border instead of drawing over it (RC-120-43).
+- `RC_NO_SCCACHE=1` switches sccache off even where `~/.cargo/config.toml` sets
+  `build.rustc-wrapper` (RC-120-36): `scripts/lib/lock.sh` exports an empty `RUSTC_WRAPPER`,
+  which cargo reads as no wrapper.
+
 ## [0.37.0] - 2026-12-09
 
 ### Added

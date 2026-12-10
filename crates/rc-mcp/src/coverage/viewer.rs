@@ -13,4 +13,12 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         "view.open",
         Coverage::Omitted("purely visual; files_read_text and files_read_hex read what it shows"),
     ),
+    (
+        "view.toggle_favorites_column",
+        Coverage::Covered("view_favorites_column"),
+    ),
+    (
+        "view.toggle_preview_column",
+        Coverage::Covered("view_preview_column"),
+    ),
 ];

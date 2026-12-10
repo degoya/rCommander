@@ -1,7 +1,9 @@
 //! The folder trees (RC-100-88): the separate tree beside the panels and its width on the
 //! Appearance page, as Total Commander's `SeparateTree` and `SeparateTreeWidth`, and when a panel
 //! follows a tree's cursor on the Folders page, as its "Tree: Press ENTER to open Dir in other
-//! window". None is protected: `panel.cycle_separate_tree` writes the first.
+//! window". None is protected: `panel.cycle_separate_tree` writes the first. Beside them the
+//! columns of RC-120-39: the drive menu's entries left of the panels and Quick View right of
+//! them, each shown at the start while its switch is on.
 
 use super::{Choice, SettingKind, SettingPage, SettingSpec};
 
@@ -9,6 +11,11 @@ use super::{Choice, SettingKind, SettingPage, SettingSpec};
 pub const SEPARATE_TREE_KEY: &str = "panels.separate_tree";
 /// The separate tree's width, in pixels at the default list font size; one for both trees.
 pub const TREE_WIDTH_KEY: &str = "panels.tree_width";
+/// Whether the drive menu's entries stand as a column left of the panels at the start.
+pub const FAVORITES_COLUMN_KEY: &str = "panels.favorites_column";
+/// Whether Quick View stands in a column right of the panels at the start, following the active
+/// panel.
+pub const PREVIEW_COLUMN_KEY: &str = "panels.preview_column";
 /// Whether a panel shows the folder under a tree's cursor only after Enter, not after a pause.
 pub const TREE_OPEN_ON_ENTER_KEY: &str = "tree.open_on_enter";
 
@@ -63,6 +70,28 @@ pub(super) const OPEN_ON_ENTER: SettingSpec = SettingSpec {
     kind: SettingKind::Bool { default: false },
     label: "setting.tree.open_on_enter",
     help: "setting.tree.open_on_enter.help",
+    protected: false,
+    restart: false,
+};
+
+/// Off by default: the panels fill the window as before.
+pub(super) const FAVORITES_COLUMN: SettingSpec = SettingSpec {
+    key: FAVORITES_COLUMN_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.panels.favorites_column",
+    help: "setting.panels.favorites_column.help",
+    protected: false,
+    restart: false,
+};
+
+/// Off by default; Ctrl+Q keeps showing Quick View in the other panel either way.
+pub(super) const PREVIEW_COLUMN: SettingSpec = SettingSpec {
+    key: PREVIEW_COLUMN_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.panels.preview_column",
+    help: "setting.panels.preview_column.help",
     protected: false,
     restart: false,
 };

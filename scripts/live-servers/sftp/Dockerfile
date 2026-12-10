@@ -3,7 +3,7 @@
 # sudo rule are dummy values for a container bound to 127.0.0.1 only. Every container makes its
 # own host keys when it starts the first time (entrypoint.sh): a container made again on the same
 # port presents another key, which is what the changed-key test needs.
-FROM alpine:3.22.2@sha256:4b7ce07002c69e8f3d704a9c5d6fd3053be500b7f1c69fc0d80990c2ad8dd412
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 RUN apk add --no-cache openssh-server openssh-sftp-server sudo vim htop \
     && adduser -D -s /bin/sh tester \

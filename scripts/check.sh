@@ -38,10 +38,11 @@
 #                                  # way, so the local gate and the CI run one command (RC-120-37)
 #
 # --full runs the preflight as a lane beside `clippy` and the tests (it needs neither the lock
-# nor much CPU), and with RC_CHECK_WINDOWS=parallel the Windows lane beside `tests` as well
-# (RC-120-36): it has a target directory of its own, but the memory of a second build. The lane
-# starts only while RC_MIN_FREE_MB (scripts/lib/lock.sh) is available, else it runs after the
-# tests as with the default, RC_CHECK_WINDOWS=serial. One summary either way, in the stages'
+# nor much CPU), and the Windows lane beside `tests` as well (RC-120-36, the default
+# RC_CHECK_WINDOWS=parallel: 288 s against 536 s serial, 27 GiB still free at the lowest): it has a
+# target directory of its own, but the memory of a second build. The lane starts only while
+# RC_MIN_FREE_MB (scripts/lib/lock.sh) is available, else it runs after the tests, as it always
+# does with RC_CHECK_WINDOWS=serial. One summary either way, in the stages'
 # order, with the wall time and the lowest MemAvailable the run saw (scripts/lib/stages.sh).
 #
 # A green --full on a clean tree leaves a stamp, HEAD's commit in `$(git rev-parse --git-path
@@ -99,7 +100,7 @@ stage_phase() {
 }
 phase=""
 [[ -z "$only_stage" ]] || phase="$(stage_phase "$only_stage")"
-WINDOWS_LANE="${RC_CHECK_WINDOWS:-serial}"
+WINDOWS_LANE="${RC_CHECK_WINDOWS:-parallel}"
 case "$WINDOWS_LANE" in
     serial | parallel) ;;
     *) echo "RC_CHECK_WINDOWS must be serial or parallel, not '$WINDOWS_LANE'" >&2; exit 2 ;;

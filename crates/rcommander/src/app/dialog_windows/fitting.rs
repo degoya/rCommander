@@ -15,7 +15,7 @@ use crate::{
     theme::{self, form_area::FormPart},
 };
 
-/// Less than this between two heights is no difference (a sensor's rounding).
+/// Less than this between two heights of the content is no growth (a sensor's rounding).
 const SLACK: f32 = 0.5;
 
 /// What a window's form area reported since the window opened.
@@ -50,8 +50,9 @@ impl FormFit {
             return None;
         }
         self.fitted = true;
+        // Any fraction missing shows a scroll bar (RC-120-43).
         let missing = content - viewport;
-        (missing > SLACK).then_some(missing)
+        (missing > 0.0).then_some(missing)
     }
 }
 
@@ -77,21 +78,38 @@ impl App {
 }
 
 /// Window `id` as high as `content` and the body's padding, its width as it is, kept on the
-/// screen. The content is measured in the interface's units; the window is sized without the
-/// text scale, so it is multiplied in (as `subscription.rs` does for the window's place).
+/// screen.
 pub(super) fn fit_height(id: window::Id, content: f32) -> Task<Message> {
-    let height = (content + 2.0 * theme::layout::DIALOG_PADDING) * theme::access::text_scale();
-    window::size(id)
-        .then(move |size| window::resize(id, iced::Size::new(size.width, height)))
-        .chain(platform::dialog_window::keep_on_screen(id))
+    resize_height(id, move |_| content + 2.0 * theme::layout::DIALOG_PADDING)
 }
 
 /// Window `id` `missing` interface units higher, its width as it is, kept on the screen.
 fn grow_height(id: window::Id, missing: f32) -> Task<Message> {
-    let more = missing * theme::access::text_scale();
-    window::size(id)
-        .then(move |size| window::resize(id, iced::Size::new(size.width, size.height + more)))
+    resize_height(id, move |now| now + missing)
+}
+
+/// Window `id` as high as `height` of its height now, its width as it is, kept on the screen.
+/// iced sizes a window in the interface's units - the screen's scale and the text scale both
+/// in them -, and the system rounds the size to the nearest pixel: the height is rounded up to
+/// a whole pixel, or the fraction lost scrolls the content (RC-120-43).
+fn resize_height(
+    id: window::Id,
+    height: impl Fn(f32) -> f32 + Copy + Send + 'static,
+) -> Task<Message> {
+    let text = theme::access::text_scale();
+    window::scale_factor(id)
+        .then(move |screen| {
+            window::size(id).then(move |size| {
+                let height = whole_pixels(height(size.height), screen * text);
+                window::resize(id, iced::Size::new(size.width, height))
+            })
+        })
         .chain(platform::dialog_window::keep_on_screen(id))
+}
+
+/// `height` rounded up to whole pixels at `scale` pixels per unit.
+fn whole_pixels(height: f32, scale: f32) -> f32 {
+    (height * scale).ceil() / scale
 }
 
 #[cfg(test)]

@@ -23,12 +23,15 @@
 //!   plugin may see, coloured in process by the bundled viewers' crates (RC-110-07);
 //!   `cert.rs` - a certificate or key file as its report and tree, put into words by
 //!   `cert_words.rs` (RC-110-08).
+//! - `dock.rs` - the columns beside the panels: the drive menu's entries and Quick View docked,
+//!   following the active panel (RC-120-39).
 
 mod cert;
 mod cert_words;
 mod code_lexer;
 mod copy;
 mod credentials;
+mod dock;
 pub(in crate::app) mod document;
 mod draw;
 mod exif;
@@ -65,6 +68,7 @@ use rc_engine::{
 };
 
 use self::{
+    dock::{Columns, Dock},
     document::DocumentMessage,
     find::FindOption,
     keys::ListerKey,
@@ -79,6 +83,7 @@ use self::{
     walk::Walk,
 };
 pub(super) use self::{
+    dock::{FAVORITES_WIDTH, KeysAt, next_keys},
     draw::{editor_style, read_only},
     text_size::wheel_events,
 };
@@ -97,6 +102,8 @@ pub struct Viewers {
     pub token_colors: TokenColors,
     /// `viewer.quick_view_pause_ms` (RC-110-28).
     pub quick_pause: QuickPause,
+    /// The columns beside the panels (RC-120-39).
+    pub dock: Dock,
     /// The viewer plugins, loaded when first needed (RC-100-13).
     plugins: Plugins,
     /// The files N and P step through, by Lister; a Lister not here steps through the panel's.
@@ -167,6 +174,10 @@ pub enum ViewerMessage {
     QuickRested(u64),
     /// `viewer.quick_view_pause_ms` read.
     QuickPause(QuickPause),
+    /// `panels.favorites_column` and `panels.preview_column` read (RC-120-39).
+    Dock(Columns),
+    /// The row of the panels and their columns measured: its width.
+    DockWidth(f32),
     Preview(u64, PreviewMessage),
     TextSize(TextSizeMsg),
     /// A plugin document's answers and inputs (RC-100-10).
@@ -186,11 +197,18 @@ impl App {
     /// for a viewer, the keys while Lister is open or Quick View has them, and the cursor
     /// moves Quick View follows. `None` for a message the viewer leaves alone.
     pub(super) fn viewer_intercept(&mut self, message: &Message) -> Option<Vec<Effect>> {
+        // The preview column starts following at the first key or click (RC-120-39).
+        if matches!(message, Message::Key(_) | Message::Press) {
+            self.dock_arm();
+        }
         match message {
             Message::Engine(EngineEvent::ViewFile { panel, path, files }) => {
                 Some(self.open_lister(*panel, path.clone(), *files))
             }
             Message::Engine(EngineEvent::QuickView { panel }) => Some(self.toggle_quick(*panel)),
+            Message::Engine(EngineEvent::DockColumn { column, shown }) => {
+                Some(self.toggle_column(*column, *shown))
+            }
             Message::Engine(EngineEvent::SettingChanged { key }) if text_size::concerns(key) => {
                 Some(vec![Effect::Task(self.text_zoom_task())])
             }
@@ -202,6 +220,9 @@ impl App {
             Message::Engine(EngineEvent::SettingChanged { key }) if quick_follow::concerns(key) => {
                 Some(vec![Effect::Task(self.quick_pause_task())])
             }
+            Message::Engine(EngineEvent::SettingChanged { key }) if dock::concerns(key) => {
+                Some(vec![Effect::Task(self.dock_task())])
+            }
             Message::Engine(EngineEvent::SettingChanged { key }) if plugin::concerns(key) => {
                 // Loaded again for the next file; documents open keep their sessions.
                 self.viewers.plugins = Plugins::default();
@@ -211,6 +232,15 @@ impl App {
                 // Installed, switched, rolled back or resumed (RC-100-09): the same.
                 self.viewers.plugins = Plugins::default();
                 None
+            }
+            Message::Engine(event @ EngineEvent::ActivePanel { panel })
+                if self
+                    .viewers
+                    .quick
+                    .as_ref()
+                    .is_some_and(|q| q.docked && q.source != *panel) =>
+            {
+                Some(self.dock_follows_panel(event))
             }
             Message::Engine(event @ EngineEvent::Panel { panel, .. })
                 if self
@@ -277,6 +307,8 @@ impl App {
                 self.viewers.quick_pause = *pause;
                 return Vec::new();
             }
+            ViewerMessage::Dock(wanted) => return self.dock_read(*wanted),
+            ViewerMessage::DockWidth(width) => return self.dock_measured(*width),
             ViewerMessage::Plugin(id, opened) => return self.on_plugin(*id, opened.clone()),
             ViewerMessage::Preview(id, _) | ViewerMessage::Document(id, _) => *id,
             ViewerMessage::Summary(path, summary) => {
@@ -346,6 +378,8 @@ impl App {
             ViewerMessage::Summary(..)
             | ViewerMessage::QuickRested(_)
             | ViewerMessage::QuickPause(_)
+            | ViewerMessage::Dock(_)
+            | ViewerMessage::DockWidth(_)
             | ViewerMessage::TextSize(_)
             | ViewerMessage::TokenColors(_)
             | ViewerMessage::Plugin(..) => Vec::new(),
@@ -409,17 +443,25 @@ impl App {
         effects
     }
 
-    /// A key while the Quick View panel is the active one: the viewer's keys scroll and switch
-    /// it; Escape, N, P and every other key stay the panels'.
+    /// A key while the Quick View panel is the active one, or the preview column has the
+    /// keyboard: the viewer's keys scroll and switch it; Escape, N, P and every other key stay
+    /// the panels' - Escape in the column gives the keyboard back.
     fn quick_key(&mut self, chord: &Chord) -> Option<Vec<Effect>> {
         let quick = self.viewers.quick.as_ref()?;
+        let docked = quick.docked;
         let QuickShown::File(lister) = &quick.shown else {
+            // A docked Quick View without a file gives the keyboard back to the list.
+            self.viewers.dock.keys &= !docked;
             return None;
         };
-        if quick.target() != self.active || self.prompt.is_some() {
+        if !self.quick_has_keys(quick) || self.prompt.is_some() {
             return None;
         }
         let key = keys::action(chord)?;
+        if docked && key == ListerKey::Close {
+            let id = lister.id;
+            return Some(self.dock_escape(id));
+        }
         // With the text size keys off, Ctrl+NumAdd and Ctrl+NumSubtract are the panel's again;
         // Ctrl+A and Ctrl+C are, unless a preview selects.
         let given_back = (key.sizes_text() && !self.viewers.text_zoom.enabled)

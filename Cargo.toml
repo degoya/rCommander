@@ -175,10 +175,10 @@ winsafe = { version = "0.0.29", default-features = false, features = ["kernel"] 
 # interfaces (`IContextMenu2/3`, `IShellFolder`), which windows-sys has as raw vtables only;
 # plain Win32 calls stay on windows-sys. The version already in the lock through russh's pageant
 # and trash, no second copy (owner, 2026-10-18).
-windows = "0.62.2"
+windows = "0.101.0"
 # `AttachConsole` for `rcommander backup` (rcommander, Windows only); the version already in the
 # tree through the toolchain crates.
-windows-sys = "0.61"
+windows-sys = "0.101"
 # The subject, issuer and validity of an FTPS certificate a person decides about (rc-remote,
 # RC-070-02); the version rcgen already brings into the tree, no features.
 x509-parser = { version = "0.18", default-features = false }

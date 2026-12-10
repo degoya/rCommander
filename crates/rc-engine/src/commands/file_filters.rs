@@ -15,6 +15,7 @@ use crate::{
     Engine, EngineError, EngineEvent, Outcome, PanelChange, PanelId, TabsError,
     file_filter::{FILTER_PER_TAB_KEY, FileFilter},
     ignore_list::IGNORE_ENABLED_KEY,
+    text::same_name,
 };
 
 /// The setting the saved filters are kept under.
@@ -64,10 +65,6 @@ fn filter_mask(mask: &str) -> Result<String, EngineError> {
         }
         .into()),
     }
-}
-
-fn same_name(a: &str, b: &str) -> bool {
-    a.to_lowercase() == b.to_lowercase()
 }
 
 /// The stored filters as far as they can be trusted: valid names and masks, no name twice, at

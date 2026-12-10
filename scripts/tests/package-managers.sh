@@ -124,12 +124,12 @@ expect "the bucket's README adds the bucket" \
     "$(grep '^scoop bucket add' "$out/scoop/README.md")"
 
 # A fork and a local fixture.
-sums_for 1.6.1-rc.1 > "$SCRATCH/rc-sums"
-run_status render 1.6.1-rc.1 "$SCRATCH/rc-sums" "$SCRATCH/fork" --repository someone/rCommander \
+sums_for 1.6.1-beta.1 > "$SCRATCH/beta-sums"
+run_status render 1.6.1-beta.1 "$SCRATCH/beta-sums" "$SCRATCH/fork" --repository someone/rCommander \
     --base-url "file:///tmp/fixture/"
 expect_status "a pre-release version, another repository and a base URL" 0
 expect "the archives come from the base URL, without its trailing slash" \
-    '      url "file:///tmp/fixture/rcommander-1.6.1-rc.1-linux-x64.tar.gz"' \
+    '      url "file:///tmp/fixture/rcommander-1.6.1-beta.1-linux-x64.tar.gz"' \
     "$(grep 'linux-x64' "$SCRATCH/fork/homebrew/Formula/rcommander.rb")"
 expect "the fork's bucket" "True" \
     "$(field "$SCRATCH/fork/scoop/bucket/rcommander.json" '"someone/scoop-rcommander" in m["##"]')"

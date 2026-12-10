@@ -87,6 +87,8 @@ fn a_windows_time_reads_back() {
         file_time(ticks),
         Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
     );
+    // Before 1970 an update knows no time, though the archive's listing shows one.
+    assert_eq!(file_time(116_444_736_000_000_000 - 10_000_000), None);
 }
 
 /// The checked update is the default, as Total Commander's `VerifyZIP=1`.

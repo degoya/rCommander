@@ -20,7 +20,7 @@ use rc_engine::{
     start_key_name,
 };
 
-use super::{Action, Entry, workspaces::interned};
+use super::{Action, Entry, sort_by_label, workspaces::interned};
 use crate::{app::user_commands::known, i18n::t, platform::menu_bar::BarItem};
 
 /// The commands whose palette rows a list makes.
@@ -157,7 +157,7 @@ pub fn add_rows(entries: &mut Vec<Entry>, commands: &[UserCommand], items: &[Sta
             current: false,
         });
     }
-    entries.sort_by_key(|entry| entry.label.to_lowercase());
+    sort_by_label(entries);
 }
 
 /// The entries the menu `menu` ends with: for the Start menu its entries with their submenus and

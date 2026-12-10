@@ -23,6 +23,29 @@ fn a_short_text_stays_as_it_is() {
     );
 }
 
+/// RC-120-28: a text that fits comes back as the very slice it was, measured once per cluster
+/// and never against the ellipsis - no list of clusters or widths is made for it.
+#[test]
+fn a_text_that_fits_is_borrowed_and_measured_once() {
+    let text = "e\u{301}xample.txt";
+    let calls = std::cell::Cell::new(0);
+    let counted = |part: &str| {
+        assert_ne!(part, ELLIPSIS, "a text that fits is never cut");
+        calls.set(calls.get() + 1);
+        monospace(part)
+    };
+    for shown in [
+        middle_ellipsis_by(text, 200.0, counted),
+        end_ellipsis_by(text, 200.0, counted),
+    ] {
+        assert!(
+            matches!(shown, Cow::Borrowed(borrowed) if std::ptr::eq(borrowed, text)),
+            "{shown}"
+        );
+    }
+    assert_eq!(calls.get(), 2 * clusters(text).len());
+}
+
 #[test]
 fn the_start_and_the_end_stay() {
     let path = r"C:\Users\someone\Music\--- incoming ---\Melanie C\03-melanie_c-what_if.mp3";
@@ -89,6 +112,9 @@ fn joining_characters_stay_with_their_base() {
     assert_eq!(clusters("x\u{FE0F}\u{1F44D}\u{1F3FD}").len(), 2);
     assert_eq!(clusters("\u{e4}\u{6587}").len(), 2);
     assert!(clusters("").is_empty());
+    // A joining character at the start begins a cluster; one after a joiner joins it.
+    assert_eq!(clusters("\u{301}a"), vec![(0, 2), (2, 3)]);
+    assert_eq!(clusters("\u{200D}ab"), vec![(0, 4), (4, 5)]);
 }
 
 #[test]

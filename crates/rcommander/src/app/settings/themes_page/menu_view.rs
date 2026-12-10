@@ -1,12 +1,12 @@
-//! Drawing the context menu of a theme's row (RC-110-09, `menu.rs`): the file list's card
-//! (`app/context_menu/view.rs`) over the Themes tab's scrolled area - a check mark before an
+//! Drawing the context menu of a theme's row (RC-110-09, `menu.rs`): every drawn menu's card
+//! (`app/popup.rs`) over the Themes tab's scrolled area - a check mark before an
 //! environment the theme is used for already, an entry that cannot run greyed out -, on a layer
 //! that closes it at a click or a scroll beside it.
 
 use iced::{
     Alignment, Element, Length,
     mouse::Interaction,
-    widget::{column, container, mouse_area, pin, row, stack, text},
+    widget::{column, mouse_area, pin, row, stack, text},
 };
 
 use super::{
@@ -15,12 +15,9 @@ use super::{
     page_message,
 };
 use crate::{
-    app::{
-        Message,
-        context_menu::{MENU_PADDING, MENU_WIDTH},
-    },
+    app::{Message, popup},
     theme::{
-        self, TEXT_SIZE, Tokens,
+        TEXT_SIZE, Tokens,
         ellipsis::middle_ellipsis,
         fit::line,
         icon::{self, Icon},
@@ -30,7 +27,7 @@ use crate::{
 /// The room of the check mark before a label.
 const MARK_WIDTH: f32 = 16.0;
 /// The space a label has: the card less its padding, the mark and the spacing.
-const LABEL_WIDTH: f32 = MENU_WIDTH - 2.0 * MENU_PADDING - 2.0 * 10.0 - MARK_WIDTH - 6.0;
+const LABEL_WIDTH: f32 = popup::WIDTH - 2.0 * popup::PADDING - 2.0 * 10.0 - MARK_WIDTH - 6.0;
 
 fn menu_message(message: MenuMsg) -> Message {
     page_message(ThemesMsg::Menu(message))
@@ -52,19 +49,14 @@ pub(in crate::app::settings) fn with_menu<'a>(
     };
     let entries = menu
         .items
+        .entries
         .iter()
         .enumerate()
-        .map(|(index, item)| entry(item, index, index == menu.cursor, tokens));
-    let card = container(column(entries).padding(MENU_PADDING))
-        .width(MENU_WIDTH)
-        .style(move |_| theme::dialog(tokens));
+        .map(|(index, item)| entry(item, index, index == menu.items.cursor, tokens));
+    let card = popup::card(column(entries), popup::WIDTH, tokens);
     let close = menu_message(MenuMsg::Close);
-    let scrolled = close.clone();
-    // focus-ring: pointer only (the layer that closes the menu)
-    let layer = mouse_area(pin(card).x(at.x).y(at.y))
-        .on_press(close.clone())
-        .on_right_press(close)
-        .on_scroll(move |_| scrolled.clone());
+    let layer =
+        popup::layer(pin(card).x(at.x).y(at.y), close.clone()).on_scroll(move |_| close.clone());
     stack![area, layer].into()
 }
 
@@ -86,7 +78,7 @@ fn entry<'a>(
     if !item.enabled {
         name = name.color(tokens.text_secondary);
     }
-    let face = container(
+    let face = popup::face(
         row![
             text(mark)
                 .font(icon::FONT)
@@ -97,11 +89,9 @@ fn entry<'a>(
         .spacing(6)
         .padding([0, 10])
         .align_y(Alignment::Center),
-    )
-    .height(theme::ROW_HEIGHT)
-    .width(Length::Fill)
-    .align_y(Alignment::Center)
-    .style(move |_| theme::row(tokens, cursor && item.enabled, true, false));
+        cursor && item.enabled,
+        tokens,
+    );
     // focus-ring: pointer only (an entry of the menu, worked by the menu's own keys)
     let mut area = mouse_area(face)
         .on_enter(menu_message(MenuMsg::Hover(index)))

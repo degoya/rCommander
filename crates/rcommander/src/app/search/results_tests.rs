@@ -7,15 +7,8 @@ fn hit(n: usize) -> SearchHit {
     SearchHit {
         path: VfsPath::local(format!("/data/{name}")),
         entry: Entry {
-            name,
-            kind: EntryKind::File,
             size: 1,
-            modified: None,
-            created: None,
-            accessed: None,
-            attributes: rc_vfs::Attributes::default(),
-            hidden: false,
-            owner: None,
+            ..Entry::new(name, EntryKind::File)
         },
     }
 }

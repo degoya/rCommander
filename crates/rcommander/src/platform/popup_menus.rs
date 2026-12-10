@@ -49,15 +49,6 @@ pub fn supported(build: Option<u32>) -> bool {
     build.is_some_and(|build| build >= FIRST_BUILD)
 }
 
-/// The build number from the registry's `CurrentBuildNumber` text.
-#[cfg_attr(
-    not(windows),
-    allow(dead_code, reason = "read by the Win32 half and the tests")
-)]
-pub fn build_number(text: &str) -> Option<u32> {
-    text.trim().parse().ok()
-}
-
 /// Draws the popup menus dark or light as `dark` says; on the thread of the main window `id`.
 #[cfg(windows)]
 pub fn follow(id: window::Id, dark: bool) -> Task<()> {

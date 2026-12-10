@@ -20,6 +20,10 @@
 # integration branch. Anywhere else it is a notice - the coordinator writes the pages after the
 # merge (scripts/regen.sh), never a job's branch (RC-110-33).
 
+# rc_wiki_dir, the wiki's checkout, is lib/common.sh's; sourced here for the generators.
+# shellcheck source=common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
 # shellcheck disable=SC2034  # read by the scripts that source this file
 RC_GENERATORS=(
     "licenses|scripts/licenses.sh||--offline --check|"
@@ -67,16 +71,4 @@ rc_wiki_generator() {
         return 0
     fi
     return "$status"
-}
-
-# The wiki's checkout for checkout $1: RC_WIKI, else rcommander.wiki beside the main checkout
-# (found from a worktree too), as keyboard-reference.sh and settings-reference.sh find it.
-rc_wiki_dir() {
-    local common
-    if [[ -n "${RC_WIKI:-}" ]]; then
-        printf '%s\n' "$RC_WIKI"
-        return 0
-    fi
-    common="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || echo "$1/.git")"
-    printf '%s\n' "$(dirname "$(dirname "$common")")/rcommander.wiki"
 }

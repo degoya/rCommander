@@ -127,3 +127,35 @@ async fn the_person_s_import_keeps_a_share() {
     let statuses = hotlist(&engine, &[entry(1, SHARE, Some(SHARE))]).await;
     assert_eq!(statuses, [TcRowStatus::New]);
 }
+
+/// RC-120-24: an entry whose folder or other panel's folder the hotlist cannot store (over
+/// `hotlist.add`'s 8 KiB) is skipped as an invalid path, never written; the rest is taken.
+#[tokio::test]
+async fn an_entry_too_long_for_the_hotlist_is_skipped() {
+    let (root, engine) = test_support::engine_with_db(&[("work/", "")]).await;
+    let work = root.path().join("work").display().to_string();
+    let long = format!(r"C:\{}", "\u{4e2d}".repeat(3000));
+    let items = [
+        entry(1, &long, None),
+        entry(2, &work, Some(&long)),
+        entry(3, &work, None),
+    ];
+    let invalid = TcRowStatus::Skipped {
+        reason: "invalid_path".to_owned(),
+    };
+    assert_eq!(
+        hotlist(&engine, &items).await,
+        [invalid.clone(), invalid, TcRowStatus::New]
+    );
+    let written = engine
+        .import_tc_hotlist(&items, None, false)
+        .await
+        .expect("imported");
+    assert_eq!(written[2].status, TcRowStatus::Created);
+    let stored = engine.db().expect("db").hotlist().await.expect("read");
+    assert_eq!(
+        stored.iter().filter(|item| !item.is_folder()).count(),
+        1,
+        "only the short entry"
+    );
+}

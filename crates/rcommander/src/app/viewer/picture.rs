@@ -17,12 +17,11 @@ use rc_engine::viewer::ImageFormat;
 
 /// The largest image file read for the image view.
 pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
-/// The most pixels a picture may have: 256 Mi, 768 MiB decoded as RGB.
-pub const MAX_PIXELS: u64 = 256 * 1024 * 1024;
+/// The most pixels a picture may have (256 Mi, 768 MiB decoded as RGB) and its longest side: the
+/// limits a viewer plugin's raster is held to as well.
+pub use rc_plugin_host::{MAX_PIXELS, MAX_SIDE};
 /// The most pixels the view shows of a picture by default, in millions: 128 MiB as RGBA.
 pub const DEFAULT_SHOWN_MEGAPIXELS: u64 = 32;
-/// The longest side a picture may have.
-pub const MAX_SIDE: u32 = 32 * 1024;
 
 /// The error codes of this module, which the catalogue holds as `error.<code>`.
 #[cfg(test)]

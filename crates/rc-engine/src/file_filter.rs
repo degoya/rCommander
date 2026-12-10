@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use rc_vfs::Entry;
 use serde::{Deserialize, Serialize};
 
-use crate::{EngineError, extension, mask::Mask, recover::LockOrRecover as _};
+use crate::{EngineError, extension, mask::Mask, recover::LockOrRecover as _, text::own_name};
 
 /// The setting that names the programs' extensions.
 pub const PROGRAMS_KEY: &str = "filters.programs";
@@ -132,11 +132,6 @@ impl FileMatcher {
             Self::Mask(mask) => mask.matches(own_name(&entry.name), false),
         }
     }
-}
-
-/// The last part of a name that may carry folders (a flat view's `sub\file.txt`).
-fn own_name(name: &str) -> &str {
-    name.rsplit(['\\', '/']).next().unwrap_or(name)
 }
 
 /// Whether `entry` is a program: its extension is one of `extensions` (lower case), or - with

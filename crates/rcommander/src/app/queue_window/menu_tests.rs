@@ -1,6 +1,6 @@
 use rc_engine::{Chord, JobState, QueueList, Reorder};
 
-use super::{MenuAction, MenuKey, QueueMenu};
+use super::{MenuAction, MenuKey, QueueMenu, open, take};
 use crate::app::queue_window::{
     QueueWindow,
     selection::tests::{at_once, entry},
@@ -8,7 +8,7 @@ use crate::app::queue_window::{
 
 fn key(menu: &mut QueueMenu, keys: &str) -> MenuKey {
     let chord: Chord = keys.parse().expect("a chord");
-    menu.key(&chord)
+    super::key(menu, &chord)
 }
 
 fn lists() -> Vec<QueueList> {
@@ -23,7 +23,10 @@ fn lists() -> Vec<QueueList> {
 }
 
 fn labels(menu: &QueueMenu) -> Vec<&str> {
-    menu.items.iter().map(|item| item.label.as_str()).collect()
+    menu.entries
+        .iter()
+        .map(|item| item.label.as_str())
+        .collect()
 }
 
 #[test]
@@ -34,7 +37,7 @@ fn the_menu_offers_every_action_and_dims_what_does_not_apply() {
         lists: lists(),
         ..QueueWindow::default()
     };
-    let menu = QueueMenu::new(&window);
+    let menu = open(&window);
     assert_eq!(
         labels(&menu),
         [
@@ -50,7 +53,7 @@ fn the_menu_offers_every_action_and_dims_what_does_not_apply() {
             "Clear all lists",
         ]
     );
-    let enabled: Vec<bool> = menu.items.iter().map(|item| item.enabled).collect();
+    let enabled: Vec<bool> = menu.entries.iter().map(|item| item.enabled).collect();
     assert_eq!(
         enabled,
         [
@@ -59,7 +62,32 @@ fn the_menu_offers_every_action_and_dims_what_does_not_apply() {
         "a running job does not move within its lane"
     );
     assert_eq!(menu.cursor, 4, "on the first entry that applies");
-    assert_eq!(menu.take(0), MenuKey::Stay, "a dimmed entry does nothing");
+    assert_eq!(take(&menu, 0), MenuKey::Stay, "a dimmed entry does nothing");
+}
+
+/// The arrows wrap round the menu's end, past the dimmed entries (RC-120-30).
+#[test]
+fn the_arrows_wrap_past_dimmed_entries() {
+    let window = QueueWindow {
+        entries: vec![entry(1, JobState::Running, None)],
+        selected: Some(1),
+        lists: lists(),
+        ..QueueWindow::default()
+    };
+    let mut menu = open(&window);
+    assert_eq!(menu.cursor, 4);
+    assert_eq!(key(&mut menu, "ArrowUp"), MenuKey::Stay);
+    assert_eq!(
+        menu.cursor, 9,
+        "Up on the first that applies goes to the last"
+    );
+    assert_eq!(key(&mut menu, "ArrowDown"), MenuKey::Stay);
+    assert_eq!(
+        menu.cursor, 4,
+        "Down on the last goes past the dimmed moves"
+    );
+    key(&mut menu, "Home");
+    assert_eq!(menu.cursor, 4);
 }
 
 #[test]
@@ -73,10 +101,11 @@ fn the_keys_walk_past_dimmed_entries_and_take_one() {
         lists: lists(),
         ..QueueWindow::default()
     };
-    let mut menu = QueueMenu::new(&window);
+    let mut menu = open(&window);
     assert_eq!(menu.cursor, 0, "a waiting job moves");
     assert_eq!(key(&mut menu, "ArrowUp"), MenuKey::Stay);
-    assert_eq!(menu.cursor, 0);
+    assert_eq!(menu.cursor, 9, "round the end");
+    key(&mut menu, "Home");
     key(&mut menu, "End");
     assert_eq!(
         key(&mut menu, "Enter"),
@@ -91,9 +120,9 @@ fn the_keys_walk_past_dimmed_entries_and_take_one() {
     assert_eq!(key(&mut menu, "Escape"), MenuKey::Close);
     assert_eq!(key(&mut menu, "Shift+F10"), MenuKey::Close);
 
-    let empty = QueueMenu::new(&QueueWindow::default());
+    let empty = open(&QueueWindow::default());
     let enabled: Vec<&str> = empty
-        .items
+        .entries
         .iter()
         .filter(|item| item.enabled)
         .map(|item| item.label.as_str())
@@ -113,9 +142,9 @@ fn a_job_run_at_once_is_not_moved_into_a_list() {
         lists: lists(),
         ..QueueWindow::default()
     };
-    let menu = QueueMenu::new(&window);
+    let menu = open(&window);
     let enabled = |label: &str| {
-        menu.items
+        menu.entries
             .iter()
             .find(|item| item.label == label)
             .map(|item| item.enabled)

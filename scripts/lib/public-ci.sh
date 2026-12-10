@@ -26,6 +26,9 @@
 #   RC_PUBLIC_CI_CLOCK    tests only: a file whose number is the clock both limits are read on, in
 #                         place of bash's SECONDS; the tests' stand-in gh moves it
 
+# shellcheck source=common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
 PUBLIC_DIR="${RC_PUBLIC_DIR:-$HOME/projects/rCommander-public}"
 PUBLIC_REPO="${RC_PUBLIC_REPO:-degoya/rCommander}"
 PUBLIC_CI_TIMEOUT="${RC_PUBLIC_CI_TIMEOUT:-900}"
@@ -115,7 +118,7 @@ rc_public_tree() {
 
 # The file the greens are recorded in, for checkout $1.
 rc_verified_ci_file() {
-    printf '%s/rc-verified-ci\n' "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"
+    printf '%s/rc-verified-ci\n' "$(rc_git_common_dir "$1")"
 }
 
 # Whether runner image $3 has a recorded green for the exported tree $2 (rc_public_tree) of

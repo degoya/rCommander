@@ -8,7 +8,8 @@
 //! pause of the editor on colours seen before, takes the look made then ([`look`]). Only looks
 //! chosen, asked for ([`tokens_of`], a connection's panels, `connections.rs`, RC-100-51) or
 //! edited are built - the editor asks for one per pause, never per key
-//! (`app/settings/themes_page/editor.rs`).
+//! (`app/settings/themes_page/editor.rs`); its looks are not kept with the others, only its last
+//! ([`preview_look`], RC-120-28).
 //!
 //! While the editor is open its theme is the preview: [`tokens`](super::tokens) draws its mode
 //! with it, the main window included; Cancel takes it away and the chosen look is back. The
@@ -65,11 +66,19 @@ pub fn build(theme: &Theme, system: Color) -> Tokens {
     tokens
 }
 
+/// A look with the theme and the accent it was made of.
+type Made = (Theme, Color, &'static Tokens);
+
 /// Every look made in this run, with the theme and the accent it was made of.
-static MADE: Mutex<Vec<(Theme, Color, &'static Tokens)>> = Mutex::new(Vec::new());
+static MADE: Mutex<Vec<Made>> = Mutex::new(Vec::new());
+
+/// The editor's last preview look, kept out of [`MADE`] (RC-120-28): a pause on new colours
+/// does not make the list every look is searched in grow.
+static PREVIEWED: Mutex<Option<Made>> = Mutex::new(None);
 
 /// The look of `theme` with the system's accent: the one made before for them, or a new one kept
-/// for the rest of the run.
+/// for the rest of the run - the editor's last preview, when it is of them (a theme saved and
+/// chosen after editing).
 pub fn look(theme: &Theme) -> &'static Tokens {
     let system = super::system_accent()[usize::from(theme.dark)];
     let mut made = MADE.lock_or_recover("themes.made");
@@ -79,9 +88,47 @@ pub fn look(theme: &Theme) -> &'static Tokens {
     {
         return tokens;
     }
-    let tokens: &'static Tokens = Box::leak(Box::new(build(theme, system)));
+    let tokens: &'static Tokens = match previewed(theme, system) {
+        Some(tokens) => tokens,
+        None => Box::leak(Box::new(build(theme, system))),
+    };
     made.push((theme.clone(), system, tokens));
     tokens
+}
+
+/// The look of `theme` for the editor's preview and swatches: one made before for it, else a
+/// new one that is not kept with the others - only as the last preview, so the preview and the
+/// swatches of one pause share it.
+pub fn preview_look(theme: &Theme) -> &'static Tokens {
+    let system = super::system_accent()[usize::from(theme.dark)];
+    let made = MADE
+        .lock_or_recover("themes.made")
+        .iter()
+        .find(|(was, accent, _)| was == theme && *accent == system)
+        .map(|(.., tokens)| *tokens);
+    if let Some(tokens) = made.or_else(|| previewed(theme, system)) {
+        return tokens;
+    }
+    let tokens: &'static Tokens = Box::leak(Box::new(build(theme, system)));
+    *PREVIEWED.lock_or_recover("themes.previewed") = Some((theme.clone(), system, tokens));
+    tokens
+}
+
+/// The last preview's look when it is of `theme` with `system`.
+fn previewed(theme: &Theme, system: Color) -> Option<&'static Tokens> {
+    PREVIEWED
+        .lock_or_recover("themes.previewed")
+        .as_ref()
+        .filter(|(was, accent, _)| was == theme && *accent == system)
+        .map(|(.., tokens)| *tokens)
+}
+
+/// Whether `tokens` is one of the looks kept for the run.
+#[cfg(test)]
+pub(crate) fn is_made(tokens: &Tokens) -> bool {
+    MADE.lock_or_recover("themes.made")
+        .iter()
+        .any(|(.., made)| std::ptr::eq(*made, tokens))
 }
 
 /// What the window draws with: the themes it knows, the looks chosen for both modes, and the
@@ -155,7 +202,7 @@ pub fn preview_owner() -> u64 {
 
 /// The theme the editor `owner` edits, as the preview of its mode from now on.
 pub fn set_preview(owner: u64, theme: &Theme) {
-    let preview = look(theme);
+    let preview = preview_look(theme);
     let mut previews = PREVIEW.write_or_recover("themes.preview");
     // A theme is of one mode: an editor's preview of the other ends.
     for slot in previews.iter_mut() {

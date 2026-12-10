@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use rc_vfs::EntryKind;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::{
     OpsError,
@@ -61,18 +61,13 @@ impl Runner {
         dest: &Path,
         expected: &blake3::Hash,
     ) -> Result<(), Step> {
-        let mut reader = self.dst.open_read(dest).await?;
+        let reader = self.dst.open_read(dest).await?;
         let mut buffer = vec![0_u8; self.buffer_size];
         let mut hasher = blake3::Hasher::new();
-        loop {
-            self.checkpoint().await?;
-            let read = self.job.control.or_cancel(reader.read(&mut buffer)).await?;
-            let count = read.map_err(|error| OpsError::from_io(error, dest))?;
-            if count == 0 {
-                break;
-            }
-            hasher.update(&buffer[..count]);
-        }
+        self.read_all(reader, dest, &mut buffer, |_, chunk| {
+            hasher.update(chunk);
+        })
+        .await?;
         if hasher.finalize() == *expected {
             Ok(())
         } else {
@@ -80,6 +75,26 @@ impl Runner {
                 path: dest.to_path_buf(),
             }
             .into())
+        }
+    }
+
+    /// Reads `reader` to its end, a buffer at a time, with a checkpoint before every read; each
+    /// chunk goes to `sink`. A failure to read names `path`.
+    pub(crate) async fn read_all<R: AsyncRead + Unpin>(
+        &mut self,
+        mut reader: R,
+        path: &Path,
+        buffer: &mut [u8],
+        mut sink: impl FnMut(&mut Self, &[u8]),
+    ) -> Result<(), Step> {
+        loop {
+            self.checkpoint().await?;
+            let read = self.job.control.or_cancel(reader.read(buffer)).await?;
+            let count = read.map_err(|error| OpsError::from_io(error, path))?;
+            if count == 0 {
+                return Ok(());
+            }
+            sink(self, &buffer[..count]);
         }
     }
 }

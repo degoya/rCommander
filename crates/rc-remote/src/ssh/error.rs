@@ -30,7 +30,7 @@ pub const SSH_PROTOCOL: &str = "ssh_protocol";
 /// The setup was cancelled.
 pub const CANCELLED: &str = "cancelled";
 /// A secret was needed and the vault is locked.
-pub const VAULT_LOCKED: &str = "vault_locked";
+const VAULT_LOCKED: &str = "vault_locked";
 
 /// Why the host-key gate refused a key.
 #[derive(Debug, Clone, PartialEq, Eq)]

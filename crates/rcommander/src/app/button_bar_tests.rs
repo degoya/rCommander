@@ -279,6 +279,28 @@ async fn the_bars_menu_sets_the_look_and_hides_the_bar() {
     harness.press("Shift+F10").await;
     let menu = harness.app.button_bar.context.clone().expect("open");
     assert_eq!((menu.place, menu.button), (BarPlace::Vertical, Some(0)));
+    // The arrows wrap at the menu's end (RC-120-30).
+    let cursor = |harness: &Harness| {
+        harness
+            .app
+            .button_bar
+            .context
+            .as_ref()
+            .map(|menu| menu.cursor)
+    };
+    let last = menu.items(&harness.app.button_bar.settings).len() - 1;
+    harness.press("ArrowUp").await;
+    assert_eq!(
+        cursor(&harness),
+        Some(last),
+        "Up on the first goes to the last"
+    );
+    harness.press("ArrowDown").await;
+    assert_eq!(
+        cursor(&harness),
+        Some(0),
+        "Down on the last goes to the first"
+    );
     harness.press("End").await;
     harness.press("Enter").await;
     assert!(harness.app.button_bar.focus.is_none(), "the bar went");

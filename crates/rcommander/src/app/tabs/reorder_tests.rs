@@ -211,7 +211,12 @@ async fn the_tab_menu_shows_the_keymaps_keys() {
     harness.send(menu.clone()).await;
     let keys = |harness: &Harness| -> Vec<Option<String>> {
         let popup = harness.app.tabs.popup.as_ref().expect("the menu");
-        popup.rows.iter().map(|row| row.key.clone()).collect()
+        popup
+            .rows
+            .entries
+            .iter()
+            .map(|row| row.key.clone())
+            .collect()
     };
     assert_eq!(
         keys(&harness),
@@ -242,12 +247,12 @@ async fn ctrl_up_in_the_list_of_tabs_moves_the_tab() {
     let mut harness = three_tabs(root.path()).await;
     harness.press("Ctrl+Shift+A").await;
     let popup = harness.app.tabs.popup.as_ref().expect("the list");
-    assert_eq!(popup.cursor, 2, "on the shown tab");
+    assert_eq!(popup.rows.cursor, 2, "on the shown tab");
     harness.press("Ctrl+ArrowUp").await;
     assert_eq!(titles(&harness)[1..], ["b", "a"]);
     let popup = harness.app.tabs.popup.as_ref().expect("still open");
-    assert_eq!(popup.cursor, 1);
-    assert_eq!(popup.rows[1].label, "b");
+    assert_eq!(popup.rows.cursor, 1);
+    assert_eq!(popup.rows.entries[1].label, "b");
     assert!(matches!(
         popup.clone().key(&"Enter".parse().expect("chord")),
         PopupKey::Take(_)

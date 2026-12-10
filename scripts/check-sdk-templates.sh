@@ -24,6 +24,12 @@
 #     tagged (`v<release>`), it may not be older than that one (`api_first_release`).
 #   - The SDK workflow sdk/ci/plugin.yml pins `RCOMMANDER_VERSION` to the workspace version too.
 #
+# And a template keeps its own copy of the contract's shapes (RC-120-29): a plugin made from it
+# builds without the bundled plugins' crate `rc-plugin-kit`, so no template names that crate, and
+# every enum, struct and trait of a template's src/types.rs that crates/rc-plugin-kit/src/types.rs
+# has too carries no variant, field or method the crate's lacks - a template mirrors a subset of
+# the same world, never a shape of its own.
+#
 # A template folder no world names is refused too: `plugin new --type` would offer a scaffold
 # for a world the contract does not have. Whether the template *compiles* is the scaffold test's
 # question (crates/rcommander/src/plugin_cli/scaffold_tests.rs for the packaging, a wasm32 build
@@ -39,6 +45,7 @@ ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 WIT="$ROOT/crates/rc-plugin-api/wit/rcommander.wit"
 TEMPLATES="$ROOT/sdk/templates"
 SCAFFOLD="$ROOT/crates/rcommander/src/plugin_cli/scaffold.rs"
+KIT_TYPES="$ROOT/crates/rc-plugin-kit/src/types.rs"
 
 findings=0
 finding() { echo "!! $1" >&2; findings=$((findings + 1)); }
@@ -72,6 +79,35 @@ released() { git -C "$ROOT" rev-parse -q --verify "refs/tags/v$1" > /dev/null 2>
 # The value of `key = "..."` in TOML file $2, the first one.
 toml_value() { sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" "$2" 2> /dev/null | head -n 1; }
 
+# The members of item $2 (`enum Output`, `struct Failure`, `trait Source`) in the Rust file $1, one
+# per line: a variant, a field, a method's signature without its body; comments and attributes
+# left out.
+rust_members() {
+    awk -v head="pub $2 {" '
+        $0 == head { inside = 1; next }
+        inside && /^}/ { exit }
+        inside && /^    [^ \/#}]/ {
+            line = $0
+            sub(/^    /, "", line)
+            sub(/ \{$/, "", line)
+            sub(/[,;]$/, "", line)
+            print line
+        }' "$1"
+}
+
+# Findings for a template's src/types.rs ($1, named $2) against rc-plugin-kit's.
+compare_with_kit() {
+    local item member members
+    while read -r item; do
+        grep -qxF "pub $item {" "$KIT_TYPES" || continue
+        members="$(rust_members "$KIT_TYPES" "$item")"
+        while IFS= read -r member; do
+            grep -qxF -- "$member" <<< "$members" \
+                || finding "$2: \`$item\` has \`$member\`, rc-plugin-kit's has not (crates/rc-plugin-kit/src/types.rs)"
+        done < <(rust_members "$1" "$item")
+    done < <(sed -n 's/^pub \(enum\|struct\|trait\) \([A-Za-z0-9_]*\) {$/\1 \2/p' "$1")
+}
+
 workspace_version="$(rc_workspace_version < "$ROOT/Cargo.toml")"
 bindgen="$(sed -n '/^\[workspace\.dependencies\]/,/^\[/p' "$ROOT/Cargo.toml" | sed -n 's/^wit-bindgen = "\(.*\)"$/\1/p')"
 [[ -n "$workspace_version" && -n "$bindgen" ]] \
@@ -79,6 +115,9 @@ bindgen="$(sed -n '/^\[workspace\.dependencies\]/,/^\[/p' "$ROOT/Cargo.toml" | s
 supported="$(sed -n 's/^pub const API_VERSION: &str = "\(.*\)";$/\1/p' \
     "$ROOT/crates/rc-plugin-api/src/lib.rs")"
 [[ -n "$supported" ]] || { echo "!! no API_VERSION in crates/rc-plugin-api/src/lib.rs" >&2; exit 1; }
+
+[[ -f "$KIT_TYPES" ]] \
+    || finding "crates/rc-plugin-kit/src/types.rs is missing: the templates' types have nothing to be held to"
 
 worlds=()
 while read -r world; do
@@ -107,6 +146,12 @@ for world in "${worlds[@]}"; do
         grep -qF "sdk/templates/${world}/${relative}\")" "$SCAFFOLD" \
             || finding "sdk/templates/${world}/${relative} is not compiled in by crates/rcommander/src/plugin_cli/scaffold.rs"
     done < <(find "$dir" -type f -print0)
+
+    grep -rqE 'rc-plugin-kit|rc_plugin_kit' "$dir" 2> /dev/null \
+        && finding "sdk/templates/${world} names rc-plugin-kit: a template builds without the bundled plugins' crate"
+    if [[ -f "$dir/src/types.rs" && -f "$KIT_TYPES" ]]; then
+        compare_with_kit "$dir/src/types.rs" "sdk/templates/${world}/src/types.rs"
+    fi
 
     found="$(toml_value wit-bindgen "$dir/Cargo.toml")"
     [[ "$found" == "$bindgen" ]] \

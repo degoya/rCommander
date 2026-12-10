@@ -7,9 +7,10 @@
 //! keyboard `field_walk/focus_ring_windows_tests.rs`.
 
 use iced::window;
-use rc_engine::{Chord, Command, ConnectionId, EngineEvent, PanelId, settings::DIALOG_WINDOWS_KEY};
+use rc_engine::{Command, ConnectionId, EngineEvent, PanelId, settings::DIALOG_WINDOWS_KEY};
 
 use super::first_field;
+use crate::app::harness::chord;
 use crate::{
     app::{
         Effect, Message,
@@ -114,10 +115,6 @@ async fn window_of(harness: &mut Harness, main: window::Id, kind: DialogWindow) 
             .await;
     }
     id
-}
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
 }
 
 /// Each standalone dialog opens a modal window of its own, locking the main window; Tab walks

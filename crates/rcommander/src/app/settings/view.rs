@@ -5,8 +5,8 @@
 mod setting_row;
 
 use iced::{
-    Alignment, Element, Length,
-    widget::{Column, button, column, container, row, scrollable, text_input},
+    Alignment, Background, Border, Color, Element, Length,
+    widget::{Column, Space, button, column, container, row, scrollable, text_input},
 };
 use rc_engine::{SETTINGS, settings::SettingPage};
 
@@ -30,6 +30,24 @@ use crate::{
 };
 
 pub(super) use crate::theme::fit::{hint, label};
+
+/// A small square of `colour`, framed so white and black show on either look.
+pub(super) fn swatch<'a>(
+    colour: Color,
+    size: f32,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
+    container(Space::new().width(size).height(size))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(colour)),
+            border: Border::default()
+                .rounded(3.0)
+                .width(1.0)
+                .color(tokens.stroke),
+            ..container::Style::default()
+        })
+        .into()
+}
 
 impl SettingsDialog {
     /// The dialog's content - page list, page, buttons - without its title: the window's title
@@ -77,17 +95,14 @@ impl SettingsDialog {
                 tokens,
             ),
             // The column sets and their editor, then the automatic switch's rows (RC-100-90).
-            Some(draft) if tab == Some(Tab::Columns) => scrollable(
+            Some(draft) if tab == Some(Tab::Columns) => form(
                 column![
                     columns_page::view(&self.columns, tokens),
                     page_view(self.page, tab, draft, tokens),
                 ]
                 .spacing(16)
                 .padding([0, 12]),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into(),
+            ),
             Some(_) if tab == Some(Tab::Installed) => {
                 scrollable(plugins_view::view(&self.plugins, tokens).padding([0, 12]))
                     .width(Length::Fill)
@@ -95,17 +110,14 @@ impl SettingsDialog {
                     .into()
             }
             // The thumbnails' rows, then their disk cache and its button (RC-100-89).
-            Some(draft) if tab == Some(Tab::Thumbnails) => scrollable(
+            Some(draft) if tab == Some(Tab::Thumbnails) => form(
                 column![
                     page_view(self.page, tab, draft, tokens),
                     super::thumbnails_page::cache(self.thumbnail_cache, tokens),
                 ]
                 .spacing(16)
                 .padding([0, 12]),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into(),
+            ),
             // The rights and the token, then the agents' calls (RC-080-66).
             Some(draft) if self.page == Page::Mcp => scrollable(
                 column![
@@ -119,21 +131,15 @@ impl SettingsDialog {
             .height(Length::Fill)
             .into(),
             // The self-update's state over its switches (RC-100-05).
-            Some(draft) if self.page == Page::Updates => scrollable(
+            Some(draft) if self.page == Page::Updates => form(
                 column![
                     crate::app::update_ui::page(self.updates.as_deref(), tokens),
                     page_view(self.page, tab, draft, tokens),
                 ]
                 .spacing(16)
                 .padding([0, 12]),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into(),
-            Some(draft) => scrollable(page_view(self.page, tab, draft, tokens).padding([0, 12]))
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into(),
+            ),
+            Some(draft) => form(page_view(self.page, tab, draft, tokens).padding([0, 12])),
             None => label(t!("settings.loading")).into(),
         };
         // The tabs stand over the page and stay while it scrolls.
@@ -350,4 +356,13 @@ fn retention<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a, Messa
         );
     }
     rows.into()
+}
+
+/// A page that is a form: it fits the settings' window, the page list beside it stays
+/// (RC-120-23).
+fn form<'a>(page: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    crate::theme::form_area::form_area(
+        page,
+        crate::app::dialog_windows::form_report(crate::app::dialog_windows::DialogWindow::Settings),
+    )
 }

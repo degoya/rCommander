@@ -40,7 +40,7 @@ use std::time::Duration;
 
 use rc_engine::{
     CommandClass, Engine, MAX_SHOWN_CHARS, McpArgument, McpAsk, McpSessionOffer, McpVerdict,
-    PanelId, mcp_readable as readable,
+    PanelId, SCREEN_TOOL, mcp_readable as readable,
 };
 use rmcp::model::CallToolResult;
 use serde_json::{Map, Value};
@@ -246,9 +246,6 @@ fn exec_target(tool: &str, arguments: Option<&Map<String, Value>>) -> Option<Str
     numbered_target(name, arguments)
 }
 
-/// The tool that reads a terminal's screen; its grant is bound to the terminal.
-const SCREEN_TOOL: &str = "terminal_read_screen";
-
 /// A grant's target from the number the call gives under `name`, as `name=value`; `None`
 /// without one.
 fn numbered_target(name: &str, arguments: Option<&Map<String, Value>>) -> Option<String> {
@@ -447,7 +444,8 @@ fn as_text(
         map.remove("confirmation");
     }
     if let Some(engine) = engine {
-        mask::mask_value_with(&mut value, &|text: &str| engine.scrub_secrets(text));
+        let scrubber = engine.secret_scrubber();
+        mask::mask_value_with(&mut value, &|text: &str| scrubber.scrub(text));
     }
     let Value::Object(map) = value else {
         return Vec::new();

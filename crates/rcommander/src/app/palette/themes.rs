@@ -15,7 +15,7 @@ use rc_engine::{
     theme_key, theme_key_name,
 };
 
-use super::{Action, Entry};
+use super::{Action, Entry, sort_by_label};
 use crate::{i18n::t, theme};
 
 /// The command whose palette rows a list makes.
@@ -115,7 +115,7 @@ pub fn add_rows(entries: &mut Vec<Entry>, themes: &[ThemeRow]) {
             current: row.chosen,
         });
     }
-    entries.sort_by_key(|entry| entry.label.to_lowercase());
+    sort_by_label(entries);
 }
 
 #[cfg(test)]

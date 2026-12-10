@@ -1,21 +1,14 @@
 use std::path::PathBuf;
 
-use rc_vfs::{Attributes, BackendId, Entry, EntryKind, VfsPath};
+use rc_vfs::{BackendId, Entry, EntryKind, VfsPath};
 
 use super::*;
 
 fn entry(name: &str, dir: bool) -> Entry {
-    Entry {
-        name: name.to_owned(),
-        kind: if dir { EntryKind::Dir } else { EntryKind::File },
-        size: 0,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
+    Entry::new(
+        name.to_owned(),
+        if dir { EntryKind::Dir } else { EntryKind::File },
+    )
 }
 
 fn local(path: &str) -> VfsPath {

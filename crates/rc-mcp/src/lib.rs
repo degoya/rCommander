@@ -13,10 +13,10 @@
 //! has its credentials masked (`mask.rs`). Before the gate, arguments the tool's schema does not
 //! take are refused (`arguments.rs`) and a path argument that reaches a share on another machine
 //! is refused (`unc.rs`). `coverage.rs` says which tool covers
-//! each engine command (the rows in `coverage/<group>.rs`, one file per registry group), and `tests/mcp_coverage.rs` fails when a command has no entry.
+//! each engine command (the rows in `coverage/<group>.rs`, one file per registry group), and `tests/mcp/mcp_coverage.rs` fails when a command has no entry.
 //! `tool_list.rs` gives each tool its class and the MCP hints of it, and leaves the tools the
-//! policy denies out of `tools/list`; `tests/tool_contract.rs` holds every tool's name, class and
-//! schema against the snapshot `tests/tools.json`.
+//! policy denies out of `tools/list`; `tests/mcp/tool_contract.rs` holds every tool's name, class
+//! and schema against the snapshot `tests/tools.json`.
 //! `config.rs` reads the switch and the port; switched off, neither transport serves.
 //! `code_mode.rs` is Code Mode (RC-120-10): one JavaScript program whose tool calls each pass
 //! the gate above, read tools only, off unless `mcp.code_mode` is on.

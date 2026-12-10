@@ -1,0 +1,190 @@
+# shellcheck shell=bash
+#
+# The stages of scripts/check.sh and the lanes that run them side by side (RC-120-36). Sourced
+# by check.sh once LOGS and mode are set; nothing here takes the lock or compiles.
+#
+#     source "$ROOT/scripts/lib/stages.sh"
+#     stage <name> <command...>        # one stage, its output in $LOGS/<name>.log
+#     rc_lane_start <lane> <command...>; ...; rc_lane_join <lane>
+#
+# A stage's summary line goes into $LOGS/summary.<LANE> (LANE, default `2-main`); the run's
+# `summary` is those files in their names' order (rc_summary), so a lane that ran beside another
+# still reads in its place. A failure is a line in $LOGS/failures and a skip a `skip` line of the
+# summary, both files, so a stage in a lane (a subshell) counts like one in the main shell.
+#
+# A lane is a command in the background: its output goes to $LOGS/lane-<lane>.out and is printed
+# when it is joined. A lane whose shell ends other than 0 is a failure of its own.
+#
+# check.sh --stage <name> (RC-120-37) sets `only_stage`: every other stage, skip and failure is
+# passed over without a line, the one stage's output goes to the console as well, and a skip of
+# it is a failure - a stage asked for by name runs.
+#
+# Environment:
+#   RC_MEMINFO  the file MemAvailable is read from (default /proc/meminfo; a script test points
+#               it elsewhere). A system without it is never short of memory here.
+#
+# Bash 3.2 as well (macOS's, where ci.yml runs `check.sh --stage`): no empty array under `set -u`.
+
+LANE="${LANE:-2-main}"
+: > "$LOGS/failures"
+
+# Whether stage <name> runs: always, unless check.sh --stage names another one.
+rc_selected() {
+    [[ -z "${only_stage:-}" || "$1" == "$only_stage" ]]
+}
+
+# Runs one stage: `stage <name> <command...>`, its output into <name>.log. A failure is recorded
+# and its log's end printed; the run goes on.
+stage() {
+    local name="$1" started status=0
+    shift
+    rc_selected "$name" || return 0
+    started="$(date +%s)"
+    echo "--> $name"
+    if [[ -n "${only_stage:-}" ]]; then
+        "$@" 2>&1 | tee "$LOGS/$name.log" || status=$?
+    else
+        "$@" > "$LOGS/$name.log" 2>&1 || status=$?
+    fi
+    local took=$(($(date +%s) - started))
+    if [[ "$status" -eq 0 ]]; then
+        printf '  ok   %-14s %4ss\n' "$name" "$took" | tee -a "$LOGS/summary.$LANE"
+    else
+        printf '  FAIL %-14s %4ss  exit %s  %s\n' "$name" "$took" "$status" "$LOGS/$name.log" \
+            | tee -a "$LOGS/summary.$LANE"
+        echo "$name exit $status $LOGS/$name.log" >> "$LOGS/failures"
+        # Under --stage the whole output is on the console already.
+        [[ -z "${only_stage:-}" ]] || return 0
+        echo "     --- last 30 lines of $name.log ---"
+        tail -n 30 "$LOGS/$name.log" | sed 's/^/     /'
+    fi
+}
+
+skip() {
+    rc_selected "$1" || return 0
+    if [[ -n "${only_stage:-}" ]]; then
+        fail_stage "$1" "$2 (skipped, but asked for by name)"
+        return 0
+    fi
+    printf '  skip %-14s       %s\n' "$1" "$2" | tee -a "$LOGS/summary.$LANE"
+}
+
+# A stage that could not run counted as a failed one: `fail_stage <name> <reason>`.
+fail_stage() {
+    rc_selected "$1" || return 0
+    printf '  FAIL %-14s       %s\n' "$1" "$2" | tee -a "$LOGS/summary.$LANE"
+    echo "$1 $2" >> "$LOGS/failures"
+}
+
+# A stage whose tool is missing or not at its pinned version: a skip under --preflight alone, a
+# failure under --full and --stage, so the gate never passes with a stage that did not run.
+missing() {
+    local name="$1" reason="$2"
+    # shellcheck disable=SC2154  # mode is check.sh's
+    if [[ "$mode" == --full || -n "${only_stage:-}" ]]; then
+        fail_stage "$name" "$reason"
+    else
+        skip "$name" "$reason (a failure under --full)"
+    fi
+}
+
+# MiB of MemAvailable, or nothing where the system has no meminfo.
+rc_memory_available() {
+    local file="${RC_MEMINFO:-/proc/meminfo}"
+    [[ -r "$file" ]] || return 0
+    awk '/^MemAvailable:/ { print int($2 / 1024) }' "$file"
+}
+
+# Whether RC_MIN_FREE_MB (scripts/lib/lock.sh's threshold) is available now; a system without
+# meminfo and RC_MIN_FREE_MB=0 always pass.
+rc_memory_enough() {
+    local minimum="${RC_MIN_FREE_MB:-6144}" available
+    available="$(rc_memory_available)"
+    [[ "$minimum" -eq 0 || -z "$available" || "$available" -ge "$minimum" ]]
+}
+
+# The lowest MemAvailable while the run lasts, sampled every 5 s into $LOGS/memory-low, so a
+# summary says what a lane side by side cost (rc_memory_watch_stop ends it).
+rc_memory_watch_start() {
+    [[ -n "$(rc_memory_available)" ]] || return 0
+    (
+        lowest=""
+        while :; do
+            now="$(rc_memory_available)"
+            if [[ -n "$now" && (-z "$lowest" || "$now" -lt "$lowest") ]]; then
+                lowest="$now"
+                echo "$lowest" > "$LOGS/memory-low"
+            fi
+            sleep 5
+        done
+    ) > /dev/null 2>&1 < /dev/null &
+    rc_memory_watch_pid=$!
+}
+
+rc_memory_watch_stop() {
+    [[ -n "${rc_memory_watch_pid:-}" ]] || return 0
+    kill "$rc_memory_watch_pid" 2> /dev/null || true
+    wait "$rc_memory_watch_pid" 2> /dev/null || true
+    rc_memory_watch_pid=""
+}
+
+# Starts `<command...>` as lane <lane> in the background, its stages under that LANE.
+rc_lane_start() {
+    local lane="$1"
+    shift
+    (
+        LANE="$lane"
+        "$@"
+    ) > "$LOGS/lane-$lane.out" 2>&1 < /dev/null &
+    printf -v "rc_lane_pid_${lane//-/_}" '%s' "$!"
+    rc_lanes+=("$lane")
+}
+
+# Waits for lane <lane> and prints what it wrote; a lane that ended other than 0 is a failure.
+rc_lane_join() {
+    local lane="$1" variable status=0
+    variable="rc_lane_pid_${lane//-/_}"
+    [[ -n "${!variable:-}" ]] || return 0
+    wait "${!variable}" || status=$?
+    echo "==> lane $lane (ran beside the others)"
+    cat "$LOGS/lane-$lane.out"
+    if [[ "$status" -ne 0 ]]; then
+        echo "lane-$lane exit $status $LOGS/lane-$lane.out" >> "$LOGS/failures"
+        printf '  FAIL %-14s       exit %s  %s\n' "lane-$lane" "$status" "$LOGS/lane-$lane.out" \
+            >> "$LOGS/summary.$lane"
+    fi
+    printf -v "$variable" '%s' ""
+}
+
+# On the way out, however it is taken: the sampler and the shell of any lane not joined yet are
+# ended (what that shell started finishes on its own).
+rc_stages_cleanup() {
+    local lane variable
+    rc_memory_watch_stop
+    for lane in ${rc_lanes[@]+"${rc_lanes[@]}"}; do
+        variable="rc_lane_pid_${lane//-/_}"
+        [[ -z "${!variable:-}" ]] || kill "${!variable}" 2> /dev/null || true
+    done
+}
+rc_lanes=()
+
+# Writes $LOGS/summary from the lanes' parts, in their names' order, with the wall time and the
+# lowest memory seen, and prints it.
+rc_summary() {
+    local started="$1" part
+    : > "$LOGS/summary"
+    for part in "$LOGS"/summary.*; do
+        [[ -e "$part" ]] && cat "$part" >> "$LOGS/summary"
+    done
+    printf '  %-19s %4ss\n' "wall time" "$(($(date +%s) - started))" >> "$LOGS/summary"
+    if [[ -s "$LOGS/memory-low" ]]; then
+        printf '  %-19s %s MiB lowest MemAvailable (RC_MIN_FREE_MB %s)\n' "memory" \
+            "$(cat "$LOGS/memory-low")" "${RC_MIN_FREE_MB:-6144}" >> "$LOGS/summary"
+    fi
+    cat "$LOGS/summary"
+}
+
+# How many stages were skipped, read from the summary.
+rc_skipped() {
+    grep -c '^  skip ' "$LOGS/summary" || true
+}

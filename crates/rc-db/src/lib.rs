@@ -20,7 +20,7 @@
 //!
 //! Queries are runtime queries (`sqlx::query`), never the `query!` macros. Migrations live in
 //! `migrations/` and never change once applied: `migrations.sha384` pins every file, and
-//! `tests/migration_checksums.rs` fails when one changes or arrives without a pin
+//! `tests/db/migration_checksums.rs` fails when one changes or arrives without a pin
 //! (`scripts/migration-pin.sh`).
 //!
 //! The file holds durable state only (RC-010-11). A table that grows with use is listed in
@@ -56,10 +56,12 @@ mod private_dir;
 mod recover;
 pub mod redact;
 mod rename_log;
+mod reorder;
 mod restore;
 mod retention;
 mod revoked_host_keys;
 mod saved_queues;
+mod secret_slot;
 mod secret_sources;
 mod secrets;
 mod session_prefs;
@@ -69,6 +71,7 @@ mod tabs;
 mod themes;
 mod tls_certificates;
 mod transfer_jobs;
+mod tree;
 mod user_commands;
 mod vault;
 mod workspaces;

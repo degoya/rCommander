@@ -8,18 +8,13 @@ const PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
 
 fn entry(owner: Option<&str>) -> Entry {
     Entry {
-        name: "app.conf".into(),
-        kind: EntryKind::File,
         size: 3,
-        modified: None,
-        created: None,
-        accessed: None,
         attributes: Attributes::from_mode(0o600),
-        hidden: false,
         owner: owner.map(|user| Owner {
             user: user.into(),
             group: user.into(),
         }),
+        ..Entry::new("app.conf", EntryKind::File)
     }
 }
 

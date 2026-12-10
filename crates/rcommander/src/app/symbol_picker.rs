@@ -24,7 +24,7 @@ use rc_engine::{
     user_commands::symbols::{self, Category, Symbol},
 };
 
-use super::{App, Effect, Message, field_walk, scroll};
+use super::{App, Effect, field_walk, scroll};
 
 /// The search: the keyboard starts here.
 pub const SEARCH_FIELD: &str = "rcommander.symbol_picker.search";
@@ -303,27 +303,12 @@ pub fn focus_of(id: Option<&Id>) -> PickFocus {
 }
 
 /// What a key asks of the picker.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KeyAction {
-    Nothing,
-    /// Tab (`false`) or Shift+Tab (`true`): the next stop of the ring.
-    Walk(bool),
-    /// An access key moved the ring: which stop has the keyboard now.
-    Follow,
-    Run(PickerMsg),
-}
+pub type KeyAction = field_walk::KeyAction<PickerMsg>;
 
 /// A key at the stop `focus`; `captured` when a text field or a stop of the ring used it already.
 pub fn key(focus: PickFocus, chord: &Chord, captured: bool) -> KeyAction {
-    if captured {
-        return if chord.alt && !chord.ctrl {
-            KeyAction::Follow
-        } else {
-            KeyAction::Nothing
-        };
-    }
-    if let Some(back) = field_walk::tab(chord) {
-        return KeyAction::Walk(back);
+    if let Some(action) = KeyAction::ring(chord, captured) {
+        return action;
     }
     if !chord.is_plain() {
         return KeyAction::Nothing;
@@ -346,24 +331,6 @@ pub fn key(focus: PickFocus, chord: &Chord, captured: bool) -> KeyAction {
         _ => return KeyAction::Nothing,
     };
     KeyAction::Run(message)
-}
-
-/// What a key's `action` does in the window that opened the picker: a walk of the ring, after
-/// which `moved` says where the keys went, or `run` with a message of the picker.
-pub fn effects(
-    action: KeyAction,
-    moved: fn(Option<Id>) -> Message,
-    run: impl FnOnce(PickerMsg) -> Vec<Effect>,
-) -> Vec<Effect> {
-    match action {
-        KeyAction::Nothing => Vec::new(),
-        KeyAction::Walk(back) => vec![Effect::WalkFields {
-            back,
-            then: Some(moved),
-        }],
-        KeyAction::Follow => vec![Effect::Task(field_walk::focused().map(moved))],
-        KeyAction::Run(message) => run(message),
-    }
 }
 
 /// The grid scrolled so the cursor's row is in view.

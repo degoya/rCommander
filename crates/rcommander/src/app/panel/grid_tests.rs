@@ -4,22 +4,14 @@ use rc_engine::{
     Command, CursorStep, CursorTarget, Entry, EntryKind, ListMode, PanelState, PanelView,
     SortOrder, VfsPath,
 };
-use rc_vfs::Attributes;
 
 use super::Pane;
 
 fn state(count: usize, cursor: usize) -> PanelState {
     let entries: Vec<Entry> = (0..count)
         .map(|i| Entry {
-            name: format!("photo_{i:04}.jpg"),
-            kind: EntryKind::File,
             size: 1,
-            modified: None,
-            created: None,
-            accessed: None,
-            attributes: Attributes::default(),
-            hidden: false,
-            owner: None,
+            ..Entry::new(format!("photo_{i:04}.jpg"), EntryKind::File)
         })
         .collect();
     PanelState {

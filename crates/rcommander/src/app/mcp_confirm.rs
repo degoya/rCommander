@@ -27,6 +27,7 @@ use iced::{
 };
 use rc_engine::{Chord, Command, EngineEvent, McpAnswer};
 
+pub(in crate::app) use self::view::class_title;
 pub(super) use self::view::{DENY_ID, body, grants, layer, status, title};
 use super::{App, Effect, Message, escape::escape};
 

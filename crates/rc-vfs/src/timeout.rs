@@ -265,6 +265,16 @@ impl Vfs for TimeoutFs {
             .await
     }
 
+    async fn set_mtime_and_attributes(
+        &self,
+        path: &Path,
+        modified: Option<SystemTime>,
+        change: SetAttributes,
+    ) -> Result<()> {
+        let both = self.inner.set_mtime_and_attributes(path, modified, change);
+        self.request(path, both).await
+    }
+
     async fn free_space(&self, path: &Path) -> Result<Option<u64>> {
         self.request(path, self.inner.free_space(path)).await
     }

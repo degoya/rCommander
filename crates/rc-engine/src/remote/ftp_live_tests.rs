@@ -19,7 +19,7 @@ use rc_vfs::{Vfs, VfsPath};
 use super::*;
 use crate::{
     CertificateAnswer, CertificateQuestionKind, Command, ConnectionDraft, Outcome, PanelId,
-    PanelSnapshot, SecretParam, TransferRequest,
+    PanelSnapshot, TransferRequest,
     remote::sftp::tests::{Harness, harness},
 };
 
@@ -122,36 +122,8 @@ pub(super) async fn live_on(port: Option<u16>, start: Option<&str>, trust: bool)
         start_directory: start.map(str::to_owned),
         ..ConnectionDraft::new(NAME, "127.0.0.1")
     };
-    let Ok(Outcome::Connection { connection }) = engine
-        .dispatch(Command::CreateConnection {
-            folder_id: None,
-            connection: draft,
-        })
-        .await
-    else {
-        panic!("a connection");
-    };
-    engine
-        .dispatch(Command::SaveConnection(crate::SaveConnectionRequest {
-            fields: crate::SaveFields::Update {
-                id: connection.id,
-                patch: crate::ConnectionPatch::default(),
-            },
-            secrets: vec![crate::SecretChange::Set {
-                kind: SecretKind::Password,
-                value: SecretParam::from(env.password.as_str()),
-            }],
-            login_script: None,
-            favourite: None,
-            credential: None,
-        }))
-        .await
-        .expect("password stored");
-    let live = Live {
-        base,
-        id: connection.id,
-        env,
-    };
+    let id = crate::test_support::connection_with_password(engine, draft, &env.password).await;
+    let live = Live { base, id, env };
     if trust && live.env.kind != ConnectionKind::Ftp {
         let refused = live.test().await.expect_err("a self-signed certificate");
         assert_eq!(refused.code(), "certificate_unknown");

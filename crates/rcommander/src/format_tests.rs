@@ -202,19 +202,12 @@ fn a_share_reads_as_a_whole_percent() {
 #[test]
 fn attributes_read_as_flags_on_windows_and_as_rights_elsewhere() {
     let entry = |windows, mode, readonly| rc_vfs::Entry {
-        name: "a".into(),
-        kind: EntryKind::File,
-        size: 0,
-        modified: None,
-        created: None,
-        accessed: None,
         attributes: rc_vfs::Attributes {
             mode,
             readonly,
             windows,
         },
-        hidden: false,
-        owner: None,
+        ..rc_vfs::Entry::new("a", EntryKind::File)
     };
     let flags = rc_vfs::WindowsFlags {
         hidden: true,

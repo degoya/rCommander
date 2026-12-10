@@ -43,6 +43,7 @@ pub(crate) mod filter;
 mod flat;
 mod forwards;
 mod hostkeys;
+mod import_group;
 mod io_cancel;
 #[cfg(test)]
 mod jump_test_support;

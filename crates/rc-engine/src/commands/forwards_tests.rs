@@ -10,9 +10,9 @@ use tokio::{
 };
 
 use super::super::jump_test_support::{Bench, free_port};
+use crate::forwards::MAX_FORWARD_CONNECTIONS;
 use crate::{
-    Command, ConnectionId, Forward, ForwardDraft, ForwardsOutcome, MAX_FORWARD_CONNECTIONS,
-    Outcome, SaveForwardRequest,
+    Command, ConnectionId, Forward, ForwardDraft, ForwardsOutcome, Outcome, SaveForwardRequest,
     settings::{FORWARD_RECONNECT_KEY, FORWARDS_LAN_KEY},
 };
 

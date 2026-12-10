@@ -7,7 +7,10 @@
 use rc_engine::{Chord, FrequentFolder, quick_search::NameMatch, shown_path};
 
 use super::popup::{Popup, PopupAction, PopupKey, PopupRow, row};
-use crate::{app::menu_letter, i18n::t};
+use crate::{
+    app::{menu_letter, popup::Menu},
+    i18n::t,
+};
 
 /// The search over an open history list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,9 +26,11 @@ pub fn with_frequent(mut popup: Popup, frequent: &[FrequentFolder]) -> (Popup, H
     if !frequent.is_empty() {
         popup
             .rows
+            .entries
             .push(row(t!("history.frequent").to_owned(), 0, None));
         popup
             .rows
+            .entries
             .extend(frequent.iter().enumerate().map(|(index, folder)| PopupRow {
                 detail: folder.visits.to_string(),
                 ..row(
@@ -36,7 +41,7 @@ pub fn with_frequent(mut popup: Popup, frequent: &[FrequentFolder]) -> (Popup, H
             }));
     }
     let search = HistorySearch {
-        all: popup.rows.clone(),
+        all: popup.rows.entries.clone(),
         typed: String::new(),
     };
     (popup, search)
@@ -45,7 +50,7 @@ pub fn with_frequent(mut popup: Popup, frequent: &[FrequentFolder]) -> (Popup, H
 impl HistorySearch {
     /// Whether `popup` is the list this search belongs to: every row it shows is one of it.
     pub fn owns(&self, popup: &Popup) -> bool {
-        popup.rows.iter().all(|row| self.all.contains(row))
+        popup.rows.entries.iter().all(|row| self.all.contains(row))
     }
 
     /// What `chord` does to the search, which changes `popup`'s rows; `None` for a key the list
@@ -87,12 +92,11 @@ impl HistorySearch {
                 rows.push(row.clone());
             }
         }
-        popup.cursor = rows
+        let cursor = rows
             .iter()
             .position(|row| row.current && matcher.is_none())
-            .or_else(|| rows.iter().position(|row| row.action.is_some()))
             .unwrap_or(0);
-        popup.rows = rows;
+        popup.rows = Menu::at(rows, cursor);
     }
 }
 

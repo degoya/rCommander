@@ -168,8 +168,13 @@ impl Engine {
             let Some(id) = connection_of(&server) else {
                 continue;
             };
-            if !self.connection_exists(id).await {
-                let gone: EngineError = WorkspaceError::Connection { id }.into();
+            // A read that failed is named as itself, not as a connection that is gone.
+            let gone: Option<EngineError> = match self.connection_exists(id).await {
+                Ok(true) => None,
+                Ok(false) => Some(WorkspaceError::Connection { id }.into()),
+                Err(error) => Some(error),
+            };
+            if let Some(gone) = gone {
                 skipped.push(note(gone.code(), shown(&server)));
                 continue;
             }

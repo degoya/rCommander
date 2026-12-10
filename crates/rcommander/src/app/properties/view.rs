@@ -463,19 +463,14 @@ fn field<'a>(
         .padding([4, 8])
         .width(220);
     if !enabled {
-        return row![line(Label::parse(label).text).width(LABEL_WIDTH), input]
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .into();
+        return layout::label_row(LABEL_WIDTH, line(Label::parse(label).text), input);
     }
     let input = input.on_input(move |text| Message::Properties(PropsMsg::Form(message(text))));
-    row![
-        container(layout::caption(label, None)).width(LABEL_WIDTH),
-        layout::keyed(focus::Stop::field(input, label), label)
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .into()
+    layout::label_row(
+        LABEL_WIDTH,
+        layout::caption(label, None),
+        layout::keyed(focus::Stop::field(input, label), label),
+    )
 }
 
 fn note<'a>(content: &'static str, tokens: &'static Tokens) -> text::Text<'a> {

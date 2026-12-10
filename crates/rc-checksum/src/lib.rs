@@ -32,6 +32,7 @@ mod verify;
 pub use algorithm::{Algorithm, BUFFER_SIZE, Hasher, hash_file, hash_stream};
 pub use combine::{CombineReport, combine};
 pub use control::{Control, ReadGuard};
+pub use crc_file::MAX_CRC_FILE;
 pub use create::{CreateReport, FileChecksum, Layout, create};
 pub use error::ChecksumError;
 pub use format::{ChecksumLine, MAX_CHECKSUM_FILE, parse_checksums, sfv_header, sum_line};

@@ -1,6 +1,7 @@
-use rc_engine::{BarButton, BarItem, BarPlace, ButtonAction, Chord, CommandRef};
+use rc_engine::{BarButton, BarItem, BarPlace, ButtonAction, CommandRef};
 
 use super::{BarKey, first, key};
+use crate::app::harness::chord;
 
 fn button() -> BarItem {
     BarItem::Button(BarButton {
@@ -8,10 +9,6 @@ fn button() -> BarItem {
         icon: None,
         tooltip: String::new(),
     })
-}
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
 }
 
 fn items() -> Vec<BarItem> {

@@ -32,16 +32,12 @@ mod wincred;
 
 use std::{
     path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicU16, Ordering},
-    },
+    sync::atomic::{AtomicU16, Ordering},
 };
 
 use rc_plugin_api::secrets::{SecretEntry, SecretField, SourceState};
 use rc_plugin_host::{
-    ExecutionLog, InstalledPlugin, Lease, PluginType, SecretsOptions, SecretsPlugin, codes,
-    installed,
+    InstalledPlugin, Lease, PluginType, SecretsOptions, SecretsPlugin, codes, installed,
 };
 use rc_plugin_types::{Failure, FailureKind};
 use rc_vault::{ExposeSecret as _, SecretString};
@@ -55,10 +51,7 @@ pub use rc_db::SecretSourceRef;
 pub use wincred::WINCRED_SOURCE_KEY;
 
 use crate::recover::LogPanic as _;
-use crate::{
-    Engine, EngineError, SecretKind,
-    plugins::{PluginSettings, stored_plugin_settings},
-};
+use crate::{Engine, EngineError, SecretKind, plugin_admin::PluginBase, plugins::PluginSettings};
 
 /// The prefix of a plugin source's name; the plugin's id follows.
 pub const PLUGIN_SOURCE_PREFIX: &str = "plugin:";
@@ -353,17 +346,15 @@ impl Engine {
         &self,
         package: InstalledPlugin,
     ) -> Result<LoadedSource, EngineError> {
+        let PluginBase {
+            log,
+            health,
+            settings,
+        } = self.plugin_base_options(&package.manifest).await;
         let options = SecretsOptions {
-            log: self
-                .plugin_execution_log()
-                .unwrap_or_else(|| Arc::new(ExecutionLog::new())),
-            health: self.plugin_health(&package.manifest.id).await,
-            settings: stored_plugin_settings(
-                self.db().ok(),
-                &package.manifest.id,
-                &package.manifest.settings,
-            )
-            .await,
+            log,
+            health,
+            settings,
             refused_ports: refused_ports(),
         };
         let name = package.manifest.name.clone();

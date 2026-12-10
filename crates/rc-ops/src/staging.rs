@@ -24,9 +24,10 @@
 
 use std::{path::Path, time::Duration};
 
-use rc_vfs::{BackendId, Entry, SetAttributes, Vfs, VfsError, WriteMode, WriteStream};
+use rc_vfs::{BackendId, Entry, SetAttributes, Vfs, VfsError, VfsPath, WriteMode, WriteStream};
 
 use crate::{
+    Failure, OpsError,
     resume::Placement,
     runner::{Runner, Step},
     temp_name::part_path,
@@ -272,28 +273,67 @@ impl Runner {
         })
     }
 
-    /// Carries the modification time and the attributes over, where the target can hold them
-    /// and the job keeps them. A refusal costs nothing but the attribute.
-    pub(crate) async fn preserve(&self, entry: &Entry, dest: &Path) {
+    /// Carries the modification time and the attributes of `item` over to `dest`, where the
+    /// target can hold them and the job keeps them - in one call, which a server answers in one
+    /// request (RC-120-27). A refusal costs nothing but the attribute: the job lists the first
+    /// ([`Runner::attributes_not_kept`]).
+    pub(crate) async fn preserve(&mut self, item: &Item, dest: &Path) {
         if !self.options.keep_attributes {
             return;
         }
+        let entry = &item.entry;
         let capabilities = self.dst.capabilities();
-        if capabilities.set_mtime
-            && let Some(modified) = entry.modified
-        {
-            let _ = self.dst.set_mtime(dest, modified).await;
-        }
+        let modified = entry.modified.filter(|_| capabilities.set_mtime);
         let mode = entry
             .attributes
             .mode
             .filter(|_| capabilities.unix_mode)
             .map(|bits| kept_mode(bits, &self.src_id));
         let readonly = (mode.is_none() && entry.attributes.readonly).then_some(true);
-        if mode.is_some() || readonly.is_some() {
-            let change = SetAttributes { mode, readonly };
-            let _ = self.dst.set_attributes(dest, change).await;
+        let change = SetAttributes { mode, readonly };
+        if modified.is_none() && change == SetAttributes::default() {
+            return;
         }
+        let kept = self.dst.set_mtime_and_attributes(dest, modified, change);
+        if let Err(error) = kept.await {
+            self.attributes_not_kept(&item.path, dest, &error);
+        }
+    }
+
+    /// The target refused the time or the rights of `dest`, the copy of `source` (RC-120-26):
+    /// the first of the job is listed once (`attributes_not_kept`) and logged, the later ones
+    /// only logged at debug level, as a zone not kept is (`zone_keep.rs`). The copy stands. A
+    /// target that cannot hold the attribute at all (`unsupported`: the read-only flag over FTP,
+    /// a portable device) refused nothing, as where its capabilities say so.
+    pub(crate) fn attributes_not_kept(&mut self, source: &Path, dest: &Path, error: &VfsError) {
+        if matches!(error, VfsError::Unsupported { .. }) {
+            return;
+        }
+        if self.attributes_listed {
+            tracing::debug!(
+                code = error.code(),
+                "another copy without its time or rights"
+            );
+            return;
+        }
+        self.attributes_listed = true;
+        tracing::warn!(
+            code = error.code(),
+            "the target did not keep a copy's time or rights; the job lists the first"
+        );
+        let mut failure = Failure::new(
+            &self.src_path(source),
+            &OpsError::AttributesNotKept {
+                path: dest.to_path_buf(),
+            },
+        );
+        failure.target = self.dst_id.clone().map(|backend| {
+            Box::new(VfsPath {
+                backend,
+                path: dest.to_path_buf(),
+            })
+        });
+        self.job.update(|snapshot| snapshot.failures.push(failure));
     }
 }
 

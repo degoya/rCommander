@@ -6,9 +6,10 @@
 //! other input. The table is durable ([`crate::DURABLE_TABLES`]): a person makes and removes
 //! column sets.
 
-use sqlx::{Connection as _, SqliteConnection};
-
-use crate::{Db, Result};
+use crate::{
+    Db, Result,
+    reorder::{self, List},
+};
 
 /// One column set as stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,20 +131,7 @@ impl Db {
     ///
     /// The write fails; the order stays as it was.
     pub async fn move_column_set(&self, id: i64, position: usize) -> Result<bool> {
-        let mut writer = self.writer().await;
-        let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
-        let mut order: Vec<i64> =
-            sqlx::query_scalar("SELECT id FROM column_sets ORDER BY position, id")
-                .fetch_all(&mut *tx)
-                .await?;
-        let Some(from) = order.iter().position(|&known| known == id) else {
-            return Ok(false);
-        };
-        let moved = order.remove(from);
-        order.insert(position.min(order.len()), moved);
-        renumber(&mut tx, &order).await?;
-        tx.commit().await?;
-        Ok(true)
+        reorder::reorder(self, List::ColumnSets, id, position).await
     }
 
     /// Removes the column set `id`; whether there was one.
@@ -152,26 +140,8 @@ impl Db {
     ///
     /// The write fails.
     pub async fn delete_column_set(&self, id: i64) -> Result<bool> {
-        let mut writer = self.writer().await;
-        let deleted = sqlx::query("DELETE FROM column_sets WHERE id = ?")
-            .bind(id)
-            .execute(&mut *writer)
-            .await?
-            .rows_affected();
-        Ok(deleted > 0)
+        reorder::delete(self, List::ColumnSets, id).await
     }
-}
-
-/// Gives the column sets of `order` the places 0, 1, 2, ... in that order.
-async fn renumber(connection: &mut SqliteConnection, order: &[i64]) -> Result<()> {
-    for (place, id) in order.iter().enumerate() {
-        sqlx::query("UPDATE column_sets SET position = ? WHERE id = ?")
-            .bind(i64::try_from(place).unwrap_or(i64::MAX))
-            .bind(*id)
-            .execute(&mut *connection)
-            .await?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

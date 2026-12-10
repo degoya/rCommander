@@ -91,22 +91,19 @@ impl Vfs for MemoryText {
     async fn stat(&self, path: &Path) -> Result<Entry> {
         self.check(path)?;
         Ok(Entry {
-            name: path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            kind: EntryKind::File,
             size: self.bytes.len() as u64,
             modified: Some(self.made),
-            created: None,
-            accessed: None,
             attributes: Attributes {
                 mode: None,
                 readonly: true,
                 windows: None,
             },
-            hidden: false,
-            owner: None,
+            ..Entry::new(
+                path.file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                EntryKind::File,
+            )
         })
     }
 

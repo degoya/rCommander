@@ -9,8 +9,8 @@ use std::{
 
 use async_trait::async_trait;
 use rc_vfs::{
-    Attributes, Capabilities, Entry, EntryKind, LocalFs, ReadStream, SetAttributes, Vfs, VfsError,
-    WriteMode, WriteStream,
+    Capabilities, Entry, EntryKind, LocalFs, ReadStream, SetAttributes, Vfs, VfsError, WriteMode,
+    WriteStream,
 };
 use tokio::io::{AsyncRead, ReadBuf};
 
@@ -72,15 +72,9 @@ impl Vfs for PatternFs {
     }
     async fn stat(&self, path: &Path) -> rc_vfs::Result<Entry> {
         Ok(Entry {
-            name: path.to_string_lossy().into_owned(),
-            kind: EntryKind::File,
             size: Self::SIZE,
             modified: Some(SystemTime::UNIX_EPOCH),
-            created: None,
-            accessed: None,
-            attributes: Attributes::default(),
-            hidden: false,
-            owner: None,
+            ..Entry::new(path.to_string_lossy().into_owned(), EntryKind::File)
         })
     }
     async fn open_read(&self, path: &Path) -> rc_vfs::Result<ReadStream> {

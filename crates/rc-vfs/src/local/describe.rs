@@ -153,9 +153,8 @@ fn describe(
         accessed: shown.accessed().ok(),
         attributes: platform::attributes(&shown),
         hidden,
-        kind,
-        name,
         owner: owners.of(meta),
+        ..Entry::new(name, kind)
     }
 }
 

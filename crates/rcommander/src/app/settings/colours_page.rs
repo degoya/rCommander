@@ -5,10 +5,7 @@
 //! every colour also opens the system's colour dialog (`platform::colour_picker`), so nobody has
 //! to type `#rrggbb`.
 
-use iced::{
-    Background, Border, Color, Element, Task,
-    widget::{Space, container},
-};
+use iced::{Color, Element, Task};
 use rc_engine::settings::COLOUR_RULES_KEY;
 
 mod rule_list;
@@ -19,12 +16,13 @@ use self::rule_list::{edit_rule, typed_rules, with_rule_colour};
 use super::{
     SettingsMessage,
     draft::{Draft, Field},
+    view::swatch,
     wrap,
 };
 use crate::{
     app::{App, Effect, Message},
     platform::colour_picker,
-    theme::{Tokens, colours::parse_hex, icon::Icon, layout::secondary_icon_button},
+    theme::{colours::parse_hex, icon::Icon, layout::secondary_icon_button},
 };
 
 /// A colour the system's dialog is opened for.
@@ -124,20 +122,6 @@ fn text_of<'a>(draft: &'a Draft, key: &str) -> &'a str {
         Some(Field::Text(text)) => text.as_str(),
         _ => "",
     }
-}
-
-/// A small square of `colour`, framed so white and black show on either look.
-fn swatch<'a>(colour: Color, tokens: &'static Tokens) -> Element<'a, Message> {
-    container(Space::new().width(20).height(20))
-        .style(move |_| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border::default()
-                .rounded(3.0)
-                .width(1.0)
-                .color(tokens.stroke),
-            ..container::Style::default()
-        })
-        .into()
 }
 
 #[cfg(test)]

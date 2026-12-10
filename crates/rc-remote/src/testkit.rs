@@ -14,6 +14,7 @@ pub mod cert_agent;
 pub mod exec;
 pub mod server;
 mod sftp;
+mod sftp_log;
 pub mod shell;
 
 use std::sync::{
@@ -28,6 +29,7 @@ use secrecy::{ExposeSecret as _, SecretString};
 pub use exec::ExecRuns;
 pub use server::{SecondFactor, ServerOptions, TestServer, echo_server, silent_server};
 pub use sftp::SftpServe;
+pub use sftp_log::SftpRequests;
 pub use shell::{PtyRequest, SUDO_PROMPT, ShellServer, shell_word};
 
 use crate::{

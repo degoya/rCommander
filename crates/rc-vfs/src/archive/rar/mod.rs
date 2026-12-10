@@ -20,12 +20,6 @@ use std::{
     io::{BufRead, BufReader, Read},
     path::{Component, Path},
     thread,
-    time::SystemTime,
-};
-
-use jiff::{
-    civil::DateTime,
-    tz::{AmbiguousOffset, TimeZone},
 };
 
 pub use find::find_unrar;
@@ -40,7 +34,7 @@ use super::{
     source::{Source, io_error},
     tree::{Node, RawEntry, RawKind, permission_bits, readonly_mode},
 };
-use crate::{BackendId, ReadStream, Result, VfsError};
+use crate::{BackendId, ReadStream, Result, VfsError, local_civil_time};
 
 /// Bytes of one listing line read at most; a longer one is no listing of UnRAR's.
 const MAX_LINE: usize = 64 * 1024;
@@ -292,25 +286,13 @@ fn raw(listed: Listed, index: u64) -> RawEntry {
         entry.size = listed.size.unwrap_or(0);
         entry.packed = listed.packed;
     }
-    entry.modified = listed.modified.and_then(local_time);
+    // UnRAR prints this machine's local time.
+    entry.modified = listed.modified.and_then(local_civil_time);
     entry.mode = mode;
     entry.readonly = listed.readonly || readonly_mode(mode);
     entry.hidden = listed.hidden;
     entry.encrypted = listed.encrypted;
     entry
-}
-
-/// A time UnRAR printed - this machine's local time - as a time: the earlier of two when the
-/// clock went back, none when it skipped the hour.
-fn local_time(time: DateTime) -> Option<SystemTime> {
-    let ambiguous = TimeZone::system().to_ambiguous_timestamp(time);
-    match ambiguous.offset() {
-        AmbiguousOffset::Gap { .. } => None,
-        _ => ambiguous
-            .earlier()
-            .ok()
-            .and_then(|time| SystemTime::try_from(time).ok()),
-    }
 }
 
 #[cfg(test)]

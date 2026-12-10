@@ -32,7 +32,7 @@ use crate::{
     theme::{self, Tokens, ellipsis::middle_ellipsis},
 };
 
-pub(super) const SMALL: f32 = 12.0;
+pub(in crate::app) const SMALL: f32 = 12.0;
 /// The space between two groups of the bar (drives, WSL, servers).
 const GROUP_GAP: f32 = 10.0;
 /// A connection-tree folder's button: its symbol and the arrow of its menu (the drive line's too).
@@ -251,7 +251,7 @@ fn layout_button<'a>(layout: DriveBarLayout, tokens: &'static Tokens) -> Element
     with_tooltip(button.into(), hint.to_owned(), tokens)
 }
 
-pub(super) fn with_tooltip<'a>(
+pub(in crate::app) fn with_tooltip<'a>(
     content: Element<'a, Message>,
     hint: String,
     tokens: &'static Tokens,
@@ -332,7 +332,7 @@ pub(super) fn human_size(bytes: u64) -> String {
     crate::format::size(bytes)
 }
 
-pub(super) fn small<'a>(content: impl text::IntoFragment<'a>) -> text::Text<'a> {
+pub(in crate::app) fn small<'a>(content: impl text::IntoFragment<'a>) -> text::Text<'a> {
     text(content)
         .size(SMALL)
         .font(theme::UI_FONT)

@@ -94,11 +94,7 @@ impl Engine {
         params: Option<String>,
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
-        let (directory, cursor) = {
-            let state = self.state();
-            let panel = state.panel(id);
-            (panel.path.clone(), panel.cursor_entry().cloned())
-        };
+        let (directory, cursor) = self.place_and_cursor(id);
         let target = match (path, cursor) {
             (Some(path), _) => {
                 let target = resolve_path(&directory, path);
@@ -148,7 +144,7 @@ impl Engine {
         let folder = file
             .parent()
             .map(|folder| folder.to_string_lossy().into_owned());
-        let mut context = self.param_context(id);
+        let mut context = self.param_context(id)?;
         // `%2` and `%S` are the panel's marks only where the file is in the panel's own folder.
         if context.source_dir != folder {
             context.source_marked.clear();

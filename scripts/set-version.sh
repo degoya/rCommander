@@ -9,8 +9,9 @@
 #
 # Usage:
 #   scripts/set-version.sh                 # print the current version
-#   scripts/set-version.sh X.Y.Z           # set it, bring Cargo.lock and the SDK along, and
-#                                          # cut CHANGELOG.md's [Unreleased] into [X.Y.Z]
+#   scripts/set-version.sh X.Y.Z           # set it (or X.Y.Z-beta.N), bring Cargo.lock and
+#                                          # the SDK along, and cut CHANGELOG.md's
+#                                          # [Unreleased] into [X.Y.Z]
 #   scripts/set-version.sh --check         # every crate takes the workspace version, and
 #                                          # Cargo.lock agrees; exit 1 otherwise
 #   scripts/set-version.sh X.Y.Z --check   # the same, and the version is X.Y.Z
@@ -29,7 +30,7 @@ source "$ROOT/scripts/lib/release-tag.sh"
 cd "$ROOT"
 
 usage() {
-    echo "usage: scripts/set-version.sh [X.Y.Z] [--check]" >&2
+    echo "usage: scripts/set-version.sh [X.Y.Z | X.Y.Z-beta.N] [--check]" >&2
     exit 2
 }
 
@@ -45,9 +46,10 @@ for argument in "$@"; do
             ;;
     esac
 done
-# Any pre-release suffix: a release's own forms are scripts/lib/release-tag.sh's.
-if [[ -n "$wanted" && ! "$wanted" =~ ^${RC_VERSION_CORE}(-[0-9A-Za-z.-]+)?$ ]]; then
-    echo "!! '$wanted' is not a version (X.Y.Z, optionally -pre)" >&2
+# The release's forms only (scripts/lib/release-tag.sh): what is set here is what the release
+# chain tags and the packaging scripts take (RC-120-38).
+if [[ -n "$wanted" ]] && ! rc_release_version "$wanted"; then
+    echo "!! '$wanted' is not a version (X.Y.Z or X.Y.Z-beta.N)" >&2
     exit 2
 fi
 

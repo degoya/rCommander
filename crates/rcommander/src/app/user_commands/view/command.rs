@@ -4,11 +4,9 @@
 //! blocks of both forms - the internal associations' window (RC-100-91) shares them. Each control
 //! is a stop of the focus ring.
 
-use std::fmt;
-
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, button, checkbox, container, pick_list, row, text_input},
+    widget::{Column, checkbox, container, row, text_input},
 };
 use rc_engine::{CommandKind, CommandRef, Show};
 
@@ -26,14 +24,7 @@ use crate::{
 const LABEL_WIDTH: f32 = 140.0;
 
 /// A value and its text in a list.
-#[derive(Debug, Clone, PartialEq)]
-pub(in crate::app) struct Labeled<T>(pub T, pub String);
-
-impl<T> fmt::Display for Labeled<T> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.1)
-    }
-}
+pub(in crate::app) use crate::theme::layout::Labeled;
 
 /// A one-line text field of the dialog's look; `placeholder` is an example or a hint, its label
 /// stands beside it (`labeled`, RC-110-78).
@@ -54,13 +45,11 @@ pub(in crate::app) fn labeled<'a>(
     label: &'static str,
     control: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    row![
-        fit::label(label).width(LABEL_WIDTH),
+    layout::label_row(
+        LABEL_WIDTH,
+        fit::label(label),
         container(control).width(Length::Fill),
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .into()
+    )
 }
 
 /// A line of help under a control, in from the labels.
@@ -71,11 +60,12 @@ pub(in crate::app) fn help<'a>(
     indented(fit::help_line(words, tokens))
 }
 
-/// `control` under the controls, in from the labels: a checkbox that carries its own label.
-fn indented<'a>(control: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    row![Space::new().width(LABEL_WIDTH), control.into()]
-        .spacing(8)
-        .into()
+/// `control` under the controls, in from the labels: a checkbox that carries its own label, a
+/// button for the field above.
+pub(in crate::app) fn indented<'a>(
+    control: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    layout::indented(LABEL_WIDTH, control)
 }
 
 /// A choice among `options` with `current` chosen, a stop of the ring named `label`: the arrows
@@ -89,13 +79,7 @@ pub(in crate::app) fn choice<'a, T>(
 where
     T: Clone + PartialEq + 'a,
 {
-    let selected = options.iter().find(|option| option.0 == *current).cloned();
-    let pick = move |picked: Labeled<T>| on_select(picked.0);
-    let moves = focus::moves(&options, selected.as_ref(), &pick);
-    let list = pick_list(options, selected, pick)
-        .text_size(theme::TEXT_SIZE)
-        .width(260);
-    focus::Stop::pick(list, label, moves).into()
+    layout::choice(options, Some(current), on_select, label, 260).into()
 }
 
 /// A small button with its icon, a stop of the focus ring with the access key its title marks;
@@ -105,12 +89,7 @@ pub(super) fn small<'a>(
     title: &'static str,
     message: Option<UcMsg>,
 ) -> Element<'a, Message> {
-    let message = message.map(wrap);
-    let face = button(layout::marked_icon_button(icon, title))
-        .padding([4, 10])
-        .style(button::secondary)
-        .on_press_maybe(message.clone());
-    layout::keyed(focus::Stop::button(face, title, message), title)
+    layout::small_icon_button(icon, title, message.map(wrap))
 }
 
 /// The key of what the form shows and "Add key..." (`key` its key as the palette prints it);

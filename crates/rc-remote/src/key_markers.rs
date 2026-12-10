@@ -10,7 +10,7 @@ pub const PEM_PRIVATE: &str = "PRIVATE KEY-----";
 pub const PPK_HEADER: &str = "PuTTY-User-Key-File-";
 
 /// The line of a PuTTY key that opens its private half.
-pub const PPK_PRIVATE_LINES: &str = "Private-Lines:";
+const PPK_PRIVATE_LINES: &str = "Private-Lines:";
 
 /// The last line of a PuTTY key.
 pub const PPK_MAC: &str = "Private-MAC:";

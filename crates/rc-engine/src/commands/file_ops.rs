@@ -205,11 +205,7 @@ impl Engine {
         (create, cursor_only): (bool, bool),
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
-        let (directory, cursor) = {
-            let state = self.state();
-            let panel = state.panel(id);
-            (panel.path.clone(), panel.cursor_entry().cloned())
-        };
+        let (directory, cursor) = self.place_and_cursor(id);
         let target = match (path, cursor.as_ref()) {
             (Some(path), _) => resolve_path(&directory, path),
             (None, Some(entry)) if !entry.is_dir_like() => directory.join(&entry.name),

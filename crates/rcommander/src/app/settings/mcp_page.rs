@@ -7,7 +7,6 @@ use iced::{
     Alignment, Element,
     widget::{Column, Row, button, row},
 };
-use rc_engine::CommandClass;
 use rc_mcp::Rule;
 
 use super::{
@@ -17,20 +16,10 @@ use super::{
     wrap,
 };
 use crate::{
-    app::Message,
+    app::{Message, mcp_confirm::class_title},
     i18n::t,
     theme::{Tokens, focus, icon::Icon, layout},
 };
-
-fn class_title(class: CommandClass) -> &'static str {
-    match class {
-        CommandClass::Read => t!("settings.mcp.class.read"),
-        CommandClass::Write => t!("settings.mcp.class.write"),
-        CommandClass::Destructive => t!("settings.mcp.class.destructive"),
-        CommandClass::Exec => t!("settings.mcp.class.exec"),
-        CommandClass::GuiOnly => t!("settings.mcp.class.gui_only"),
-    }
-}
 
 fn rule_title(rule: Rule) -> &'static str {
     match rule {

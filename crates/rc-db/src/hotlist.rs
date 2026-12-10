@@ -3,12 +3,16 @@
 //!
 //! A row without a location is a folder; only a folder holds rows. Every write is one `BEGIN
 //! IMMEDIATE` transaction that checks before it writes: a parent exists and is a folder, a folder
-//! never moves into itself or below, and nothing nests deeper than [`HOTLIST_MAX_DEPTH`].
+//! never moves into itself or below, and nothing nests deeper than [`HOTLIST_MAX_DEPTH`]. Those
+//! checks and the moves are `tree.rs`'s, shared with the Start menu.
 //! Locations are the engine's `VfsPath` JSON, opaque here.
 
 use sqlx::{Connection as _, Row as _, SqliteConnection, sqlite::SqliteRow};
 
-use crate::{Db, DbError};
+use crate::{
+    Db, DbError,
+    tree::{self, Refusal, Tree},
+};
 
 /// How deep the hotlist nests; the top level is 1.
 pub const HOTLIST_MAX_DEPTH: usize = 8;
@@ -146,18 +150,8 @@ impl Db {
         let name = checked_name(new.name)?;
         let mut writer = self.writer().await;
         let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
-        let depth = depth_below(&mut tx, new.parent_id).await?;
-        if depth + 1 > HOTLIST_MAX_DEPTH {
-            return Err(HotlistError::TooDeep {
-                max: HOTLIST_MAX_DEPTH,
-            });
-        }
-        let sort_order: i64 = sqlx::query_scalar(
-            "SELECT ifnull(max(sort_order) + 1, 0) FROM hotlist WHERE parent_id IS ?",
-        )
-        .bind(new.parent_id)
-        .fetch_one(&mut *tx)
-        .await?;
+        tree::check_add::<HotlistError>(&mut tx, Tree::Hotlist, new.parent_id).await?;
+        let sort_order = tree::next_place(&mut tx, Tree::Hotlist, new.parent_id).await?;
         let id = sqlx::query(
             "INSERT INTO hotlist (parent_id, name, location, target, sort_order) \
              VALUES (?, ?, ?, ?, ?)",
@@ -228,36 +222,7 @@ impl Db {
     ) -> HotlistResult<HotlistItem> {
         let mut writer = self.writer().await;
         let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
-        fetch(&mut tx, id).await?;
-        let above = path_to_top(&mut tx, parent).await?;
-        if above.contains(&id) {
-            return Err(HotlistError::Cycle);
-        }
-        if above.len() + subtree_height(&mut tx, id).await? > HOTLIST_MAX_DEPTH {
-            return Err(HotlistError::TooDeep {
-                max: HOTLIST_MAX_DEPTH,
-            });
-        }
-        let mut siblings: Vec<i64> = sqlx::query_scalar(
-            "SELECT id FROM hotlist WHERE parent_id IS ? AND id <> ? ORDER BY sort_order, id",
-        )
-        .bind(parent)
-        .bind(id)
-        .fetch_all(&mut *tx)
-        .await?;
-        let at = position.unwrap_or(siblings.len()).min(siblings.len());
-        siblings.insert(at, id);
-        for (order, sibling) in siblings.iter().enumerate() {
-            sqlx::query(
-                "UPDATE hotlist SET parent_id = ?, sort_order = ?, \
-                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
-            )
-            .bind(parent)
-            .bind(i64::try_from(order).unwrap_or(i64::MAX))
-            .bind(*sibling)
-            .execute(&mut *tx)
-            .await?;
-        }
+        tree::move_row::<HotlistError>(&mut tx, Tree::Hotlist, id, parent, position).await?;
         let item = fetch(&mut tx, id).await?;
         tx.commit().await?;
         Ok(item)
@@ -272,23 +237,9 @@ impl Db {
     pub async fn delete_hotlist(&self, id: i64) -> HotlistResult<u64> {
         let mut writer = self.writer().await;
         let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
-        fetch(&mut tx, id).await?;
-        let limit = i64::try_from(HOTLIST_MAX_DEPTH * 2).unwrap_or(i64::MAX);
-        let removed: i64 = sqlx::query_scalar(
-            "WITH RECURSIVE below(id, level) AS (SELECT ?, 1 UNION ALL \
-             SELECT hotlist.id, below.level + 1 FROM hotlist JOIN below \
-             ON hotlist.parent_id = below.id WHERE below.level < ?) SELECT COUNT(*) FROM below",
-        )
-        .bind(id)
-        .bind(limit)
-        .fetch_one(&mut *tx)
-        .await?;
-        sqlx::query("DELETE FROM hotlist WHERE id = ?")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        let removed = tree::delete_row::<HotlistError>(&mut tx, Tree::Hotlist, id).await?;
         tx.commit().await?;
-        Ok(u64::try_from(removed).unwrap_or(0))
+        Ok(removed)
     }
 }
 
@@ -303,52 +254,15 @@ async fn fetch(connection: &mut SqliteConnection, id: i64) -> HotlistResult<Hotl
     Ok(item_from_row(&row)?)
 }
 
-/// The folder `parent` and the folders above it, nearest first; empty for the top. The parent
-/// must be a folder.
-async fn path_to_top(
-    connection: &mut SqliteConnection,
-    parent: Option<i64>,
-) -> HotlistResult<Vec<i64>> {
-    let Some(parent) = parent else {
-        return Ok(Vec::new());
-    };
-    if !fetch(connection, parent).await?.is_folder() {
-        return Err(HotlistError::NotAFolder { id: parent });
+impl From<Refusal> for HotlistError {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::NotFound { id } => Self::NotFound { id },
+            Refusal::NotAFolder { id } => Self::NotAFolder { id },
+            Refusal::Cycle => Self::Cycle,
+            Refusal::TooDeep { max } => Self::TooDeep { max },
+        }
     }
-    // The limit stops the walk even in a file whose rows were edited into a loop.
-    let limit = i64::try_from(HOTLIST_MAX_DEPTH * 2).unwrap_or(i64::MAX);
-    Ok(sqlx::query_scalar(
-        "WITH RECURSIVE up(id, parent_id) AS (SELECT id, parent_id FROM hotlist WHERE id = ? \
-         UNION ALL SELECT hotlist.id, hotlist.parent_id FROM hotlist JOIN up \
-         ON hotlist.id = up.parent_id) SELECT id FROM up LIMIT ?",
-    )
-    .bind(parent)
-    .bind(limit)
-    .fetch_all(&mut *connection)
-    .await?)
-}
-
-/// How many levels lie above a row added to `parent`.
-async fn depth_below(
-    connection: &mut SqliteConnection,
-    parent: Option<i64>,
-) -> HotlistResult<usize> {
-    Ok(path_to_top(connection, parent).await?.len())
-}
-
-/// The levels of `id`'s subtree, itself counted: 1 for an entry or an empty folder.
-async fn subtree_height(connection: &mut SqliteConnection, id: i64) -> HotlistResult<usize> {
-    let limit = i64::try_from(HOTLIST_MAX_DEPTH * 2).unwrap_or(i64::MAX);
-    let height: i64 = sqlx::query_scalar(
-        "WITH RECURSIVE below(id, level) AS (SELECT ?, 1 UNION ALL \
-         SELECT hotlist.id, below.level + 1 FROM hotlist JOIN below \
-         ON hotlist.parent_id = below.id WHERE below.level < ?) SELECT max(level) FROM below",
-    )
-    .bind(id)
-    .bind(limit)
-    .fetch_one(&mut *connection)
-    .await?;
-    Ok(usize::try_from(height).unwrap_or(HOTLIST_MAX_DEPTH + 1))
 }
 
 #[cfg(test)]

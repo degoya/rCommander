@@ -146,6 +146,16 @@ impl VfsError {
         }
     }
 
+    /// The backend's own failure of type `T` an [`VfsError::Io`] carries inside (a session
+    /// error of FTP or SFTP); `None` for any other variant or type.
+    #[must_use]
+    pub fn io_inner<T: std::error::Error + 'static>(&self) -> Option<&T> {
+        match self {
+            Self::Io { source, .. } => source.get_ref()?.downcast_ref::<T>(),
+            _ => None,
+        }
+    }
+
     /// This error as an I/O error, for a stream that fails mid-read: [`VfsError::from_io`] gets
     /// it back intact, code and all.
     #[must_use]

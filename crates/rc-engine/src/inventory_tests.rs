@@ -314,3 +314,34 @@ async fn an_https_inventory_gets_the_certificate_trust() {
         assert_eq!(tls.is_some(), checked, "{address}");
     }
 }
+
+/// The database stores a source's secret under a slot name only by the rule the plugin host reads
+/// a manifest's `secrets` by; neither crate reaches the other, so this holds them together
+/// (RC-120-32).
+#[test]
+fn the_database_and_the_plugin_host_agree_on_a_slot_name() {
+    let longest = "a".repeat(rc_db::inventory::MAX_SLOT_CHARS);
+    let longer = "a".repeat(rc_db::inventory::MAX_SLOT_CHARS + 1);
+    let slots = [
+        "api_token",
+        "a",
+        "x9_",
+        "_",
+        "",
+        "Api",
+        "api-token",
+        "api token",
+        "caf\u{e9}",
+        longest.as_str(),
+        longer.as_str(),
+    ];
+    for slot in slots {
+        assert_eq!(
+            rc_db::inventory::valid_slot(slot),
+            rc_plugin_host::valid_slot(slot),
+            "{slot:?}"
+        );
+    }
+    assert!(rc_plugin_host::valid_slot(&longest));
+    assert!(!rc_plugin_host::valid_slot(&longer));
+}

@@ -28,6 +28,7 @@
 
 mod bulk;
 mod figures;
+mod laid;
 mod lists;
 mod lists_view;
 mod menu;
@@ -86,6 +87,10 @@ pub struct QueueWindow {
     /// How far the list is scrolled down, as it last reported: the rows around it are built
     /// (`rows.rs`, RC-080-45).
     pub scrolled: f32,
+    /// Each entry's lane, laid down with the entries (`laid.rs`, RC-120-28).
+    lanes: Vec<String>,
+    /// Each entry's row height, laid down with the entries and its progress.
+    heights: Vec<f32>,
 }
 
 /// The one button for the whole queue, like the selected job's own (RC-010-14): "Resume all"
@@ -215,7 +220,10 @@ impl App {
         let list = window.list;
         window.all = all_toggle(&entries);
         let scope = Shown::List { list, at_once };
-        window.entries = shown(&entries, scope).cloned().collect();
+        window.set_entries(
+            shown(&entries, scope).cloned().collect(),
+            &self.drive_bar.drives,
+        );
         if window.selected_entry().is_none() {
             window.selected = window.entries.first().map(|entry| entry.job.id);
         }

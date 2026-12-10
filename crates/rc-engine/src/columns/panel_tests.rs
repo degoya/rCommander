@@ -1,22 +1,12 @@
 use std::sync::Arc;
 
-use rc_vfs::{Attributes, Entry, EntryKind, VfsPath};
+use rc_vfs::{Entry, EntryKind, VfsPath};
 
 use super::*;
 use crate::{SortOrder, comments::Descriptions};
 
 fn file(name: &str) -> Entry {
-    Entry {
-        name: name.to_owned(),
-        kind: EntryKind::File,
-        size: 0,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
+    Entry::new(name.to_owned(), EntryKind::File)
 }
 
 #[test]

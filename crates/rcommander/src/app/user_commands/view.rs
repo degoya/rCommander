@@ -12,12 +12,12 @@ mod start;
 /// The command's fields and the form's building blocks, for the internal associations' and the
 /// button bars' windows (RC-100-91, RC-100-87).
 pub(in crate::app) use self::command::{
-    Labeled, choice, field, fields, fields as command_fields, help, labeled,
+    Labeled, choice, field, fields, fields as command_fields, help, indented, labeled,
 };
 
 use iced::{
-    Alignment, Element, Length,
-    widget::{Row, Space, column, container, row, text},
+    Element, Length,
+    widget::{Space, column, container, row},
 };
 use rc_engine::{StartItem, StartItemKind, UserCommand, start_key_name};
 
@@ -121,46 +121,24 @@ pub fn body<'a>(
             start::form_side(window, shown.key.clone(), tokens),
         ),
     };
-    let main = row![
-        // The list and the form share the width, 2:3.
-        container(list)
-            .width(Length::FillPortion(2))
-            .height(Length::Fill),
-        container(form)
-            .width(Length::FillPortion(3))
-            .height(Length::Fill),
-    ]
-    .spacing(16)
-    .height(Length::Fill);
-    let note: Element<'a, Message> = match &window.note {
-        Some((note, error)) => {
-            let color = if *error {
-                tokens.status.danger
-            } else {
-                tokens.text_secondary
-            };
-            fit::label(note.as_str())
-                .color(color)
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .into()
-        }
-        None => Space::new().into(),
-    };
-    let buttons = Row::new()
-        .push(container(note).width(Length::Fill))
-        .push(layout::primary_icon_button(
-            Icon::Save,
-            t!("user_commands.save"),
-            (window.dirty() && !window.busy).then(|| wrap(UcMsg::Save)),
-        ))
-        .push(layout::secondary_icon_button(
-            Icon::Close,
-            t!("user_commands.close"),
-            Some(wrap(UcMsg::Close)),
-        ))
-        .spacing(12)
-        .align_y(Alignment::Center);
-    column![tabs, main, buttons].spacing(12).into()
+    let buttons = layout::editor_buttons(
+        None,
+        window.note.as_ref(),
+        [
+            layout::primary_icon_button(
+                Icon::Save,
+                t!("user_commands.save"),
+                (window.dirty() && !window.busy).then(|| wrap(UcMsg::Save)),
+            ),
+            layout::secondary_icon_button(
+                Icon::Close,
+                t!("user_commands.close"),
+                Some(wrap(UcMsg::Close)),
+            ),
+        ],
+        tokens,
+    );
+    layout::editor_frame(Some(tabs), layout::list_and_form(list, form), buttons)
 }
 
 /// "Delete ...?", Delete and Keep.

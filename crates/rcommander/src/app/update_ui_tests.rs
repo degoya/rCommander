@@ -1,6 +1,6 @@
 //! The self-update's window half through `apply`, against a real engine without network: the
 //! notice's texts, "What's new" opening the Updates page, the page taking the engine's status.
-//! Whether a notice shows at all is the engine's `update_notice_of` (`rc-engine`'s tests).
+//! Whether a notice shows at all is the engine's `notice_of` (`rc-engine`'s `updates_tests.rs`).
 
 use rc_engine::{DownloadState, UpdateNotice, UpdateStatus};
 

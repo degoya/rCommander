@@ -18,6 +18,10 @@ inputs:
     description: "true: save the cache on main and development"
     required: false
     default: "false"
+  cache:
+    description: "false: no cache at all - for a job whose profile the cache does not hold"
+    required: false
+    default: "true"
 runs:
   using: composite
   steps:
@@ -49,7 +53,9 @@ runs:
       with:
         components: ${{ inputs.components }}
         targets: ${{ inputs.targets }}
+    # The test profile's build: a job that builds another profile only downloads it for nothing.
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      if: inputs.cache == 'true'
       with:
         shared-key: rust-tests
         save-if: ${{ inputs.save == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development') }}

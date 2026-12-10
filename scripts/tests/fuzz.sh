@@ -9,7 +9,9 @@
 # the main Cargo.lock in; a finding and a target that does not run fail the run and are named,
 # while the other targets still run. Every cargo-fuzz call names the host target rustc reports,
 # and a rustc that reports none runs nothing. --build only builds - every target in one cargo call, or the
-# ones named - with the run's build directory and flags, and fails when the build does.
+# ones named - with the run's build directory and flags, and fails when the build does; --check
+# (check.sh's stage, RC-120-36) only type-checks the same way, and a target whose parser changed
+# its signature still fails it.
 #
 # Pure bash: it runs in a second. check.sh --preflight runs it.
 #
@@ -34,7 +36,7 @@ mkdir -p "$REPO/scripts/lib" "$REPO/fuzz" "$REPO/crates/rc-remote/tests/fixtures
     "$REPO/plugins/a-viewer" "$SCRATCH/bin"
 cp "$ROOT/scripts/fuzz.sh" "$REPO/scripts/"
 cp "$ROOT/scripts/lib/tool-versions.sh" "$ROOT/scripts/lib/jobs.sh" "$ROOT/scripts/lib/lock.sh" \
-    "$REPO/scripts/lib/"
+    "$ROOT/scripts/lib/common.sh" "$REPO/scripts/lib/"
 cp "$ROOT/fuzz/Cargo.toml" "$REPO/fuzz/"
 echo "# the main lock" > "$REPO/Cargo.lock"
 echo "drwxr-xr-x 2 ftp ftp 4096 Jan 10 12:00 pub" > "$REPO/crates/rc-remote/tests/fixtures/ftp_list/unix.txt"
@@ -42,12 +44,13 @@ echo "manifest_version = 1" > "$REPO/plugins/a-viewer/manifest.toml"
 
 # cargo: records its arguments and CARGO_BUILD_JOBS; `fuzz --version` answers FAKE_FUZZ_VERSION
 # (fails with FAKE_NO_FUZZ); `fuzz run` leaves a finding for FAKE_FIND, breaks for FAKE_BREAK;
-# `fuzz build` ends with FAKE_BUILD_EXIT.
+# `fuzz build` ends with FAKE_BUILD_EXIT, `fuzz check` with FAKE_CHECK_EXIT.
 cat > "$SCRATCH/bin/cargo" << EOF
 #!/usr/bin/env bash
 echo "cargo \$* jobs=\${CARGO_BUILD_JOBS:-}" >> "$CALLS"
 [[ "\$2 \$3" == "fuzz --version" ]] && { [[ -z "\${FAKE_NO_FUZZ:-}" ]] || exit 101; echo "cargo-fuzz \${FAKE_FUZZ_VERSION:-$RC_CARGO_FUZZ_VERSION}"; exit 0; }
 [[ "\$2 \$3" == "fuzz build" ]] && { echo "error: could not compile"; exit "\${FAKE_BUILD_EXIT:-0}"; }
+[[ "\$2 \$3" == "fuzz check" ]] && { echo "error[E0061]: this function takes 2 arguments but 1 argument was supplied"; exit "\${FAKE_CHECK_EXIT:-0}"; }
 args=("\$@")
 for ((i = 0; i < \${#args[@]}; i++)); do
     [[ "\${args[i]}" == --fuzz-dir ]] && dir="\${args[i + 1]}"
@@ -161,5 +164,25 @@ run_status "$FUZZ_SH" --build --seconds 5
 expect_status "--build with --seconds is refused" 2
 FAKE_TOOLCHAINS="" run_status "$FUZZ_SH" --build
 expect_status "--build without the nightly builds nothing" 3
+
+rm -f "$CALLS"
+run_status "$FUZZ_SH" --check
+expect_status "--check passes when the targets type-check" 0
+expect_true "every target is checked in one cargo call, with the run's directory and flags, and none is built or run" \
+    '[[ "$(grep -c "fuzz check" "$CALLS")" -eq 1 ]] && has "$CALLS" "cargo +$RC_FUZZ_NIGHTLY fuzz check --fuzz-dir $REPO/fuzz --target $HOST --target-dir $FUZZ/build --debug-assertions jobs=3" && ! has "$CALLS" "fuzz build" && ! has "$CALLS" "fuzz run"'
+expect_output "and it says how many" "14 fuzz targets checked"
+rm -f "$CALLS"
+run_status "$FUZZ_SH" --check osc tc_ini
+expect_true "--check with targets checks only them" \
+    '[[ $status -eq 0 && "$(grep -c "fuzz check" "$CALLS")" -eq 2 ]] && has "$CALLS" "fuzz check --fuzz-dir $REPO/fuzz --target $HOST --target-dir $FUZZ/build --debug-assertions osc jobs=3"'
+FAKE_CHECK_EXIT=101 run_status "$FUZZ_SH" --check
+expect_status "a target whose parser changed its signature fails --check" 1
+expect_output "and the compiler's error is printed" "error[E0061]: this function takes 2 arguments"
+run_status "$FUZZ_SH" --check --build
+expect_status "--check with --build is refused" 2
+run_status "$FUZZ_SH" --check --seconds 5
+expect_status "--check with --seconds is refused" 2
+FAKE_NO_FUZZ=1 run_status "$FUZZ_SH" --check
+expect_status "--check without cargo-fuzz checks nothing" 3
 
 finish_tests fuzz

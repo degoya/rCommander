@@ -34,11 +34,11 @@ to 64 KiB and 4096 tokens; the rest stays plain.
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`, `children`) and `probe`, with the host's
   promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs`, `src/lexer/scalars.rs` - the lexer and the state a line starts in
 - `src/tokens.rs` - the tokens of the lines asked for
-- `src/lines.rs` - the line index
+- `src/lines.rs` - the line index (`rc-plugin-kit`'s, over the lexer's state)
 - `src/events.rs`, `src/structure.rs`, `src/walk.rs`, `src/tree.rs` - keys, items and values,
   the structure pass and its index, the walks and the tree
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits; the fields every bundled

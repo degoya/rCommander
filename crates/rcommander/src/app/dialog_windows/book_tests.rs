@@ -5,6 +5,8 @@ use super::{DialogWindow, DialogWindows};
 use crate::app::window_state::{Geometry, WindowChange};
 
 const SETTINGS: DialogWindow = DialogWindow::Settings;
+/// A window with a list and no form: its whole place is kept (RC-120-23).
+const SEARCH: DialogWindow = DialogWindow::Search;
 
 fn main_at(x: f32, y: f32) -> Geometry {
     Geometry {
@@ -80,7 +82,7 @@ fn the_first_opening_is_centred_over_the_main_window() {
 fn a_dialog_window_opens_where_it_was_left() {
     let mut books = DialogWindows::new(window::Id::unique(), Vec::new());
     let id = window::Id::unique();
-    books.opened(SETTINGS, id, books.geometry(SETTINGS, main_at(0.0, 0.0)));
+    books.opened(SEARCH, id, books.geometry(SEARCH, main_at(0.0, 0.0)));
     assert!(books.observe(id, WindowChange::Moved(Point::new(1700.0, 220.0)), false));
     assert!(books.observe(id, WindowChange::Resized(Size::new(1000.0, 700.0)), false));
     let left = Geometry {
@@ -89,9 +91,9 @@ fn a_dialog_window_opens_where_it_was_left() {
         position: Some((1700.0, 220.0)),
         maximized: false,
     };
-    assert_eq!(books.open_geometries(), [(SETTINGS, left)]);
-    assert_eq!(books.closed(id), Some((SETTINGS, left)));
-    assert_eq!(books.geometry(SETTINGS, main_at(0.0, 0.0)), left);
+    assert_eq!(books.open_geometries(), [(SEARCH, left)]);
+    assert_eq!(books.closed(id), Some((SEARCH, left)));
+    assert_eq!(books.geometry(SEARCH, main_at(0.0, 0.0)), left);
 }
 
 #[test]
@@ -102,8 +104,56 @@ fn a_stored_place_comes_back_after_a_restart() {
         position: Some((-1500.0, 80.0)),
         maximized: false,
     };
+    let books = DialogWindows::new(window::Id::unique(), vec![(SEARCH, stored)]);
+    assert_eq!(books.geometry(SEARCH, main_at(0.0, 0.0)), stored);
+}
+
+/// RC-120-23: a window with a form keeps its width and place, but opens at its first height
+/// each time - fitted to its form from there.
+#[test]
+fn a_window_with_a_form_opens_at_its_first_height_where_it_was_left() {
+    let stored = Geometry {
+        width: 1200.0,
+        height: 400.0,
+        position: Some((300.0, 80.0)),
+        maximized: false,
+    };
     let books = DialogWindows::new(window::Id::unique(), vec![(SETTINGS, stored)]);
-    assert_eq!(books.geometry(SETTINGS, main_at(0.0, 0.0)), stored);
+    assert!(SETTINGS.has_form());
+    assert_eq!(
+        books.geometry(SETTINGS, main_at(0.0, 0.0)),
+        Geometry {
+            height: SETTINGS.default_size().height,
+            ..stored
+        }
+    );
+    let maximized = Geometry {
+        maximized: true,
+        ..stored
+    };
+    let books = DialogWindows::new(window::Id::unique(), vec![(SETTINGS, maximized)]);
+    assert_eq!(books.geometry(SETTINGS, main_at(0.0, 0.0)), maximized);
+}
+
+/// RC-120-23: the form area of an open window grows it by what the form misses; a window that
+/// is not open, or another kind's, is not touched.
+#[test]
+fn a_form_that_scrolls_grows_its_own_window() {
+    use crate::theme::form_area::FormPart::{Content, Viewport};
+    let mut books = DialogWindows::new(window::Id::unique(), Vec::new());
+    assert_eq!(
+        books.form_report(SETTINGS, Content, 700.0),
+        None,
+        "not open"
+    );
+    let id = window::Id::unique();
+    books.opened(SETTINGS, id, books.geometry(SETTINGS, main_at(0.0, 0.0)));
+    assert_eq!(books.form_report(SETTINGS, Content, 700.0), None);
+    assert_eq!(books.form_report(SEARCH, Viewport, 500.0), None);
+    assert_eq!(
+        books.form_report(SETTINGS, Viewport, 500.0),
+        Some((id, 200.0))
+    );
 }
 
 #[test]

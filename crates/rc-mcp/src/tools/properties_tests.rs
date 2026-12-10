@@ -103,6 +103,32 @@ async fn files_set_attributes_with_g_w_asks() {
     assert!(own.get("confirmation_required").is_none(), "{own}");
 }
 
+/// RC-120-24: without paths the call takes the panel's selection, and the guards judge it as
+/// they judge named entries.
+#[tokio::test]
+async fn files_set_attributes_judges_the_selection_it_takes() {
+    let fixture = Fixture::new();
+    std::fs::write(fixture.root().join("server.pem"), b"key").expect("key");
+    let built = fixture.build().await;
+    let client = connect(&built.context).await;
+    let selected = call(
+        &client,
+        "toggle_selection",
+        json!({ "names": ["server.pem"] }),
+    )
+    .await;
+    assert!(selected.get("code").is_none(), "{selected}");
+    let taken = call(
+        &client,
+        "files_set_attributes",
+        json!({ "paths": [], "readonly": true }),
+    )
+    .await;
+    assert_eq!(taken["code"], "sensitive_path", "{taken}");
+    let meta = std::fs::metadata(built.root.path().join("server.pem")).expect("meta");
+    assert!(!meta.permissions().readonly(), "unchanged");
+}
+
 #[tokio::test]
 async fn files_create_link_makes_a_hard_link_but_never_to_a_key() {
     let (root, context) = setup().await;

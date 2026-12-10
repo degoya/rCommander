@@ -55,6 +55,7 @@ scripts/hooks/
 scripts/nightly.sh
 scripts/systemd/
 scripts/tests/install-hooks.sh
+scripts/tests/nightly.sh
 scripts/perf.sh
 scripts/lib/perf.py
 scripts/tests/perf.sh

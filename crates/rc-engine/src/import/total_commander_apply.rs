@@ -11,6 +11,8 @@
 //! - For an agent (RC-110-58) a menu entry or a tab on another machine's share is skipped with
 //!   `network_path` and never asked about: opening it signs in to that server with the person's
 //!   NTLM hash, the rule `network_path` keeps for every path an agent names (RC-080-10).
+//! - An entry the hotlist cannot store - its place over `hotlist.add`'s size - is skipped as an
+//!   invalid path (RC-120-24).
 
 use std::{collections::HashMap, time::Duration};
 
@@ -49,10 +51,14 @@ fn network_skipped() -> TcRowStatus {
     }
 }
 
-/// `path` as a hotlist stores it.
+/// `path` as a hotlist stores it, within the size `hotlist.add` keeps to (RC-120-24).
 fn location(path: &str) -> Result<String, EngineError> {
-    serde_json::to_string(&VfsPath::local(path))
-        .map_err(|_| crate::tabs::TabsError::HotlistBadPath.into())
+    crate::hotlist::location(&VfsPath::local(path))
+}
+
+/// Whether the hotlist cannot store `path` or `target`: a row skipped as an invalid path.
+fn unstorable(path: &str, target: Option<&str>) -> bool {
+    location(path).is_err() || target.is_some_and(|target| location(target).is_err())
 }
 
 /// Whether the stored JSON `stored` is the folder `path`.
@@ -144,6 +150,13 @@ impl Engine {
                     row.path = Some(path.clone());
                     row.target.clone_from(target);
                     row.status = network_skipped();
+                }
+                TcMenuKind::Entry { path, target } if unstorable(path, target.as_deref()) => {
+                    row.path = Some(path.clone());
+                    row.target.clone_from(target);
+                    row.status = TcRowStatus::Skipped {
+                        reason: TcSkip::InvalidPath.code().to_owned(),
+                    };
                 }
                 TcMenuKind::Entry { path, target } => {
                     row.path = Some(path.clone());

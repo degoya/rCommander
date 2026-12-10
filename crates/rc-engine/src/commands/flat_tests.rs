@@ -308,15 +308,8 @@ async fn a_view_stops_at_its_limit_and_says_so() {
         last_flush: Instant::now(),
     };
     let entry = Entry {
-        name: "x.txt".to_owned(),
-        kind: rc_vfs::EntryKind::File,
         size: 1,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: rc_vfs::Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new("x.txt".to_owned(), rc_vfs::EntryKind::File)
     };
     for _ in 1..MAX_FLAT_ENTRIES {
         filler.push(entry.clone());

@@ -1,11 +1,15 @@
 //! A login script's own secrets: rc-vault ciphertexts in `login_script_secrets.value_enc`, with
 //! `"login_script_secrets/value_enc/<id>"` as associated data. The database moves bytes; the
-//! caller seals the value for the row it is given, inside the transaction that writes it.
+//! caller seals the value for the row it is given, inside the transaction that writes it
+//! (`secret_slot.rs`, shared with the inventory sources' slots).
 
 use sqlx::Connection as _;
 
 use super::{LoginScriptError, LoginScriptId, ScriptResult, ScriptSecretLabel, require_script};
-use crate::Db;
+use crate::{
+    Db,
+    secret_slot::{self, SecretTable},
+};
 
 /// The table of a script's secrets; the first part of their associated data.
 pub const SCRIPT_SECRETS_TABLE: &str = "login_script_secrets";
@@ -55,41 +59,18 @@ impl Db {
         let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
         require_script(&mut tx, script).await?;
         self.check_vault_key(&mut tx).await?;
-        let existing: Option<(i64, String)> = sqlx::query_as(
-            "SELECT id, label FROM login_script_secrets \
-             WHERE script_id = ? AND label = ? COLLATE NOCASE",
+        let (id, label) = match secret_slot::seal_into_row(
+            &mut tx,
+            SecretTable::LoginScript,
+            script.0,
+            label,
+            seal,
         )
-        .bind(script.0)
-        .bind(label)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let (id, label) = match existing {
-            Some(kept) => kept,
-            None => {
-                // An empty value until it is sealed below, in the same transaction.
-                let done = sqlx::query(
-                    "INSERT INTO login_script_secrets (script_id, label, value_enc) \
-                     VALUES (?, ?, zeroblob(0))",
-                )
-                .bind(script.0)
-                .bind(label)
-                .execute(&mut *tx)
-                .await?;
-                (done.last_insert_rowid(), label.to_owned())
-            }
-        };
-        let cipher = match seal(&id.to_string()) {
-            Ok(cipher) => cipher,
+        .await?
+        {
+            Ok(stored) => stored,
             Err(error) => return Ok(Err(error)),
         };
-        sqlx::query(
-            "UPDATE login_script_secrets SET value_enc = ?, \
-             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
-        )
-        .bind(cipher)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
         tx.commit().await?;
         Ok(Ok(ScriptSecretLabel { id, label }))
     }

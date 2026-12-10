@@ -15,8 +15,8 @@ use rc_vfs::{BackendId, VfsPath};
 use super::*;
 use crate::test_support;
 use crate::{
-    Command, ConnectionDraft, DeleteRequest, EngineEvent, Outcome, PanelId, SecretKind,
-    SecretParam, SessionChange, SessionPrefs,
+    Command, ConnectionDraft, DeleteRequest, EngineEvent, Outcome, PanelId, SecretParam,
+    SessionChange, SessionPrefs,
 };
 
 pub(crate) struct Harness {
@@ -63,31 +63,7 @@ pub(crate) async fn harness() -> Harness {
         username: Some("tester".to_owned()),
         ..ConnectionDraft::new("box", "127.0.0.1")
     };
-    let Ok(Outcome::Connection { connection }) = engine
-        .dispatch(Command::CreateConnection {
-            folder_id: None,
-            connection: draft,
-        })
-        .await
-    else {
-        panic!("a connection");
-    };
-    engine
-        .dispatch(Command::SaveConnection(crate::SaveConnectionRequest {
-            fields: crate::SaveFields::Update {
-                id: connection.id,
-                patch: crate::ConnectionPatch::default(),
-            },
-            secrets: vec![crate::SecretChange::Set {
-                kind: SecretKind::Password,
-                value: SecretParam::from(PASSWORD),
-            }],
-            login_script: None,
-            favourite: None,
-            credential: None,
-        }))
-        .await
-        .expect("password stored");
+    let id = crate::test_support::connection_with_password(&engine, draft, PASSWORD).await;
     let offered = OfferedKey::from_public_key(host_key_a().public_key()).expect("a key");
     trust::trust(&db, "127.0.0.1", server.port, offered)
         .await
@@ -97,7 +73,7 @@ pub(crate) async fn harness() -> Harness {
         served,
         engine,
         server,
-        id: connection.id,
+        id,
     }
 }
 

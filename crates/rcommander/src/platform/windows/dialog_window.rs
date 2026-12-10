@@ -70,6 +70,14 @@ pub fn release(main: &dyn window::Window) {
     }
 }
 
+/// Keeps the live `dialog` window on the monitors' work areas after it was fitted to its content
+/// (RC-120-23): no larger than the one it lies on, and inside it.
+pub fn keep_on_screen(dialog: &dyn window::Window) {
+    if let Some(dialog) = crate::native_window::hwnd_of(dialog).map(hwnd) {
+        place(dialog);
+    }
+}
+
 /// Moves `dialog` onto the monitors' work areas when its title bar is on none of them, and
 /// shrinks it to the one it lies on when it is larger (RC-120-22).
 fn place(dialog: HWND) {

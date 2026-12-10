@@ -1,23 +1,19 @@
 use std::path::PathBuf;
 
-use rc_vfs::{Attributes, Entry, EntryKind, TargetKind};
+use rc_vfs::{Entry, EntryKind, TargetKind};
 
 use super::{Links, unresolved_link};
 
 fn link(name: &str) -> Entry {
     Entry {
-        name: name.to_owned(),
-        kind: EntryKind::Symlink {
-            target: PathBuf::from("/elsewhere"),
-            target_kind: None,
-        },
         size: 10,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new(
+            name.to_owned(),
+            EntryKind::Symlink {
+                target: PathBuf::from("/elsewhere"),
+                target_kind: None,
+            },
+        )
     }
 }
 

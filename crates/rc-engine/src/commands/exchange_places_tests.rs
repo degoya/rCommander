@@ -88,3 +88,45 @@ async fn shares_wait_for_a_tick_in_hotlist_tabs_settings_and_key_paths() {
     let hotlist = engine.db().expect("db").hotlist().await.expect("read");
     assert_eq!(hotlist.len(), 1, "only the local entry");
 }
+
+/// RC-120-24: a place longer than `hotlist.add` stores (8 KiB as JSON) fails its row as it
+/// fails the command; the rest of the file is taken.
+#[tokio::test]
+async fn a_place_too_long_for_the_hotlist_fails_its_row() {
+    let dir = tempfile::tempdir().expect("dir");
+    let engine = engine_in(dir.path()).await;
+    // 3000 characters of three bytes each: within an import's text, beyond the hotlist's place.
+    let long = format!("/{}", "\u{4e2d}".repeat(3000));
+    let content = json!({
+        "origin": "abc",
+        "secrets": false,
+        "hotlist": {
+            "items": [
+                {"name": "long", "location": VfsPath::local(&long)},
+                {"name": "short", "location": VfsPath::local(dir.path().join("here"))},
+            ],
+            "tabs": []
+        }
+    });
+    let file = json!({
+        "format": "rcommander-export", "version": 1, "created_at": "", "content": content
+    });
+    let path = dir.path().join("long.rcexport");
+    std::fs::write(&path, file.to_string()).expect("written");
+    let done = report(&engine, import(&path, None, false, None)).await;
+    let status = |name: &str| {
+        done.rows
+            .iter()
+            .find(|row| row.name == name)
+            .map(|row| row.status.clone())
+    };
+    assert_eq!(
+        status("long"),
+        Some(RowStatus::Failed {
+            code: "hotlist_bad_path".to_owned()
+        })
+    );
+    assert_eq!(status("short"), Some(RowStatus::Created));
+    let hotlist = engine.db().expect("db").hotlist().await.expect("read");
+    assert_eq!(hotlist.len(), 1, "only the short entry");
+}

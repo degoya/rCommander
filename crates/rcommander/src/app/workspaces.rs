@@ -34,7 +34,7 @@ use self::{
     view::NAME_FIELD,
 };
 use super::{
-    App, Effect, Message, field_walk,
+    App, Effect, Message,
     palette::workspaces::{WorkspaceRow, key_name},
 };
 use crate::theme;
@@ -229,21 +229,10 @@ impl App {
     ) -> Option<Vec<Effect>> {
         let window = self.workspaces.as_ref()?;
         let pending = window.pending.as_ref();
-        let action = match message {
-            Message::Key(chord) => keys::key(window.focus, pending, chord, false),
-            Message::KeyCaptured(chord) => keys::key(window.focus, pending, chord, true),
-            Message::Press => return Some(Vec::new()),
-            _ => return None,
-        };
-        Some(match action {
-            KeyAction::Nothing => Vec::new(),
-            KeyAction::Walk(back) => vec![Effect::WalkFields {
-                back,
-                then: Some(moved),
-            }],
-            KeyAction::Follow => vec![Effect::Task(field_walk::focused().map(moved))],
-            KeyAction::Run(message) => self.on_workspaces(message),
-        })
+        let action = KeyAction::of(message, |chord, captured| {
+            keys::key(window.focus, pending, chord, captured)
+        })?;
+        Some(action.effects(moved, |message| self.on_workspaces(message)))
     }
 }
 

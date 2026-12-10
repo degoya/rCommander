@@ -73,30 +73,34 @@ fn io_err(path: &Path) -> impl FnOnce(io::Error) -> VfsError + '_ {
     move |error| VfsError::from_io(error, path)
 }
 
-/// Opens a file for reading; a directory is `IsADirectory`.
+/// Opens a file for reading; a directory is `IsADirectory`. The open and the look at what was
+/// opened are one task on the blocking pool, not one each (RC-120-27).
 async fn open_file(path: &Path) -> Result<tokio::fs::File> {
-    let real = long_path(path);
+    let (real, shown) = (long_path(path), path.to_path_buf());
+    let file = blocking(WORK, path, move || open_std(&real, &shown)).await?;
+    Ok(tokio::fs::File::from_std(file))
+}
+
+/// [`open_file`] on the blocking pool: `real` opened, its errors naming `shown`.
+fn open_std(real: &Path, shown: &Path) -> Result<std::fs::File> {
     let is_a_directory = || VfsError::IsADirectory {
-        path: path.to_path_buf(),
+        path: shown.to_path_buf(),
     };
-    let file = match tokio::fs::File::open(&real).await {
+    let file = match std::fs::File::open(real) {
         Ok(file) => file,
         // Windows opens no directory as a file and says "access denied" (code 5), not what it
         // is: the kind decides, so a directory is `IsADirectory` here as everywhere.
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            let is_dir = tokio::fs::metadata(&real)
-                .await
-                .is_ok_and(|meta| meta.is_dir());
+            let is_dir = std::fs::metadata(real).is_ok_and(|meta| meta.is_dir());
             return Err(if is_dir {
                 is_a_directory()
             } else {
-                VfsError::from_io(error, path)
+                VfsError::from_io(error, shown)
             });
         }
-        Err(error) => return Err(VfsError::from_io(error, path)),
+        Err(error) => return Err(VfsError::from_io(error, shown)),
     };
-    let meta = file.metadata().await.map_err(io_err(path))?;
-    if meta.is_dir() {
+    if file.metadata().map_err(io_err(shown))?.is_dir() {
         return Err(is_a_directory());
     }
     Ok(file)

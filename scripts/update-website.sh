@@ -34,6 +34,12 @@
 # Takes no build lock: it compiles no Rust; pnpm runs in the site's checkout.
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
+# shellcheck source=lib/release-tag.sh
+source "$ROOT/scripts/lib/release-tag.sh"
+
 SITE="${RC_WEBSITE_DIR:-$HOME/projects/rcommander-website}"
 SITE_BRANCH="${RC_WEBSITE_BRANCH:-main}"
 WIKI_DIR="${RC_PUBLIC_WIKI_DIR:-$HOME/projects/rCommander-public.wiki}"
@@ -45,18 +51,18 @@ DO_PUSH=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --push) DO_PUSH=1; shift ;;
-        -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) rc_help_from_header "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; exit 2 ;;
         *)
             [[ -z "$VERSION" ]] || { echo "unexpected argument: $1" >&2; exit 2; }
             VERSION="$1"; shift ;;
     esac
 done
-if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]; then
+if ! rc_release_version "$VERSION"; then
     echo "usage: scripts/update-website.sh <X.Y.Z> [--push]" >&2
     exit 2
 fi
-if [[ "$VERSION" == *-beta.* ]]; then
+if rc_is_prerelease "$VERSION"; then
     echo "$VERSION is a pre-release: the website stays on the last stable release until the next one" >&2
     exit 2
 fi

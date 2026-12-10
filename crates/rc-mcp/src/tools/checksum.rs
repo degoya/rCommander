@@ -8,15 +8,12 @@
 
 use std::path::Path;
 
-use rc_engine::{Algorithm, Command, PanelId, VfsPath};
+use rc_engine::{Algorithm, Command, MAX_CRC_FILE, PanelId, VfsPath};
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::Deserialize;
 use tokio::io::AsyncReadExt as _;
 
 use crate::{RcMcpServer, answer::ToolResult, guard::refuse_sensitive};
-
-/// The most of a `.crc` file read for the name it gives, as `rc_checksum` reads it.
-const MAX_CRC_FILE: u64 = 64 * 1024;
 
 /// The names `files_combine` may give the file it writes when no target_name is given: the
 /// parts' stem, and every name a local `.crc` file beside them holds (`filename=`). A server's

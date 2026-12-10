@@ -1,4 +1,7 @@
-use std::path::Path;
+use std::{
+    io::{self, Read, Seek, SeekFrom},
+    path::Path,
+};
 
 use sevenz_rust2::{Archive, EncoderMethod, Password};
 
@@ -6,7 +9,7 @@ use super::{check_block, check_header, coder_memory, encoded_header_coders};
 use crate::Vfs;
 use crate::archive::{
     ArchiveFormat, ArchiveFs, ArchiveLimits, ArchiveSettings,
-    test_support::{code, fixture, local, sevenz_encoded_header, temp_file},
+    test_support::{code, crc32, fixture, local, sevenz_encoded_header, temp_file},
 };
 
 fn within(max_decoder_memory: u64) -> ArchiveSettings {
@@ -107,4 +110,83 @@ fn a_block_is_checked_against_the_limit() {
         code(check_header(&mut file, &within(8 << 20).limits, path)),
         "archive_decoder_memory"
     );
+}
+
+/// A reader that counts the bytes read through it.
+struct Counted<R> {
+    inner: R,
+    read: u64,
+}
+
+impl<R: Read> Read for Counted<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buf)?;
+        self.read += count as u64;
+        Ok(count)
+    }
+}
+
+impl<R: Seek> Seek for Counted<R> {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.inner.seek(pos)
+    }
+}
+
+/// The signature header of a 7z whose start header states a next header of `size` bytes right
+/// after it, and the first byte of a plain header.
+fn stated_header(size: u64) -> Vec<u8> {
+    let mut start = Vec::new();
+    start.extend_from_slice(&0_u64.to_le_bytes());
+    start.extend_from_slice(&size.to_le_bytes());
+    start.extend_from_slice(&0_u32.to_le_bytes());
+    let mut bytes = b"7z\xBC\xAF\x27\x1C\x00\x04".to_vec();
+    bytes.extend_from_slice(&crc32(&start).to_le_bytes());
+    bytes.extend_from_slice(&start);
+    bytes.push(0x01);
+    bytes
+}
+
+/// RC-120-26: a next header stated over the decoder memory allowed is refused as damaged before
+/// a byte of it is read - here in a sparse file as large as it states, so only the check stands
+/// between the statement and a read of all of it.
+#[test]
+fn a_header_stated_over_the_limit_is_refused_unread() {
+    let stated: u64 = 64 << 20;
+    let (_dir, path) = temp_file("sparse.7z", &stated_header(stated));
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("open for writing");
+    file.set_len(32 + stated)
+        .expect("a sparse file as large as stated");
+    drop(file);
+    let open = || Counted {
+        inner: std::fs::File::open(&path).expect("open"),
+        read: 0,
+    };
+    let mut reader = open();
+    let refused = check_header(&mut reader, &within(1 << 20).limits, &path);
+    assert_eq!(code(refused), "archive_damaged");
+    assert_eq!(
+        reader.read, 32,
+        "the signature header and nothing of the next"
+    );
+    // At the limit the plain header passes on to sevenz-rust2, read up to its first byte.
+    let mut reader = open();
+    let passed = check_header(&mut reader, &within(stated).limits, &path);
+    assert_eq!(code(passed), "ok");
+    assert_eq!(reader.read, 33);
+}
+
+/// The fixture (and fuzz seed) `header-size.7z`: 1 GiB stated in 33 bytes, refused as damaged
+/// when listed under the default limit.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_listing_refuses_a_header_stated_over_the_limit() {
+    let fs = ArchiveFs::new(
+        local(),
+        fixture("header-size.7z"),
+        ArchiveFormat::SevenZ,
+        ArchiveSettings::default(),
+    );
+    assert_eq!(code(fs.list(Path::new("/")).await), "archive_damaged");
 }

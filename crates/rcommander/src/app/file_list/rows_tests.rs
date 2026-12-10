@@ -6,18 +6,13 @@ use super::{Column, is_hidden, value_colour};
 
 fn entry(hidden: bool, windows: Option<WindowsFlags>) -> Entry {
     Entry {
-        name: "pagefile.sys".into(),
-        kind: EntryKind::File,
         size: 1,
-        modified: None,
-        created: None,
-        accessed: None,
         attributes: Attributes {
             windows,
             ..Attributes::default()
         },
         hidden,
-        owner: None,
+        ..Entry::new("pagefile.sys", EntryKind::File)
     }
 }
 

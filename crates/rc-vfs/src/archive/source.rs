@@ -31,6 +31,8 @@ pub(crate) struct Source {
     vfs: Arc<dyn Vfs>,
     path: PathBuf,
     watch: Watch,
+    /// The archive file's size, when the caller looked at it just before.
+    len: Option<u64>,
 }
 
 impl Source {
@@ -45,7 +47,15 @@ impl Source {
             vfs,
             path: path.to_path_buf(),
             watch: Watch::default(),
+            len: None,
         })
+    }
+
+    /// The same source of a file the caller just found `len` bytes long: [`Source::len`] asks
+    /// the backend nothing (RC-120-27).
+    pub(crate) fn with_len(mut self, len: u64) -> Self {
+        self.len = Some(len);
+        self
     }
 
     /// The same source, its readers stopping once the reader `watch` follows is gone.
@@ -59,8 +69,12 @@ impl Source {
         &self.path
     }
 
-    /// The archive file's size in bytes; `None` when the backend cannot say. Blocks.
+    /// The archive file's size in bytes; `None` when the backend cannot say. Blocks, unless the
+    /// size is known already ([`Source::with_len`]).
     pub(crate) fn len(&self) -> Option<u64> {
+        if self.len.is_some() {
+            return self.len;
+        }
         self.handle
             .block_on(self.vfs.stat(&self.path))
             .ok()

@@ -28,7 +28,7 @@ fn every_configured_root_decodes_and_the_store_trusts_it() {
     }
     let store = TrustStore::with_roots().expect("roots");
     let ids = store.key_ids().expect("ids");
-    if cfg!(any(debug_assertions, feature = "dev-plugin-key")) {
+    if cfg!(debug_assertions) {
         assert_eq!(ids, [DEVELOPMENT_KEY_ID, super::RELEASE_KEY_ID]);
     } else {
         assert_eq!(

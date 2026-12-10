@@ -32,12 +32,7 @@ impl Popup {
             0,
             Some(PopupAction::ConfigureColumns),
         ));
-        let cursor = rows.iter().position(|row| row.current).unwrap_or(0);
-        Self {
-            panel,
-            rows,
-            cursor,
-        }
+        Self::on_current(panel, rows)
     }
 }
 

@@ -10,10 +10,9 @@
 use std::path::Path;
 
 use rc_vfs::{BackendId, EntryKind, VfsPath};
-use tokio::io::AsyncReadExt;
 
 use crate::{
-    Failure, OpsError,
+    Failure,
     runner::{Runner, Step, Stop, attempt},
 };
 
@@ -61,16 +60,11 @@ impl Runner {
 
     /// Reads the file `path` of the source to its end, a buffer at a time, counting the bytes.
     async fn read_through(&mut self, path: &Path, buffer: &mut [u8]) -> Result<(), Step> {
-        let mut reader = self.src.open_read(path).await?;
-        loop {
-            self.checkpoint().await?;
-            let read = self.job.control.or_cancel(reader.read(buffer)).await?;
-            let count = read.map_err(|error| OpsError::from_io(error, path))?;
-            if count == 0 {
-                return Ok(());
-            }
-            self.progress.count(count as u64);
-            self.tick(false);
-        }
+        let reader = self.src.open_read(path).await?;
+        self.read_all(reader, path, buffer, |runner, chunk| {
+            runner.progress.count(chunk.len() as u64);
+            runner.tick(false);
+        })
+        .await
     }
 }

@@ -11,6 +11,8 @@
 use std::collections::HashMap;
 
 use super::document::TreeNode;
+/// A step of the cursor: the folder tree's (RC-120-31).
+pub use crate::app::tree::model::Step;
 
 /// The deepest level that unfolds; the top level is 0.
 pub const MAX_DEPTH: usize = 64;
@@ -56,21 +58,6 @@ pub struct Shown<'a> {
     /// `None` for a leaf; `Some(open)` for a node that unfolds.
     pub open: Option<bool>,
     pub loading: bool,
-}
-
-/// A step of the cursor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
-    Up,
-    Down,
-    PageUp,
-    PageDown,
-    Home,
-    End,
-    /// ArrowRight: unfold, or on to the first child.
-    Open,
-    /// ArrowLeft: fold, or back to the parent.
-    Close,
 }
 
 #[derive(Debug)]

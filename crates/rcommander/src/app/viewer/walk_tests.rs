@@ -1,5 +1,4 @@
 use rc_engine::{Entry, EntryKind, ListerFiles};
-use rc_vfs::Attributes;
 
 use super::{Walk, next};
 
@@ -7,19 +6,15 @@ fn entries() -> Vec<Entry> {
     ["a.txt", "dir", "b.txt", "c.txt"]
         .into_iter()
         .map(|name| Entry {
-            name: name.to_owned(),
-            kind: if name == "dir" {
-                EntryKind::Dir
-            } else {
-                EntryKind::File
-            },
             size: 1,
-            modified: None,
-            created: None,
-            accessed: None,
-            attributes: Attributes::default(),
-            hidden: false,
-            owner: None,
+            ..Entry::new(
+                name.to_owned(),
+                if name == "dir" {
+                    EntryKind::Dir
+                } else {
+                    EntryKind::File
+                },
+            )
         })
         .collect()
 }

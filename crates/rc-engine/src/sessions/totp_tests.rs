@@ -12,8 +12,7 @@ use rc_vault::ExposeSecret as _;
 use super::super::EngineCredentials;
 use crate::test_support;
 use crate::{
-    Command, ConnectionDraft, ConnectionId, ConnectionPatch, Engine, Outcome,
-    SaveConnectionRequest, SaveFields, SecretChange, SecretKind, SecretParam,
+    Command, ConnectionDraft, ConnectionId, Engine, Outcome, SecretKind, SecretParam,
     settings::TOTP_AUTOFILL_KEY,
 };
 
@@ -50,19 +49,7 @@ fn credentials(engine: &Engine, connection: ConnectionId) -> EngineCredentials {
 }
 
 fn save_seed(id: ConnectionId, seed: &str) -> Command {
-    Command::SaveConnection(SaveConnectionRequest {
-        fields: SaveFields::Update {
-            id,
-            patch: ConnectionPatch::default(),
-        },
-        secrets: vec![SecretChange::Set {
-            kind: SecretKind::TotpSeed,
-            value: SecretParam::from(seed),
-        }],
-        login_script: None,
-        favourite: None,
-        credential: None,
-    })
+    test_support::store_secret(id, SecretKind::TotpSeed, SecretParam::from(seed))
 }
 
 #[tokio::test]

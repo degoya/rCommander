@@ -23,8 +23,8 @@ use rc_ops::{
     QueueConfig, Trash,
 };
 use rc_vfs::{
-    Attributes, BackendId, Capabilities, Entry, EntryKind, MemoryFs, ReadStream, Vfs, VfsPath,
-    WriteMode, WriteStream, conformance,
+    BackendId, Capabilities, Entry, EntryKind, MemoryFs, ReadStream, Vfs, VfsPath, WriteMode,
+    WriteStream, conformance,
 };
 use tokio::io::AsyncWrite;
 
@@ -245,15 +245,8 @@ impl Lying {
 
     fn entry(name: &str) -> Entry {
         Entry {
-            name: name.to_owned(),
-            kind: EntryKind::File,
             size: 4,
-            modified: None,
-            created: None,
-            accessed: None,
-            attributes: Attributes::default(),
-            hidden: false,
-            owner: None,
+            ..Entry::new(name.to_owned(), EntryKind::File)
         }
     }
 }

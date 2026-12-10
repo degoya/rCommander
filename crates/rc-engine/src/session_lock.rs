@@ -71,7 +71,7 @@ pub(crate) fn subscribe() -> broadcast::Receiver<SessionEvent> {
 impl Engine {
     /// The person left: locks the vault while [`LOCK_ON_SESSION_LOCK_KEY`] is on and announces
     /// it; says whether it locked.
-    pub async fn on_session_event(&self, event: SessionEvent) -> bool {
+    pub(crate) async fn on_session_event(&self, event: SessionEvent) -> bool {
         if !self.setting_on(LOCK_ON_SESSION_LOCK_KEY).await {
             return false;
         }

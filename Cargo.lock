@@ -1812,9 +1812,9 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der",
  "digest 0.11.3",
@@ -2872,9 +2872,9 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
 name = "hybrid-array"
-version = "0.4.15"
+version = "0.4.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
+checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
 dependencies = [
  "ctutils",
  "subtle",
@@ -2919,9 +2919,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-util"
-version = "0.1.21"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
+checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2936,6 +2936,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "socket2",
+ "sync_wrapper",
  "system-configuration",
  "tokio",
  "tower-service",
@@ -4008,9 +4009,9 @@ dependencies = [
 
 [[package]]
 name = "ml-dsa"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f6d49c3f3f0e10e18ca975ffda66f8da0ec36521c1d911adcbc521bf0743f5c"
+checksum = "38e28827319205698f363692c269e81a627ed8a4817b0e2e94e26a062c39614f"
 dependencies = [
  "crypto-common 0.2.2",
  "ctutils",
@@ -5532,7 +5533,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5542,7 +5543,7 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5564,7 +5565,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5582,7 +5583,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5633,7 +5634,7 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5666,12 +5667,13 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "async-trait",
  "blake3",
  "bzip2",
  "flate2",
+ "futures-util",
  "jiff",
  "lzma-rust2",
  "rc-checksum",
@@ -5696,7 +5698,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5707,6 +5709,7 @@ dependencies = [
 name = "rc-plugin-batch-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5715,6 +5718,7 @@ dependencies = [
 name = "rc-plugin-c-family-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5723,6 +5727,7 @@ dependencies = [
 name = "rc-plugin-config-viewer"
 version = "0.3.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5731,6 +5736,7 @@ dependencies = [
 name = "rc-plugin-csv-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5739,6 +5745,7 @@ dependencies = [
 name = "rc-plugin-diff-viewer"
 version = "0.1.5"
 dependencies = [
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5746,6 +5753,7 @@ dependencies = [
 name = "rc-plugin-dockerfile-viewer"
 version = "0.1.3"
 dependencies = [
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5753,13 +5761,14 @@ dependencies = [
 name = "rc-plugin-hcl-viewer"
 version = "0.1.1"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5797,14 +5806,23 @@ dependencies = [
 name = "rc-plugin-json-viewer"
 version = "0.3.3"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
+]
+
+[[package]]
+name = "rc-plugin-kit"
+version = "0.37.0"
+dependencies = [
+ "rc-plugin-text",
 ]
 
 [[package]]
 name = "rc-plugin-log-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5813,6 +5831,7 @@ dependencies = [
 name = "rc-plugin-make-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5821,6 +5840,7 @@ dependencies = [
 name = "rc-plugin-markup-viewer"
 version = "0.2.0"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5831,6 +5851,7 @@ version = "0.1.1"
 dependencies = [
  "kamadak-exif",
  "lofty",
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5840,6 +5861,7 @@ version = "0.1.1"
 dependencies = [
  "flate2",
  "quick-xml 0.42.0",
+ "rc-plugin-kit",
  "wit-bindgen",
  "zip",
 ]
@@ -5849,6 +5871,7 @@ name = "rc-plugin-pdf-viewer"
 version = "0.1.1"
 dependencies = [
  "hayro-interpret",
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5856,6 +5879,7 @@ dependencies = [
 name = "rc-plugin-powershell-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5864,6 +5888,7 @@ dependencies = [
 name = "rc-plugin-python-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5872,6 +5897,7 @@ dependencies = [
 name = "rc-plugin-schema-viewer"
 version = "0.1.1"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5880,6 +5906,7 @@ dependencies = [
 name = "rc-plugin-script-viewer"
 version = "0.1.1"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5888,6 +5915,7 @@ dependencies = [
 name = "rc-plugin-server-config-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5896,6 +5924,7 @@ dependencies = [
 name = "rc-plugin-shell-viewer"
 version = "0.2.3"
 dependencies = [
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5903,6 +5932,7 @@ dependencies = [
 name = "rc-plugin-sql-viewer"
 version = "0.1.2"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5915,6 +5945,7 @@ dependencies = [
  "filtra",
  "flate2",
  "kurbo 0.13.1",
+ "rc-plugin-kit",
  "rc-plugin-xml-viewer",
  "resvg",
  "roxmltree",
@@ -5925,11 +5956,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.36.0"
+version = "0.37.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5940,6 +5971,7 @@ dependencies = [
 name = "rc-plugin-web-viewer"
 version = "0.1.4"
 dependencies = [
+ "rc-plugin-kit",
  "wit-bindgen",
 ]
 
@@ -5947,6 +5979,7 @@ dependencies = [
 name = "rc-plugin-xml-viewer"
 version = "0.1.5"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
@@ -5955,20 +5988,21 @@ dependencies = [
 name = "rc-plugin-yaml-viewer"
 version = "0.1.5"
 dependencies = [
+ "rc-plugin-kit",
  "rc-plugin-text",
  "wit-bindgen",
 ]
 
 [[package]]
 name = "rc-process"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -5977,7 +6011,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -6011,7 +6045,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -6025,7 +6059,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6037,7 +6071,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6061,7 +6095,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6073,7 +6107,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6103,7 +6137,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6118,13 +6152,12 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
  "zeroize",
 ]
 
 [[package]]
 name = "rc-vfs"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6168,7 +6201,7 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -6464,9 +6497,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.12.1"
+version = "3.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd5a841e76c67fd1268613d8117baaf6b021019b07bc152b2dca77865865fc2d"
+checksum = "3649431065fbd379791432dfdf5568c27223f07b1ee12f3f911242c8766f2fe7"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -6502,9 +6535,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp-macros"
-version = "3.12.1"
+version = "3.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "770b1a7541a18229dcd4a79c60ef01b0ac44b6559cc93bb1b379df1eaf6cffa4"
+checksum = "03d22c4a0b99627a9517664b6d23ca9f641cc0c1aa25a3a48d100056592874fb"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -7893,12 +7926,12 @@ dependencies = [
 
 [[package]]
 name = "system-configuration"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a13f3d0daba03132c0aa9767f98351b3488edc2c100cda2d2ec2b04f3d8d3c8b"
+checksum = "501336eb7ba9e417300a6a0fa985721065467aa83a6dcf0422a8e43e4c0328fa"
 dependencies = [
  "bitflags 2.13.2",
- "core-foundation 0.9.4",
+ "core-foundation 0.10.1",
  "system-configuration-sys",
 ]
 
@@ -9553,13 +9586,13 @@ dependencies = [
 
 [[package]]
 name = "windows-registry"
-version = "0.6.1"
+version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
+checksum = "12fbe4d85e19fcacc2735a3585205c4fb144b6a434db14d4c17919f2caca2ae7"
 dependencies = [
- "windows-link 0.2.1",
- "windows-result 0.4.1",
- "windows-strings 0.5.1",
+ "windows-link 0.101.0",
+ "windows-result 0.101.0",
+ "windows-strings 0.101.0",
 ]
 
 [[package]]
@@ -9581,6 +9614,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "windows-result"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a02baed928b12dbc90e3a37d1504af179d275e13427510f6bcded0607c9251a7"
+dependencies = [
+ "windows-link 0.101.0",
+]
+
+[[package]]
 name = "windows-strings"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9597,6 +9639,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-strings"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3301e29c2a308301e0e84fe4242684b1310864f3e15aba65b4ae41f1a44f7f95"
+dependencies = [
+ "windows-link 0.101.0",
 ]
 
 [[package]]

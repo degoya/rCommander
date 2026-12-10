@@ -27,15 +27,7 @@ pub enum Focus {
 }
 
 /// What a key asks of the window.
-#[derive(Debug, Clone)]
-pub enum KeyAction {
-    Nothing,
-    /// Tab (`false`) or Shift+Tab (`true`): the next stop of the ring.
-    Walk(bool),
-    /// An access key moved the ring: which stop has the keyboard now.
-    Follow,
-    Run(WsMsg),
-}
+pub type KeyAction = field_walk::KeyAction<WsMsg>;
 
 /// The keys follow the ring to the stop `id`.
 pub fn focus_of(id: Option<&Id>) -> Focus {
@@ -68,15 +60,8 @@ pub fn key(focus: Focus, pending: Option<&Pending>, chord: &Chord, captured: boo
         }
         None => {}
     }
-    if captured {
-        return if chord.alt && !chord.ctrl {
-            KeyAction::Follow
-        } else {
-            KeyAction::Nothing
-        };
-    }
-    if let Some(back) = field_walk::tab(chord) {
-        return KeyAction::Walk(back);
+    if let Some(action) = KeyAction::ring(chord, captured) {
+        return action;
     }
     if escape {
         return KeyAction::Run(WsMsg::Close);

@@ -22,10 +22,15 @@ fn entry(id: i64, parent_id: Option<i64>, folder: bool) -> HotlistEntry {
 #[test]
 fn the_history_lists_newest_first_with_the_cursor_on_the_folder_shown() {
     let mut popup = Popup::history(PanelId::Left, &[dir("a"), dir("b"), dir("c")], 1);
-    let labels: Vec<&str> = popup.rows.iter().map(|row| row.label.as_str()).collect();
+    let labels: Vec<&str> = popup
+        .rows
+        .entries
+        .iter()
+        .map(|row| row.label.as_str())
+        .collect();
     assert_eq!(labels, ["/c", "/b", "/a"]);
-    assert_eq!(popup.cursor, 1);
-    assert!(popup.rows[1].current);
+    assert_eq!(popup.rows.cursor, 1);
+    assert!(popup.rows.entries[1].current);
     assert_eq!(popup.key(&key("ArrowDown")), PopupKey::Stay);
     assert_eq!(
         popup.key(&key("Enter")),
@@ -35,15 +40,31 @@ fn the_history_lists_newest_first_with_the_cursor_on_the_folder_shown() {
     assert_eq!(popup.key(&key("Alt+ArrowDown")), PopupKey::Close);
 }
 
+/// The arrows wrap at the list's end (RC-120-30).
+#[test]
+fn the_arrows_wrap_at_the_end() {
+    let mut popup = Popup::history(PanelId::Left, &[dir("a"), dir("b"), dir("c")], 0);
+    assert_eq!(popup.rows.cursor, 2, "on /a, the last row");
+    assert_eq!(popup.key(&key("ArrowDown")), PopupKey::Stay);
+    assert_eq!(popup.rows.cursor, 0, "the last goes to the first");
+    assert_eq!(popup.key(&key("ArrowUp")), PopupKey::Stay);
+    assert_eq!(popup.rows.cursor, 2, "the first goes to the last");
+}
+
 #[test]
 fn hotlist_folders_are_headings_the_cursor_skips() {
     let items = [entry(1, None, true), entry(2, Some(1), false)];
     let mut popup = Popup::hotlist(PanelId::Right, &items);
-    assert_eq!(popup.rows.len(), 4, "the items, add and configure");
-    assert_eq!(popup.rows[1].depth, 1);
-    assert_eq!(popup.cursor, 1, "the first entry, not the folder");
+    assert_eq!(popup.rows.entries.len(), 4, "the items, add and configure");
+    assert_eq!(popup.rows.entries[1].depth, 1);
+    assert_eq!(popup.rows.cursor, 1, "the first entry, not the folder");
     assert_eq!(popup.key(&key("ArrowUp")), PopupKey::Stay);
-    assert_eq!(popup.cursor, 1, "no row with an action above");
+    assert_eq!(
+        popup.rows.cursor, 3,
+        "past the folder round the end (RC-120-30): Configure"
+    );
+    assert_eq!(popup.key(&key("ArrowDown")), PopupKey::Stay);
+    assert_eq!(popup.rows.cursor, 1, "round the end, past the folder");
     assert_eq!(popup.take(0), PopupKey::Stay, "a heading takes nothing");
     assert_eq!(
         popup.key(&key("Enter")),
@@ -59,10 +80,10 @@ fn hotlist_folders_are_headings_the_cursor_skips() {
 #[test]
 fn an_empty_hotlist_still_offers_to_add_the_folder() {
     let popup = Popup::hotlist(PanelId::Left, &[]);
-    assert_eq!(popup.rows.len(), 3);
-    assert_eq!(popup.rows[0].action, None);
+    assert_eq!(popup.rows.entries.len(), 3);
+    assert_eq!(popup.rows.entries[0].action, None);
     assert_eq!(
-        popup.take(popup.cursor),
+        popup.take(popup.rows.cursor),
         PopupKey::Take(PopupAction::AddCurrent)
     );
 }
@@ -70,8 +91,12 @@ fn an_empty_hotlist_still_offers_to_add_the_folder() {
 #[test]
 fn a_tab_menu_offers_lock_copy_and_close() {
     let popup = Popup::tab_menu(PanelId::Left, TabId(4), true, |_| None);
-    let actions: Vec<Option<PopupAction>> =
-        popup.rows.iter().map(|row| row.action.clone()).collect();
+    let actions: Vec<Option<PopupAction>> = popup
+        .rows
+        .entries
+        .iter()
+        .map(|row| row.action.clone())
+        .collect();
     assert_eq!(
         actions,
         [
@@ -82,7 +107,7 @@ fn a_tab_menu_offers_lock_copy_and_close() {
             Some(PopupAction::CloseAllTabs),
         ]
     );
-    assert!(popup.rows.iter().all(|row| row.key.is_none()));
+    assert!(popup.rows.entries.iter().all(|row| row.key.is_none()));
 }
 
 /// Each entry asks for the key of the command it runs; one without a key shows none (RC-010-24).
@@ -91,7 +116,12 @@ fn a_tab_menus_entries_show_their_commands_keys() {
     let popup = Popup::tab_menu(PanelId::Left, TabId(4), false, |command| {
         (command == "tabs.close").then(|| "Ctrl+W".to_owned())
     });
-    let keys: Vec<Option<&str>> = popup.rows.iter().map(|row| row.key.as_deref()).collect();
+    let keys: Vec<Option<&str>> = popup
+        .rows
+        .entries
+        .iter()
+        .map(|row| row.key.as_deref())
+        .collect();
     assert_eq!(keys, [None, None, Some("Ctrl+W"), None, None]);
 }
 
@@ -115,11 +145,19 @@ fn the_list_of_tabs_names_each_with_its_path_and_marks_the_locked_one() {
     ];
     let popup = Popup::tabs(PanelId::Right, &tabs);
     assert_eq!(popup.panel, PanelId::Right);
-    assert_eq!(popup.cursor, 1);
-    let labels: Vec<&str> = popup.rows.iter().map(|row| row.label.as_str()).collect();
+    assert_eq!(popup.rows.cursor, 1);
+    let labels: Vec<&str> = popup
+        .rows
+        .entries
+        .iter()
+        .map(|row| row.label.as_str())
+        .collect();
     assert_eq!(labels, ["src", "*docs", "tmp"]);
-    assert_eq!(popup.rows[2].detail, dir("tmp").path.display().to_string());
-    assert!(popup.rows[1].current && !popup.rows[0].current);
+    assert_eq!(
+        popup.rows.entries[2].detail,
+        dir("tmp").path.display().to_string()
+    );
+    assert!(popup.rows.entries[1].current && !popup.rows.entries[0].current);
     assert_eq!(
         popup.take(2),
         PopupKey::Take(PopupAction::SelectTab(TabId(3)))
@@ -142,7 +180,7 @@ fn the_list_of_tabs_by_keyboard() {
         PopupKey::Take(PopupAction::SelectTab(TabId(2)))
     );
     assert_eq!(popup.key(&key("s")), PopupKey::Stay);
-    assert_eq!(popup.cursor, 2, "the next tab starting with s");
+    assert_eq!(popup.rows.cursor, 2, "the next tab starting with s");
     assert_eq!(
         popup.key(&key("Delete")),
         PopupKey::Take(PopupAction::CloseTab(TabId(3)))
@@ -164,8 +202,8 @@ fn the_list_of_sessions_shows_and_closes_them() {
             (TermId(9), "bash".to_owned(), true),
         ],
     );
-    assert_eq!((popup.panel, popup.cursor), (PanelId::Right, 1));
-    assert!(popup.rows[1].current);
+    assert_eq!((popup.panel, popup.rows.cursor), (PanelId::Right, 1));
+    assert!(popup.rows.entries[1].current);
     assert_eq!(
         popup.key(&key("Delete")),
         PopupKey::Take(PopupAction::CloseTerminal(TermId(9)))
@@ -197,8 +235,13 @@ fn ctrl_arrows_move_a_tab_in_the_list_of_tabs() {
         popup.key(&key("Ctrl+ArrowDown")),
         PopupKey::MoveTab(TabId(1), 1)
     );
-    assert_eq!(popup.cursor, 1);
-    let labels: Vec<&str> = popup.rows.iter().map(|row| row.label.as_str()).collect();
+    assert_eq!(popup.rows.cursor, 1);
+    let labels: Vec<&str> = popup
+        .rows
+        .entries
+        .iter()
+        .map(|row| row.label.as_str())
+        .collect();
     assert_eq!(labels, ["docs", "src", "tmp"]);
     assert_eq!(
         popup.key(&key("Ctrl+ArrowDown")),
@@ -212,5 +255,5 @@ fn ctrl_arrows_move_a_tab_in_the_list_of_tabs() {
 
     let mut history = Popup::history(PanelId::Left, &[dir("a"), dir("b")], 1);
     assert_eq!(history.key(&key("Ctrl+ArrowDown")), PopupKey::Stay);
-    assert_eq!(history.cursor, 0);
+    assert_eq!(history.rows.cursor, 0);
 }

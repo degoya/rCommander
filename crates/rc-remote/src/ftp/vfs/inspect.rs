@@ -11,7 +11,7 @@
 
 use std::{path::Path, sync::atomic::Ordering, time::SystemTime};
 
-use rc_vfs::{Attributes, Entry, EntryKind, Result, TargetKind, VfsError};
+use rc_vfs::{Entry, EntryKind, Result, TargetKind, VfsError};
 use tokio::sync::mpsc::Sender;
 
 use super::{
@@ -85,15 +85,10 @@ fn complete_lines(partial: &mut Vec<u8>, chunk: &[u8]) -> Vec<u8> {
 /// An entry built from the name alone, for what `SIZE`/`CWD` reveal.
 fn bare_entry(name: String, kind: EntryKind, size: u64, modified: Option<SystemTime>) -> Entry {
     Entry {
-        hidden: name.starts_with('.'),
-        name,
-        kind,
         size,
         modified,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        owner: None,
+        hidden: name.starts_with('.'),
+        ..Entry::new(name, kind)
     }
 }
 

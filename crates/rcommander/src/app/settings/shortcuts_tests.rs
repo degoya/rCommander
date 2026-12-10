@@ -7,6 +7,7 @@ use rc_engine::{Chord, Command, Keymap, settings::KEYMAP_KEY};
 use tempfile::TempDir;
 
 use super::{Recording, Selected, ShortcutsMsg, page_message, shown};
+use crate::app::harness::chord;
 use crate::app::{
     Message,
     harness::Harness,
@@ -34,10 +35,6 @@ async fn harness(root: &TempDir) -> Harness {
         .send(Message::Settings(SettingsMessage::Tab(Tab::Shortcuts)))
         .await;
     harness
-}
-
-fn chord(text: &str) -> Chord {
-    text.parse().expect("a chord")
 }
 
 /// The draft's text of `keys.overrides`: what OK stores.

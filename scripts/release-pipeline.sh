@@ -37,6 +37,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 # Sourced before the `cd`, because the lock library resolves this script's own path from $0.
 # shellcheck source=lib/lock.sh
 source "$ROOT/scripts/lib/lock.sh"
@@ -61,7 +63,7 @@ while [[ $# -gt 0 ]]; do
         --local) LOCAL=1 ;;
         --resume) RESUME=1 ;;
         --plan) PLAN_ONLY=1 ;;
-        -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) rc_help_from_header "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; exit 2 ;;
         *) [[ -z "$VERSION" ]] || { echo "one version only" >&2; exit 2; }; VERSION="$1" ;;
     esac

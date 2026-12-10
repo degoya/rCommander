@@ -19,6 +19,7 @@
 //! never followed, and [`ArchiveLimits`] stop archive bombs ([`safety`]). A RAR archive is
 //! listed and read by an UnRAR program the person installed, never written ([`rar`], RC-120-08).
 
+mod cache;
 mod decode;
 mod detect;
 mod password;
@@ -38,7 +39,7 @@ mod zip_format;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use async_trait::async_trait;
@@ -54,13 +55,11 @@ pub use sevenz_memory::{check_block as check_sevenz_block, check_header as check
 pub use tree::{ArchiveEntryInfo, ArchiveItem};
 
 use self::{
+    cache::Cached,
     read::{Reading, readable},
     session::{Feed, Request, Serve, Sessions, Wanted},
-    single::Outer,
     source::Source,
-    tree::{RawEntry, Tree},
 };
-use crate::recover::LockOrRecover as _;
 use crate::{
     Capabilities, Entry, ReadStream, Result, SetAttributes, Vfs, VfsError, WriteMode, WriteStream,
     work::blocking,
@@ -163,6 +162,11 @@ pub async fn detect_format_within(
     .await
 }
 
+/// How long a look at the archive file stands in a reading session - an unpacking, a search -
+/// ([`ArchiveFs::holding_stamp`], RC-120-27): on a server each look is a request, and such a
+/// session reads entry after entry.
+pub const ARCHIVE_SESSION_HOLD: Duration = Duration::from_secs(1);
+
 /// One archive, read-only, as a file system: `/` is the archive's root.
 pub struct ArchiveFs {
     outer: Arc<dyn Vfs>,
@@ -172,21 +176,11 @@ pub struct ArchiveFs {
     /// The password for encrypted entries, when a person gave one (RC-030-03).
     password: Option<ArchivePassword>,
     cache: Mutex<Option<Cached>>,
+    /// How long a look at the archive file stands for the reads after it
+    /// ([`ArchiveFs::holding_stamp`]); none by default.
+    hold: Duration,
     /// The producer that keeps the archive open between reads (RC-080-46).
     sessions: Sessions,
-}
-
-/// The tree of the archive file as it was when scanned.
-struct Cached {
-    stamp: Stamp,
-    tree: Arc<Tree>,
-}
-
-/// What tells that the archive file changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp {
-    size: u64,
-    modified: Option<SystemTime>,
 }
 
 impl ArchiveFs {
@@ -205,8 +199,20 @@ impl ArchiveFs {
             settings,
             password: None,
             cache: Mutex::new(None),
+            hold: Duration::ZERO,
             sessions: Sessions::default(),
         }
+    }
+
+    /// The same archive, a look at its file standing for `hold` (RC-120-27): an archive read in
+    /// one go - an unpacking, a search - takes one `stat` of its file for the reads in quick
+    /// succession instead of one each, which on a server is a request each. A change of the
+    /// archive file is seen at the first read after the hold ran out. A panel's archive holds
+    /// nothing: it follows a change at once.
+    #[must_use]
+    pub fn holding_stamp(mut self, hold: Duration) -> Self {
+        self.hold = hold;
+        self
     }
 
     /// The same archive, its encrypted entries (and a 7z's encrypted header) read with
@@ -300,85 +306,6 @@ impl ArchiveFs {
     /// keeps its own.
     pub fn close_sessions(&self) {
         self.sessions.close();
-    }
-
-    /// The tree, scanned again when the archive file changed since the last scan.
-    async fn tree(&self) -> Result<Arc<Tree>> {
-        Ok(self.current().await?.0)
-    }
-
-    /// The tree and the state of the archive file it was scanned from.
-    async fn current(&self) -> Result<(Arc<Tree>, Stamp)> {
-        let outer = self.outer.stat(&self.archive).await?;
-        if outer.is_dir_like() {
-            return Err(VfsError::IsADirectory {
-                path: self.archive.clone(),
-            });
-        }
-        let stamp = Stamp {
-            size: outer.size,
-            modified: outer.modified,
-        };
-        let cached = self
-            .slot()
-            .as_ref()
-            .filter(|cached| cached.stamp == stamp)
-            .map(|cached| Arc::clone(&cached.tree));
-        if let Some(tree) = cached {
-            return Ok((tree, stamp));
-        }
-        let scan = Scan {
-            source: Source::new(Arc::clone(&self.outer), &self.archive)?,
-            format: self.format,
-            settings: self.settings.clone(),
-            password: self.password.clone(),
-            outer: Outer {
-                name: outer.name,
-                size: outer.size,
-                modified: outer.modified,
-            },
-        };
-        let tree =
-            Arc::new(blocking(WORK, &self.archive, move || scan.run().map(Tree::build)).await?);
-        *self.slot() = Some(Cached {
-            stamp,
-            tree: Arc::clone(&tree),
-        });
-        Ok((tree, stamp))
-    }
-
-    fn slot(&self) -> std::sync::MutexGuard<'_, Option<Cached>> {
-        self.cache.lock_or_recover("archive.cache")
-    }
-}
-
-/// A listing scan, run as a blocking task.
-struct Scan {
-    source: Source,
-    format: ArchiveFormat,
-    settings: ArchiveSettings,
-    password: Option<ArchivePassword>,
-    outer: Outer,
-}
-
-impl Scan {
-    fn run(self) -> Result<Vec<RawEntry>> {
-        let Self {
-            source,
-            format,
-            settings,
-            password,
-            outer,
-        } = self;
-        match format {
-            ArchiveFormat::Zip => zip_format::scan(&source, &settings),
-            ArchiveFormat::SevenZ => sevenz_format::scan(&source, &settings, password.as_ref()),
-            ArchiveFormat::Tar { compression } => tar_format::scan(&source, compression, &settings),
-            ArchiveFormat::Single { compression } => {
-                single::scan(&source, compression, &settings, &outer)
-            }
-            ArchiveFormat::Rar => rar::scan(&source, &settings),
-        }
     }
 }
 

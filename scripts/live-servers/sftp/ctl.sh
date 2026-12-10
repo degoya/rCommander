@@ -5,7 +5,8 @@
 # script for what only Docker can do - a new host key, a dropped session, a stopped server.
 #
 # Usage:
-#   scripts/live-servers/sftp/ctl.sh up                  # build the image, start every server, wait
+#   scripts/live-servers/sftp/ctl.sh up [<role>...]      # build the image, start every server
+#                                                        # (or the roles named: perf.sh --sftp), wait
 #   scripts/live-servers/sftp/ctl.sh down                # remove every container and the network
 #   scripts/live-servers/sftp/ctl.sh rekey <role>        # the server made again: same port, new host key
 #   scripts/live-servers/sftp/ctl.sh kill-sessions <role># end every SSH session (the connection drops)
@@ -114,11 +115,15 @@ create() {
 }
 
 up() {
+    local role roles=("$@")
+    [[ ${#roles[@]} -gt 0 ]] || roles=("${ROLES[@]}")
+    for role in "${roles[@]}"; do
+        port_of "$role" > /dev/null
+    done
     docker_cmd build -q -t "$IMAGE" "$HERE" > /dev/null
     docker_cmd network inspect "$NETWORK" > /dev/null 2>&1 \
         || docker_cmd network create "$NETWORK" > /dev/null
-    local role
-    for role in "${ROLES[@]}"; do
+    for role in "${roles[@]}"; do
         create "$role"
     done
 }
@@ -137,7 +142,7 @@ down() {
 command="$1"
 shift
 case "$command" in
-    up) up ;;
+    up) up "$@" ;;
     down) down ;;
     rekey)
         name="$(name_of "${1:?a role}")"

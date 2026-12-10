@@ -89,7 +89,7 @@ impl Editor {
         }
         Self {
             owner,
-            shown: theme::themes::look(&theme),
+            shown: theme::themes::preview_look(&theme),
             origin: theme.clone(),
             theme,
             typed,
@@ -194,7 +194,7 @@ impl Editor {
                 (vec![Effect::Task(dialog)], false)
             }
             EditorMsg::Pause(change) if change == self.changes => {
-                self.shown = theme::themes::look(&self.theme);
+                self.shown = theme::themes::preview_look(&self.theme);
                 theme::themes::set_preview(self.owner, &self.theme);
                 (Vec::new(), false)
             }

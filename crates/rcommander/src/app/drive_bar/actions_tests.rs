@@ -1,6 +1,7 @@
 use rc_engine::{Chord, Drive, DriveGroup, DriveKind, DriveState, PanelId};
 
 use super::{ContextKey, DriveAction, DriveContext, context_actions, menu_actions};
+use crate::app::popup::Menu;
 
 fn drive(id: &str, group: DriveGroup, kind: DriveKind) -> Drive {
     Drive {
@@ -54,15 +55,17 @@ fn the_context_menu_s_keys_move_run_and_close() {
     let mut menu = DriveContext {
         panel: PanelId::Left,
         drive: "Z:".to_owned(),
-        actions: vec![DriveAction::MapNetwork, DriveAction::UnmapNetwork],
-        cursor: 0,
+        actions: Menu::new(vec![DriveAction::MapNetwork, DriveAction::UnmapNetwork]),
     };
     let mut key = |keys: &str| {
         let chord: Chord = keys.parse().expect("a chord");
         menu.key(&chord)
     };
+    // Up on the first wraps to the last, Down on the last to the first (RC-120-30).
     assert_eq!(key("ArrowUp"), ContextKey::Stay);
+    assert_eq!(key("Enter"), ContextKey::Run(DriveAction::UnmapNetwork));
     assert_eq!(key("ArrowDown"), ContextKey::Stay);
+    assert_eq!(key("Enter"), ContextKey::Run(DriveAction::MapNetwork));
     assert_eq!(key("ArrowDown"), ContextKey::Stay);
     assert_eq!(key("Enter"), ContextKey::Run(DriveAction::UnmapNetwork));
     assert_eq!(key("Home"), ContextKey::Stay);
@@ -77,8 +80,7 @@ fn a_letter_runs_its_entry_and_shift_f10_closes() {
     let mut menu = DriveContext {
         panel: PanelId::Left,
         drive: "Z:".to_owned(),
-        actions: vec![DriveAction::MapNetwork, DriveAction::UnmapNetwork],
-        cursor: 0,
+        actions: Menu::new(vec![DriveAction::MapNetwork, DriveAction::UnmapNetwork]),
     };
     let mut key = |keys: &str| {
         let chord: Chord = keys.parse().expect("a chord");

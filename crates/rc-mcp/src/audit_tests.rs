@@ -165,12 +165,12 @@ async fn long_arguments_are_cut_and_marked_and_the_code_is_left_out() {
     let built = Fixture::new().build().await;
     let long = json!({ "a": "x".repeat(900), "b": "y".repeat(900), "c": "z".repeat(900),
         "confirmation": "abc" });
-    let logged = logged_arguments(&built.context, long.as_object());
+    let logged = logged_arguments(&built.context, long.as_object().cloned());
     assert_eq!(logged.len(), MCP_AUDIT_ARGUMENTS_MAX_BYTES);
     assert!(logged.ends_with("..."));
     assert!(!logged.contains("confirmation"));
     let hidden = json!({ "path": "a\u{202e}b" });
-    let logged = logged_arguments(&built.context, hidden.as_object());
+    let logged = logged_arguments(&built.context, hidden.as_object().cloned());
     assert!(logged.contains("\\u{202e}"), "{logged}");
     assert_eq!(logged_arguments(&built.context, None), "{}");
     let _: Value = serde_json::from_str(&logged_arguments(&built.context, None)).expect("json");

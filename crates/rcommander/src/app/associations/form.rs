@@ -6,7 +6,10 @@
 use rc_engine::{AssociationVerb, CommandRef, FileAssociation};
 
 use super::keys::Focus;
-use crate::app::user_commands::{CmdMsg, edit};
+use crate::app::{
+    list_window::step_among,
+    user_commands::{CmdMsg, edit},
+};
 
 /// Rows a PageUp or PageDown moves.
 pub const PAGE: isize = 10;
@@ -119,19 +122,9 @@ impl AssocWindow {
 
     /// The cursor `by` rows among those shown: up for less than 0, clamped to the ends.
     pub fn step(&mut self, by: isize) {
-        let shown = self.shown();
-        let Some(last) = shown.len().checked_sub(1) else {
-            return;
-        };
-        let now = self
-            .cursor
-            .and_then(|at| shown.iter().position(|place| *place == at));
-        let next = match now {
-            None => 0,
-            Some(row) => row.saturating_add_signed(by).min(last),
-        };
-        if Some(shown[next]) != self.cursor {
-            self.select(Some(shown[next]));
+        let next = step_among(&self.shown(), self.cursor, by);
+        if next.is_some() && next != self.cursor {
+            self.select(next);
         }
     }
 

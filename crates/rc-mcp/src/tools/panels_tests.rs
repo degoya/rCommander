@@ -4,15 +4,9 @@ use super::EntryView;
 
 fn entry(owner: Option<Owner>) -> Entry {
     Entry {
-        name: "a.txt".to_owned(),
-        kind: EntryKind::File,
         size: 3,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Default::default(),
-        hidden: false,
         owner,
+        ..Entry::new("a.txt".to_owned(), EntryKind::File)
     }
 }
 

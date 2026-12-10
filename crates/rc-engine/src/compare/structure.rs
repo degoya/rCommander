@@ -19,8 +19,8 @@ use std::{
 };
 
 use rc_plugin_host::{
-    BytesSource, CompareOptions, ComparePlugin, ExecutionLog, InstalledPlugin, PluginLocale,
-    PluginType, SourceReader,
+    BytesSource, CompareOptions, ComparePlugin, InstalledPlugin, PluginLocale, PluginType,
+    SourceReader,
 };
 use rc_vfs::VfsPath;
 use serde::{Deserialize, Serialize};
@@ -32,7 +32,8 @@ use super::{Side, file_entry, read_within};
 use crate::recover::LogPanic as _;
 use crate::{
     Engine, EngineError,
-    plugins::{failure_code, stored_plugin_settings},
+    plugin_admin::PluginBase,
+    plugins::failure_code,
     read_guard::ReadGuard,
     settings::{COMPARE_LIMIT_KEY, DEFAULT_COMPARE_LIMIT_MIB, LANGUAGE_KEY, stored_setting},
     viewer::secret,
@@ -163,17 +164,15 @@ impl Engine {
             plugin: plugin.clone(),
             code: code.to_owned(),
         };
+        let PluginBase {
+            log,
+            health,
+            settings,
+        } = self.plugin_base_options(&package.manifest).await;
         let options = CompareOptions {
-            log: self
-                .plugin_execution_log()
-                .unwrap_or_else(|| Arc::new(ExecutionLog::new())),
-            health: self.plugin_health(&package.manifest.id).await,
-            settings: stored_plugin_settings(
-                self.db().ok(),
-                &package.manifest.id,
-                &package.manifest.settings,
-            )
-            .await,
+            log,
+            health,
+            settings,
         };
         let built = tokio::task::spawn_blocking(move || {
             ComparePlugin::new(&package.manifest, &package.component, options)

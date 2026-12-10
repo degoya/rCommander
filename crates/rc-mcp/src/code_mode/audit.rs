@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use super::EXECUTE_TOOL;
 use crate::{
     audit::{cut_logged, rendered_arguments},
+    mask,
     server::McpContext,
 };
 
@@ -45,21 +46,32 @@ pub(crate) fn run_of(
 }
 
 /// The run's row arguments: `calls`, `code` (cut to fit), `input` (its JSON's start) and `run`,
-/// masked and spelled out as every row's arguments are, within the row's bound - the program is
+/// masked first and spelled out as every row's arguments are, within the row's bound - the program is
 /// cut first, so the run's id is never.
 pub(crate) fn logged_run(
     context: &McpContext,
     arguments: Option<&Map<String, Value>>,
     run: &RunFacts,
 ) -> String {
-    let code = arguments
+    // Masked before anything is cut: a secret cut in two would no longer be known, and one
+    // inside the input's JSON text would be escaped there (review of RC-120-28).
+    let scrubber = context.engine.secret_scrubber();
+    let known = |text: &str| scrubber.scrub(text);
+    let mut code = arguments
         .and_then(|arguments| arguments.get("code"))
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+        .filter(|code| code.is_string())
+        .cloned()
+        .unwrap_or_else(|| Value::String(String::new()));
+    mask::mask_value_with(&mut code, &known);
+    let code = code.as_str().unwrap_or_default();
     let input = arguments
         .and_then(|arguments| arguments.get("input"))
         .filter(|input| !input.is_null())
-        .map(Value::to_string);
+        .cloned()
+        .map(|mut input| {
+            mask::mask_value_with(&mut input, &known);
+            input.to_string()
+        });
     let mut budget = code.len();
     loop {
         let mut row = Map::new();
@@ -69,7 +81,7 @@ pub(crate) fn logged_run(
             row.insert("input".to_owned(), json!(cut(input, INPUT_MAX_BYTES)));
         }
         row.insert("run".to_owned(), json!(run.id));
-        let text = rendered_arguments(context, Some(&row));
+        let text = rendered_arguments(context, Some(row));
         if text.len() <= MCP_AUDIT_ARGUMENTS_MAX_BYTES || budget == 0 {
             return cut_logged(text);
         }

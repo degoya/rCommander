@@ -64,15 +64,15 @@ linear in the file. A line is coloured up to 1 MiB and 4096 tokens; the rest sta
   promises at the top
 - `src/lang.rs` - `Lang`: the names and extensions; `src/lang/tables.rs` the keywords, constants
   and well-known functions of each language, sorted
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs` - the state a line starts in, the strings `open` sees left open, the dispatch;
   `src/lexer/ruby.rs`, `perl.rs`, `lua.rs`, `vbs.rs` a language each, `src/lexer/quoted.rs`
   strings, interpolation and heredocs of Ruby and Perl, `src/lexer/scan.rs` the cursor, names,
   numbers and operators
 - `src/tokens.rs` - the tokens of the lines asked for, a line's text decoded
-- `src/lines.rs` - the line index; `src/reader.rs` - the windows read and the lines of each
-  encoding
+- `src/lines.rs` - the line index over the lexer's state; the windows read and the lines of
+  each encoding are `rc-plugin-kit`'s reader
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the `encoding` setting;
   the fields every bundled plugin shares are in `../metadata.toml`
 - `locales/` - the plugin's name, description and the setting's label in English, German, French

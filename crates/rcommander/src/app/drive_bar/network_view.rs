@@ -18,10 +18,10 @@ use super::{
     actions::{DriveAction, DriveContext},
     network::{MapForm, NetworkDialog, NetworkForm, NetworkMsg, Phase, REMOTE_FIELD, UnmapForm},
     place::{self, Anchor},
-    view::{card_style, display_name},
+    view::display_name,
 };
 use crate::{
-    app::{App, Message, dialog_windows::DialogWindow},
+    app::{App, Message, dialog_windows::DialogWindow, popup},
     i18n::t,
     theme::{
         self, Tokens,
@@ -122,7 +122,7 @@ fn context_layer<'a>(
         Anchor::Measuring => None,
         Anchor::Under(button) => {
             // The title and the actions, one line each.
-            let height = place::card_height(context.actions.len() + 1, f32::INFINITY);
+            let height = place::card_height(context.actions.entries.len() + 1, f32::INFINITY);
             let size = Size::new(CONTEXT_WIDTH, height);
             Some(place::layer(button, size, move |at| {
                 context_card(app, context, at.width, tokens)
@@ -153,19 +153,17 @@ fn context_card<'a>(
             .padding([4, 8])
             .into(),
     ];
-    items.extend(context.actions.iter().enumerate().map(|(index, action)| {
+    let actions = &context.actions;
+    items.extend(actions.entries.iter().enumerate().map(|(index, action)| {
         action_row(
             *action,
             context.panel,
             Some(context.drive.clone()),
-            index == context.cursor,
+            index == actions.cursor,
             tokens,
         )
     }));
-    container(column(items).padding(4))
-        .width(width)
-        .style(move |_| card_style(tokens))
-        .into()
+    popup::card(column(items), width, tokens).into()
 }
 
 fn map_card<'a>(form: &'a MapForm, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -348,13 +346,11 @@ fn labelled<'a>(
     control: Element<'a, Message>,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    row![
-        container(layout::caption(label, Some(tokens.text_secondary))).width(LABEL_WIDTH),
-        control
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .into()
+    layout::label_row(
+        LABEL_WIDTH,
+        layout::caption(label, Some(tokens.text_secondary)),
+        control,
+    )
 }
 
 fn network(message: NetworkMsg) -> Message {

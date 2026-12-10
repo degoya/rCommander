@@ -2,9 +2,9 @@
 #
 # scripts/screenshots.sh without Windows: its arguments (a wrong one, a timeout without a
 # number), where the pictures go (the artifacts of the version, the website and the wiki beside
-# the main checkout or as RC_WEBSITE_DIR and RC_WIKI_DIR say), the manifest it reads (a failed
-# run, a name that leaves the folder, a missing picture refuse it), the copy into the artifacts
-# and the delivery, which copies nothing while one checkout is missing; the staging of a run's
+# the main checkout or as RC_WEBSITE_DIR and RC_WIKI say, RC_WIKI_DIR its old name), the
+# manifest it reads (a failed run, a name that leaves the folder, a missing picture refuse it),
+# the copy into the artifacts and the delivery, which copies nothing while one checkout is missing; the staging of a run's
 # folder (an empty out/ and the scenes; refused where it cannot write, as on a read-only C:, and
 # then beside the artifacts, RC-110-52); and that every scene of
 # scripts/screenshots/scenes.json has its alt text and no alt text is left over.
@@ -40,14 +40,15 @@ run_status bash "$ROOT/scripts/screenshots.sh" --timeout 0
 expect_status "a timeout of nothing is refused" 2
 
 expect "the artifacts of the version" "$ROOT/artifacts/screenshots/1.2.3" "$(artifacts_dir 1.2.3)"
-MAIN="$(main_checkout)"
+MAIN="$(rc_main_checkout "$ROOT")"
 expect_true "the main checkout holds the git directory" '[[ -e "$MAIN/.git" ]]'
 expect "the website beside the main checkout" \
     "$MAIN/../rcommander-website/public/screenshots" "$(RC_WEBSITE_DIR='' website_dir)"
 expect "the wiki beside the main checkout" \
-    "$MAIN/../rcommander.wiki/images/screenshots" "$(RC_WIKI_DIR='' wiki_dir)"
+    "$(dirname "$MAIN")/rcommander.wiki/images/screenshots" "$(RC_WIKI='' RC_WIKI_DIR='' wiki_dir)"
 expect "the website as named" "/x/site/public/screenshots" "$(RC_WEBSITE_DIR=/x/site website_dir)"
-expect "the wiki as named" "/x/wiki/images/screenshots" "$(RC_WIKI_DIR=/x/wiki wiki_dir)"
+expect "the wiki as named" "/x/wiki/images/screenshots" "$(RC_WIKI=/x/wiki RC_WIKI_DIR='' wiki_dir)"
+expect "the wiki by its old name" "/x/old/images/screenshots" "$(RC_WIKI='' RC_WIKI_DIR=/x/old wiki_dir)"
 
 OUT="$SCRATCH/out"
 mkdir -p "$OUT"
@@ -113,11 +114,11 @@ fi
 SITE="$SCRATCH/site"
 WIKI="$SCRATCH/wiki"
 mkdir -p "$SITE"
-RC_WEBSITE_DIR="$SITE" RC_WIKI_DIR="$WIKI" run_status deliver "$DEST"
+RC_WEBSITE_DIR="$SITE" RC_WIKI="$WIKI" run_status deliver "$DEST"
 expect_status "a missing wiki refuses the delivery" 1
 expect_true "and nothing reached the website" '[[ ! -e "$SITE/public/screenshots" ]]'
 mkdir -p "$WIKI"
-RC_WEBSITE_DIR="$SITE" RC_WIKI_DIR="$WIKI" run_status deliver "$DEST"
+RC_WEBSITE_DIR="$SITE" RC_WIKI="$WIKI" run_status deliver "$DEST"
 expect_status "the pictures are delivered" 0
 expect_true "to the website" '[[ -f "$SITE/public/screenshots/a.png" && -f "$SITE/public/screenshots/b-2.png" ]]'
 expect_true "to the wiki" '[[ -f "$WIKI/images/screenshots/a.png" ]]'

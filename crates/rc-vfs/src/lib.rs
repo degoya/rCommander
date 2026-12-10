@@ -38,6 +38,7 @@ mod system_folder;
 #[cfg(any(test, feature = "memory"))]
 pub mod testing;
 mod timeout;
+mod times;
 mod vfs;
 mod work;
 pub mod wsl;
@@ -50,9 +51,9 @@ use serde::{Deserialize, Serialize};
 #[doc(hidden)]
 pub use archive::parse_rar_listing;
 pub use archive::{
-    ArchiveEntryInfo, ArchiveFormat, ArchiveFs, ArchiveItem, ArchiveLimits, ArchivePassword,
-    ArchiveSettings, Compression, UnsafeName, check_sevenz_block, check_sevenz_header,
-    detect_format, detect_format_within, find_unrar,
+    ARCHIVE_SESSION_HOLD, ArchiveEntryInfo, ArchiveFormat, ArchiveFs, ArchiveItem, ArchiveLimits,
+    ArchivePassword, ArchiveSettings, Compression, UnsafeName, check_sevenz_block,
+    check_sevenz_header, detect_format, detect_format_within, find_unrar,
 };
 pub use copy_watch::CopyWatch;
 pub use device::{DeviceFs, DeviceHub, PortableDevice, system_hub};
@@ -75,8 +76,9 @@ pub use system_folder::{DEFAULT_SYSTEM_ROOT, system32, system32_from_env};
 pub use timeout::{
     DEFAULT_LISTING_TIMEOUT, DEFAULT_REQUEST_TIMEOUT, IoCancel, TimeoutFs, Timeouts,
 };
+pub use times::{dos_time, file_time, local_civil_time};
 pub use vfs::{ReadSeek, ReadStream, SeekStream, Vfs, WriteMode, WriteStream};
-pub use wsl::{WslCatalog, WslDistro};
+pub use wsl::{WslCatalog, WslDistro, windows_build};
 
 /// Which file system a [`VfsPath`] lives on.
 ///

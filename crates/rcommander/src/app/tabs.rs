@@ -476,8 +476,8 @@ impl App {
         match &self.tabs.popup {
             Some(popup) => vec![scroll::keep_in_view(
                 POPUP_SCROLL_ID,
-                popup.cursor,
-                popup.rows.len(),
+                popup.rows.cursor,
+                popup.rows.entries.len(),
             )],
             None => Vec::new(),
         }

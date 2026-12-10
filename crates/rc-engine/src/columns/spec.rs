@@ -369,20 +369,9 @@ impl ColumnSetSpec {
 ///
 /// [`ColumnSetError::Name`] with the reason.
 pub fn clean_name(name: &str) -> Result<String, ColumnSetError> {
-    let refused = |reason: &str| ColumnSetError::Name {
-        reason: reason.to_owned(),
-    };
-    if name.chars().any(char::is_control) {
-        return Err(refused("a name has no control characters"));
-    }
-    let name = name.trim();
-    if name.is_empty() {
-        return Err(refused("a column set needs a name"));
-    }
-    if name.chars().count() > MAX_NAME_CHARS {
-        return Err(refused("the name is too long"));
-    }
-    Ok(name.to_owned())
+    crate::text::clean_name(name, MAX_NAME_CHARS).map_err(|refusal| ColumnSetError::Name {
+        reason: refusal.reason("a column set needs a name"),
+    })
 }
 
 #[cfg(test)]

@@ -2,23 +2,9 @@ use rc_engine::{
     Command, CursorStep, CursorTarget, Entry, EntryKind, ListMode, PanelState, PanelView,
     SortOrder, VfsPath,
 };
-use rc_vfs::Attributes;
 
 use super::{BRIEF_COLUMN_WIDTH, Pane, Summary, ext, stem};
-
-fn entry(name: &str, kind: EntryKind) -> Entry {
-    Entry {
-        name: name.to_owned(),
-        kind,
-        size: 0,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
-}
+use crate::app::harness::entry;
 
 /// The engine's state of `/data/work` with `count` files, the cursor on `cursor`.
 fn state(count: usize, cursor: usize) -> PanelState {
@@ -27,7 +13,7 @@ fn state(count: usize, cursor: usize) -> PanelState {
 
 fn state_at(path: &str, count: usize, cursor: usize) -> PanelState {
     let entries: Vec<Entry> = (0..count)
-        .map(|i| entry(&format!("file_{i:06}.txt"), EntryKind::File))
+        .map(|i| entry(&format!("file_{i:06}.txt"), EntryKind::File, 0))
         .collect();
     PanelState {
         path: VfsPath::local(path),
@@ -262,15 +248,15 @@ fn pane_at_empty() -> Pane {
 
 #[test]
 fn ext_and_stem_split_a_file_at_the_last_dot() {
-    let archive = entry("archive.tar.gz", EntryKind::File);
+    let archive = entry("archive.tar.gz", EntryKind::File, 0);
     assert_eq!((stem(&archive), ext(&archive)), ("archive.tar", "gz"));
 }
 
 #[test]
 fn a_hidden_file_or_a_directory_has_no_extension() {
-    let hidden = entry(".bashrc", EntryKind::File);
+    let hidden = entry(".bashrc", EntryKind::File, 0);
     assert_eq!((stem(&hidden), ext(&hidden)), (".bashrc", ""));
-    let dir = entry("my.folder", EntryKind::Dir);
+    let dir = entry("my.folder", EntryKind::Dir, 0);
     assert_eq!((stem(&dir), ext(&dir)), ("my.folder", ""));
 }
 
@@ -390,7 +376,7 @@ fn enter_and_alt_num_plus_on_the_parent_row() {
 fn the_status_sums_count_files_and_directories_apart() {
     let mut listed = state(0, 0);
     let sized = |name: &str, kind, size| {
-        let mut entry = entry(name, kind);
+        let mut entry = entry(name, kind, 0);
         entry.size = size;
         entry
     };

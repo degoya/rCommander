@@ -32,7 +32,7 @@ pub use self::ask::{ASK_FIELD, Ask, AskMsg};
 pub use self::form::{CmdMsg, OwnMsg, edit, edit as edit_command};
 pub use self::view::{FILTER_FIELD, Shown, body, layer};
 pub(in crate::app) use self::view::{
-    Labeled, choice, command_fields, field, fields, help, labeled,
+    Labeled, choice, command_fields, field, fields, help, indented, labeled,
 };
 use self::{
     calls::Then,
@@ -44,7 +44,6 @@ use self::{
 use super::{
     App, Effect, Message,
     dialog_windows::DialogWindow,
-    field_walk,
     symbol_picker::{self, PickerMsg, SymbolPicker},
 };
 
@@ -259,33 +258,20 @@ impl App {
     ) -> Option<Vec<Effect>> {
         let window = self.user_commands.window.as_ref()?;
         if let Some(picker) = &window.picker {
-            let action = match message {
-                Message::Key(chord) => symbol_picker::key(picker.focus, chord, false),
-                Message::KeyCaptured(chord) => symbol_picker::key(picker.focus, chord, true),
-                Message::Press => return Some(Vec::new()),
-                _ => return None,
-            };
-            return Some(symbol_picker::effects(action, picker_moved, |message| {
+            let focus = picker.focus;
+            let action = symbol_picker::KeyAction::of(message, |chord, captured| {
+                symbol_picker::key(focus, chord, captured)
+            })?;
+            return Some(action.effects(picker_moved, |message| {
                 self.on_user_commands(UcMsg::Picker(message))
             }));
         }
         let at = (window.tab, window.focus);
         let pending = window.pending.as_ref();
-        let action = match message {
-            Message::Key(chord) => keys::key(at, pending, chord, false),
-            Message::KeyCaptured(chord) => keys::key(at, pending, chord, true),
-            Message::Press => return Some(Vec::new()),
-            _ => return None,
-        };
-        Some(match action {
-            KeyAction::Nothing => Vec::new(),
-            KeyAction::Walk(back) => vec![Effect::WalkFields {
-                back,
-                then: Some(moved),
-            }],
-            KeyAction::Follow => vec![Effect::Task(field_walk::focused().map(moved))],
-            KeyAction::Run(message) => self.on_user_commands(message),
-        })
+        let action = KeyAction::of(message, |chord, captured| {
+            keys::key(at, pending, chord, captured)
+        })?;
+        Some(action.effects(moved, |message| self.on_user_commands(message)))
     }
 
     /// The window as a card over the main window while it has no window of its own.

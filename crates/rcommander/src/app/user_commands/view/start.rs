@@ -197,7 +197,13 @@ pub(super) fn form_side<'a>(
     };
     column![
         fit::label(title).font(theme::UI_FONT_STRONG),
-        scrollable(form_rows(form, key, tokens).padding([0, 12])).height(Length::Fill),
+        // The form fits its window, the tree beside it scrolls (RC-120-23).
+        crate::theme::form_area::form_area(
+            form_rows(form, key, tokens).padding([0, 12]),
+            crate::app::dialog_windows::form_report(
+                crate::app::dialog_windows::DialogWindow::Commands
+            ),
+        ),
     ]
     .spacing(10)
     .into()

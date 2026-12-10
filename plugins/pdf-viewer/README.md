@@ -35,7 +35,8 @@ and no embedded file is opened.
 - `src/extract.rs` - a hayro `Device` that hands each glyph to the layout
 - `src/layout.rs` - glyphs into lines and words
 - `src/info.rs` - the information dictionary, version, encryption mark and page size
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/guest.rs` - the translation into the viewer world of `crates/rc-plugin-api/wit`, `wasm32`
   only
 - `manifest.toml`, `locales/` (en, de, fr, es), `CHANGES.md`

@@ -27,14 +27,14 @@ pub const MAX_KEY_BYTES: usize = 64 * 1024;
 pub const MAX_BCRYPT_ROUNDS: u32 = 1024;
 
 /// The most memory, in KiB, a PuTTY v3 key's argon2 may ask for: 1 GiB (PuTTYgen uses 8 MiB).
-pub const MAX_ARGON2_MEMORY_KIB: u64 = 1024 * 1024;
+const MAX_ARGON2_MEMORY_KIB: u64 = 1024 * 1024;
 
 /// The most memory times passes, in KiB, a PuTTY v3 key's argon2 may ask for: 8 MiB over 4096
 /// passes.
-pub const MAX_ARGON2_WORK_KIB: u64 = 8 * 1024 * 4096;
+const MAX_ARGON2_WORK_KIB: u64 = 8 * 1024 * 4096;
 
 /// The most argon2 lanes a PuTTY v3 key may ask for.
-pub const MAX_ARGON2_LANES: u64 = 64;
+const MAX_ARGON2_LANES: u64 = 64;
 
 /// How PuTTY starts a key file, followed by the format version.
 const PPK_PREFIX: &str = crate::key_markers::PPK_HEADER;

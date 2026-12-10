@@ -23,6 +23,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/release-tag.sh
+source "$ROOT/scripts/lib/release-tag.sh"
 
 usage() {
     echo "usage: scripts/release-assets.sh sums <directory> | sbom <directory> <version>" >&2
@@ -62,7 +64,7 @@ require_sbom() {
 sbom() {
     local directory="$1" version="$2" epoch staging manifest plugin found count=0
     [[ -d "$directory" ]] || { echo "release-assets: $directory is not a directory" >&2; exit 2; }
-    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
+    rc_release_version "$version" \
         || { echo "release-assets: '$version' is no version" >&2; exit 2; }
     directory="$(cd "$directory" && pwd)"
     epoch="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"

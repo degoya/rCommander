@@ -23,7 +23,7 @@ macro_rules! arms {
                 panel,
                 key,
                 descending,
-            } => Ok($self.sort(panel, key, descending)),
+            } => $self.sort(panel, key, descending).await,
             Command::SetListMode { panel, mode } => $self.set_list_mode(panel, mode).await,
             Command::ToggleComments { panel } => $self.toggle_comments(panel).await,
             Command::ToggleAutoColumns {} => $self.toggle_auto_columns().await,

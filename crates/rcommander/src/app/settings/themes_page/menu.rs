@@ -5,12 +5,13 @@
 //! Delete under their rules. A "Use for ..." edits the draft as that environment's pick list does;
 //! one checked changes nothing.
 //!
-//! It is the file list's own menu in a dialog (`app/context_menu/`, as the connection tree's,
+//! It is the file list's own menu in a dialog (`app/popup.rs`, as the connection tree's,
 //! `connections/tree_menu.rs`): the same width and card, the arrows, Home and End move past the
-//! entries greyed out, a letter takes or moves (`menu_letter`), Enter or Space take the entry,
-//! Escape, Shift+F10 and the menu key close it; every other key is swallowed. Opening measures
-//! the row and the tab's scrolled area, so the card stands under the row - over it where it
-//! would pass the area's bottom - even in a scrolled page ([`spot`]). Drawn by `menu_view.rs`.
+//! entries greyed out and wrap at the end, a letter takes or moves (`menu_letter`), Enter or Space
+//! take the entry, Escape, Shift+F10 and the menu key close it; every other key is swallowed.
+//! Opening measures the row and the tab's scrolled area, so the card stands under the row - over
+//! it where it would pass the area's bottom - even in a scrolled page ([`spot`]). Drawn by
+//! `menu_view.rs`.
 
 use iced::{
     Point, Rectangle, Task, Vector,
@@ -31,14 +32,11 @@ use super::{
 };
 use crate::{
     app::{
-        App, Effect, Message,
-        context_menu::{MENU_PADDING, MENU_WIDTH},
-        field_walk,
-        menu_letter::{self, Letter},
+        App, Effect, Message, field_walk,
+        popup::{self, Key, Menu},
         settings::{Page, SettingsMessage, Tab, draft::Draft},
     },
     i18n::t,
-    theme,
 };
 
 /// The id of the theme list's stop of the focus ring.
@@ -47,8 +45,6 @@ pub const LIST_STOP: &str = "settings.themes.list";
 pub const SCROLL_ID: &str = "settings.themes.scroll";
 /// How far right of the row's left edge the menu starts.
 const INDENT: f32 = 24.0;
-/// The card's padding and border above and below its entries.
-const CARD_FRAME: f32 = 2.0 * MENU_PADDING + 2.0;
 
 /// The id of the row of the theme `id`, measured to place the menu.
 pub fn row_id(id: &str) -> Id {
@@ -75,14 +71,23 @@ pub struct Item {
     pub enabled: bool,
 }
 
+impl popup::Entry for Item {
+    fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    fn label(&self) -> Option<&str> {
+        Some(&self.label)
+    }
+}
+
 /// The open menu.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThemeMenu {
     /// The id of the theme it is for.
     pub theme: String,
-    pub items: Vec<Item>,
-    /// The entry the keyboard or the pointer is on.
-    pub cursor: usize,
+    /// The entries and the one the keyboard or the pointer is on.
+    pub items: Menu<Item>,
     /// Its top-left corner in the tab's scrolled area; `None` until measured.
     pub at: Option<Point>,
 }
@@ -161,81 +166,25 @@ pub fn is_menu_key(chord: &Chord) -> bool {
 impl ThemeMenu {
     /// The menu for the theme `theme` with `items`, on its first entry that runs.
     pub fn new(theme: String, items: Vec<Item>) -> Self {
-        let cursor = items.iter().position(|item| item.enabled).unwrap_or(0);
         Self {
             theme,
-            items,
-            cursor,
+            items: Menu::new(items),
             at: None,
         }
     }
 
-    /// The entry that runs after (`forward`) or before the cursor, round the end; the cursor's own
-    /// when none other runs.
-    fn step(&self, forward: bool) -> usize {
-        let count = self.items.len();
-        (1..count)
-            .map(|by| {
-                if forward {
-                    (self.cursor + by) % count
-                } else {
-                    (self.cursor + count - by) % count
-                }
-            })
-            .find(|&at| self.items[at].enabled)
-            .unwrap_or(self.cursor)
-    }
-
-    /// The first (`last`: the last) entry that runs.
-    fn end(&self, last: bool) -> usize {
-        let runs = |at: &usize| self.items[*at].enabled;
-        let found = if last {
-            (0..self.items.len()).rev().find(runs)
-        } else {
-            (0..self.items.len()).find(runs)
-        };
-        found.unwrap_or(self.cursor)
-    }
-
-    /// A key while the menu is open, as the file list's menu takes it; an entry greyed out is
-    /// passed by the arrows and the letters.
+    /// A key while the menu is open, as every drawn menu takes it (`app/popup.rs`); an entry
+    /// greyed out is passed by the arrows and the letters, every other key is swallowed.
     pub fn key(&mut self, chord: &Chord) -> MenuKey {
-        if menu_letter::is_letter(chord) {
-            let labels = self
-                .items
-                .iter()
-                .map(|item| item.enabled.then_some(item.label.as_str()));
-            return match menu_letter::letter(&chord.key, labels, self.cursor) {
-                Letter::None => MenuKey::Stay,
-                Letter::Move(at) => {
-                    self.cursor = at;
-                    MenuKey::Stay
-                }
-                Letter::Take(at) => MenuKey::Run(at),
-            };
+        let key = self
+            .items
+            .letter(chord)
+            .unwrap_or_else(|| self.items.key(chord));
+        match key {
+            Key::Stay | Key::Pass => MenuKey::Stay,
+            Key::Close => MenuKey::Close,
+            Key::Take(at) => MenuKey::Run(at),
         }
-        if is_menu_key(chord) {
-            return MenuKey::Close;
-        }
-        let plain = chord.is_plain();
-        let moved = match chord.key.as_str() {
-            "Escape" => return MenuKey::Close,
-            "ArrowUp" if plain => self.step(false),
-            "ArrowDown" if plain => self.step(true),
-            "Home" | "PageUp" if plain => self.end(false),
-            "End" | "PageDown" if plain => self.end(true),
-            "Enter" | "Space" if plain => {
-                let runs = self.items.get(self.cursor).is_some_and(|item| item.enabled);
-                return if runs {
-                    MenuKey::Run(self.cursor)
-                } else {
-                    MenuKey::Close
-                };
-            }
-            _ => return MenuKey::Stay,
-        };
-        self.cursor = moved;
-        MenuKey::Stay
     }
 }
 
@@ -244,7 +193,7 @@ impl ThemeMenu {
 /// it would pass the area's bottom; at the area's top when the row is scrolled out of sight. Kept
 /// inside the area, relative to its top-left corner.
 pub fn spot(area: Rectangle, scrolled: Vector, row: Rectangle, entries: usize) -> Point {
-    let card = entries as f32 * theme::ROW_HEIGHT + CARD_FRAME;
+    let card = popup::card_height(entries);
     let top = row.y - scrolled.y;
     let bottom = top + row.height;
     let floor = area.y + area.height;
@@ -257,7 +206,7 @@ pub fn spot(area: Rectangle, scrolled: Vector, row: Rectangle, entries: usize) -
     };
     let y = y.min(floor - card).max(area.y);
     let x = (row.x - scrolled.x + INDENT)
-        .min(area.x + area.width - MENU_WIDTH)
+        .min(area.x + area.width - popup::WIDTH)
         .max(area.x);
     Point::new(x - area.x, y - area.y)
 }
@@ -374,9 +323,7 @@ impl App {
                         true
                     }
                     (MenuMsg::Hover(at), Some(menu)) => {
-                        if menu.items.get(at).is_some_and(|item| item.enabled) {
-                            menu.cursor = at;
-                        }
+                        menu.items.hover(at);
                         true
                     }
                     // Not measured (the row is not shown), or a click beside it.
@@ -426,7 +373,13 @@ impl App {
             return Vec::new();
         };
         let theme = menu.theme;
-        let Some(item) = menu.items.into_iter().nth(at).filter(|item| item.enabled) else {
+        let Some(item) = menu
+            .items
+            .entries
+            .into_iter()
+            .nth(at)
+            .filter(|item| item.enabled)
+        else {
             return Vec::new();
         };
         dialog.themes.selected = Some(theme.clone());

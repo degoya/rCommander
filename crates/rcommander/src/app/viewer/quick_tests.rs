@@ -1,21 +1,7 @@
-use rc_engine::{Entry, EntryKind, PanelId, VfsPath};
-use rc_vfs::Attributes;
+use rc_engine::{EntryKind, PanelId, VfsPath};
 
 use super::{DirSummary, Quick, QuickShown, wanted};
-
-fn entry(name: &str, kind: EntryKind, size: u64) -> Entry {
-    Entry {
-        name: name.to_owned(),
-        kind,
-        size,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
-}
+use crate::app::harness::entry;
 
 #[test]
 fn a_directory_counts_its_files_and_folders_and_adds_the_files_bytes() {

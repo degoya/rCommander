@@ -4,15 +4,8 @@ use super::{Attributes, Entry, EntryKind, unix_seconds, unix_time};
 
 fn file(modified: Option<SystemTime>) -> Entry {
     Entry {
-        name: "a".to_owned(),
-        kind: EntryKind::File,
-        size: 0,
         modified,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new("a".to_owned(), EntryKind::File)
     }
 }
 

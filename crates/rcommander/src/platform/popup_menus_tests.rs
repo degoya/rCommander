@@ -22,11 +22,3 @@ fn only_builds_from_1903_on_are_asked() {
     );
     assert!(!supported(None));
 }
-
-#[test]
-fn the_build_number_reads_from_the_registry_text() {
-    assert_eq!(build_number("22631"), Some(22631));
-    assert_eq!(build_number(" 19045 \n"), Some(19045));
-    assert_eq!(build_number(""), None);
-    assert_eq!(build_number("10.0"), None);
-}

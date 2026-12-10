@@ -53,7 +53,7 @@ impl Engine {
                     .await?;
             }
             TermSpec::Ssh { connection_id, cwd } => {
-                if !self.connection_exists(*connection_id).await {
+                if !self.connection_exists(*connection_id).await? {
                     return Err(WorkspaceError::Connection { id: *connection_id }.into());
                 }
                 self.open_ssh_terminal(Some(panel), *connection_id, cwd.clone(), None)

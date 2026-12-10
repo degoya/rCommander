@@ -81,6 +81,18 @@ const SHELL_STARTUP: &[&str] = &[
     ".zshrc",
 ];
 
+/// Whether `name` (lowered) is one of [`rc_update::install::GUARDED_NAMES`]: one ending in `-`
+/// begins a folder's name (`.update-<version>`), any other is the whole name.
+fn is_update_name(name: &str) -> bool {
+    rc_update::install::GUARDED_NAMES.iter().any(|guarded| {
+        if guarded.ends_with('-') {
+            name.starts_with(guarded)
+        } else {
+            name == *guarded
+        }
+    })
+}
+
 /// Why MCP must not write at `path`, or `None` when it may; judged by its name and folders
 /// against the default data folder.
 #[must_use]
@@ -154,14 +166,9 @@ pub(super) fn judge(path: &Path, data_dirs: &[PathBuf]) -> Option<&'static str> 
     if parts.iter().any(|name| name == ".ssh") {
         return Some("an SSH folder");
     }
-    // The folders an update keeps beside the program (RC-100-06): the staging, the previous
-    // version, the trash and a rolled-back version; the data folder's `update/` is covered above.
-    if parts.iter().any(|name| {
-        name == ".previous"
-            || name == ".trash"
-            || name.starts_with(".update-")
-            || name.starts_with(".failed-")
-    }) {
+    // The folders an update keeps beside the program (RC-100-06), as `rc-update` names them
+    // (RC-120-24); the data folder's `update/` is covered above.
+    if parts.iter().any(|name| is_update_name(name)) {
         return Some("an update's own folder");
     }
     let holds = |chain: &[&str]| {

@@ -42,13 +42,7 @@ pub fn keep(shown: &[i64], cursor: Option<i64>) -> Option<i64> {
 
 /// The cursor moved by `by` rows among `shown`, staying in the list; the first row when the
 /// cursor is on none of them.
-pub fn step(shown: &[i64], cursor: Option<i64>, by: isize) -> Option<i64> {
-    let Some(at) = cursor.and_then(|id| shown.iter().position(|shown| *shown == id)) else {
-        return shown.first().copied();
-    };
-    let last = shown.len().saturating_sub(1);
-    shown.get(at.saturating_add_signed(by).min(last)).copied()
-}
+pub use crate::app::list_window::step_among as step;
 
 /// A place in the Start menu as `start_menu.move` takes it: the submenu (`None`: the top) and the
 /// place among its other rows, from 0 (`None`: after the last).

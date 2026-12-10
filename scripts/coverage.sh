@@ -11,7 +11,8 @@
 #
 # Holds the build lock for the whole run (scripts/lib/lock.sh - never wrap it in flock); builds
 # with RC_JOBS jobs and runs RC_TEST_THREADS tests at once (scripts/lib/jobs.sh). The
-# instrumented build goes to target/llvm-cov-target, beside the ordinary one.
+# instrumented build goes to target/llvm-cov-target, beside the ordinary one, and is removed once
+# the report is written or failed (RC-120-36): some 23 GB that serve only the next run.
 #
 # Environment:
 #   RC_COVERAGE_DIR  where the report goes (default /tmp/claude-<uid>/coverage): html/index.html,
@@ -23,6 +24,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 # shellcheck source=lib/tool-versions.sh
 source "$ROOT/scripts/lib/tool-versions.sh"
 # shellcheck source=lib/jobs.sh
@@ -47,7 +50,7 @@ if [[ "$found" != *" $RC_LLVM_COV_VERSION"* ]]; then
     echo "note: $found is installed, scripts/lib/tool-versions.sh pins $RC_LLVM_COV_VERSION" >&2
 fi
 
-OUT="${RC_COVERAGE_DIR:-/tmp/claude-$(id -u)/coverage}"
+OUT="$(rc_tmp_dir RC_COVERAGE_DIR coverage)"
 mkdir -p "$OUT" || exit 1
 rm -rf -- "$OUT/html" "$OUT/summary.json" "$OUT/crates.md"
 IGNORE='(_tests\.rs$|/tests/)'
@@ -60,11 +63,18 @@ tests=$?
 [[ "$tests" -eq 0 ]] || echo "!! a test failed (exit $tests): $OUT/tests.log; the report follows anyway"
 
 echo "==> the report"
+report=0
 if ! cargo llvm-cov report --html --output-dir "$OUT" --ignore-filename-regex "$IGNORE" \
     > "$OUT/report.log" 2>&1 \
     || ! cargo llvm-cov report --json --summary-only --output-path "$OUT/summary.json" \
         --ignore-filename-regex "$IGNORE" >> "$OUT/report.log" 2>&1 \
     || ! python3 -B "$ROOT/scripts/lib/coverage.py" "$OUT/summary.json" "$ROOT" > "$OUT/crates.md"; then
+    report=1
+fi
+instrumented="${CARGO_LLVM_COV_TARGET_DIR:-${CARGO_TARGET_DIR:-$ROOT/target}/llvm-cov-target}"
+echo "==> removing the instrumented build $instrumented"
+rm -rf -- "$instrumented"
+if [[ "$report" -ne 0 ]]; then
     echo "!! the report was not written: $OUT/report.log" >&2
     exit 1
 fi

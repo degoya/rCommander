@@ -61,14 +61,14 @@ longer than its length.
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`), `probe` and the setting, with the host's
   promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs` - the lexer, the state a line starts in, statements, assignments, rules and
   values; `src/lexer/directives.rs` conditions and `define`; `src/lexer/refs.rs` references and
   function calls; `src/lexer/recipe.rs` recipe lines; `src/lexer/words.rs` the word tables
 - `src/tokens.rs` - the tokens of the lines asked for, a line's text decoded
-- `src/lines.rs` - the line index; `src/reader.rs` - the windows read and the lines of each
-  encoding
+- `src/lines.rs` - the line index over the lexer's state; the windows read and the lines of
+  each encoding are `rc-plugin-kit`'s reader
 - `manifest.toml` - identity, `[match]` (names and the extension), `[viewer] outputs`, limits and
   the `encoding` setting; the fields every bundled plugin shares are in `../metadata.toml`
 - `locales/` - the plugin's name, description and the setting's label in English, German, French

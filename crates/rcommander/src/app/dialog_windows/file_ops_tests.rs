@@ -10,8 +10,9 @@
 use std::time::{Duration, Instant};
 
 use iced::window;
-use rc_engine::{Chord, EngineEvent, FileDialog, JobId, PanelId};
+use rc_engine::{EngineEvent, FileDialog, JobId, PanelId};
 
+use crate::app::harness::chord;
 use crate::{
     app::{
         Effect, Message,
@@ -63,10 +64,6 @@ async fn focus(harness: &mut Harness, from: window::Id, to: window::Id) {
             .send(Message::Queue(QueueMsg::Focused(window, focused)))
             .await;
     }
-}
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
 }
 
 /// The windows closing next.
@@ -457,7 +454,9 @@ async fn a_window_whose_dialog_closed_goes_unshown() {
 async fn a_small_dialog_window_takes_its_content_s_height() {
     let (_root, mut harness, _main) = app(true).await;
     assert!(DialogWindow::NewItem.fits_content() && DialogWindow::Delete.fits_content());
-    assert!(!DialogWindow::Transfer.fits_content() && !DialogWindow::Progress.fits_content());
+    // Every form alone fits (RC-120-23); a window with a list does not.
+    assert!(DialogWindow::Transfer.fits_content() && DialogWindow::Progress.fits_content());
+    assert!(!DialogWindow::Search.fits_content() && !DialogWindow::Queue.fits_content());
     let fit = |kind| DialogWindowMsg::Fit { kind, height: 96.0 };
     assert!(
         harness

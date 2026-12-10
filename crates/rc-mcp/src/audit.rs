@@ -54,14 +54,26 @@ impl Decision {
     }
 }
 
-/// What the gate decided about one call, filled in as it goes.
-#[derive(Debug)]
+/// What the gate decided about one call, filled in as it goes. Its `Debug` leaves the arguments
+/// out: they are unmasked.
 pub(crate) struct Audit {
     /// The class the call was held to; `None` where the gate decided before it had one.
     pub(crate) class: Option<CommandClass>,
     pub(crate) decision: Decision,
     /// `mcp.audit_log` as the gate read it with the policy; `None` where it decided before.
     pub(crate) enabled: Option<bool>,
+    /// The call's arguments as they came, for the row; the gate reads them here too.
+    pub(crate) arguments: Option<Map<String, Value>>,
+}
+
+impl std::fmt::Debug for Audit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Audit")
+            .field("class", &self.class)
+            .field("decision", &self.decision)
+            .field("enabled", &self.enabled)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for Audit {
@@ -70,6 +82,7 @@ impl Default for Audit {
             class: None,
             decision: Decision::Unknown,
             enabled: None,
+            arguments: None,
         }
     }
 }
@@ -79,8 +92,7 @@ pub(crate) async fn record(
     context: &McpContext,
     session: &str,
     tool: &str,
-    audit: &Audit,
-    arguments: Option<&Map<String, Value>>,
+    audit: Audit,
     answer: &Result<CallToolResponse, rmcp::ErrorData>,
 ) {
     let enabled = match audit.enabled {
@@ -99,8 +111,8 @@ pub(crate) async fn record(
     };
     // A run of Code Mode keeps its count of calls and its id beside a cut of its program.
     let arguments = match crate::code_mode::audit::run_of(tool, answer) {
-        Some(run) => crate::code_mode::audit::logged_run(context, arguments, &run),
-        None => logged_arguments(context, arguments),
+        Some(run) => crate::code_mode::audit::logged_run(context, audit.arguments.as_ref(), &run),
+        None => logged_arguments(context, audit.arguments),
     };
     let entry = NewMcpAuditEntry {
         session: session.to_owned(),
@@ -137,7 +149,7 @@ fn error_code(result: &CallToolResult) -> Option<String> {
 /// `...` at [`MCP_AUDIT_ARGUMENTS_MAX_BYTES`].
 pub(crate) fn logged_arguments(
     context: &McpContext,
-    arguments: Option<&Map<String, Value>>,
+    arguments: Option<Map<String, Value>>,
 ) -> String {
     cut_logged(rendered_arguments(context, arguments))
 }
@@ -146,14 +158,15 @@ pub(crate) fn logged_arguments(
 /// the cut.
 pub(crate) fn rendered_arguments(
     context: &McpContext,
-    arguments: Option<&Map<String, Value>>,
+    arguments: Option<Map<String, Value>>,
 ) -> String {
-    let mut value = Value::Object(arguments.cloned().unwrap_or_default());
+    // Taken, not copied (RC-120-28); masked whole before anything is cut.
+    let mut value = Value::Object(arguments.unwrap_or_default());
     if let Some(map) = value.as_object_mut() {
         map.remove(CODE_ARGUMENT);
     }
-    let engine = &context.engine;
-    mask::mask_value_with(&mut value, &|text: &str| engine.scrub_secrets(text));
+    let scrubber = context.engine.secret_scrubber();
+    mask::mask_value_with(&mut value, &|text: &str| scrubber.scrub(text));
     spelled_out(value).to_string()
 }
 

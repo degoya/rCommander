@@ -232,6 +232,11 @@ async fn freezing_writes_out_the_panel_and_what_it_takes() {
         .expect("file_open reads the cursor");
     assert_eq!(frozen.arguments["path"], "a.txt");
     assert_eq!(frozen.shown["path"], "a.txt");
+    assert_eq!(
+        frozen.pins.len(),
+        2,
+        "an association's %T reads the other panel"
+    );
 
     for tool in ["terminal_send_input", "ssh_exec", "navigate"] {
         assert!(

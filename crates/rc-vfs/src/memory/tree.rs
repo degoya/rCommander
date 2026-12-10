@@ -40,23 +40,22 @@ impl Node {
 
     fn entry(&self, name: String) -> Entry {
         Entry {
-            hidden: name.starts_with('.'),
-            name,
-            kind: if self.is_dir() {
-                EntryKind::Dir
-            } else {
-                EntryKind::File
-            },
             size: self.data.as_ref().map_or(0, |data| data.len() as u64),
             modified: Some(self.modified),
-            created: None,
-            accessed: None,
             attributes: Attributes {
                 mode: None,
                 readonly: self.readonly,
                 windows: None,
             },
-            owner: None,
+            hidden: name.starts_with('.'),
+            ..Entry::new(
+                name,
+                if self.is_dir() {
+                    EntryKind::Dir
+                } else {
+                    EntryKind::File
+                },
+            )
         }
     }
 }

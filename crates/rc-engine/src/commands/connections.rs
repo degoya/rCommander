@@ -5,11 +5,11 @@
 //! drops its open remote session.
 //!
 //! Stored secrets are bound to their endpoint: an MCP command never changes the host, port,
-//! kind or user of a connection that has one - or runs a login script that sends one - or a
-//! test, connect or terminal afterwards would hand the decrypted secret to whatever host an agent
-//! named. A person changes them in the window.
+//! kind, user or jump host of a connection that has one - or runs a login script that sends
+//! one - or a test, connect or terminal afterwards would hand the decrypted secret to whatever
+//! host an agent named. A person changes them in the window.
 
-use rc_db::connections::{Connection, EndpointRule};
+use rc_db::connections::{Connection, EndpointRule, moves_endpoint};
 
 use crate::{
     ConnectionDraft, ConnectionId, ConnectionPatch, Engine, EngineError, EngineEvent, FolderId,
@@ -33,22 +33,6 @@ pub(super) fn endpoint_rule() -> EndpointRule {
 fn has_secrets(connection: &Connection) -> bool {
     let flags = connection.secrets;
     flags.has_password || flags.has_key || flags.has_passphrase || flags.has_totp_seed
-}
-
-/// Whether `patch` changes where `connection` connects: its host, port, kind or user.
-fn moves_endpoint(connection: &Connection, patch: &ConnectionPatch) -> bool {
-    patch
-        .host
-        .as_ref()
-        .is_some_and(|host| *host != connection.host)
-        || patch
-            .port
-            .is_some_and(|port| port != i64::from(connection.port))
-        || patch.kind.is_some_and(|kind| kind != connection.kind)
-        || patch
-            .username
-            .as_ref()
-            .is_some_and(|user| Some(user) != connection.username.as_ref())
 }
 
 impl Engine {
@@ -76,8 +60,9 @@ impl Engine {
         }
     }
 
-    /// Refuses `patch` when it moves the endpoint of connection `id` and the connection holds a
-    /// secret: an MCP call's change, judged under `secret_writes`.
+    /// Refuses `patch` when it moves the endpoint of connection `id` - its jump host included,
+    /// by `rc-db`'s own [`moves_endpoint`] (RC-120-24) - and the connection holds a secret: an
+    /// MCP call's change, judged under `secret_writes`.
     pub(super) async fn refuse_endpoint_move(
         &self,
         id: ConnectionId,

@@ -7,7 +7,7 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, button, pick_list, row},
+    widget::{Column, button, pick_list, row},
 };
 use rc_engine::SecretKind;
 
@@ -79,11 +79,11 @@ pub(super) fn panel<'a>(
             .text_size(theme::TEXT_SIZE)
             .width(260);
         let choice = focus::Stop::pick(list, id, moves).id(id);
-        lines = lines.push(
-            row![label(kind_label(kind)).width(LABEL_WIDTH), choice,]
-                .spacing(8)
-                .align_y(Alignment::Center),
-        );
+        lines = lines.push(layout::label_row(
+            LABEL_WIDTH,
+            label(kind_label(kind)),
+            choice,
+        ));
         if let Some(mapping) = mapped.filter(|_| searching.is_none()) {
             let entry = t!("connections.source.entry", label = mapping.entry_label);
             lines = lines.push(indented(fit::cut(entry, theme::UI_FONT, None, 1, tokens)));
@@ -178,7 +178,7 @@ fn search_block<'a>(search: &'a SourceSearch, tokens: &'static Tokens) -> Elemen
 }
 
 fn indented(content: Element<'_, Message>) -> Element<'_, Message> {
-    row![Space::new().width(LABEL_WIDTH + 8.0), content].into()
+    layout::indented(LABEL_WIDTH, content)
 }
 
 fn choice_id(kind: SecretKind) -> &'static str {

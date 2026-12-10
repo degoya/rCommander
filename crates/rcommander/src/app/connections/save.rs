@@ -7,7 +7,7 @@ use rc_engine::{Command, ConnectionId, Outcome, TreeItem, VaultStateKind};
 
 use super::{
     ConnJob, ConnMsg, ConnectionManager, Focus,
-    form::{Field, secret_field},
+    form::{Field, Form, secret_field},
     jobs::Then,
     run,
     vault::{AfterVault, Ask, VaultPrompt},
@@ -85,32 +85,47 @@ impl ConnectionManager {
         if self.busy {
             return Vec::new();
         }
-        let Some(form) = self.form.as_mut() else {
-            return Vec::new();
-        };
-        if form.is_credential() {
+        if self.form.as_ref().is_some_and(Form::is_credential) {
             return self.save_credential();
         }
-        let plan = match form.plan() {
-            Ok(plan) => plan,
+        let Some(plan) = self.checked(Form::plan) else {
+            return Vec::new();
+        };
+        let secrets = plan.stores_secrets();
+        self.send_save(secrets, Effect::Connections(ConnJob::Save(Box::new(plan))))
+    }
+
+    /// The plan of the form, the connection's or the credential's: its fields' errors cleared;
+    /// `None` without a form or with the fields that stop it marked and the note why.
+    pub(super) fn checked<P>(
+        &mut self,
+        plan: impl FnOnce(&Form) -> Result<P, Vec<(Field, &'static str)>>,
+    ) -> Option<P> {
+        let form = self.form.as_mut()?;
+        match plan(&*form) {
+            Ok(plan) => {
+                form.errors.clear();
+                Some(plan)
+            }
             Err(invalid) => {
                 form.errors = invalid
                     .into_iter()
                     .map(|(field, code)| (field, error_text(code)))
                     .collect();
                 self.note = Some((t!("connections.invalid").to_owned(), true));
-                return Vec::new();
+                None
             }
-        };
-        form.errors.clear();
-        if plan.stores_secrets()
-            && let Some(ask) = self.vault.and_then(Ask::for_state)
-        {
+        }
+    }
+
+    /// Sends the checked form's `save`; one that stores `secrets` waits for an open vault first.
+    pub(super) fn send_save(&mut self, secrets: bool, save: Effect) -> Vec<Effect> {
+        if secrets && let Some(ask) = self.vault.and_then(Ask::for_state) {
             return self.ask_vault(ask, AfterVault::Save);
         }
         self.busy = true;
         self.note = None;
-        vec![Effect::Connections(ConnJob::Save(Box::new(plan)))]
+        vec![save]
     }
 
     pub(super) fn saved(&mut self, result: Result<ConnectionId, &'static str>) -> Vec<Effect> {

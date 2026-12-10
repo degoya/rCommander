@@ -142,15 +142,16 @@ impl Db {
     ///
     /// The read fails.
     pub async fn login_scripts(&self) -> ScriptResult<Vec<LoginScriptRecord>> {
-        let mut reader = self.readers().acquire().await?;
-        let ids: Vec<i64> =
-            sqlx::query_scalar("SELECT id FROM login_scripts ORDER BY name COLLATE NOCASE, id")
-                .fetch_all(&mut *reader)
-                .await?;
+        // One read transaction (RC-120-26): the ids and every script's rows come from the one
+        // snapshot the first query takes, so a script deleted meanwhile is still read whole
+        // instead of failing the list with `NotFound`.
+        let mut snapshot = self.readers().begin().await?;
+        let ids = script_ids(&mut snapshot).await?;
         let mut scripts = Vec::with_capacity(ids.len());
         for id in ids {
-            scripts.push(fetch(&mut reader, LoginScriptId(id)).await?);
+            scripts.push(fetch(&mut snapshot, id).await?);
         }
+        snapshot.rollback().await?;
         Ok(scripts)
     }
 
@@ -300,6 +301,15 @@ pub(crate) async fn write_login_script(
         return Err(LoginScriptError::ConnectionNotFound { id });
     }
     Ok(())
+}
+
+/// The ids of every script, by name.
+async fn script_ids(connection: &mut SqliteConnection) -> ScriptResult<Vec<LoginScriptId>> {
+    let ids: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM login_scripts ORDER BY name COLLATE NOCASE, id")
+            .fetch_all(&mut *connection)
+            .await?;
+    Ok(ids.into_iter().map(LoginScriptId).collect())
 }
 
 /// The script `id` with its secrets' labels and its connections, read on `connection`.

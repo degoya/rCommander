@@ -6,13 +6,16 @@
 
 use iced::{
     Element, Length, Rectangle, Size, Task,
-    advanced::widget::{Id, Operation, operate, operation::Outcome},
-    widget::{Space, container, mouse_area, pin, responsive, row},
+    advanced::widget::Id,
+    widget::{Space, container, pin, responsive, row},
 };
 use rc_engine::PanelId;
 
 use super::DriveMessage;
-use crate::{app::Message, theme};
+use crate::{
+    app::{Message, popup},
+    theme,
+};
 
 /// Where a menu opened by the keyboard starts below the window's top: under the bar and the
 /// drive line.
@@ -21,8 +24,6 @@ const FIXED_TOP: f32 = 70.0;
 const GAP: f32 = 2.0;
 /// The space a card keeps from the window's edges.
 const MARGIN: f32 = 8.0;
-/// A card's padding and border above and below its lines.
-const CARD_FRAME: f32 = 2.0 * 4.0 + 2.0;
 
 /// Where the open menus stand.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -67,13 +68,13 @@ pub fn id(panel: PanelId, button: Button<'_>) -> Id {
 
 /// The bounds of the container `id`, as [`DriveMessage::Anchored`].
 pub fn measure(id: Id) -> Task<Message> {
-    operate(Bounds { id, found: None }).map(|bounds| Message::Drive(DriveMessage::Anchored(bounds)))
+    theme::bounds::of(id).map(|bounds| Message::Drive(DriveMessage::Anchored(bounds)))
 }
 
 /// A card's height for `lines` lines of the menu, at most `max`: what keeps it inside the
 /// window's bottom.
 pub fn card_height(lines: usize, max: f32) -> f32 {
-    (lines.max(1) as f32 * theme::ROW_HEIGHT + CARD_FRAME).min(max)
+    popup::card_height(lines.max(1)).min(max)
 }
 
 /// Where a card of `card` size opens under `anchor` in a window of `area` size: at the button's
@@ -104,18 +105,12 @@ pub fn layer<'a>(
 ) -> Element<'a, Message> {
     responsive(move |area| {
         let at = place(anchor, size, area);
-        let close = Message::Drive(DriveMessage::CloseMenu);
-        // focus-ring: pointer only (the layer that closes the menu)
-        mouse_area(
-            pin(card(at))
-                .x(at.x)
-                .y(at.y)
-                .width(Length::Fill)
-                .height(Length::Fill),
-        )
-        .on_press(close.clone())
-        .on_right_press(close)
-        .into()
+        let placed = pin(card(at))
+            .x(at.x)
+            .y(at.y)
+            .width(Length::Fill)
+            .height(Length::Fill);
+        popup::layer(placed, Message::Drive(DriveMessage::CloseMenu)).into()
     })
     .into()
 }
@@ -129,44 +124,16 @@ pub fn fixed<'a>(panel: PanelId, card: Element<'a, Message>) -> Element<'a, Mess
         PanelId::Left => row![card, beside],
         PanelId::Right => row![beside, card],
     };
-    let close = Message::Drive(DriveMessage::CloseMenu);
-    // focus-ring: pointer only (the layer that closes the menu)
-    mouse_area(
-        container(placed)
-            .padding(iced::Padding {
-                top: FIXED_TOP,
-                right: 16.0,
-                bottom: 16.0,
-                left: 16.0,
-            })
-            .width(Length::Fill)
-            .height(Length::Fill),
-    )
-    .on_press(close.clone())
-    .on_right_press(close)
-    .into()
-}
-
-/// A widget operation that finds the bounds of the container with `id`.
-struct Bounds {
-    id: Id,
-    found: Option<Rectangle>,
-}
-
-impl Operation<Option<Rectangle>> for Bounds {
-    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Option<Rectangle>>)) {
-        operate(self);
-    }
-
-    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
-        if id == Some(&self.id) {
-            self.found = Some(bounds);
-        }
-    }
-
-    fn finish(&self) -> Outcome<Option<Rectangle>> {
-        Outcome::Some(self.found)
-    }
+    let area = container(placed)
+        .padding(iced::Padding {
+            top: FIXED_TOP,
+            right: 16.0,
+            bottom: 16.0,
+            left: 16.0,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill);
+    popup::layer(area, Message::Drive(DriveMessage::CloseMenu)).into()
 }
 
 #[cfg(test)]

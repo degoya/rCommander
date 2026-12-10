@@ -69,8 +69,8 @@ async fn the_list_of_all_tabs_shows_the_tab_taken() {
         .send(Message::Tabs(TabsMessage::List(PanelId::Left)))
         .await;
     let popup = harness.app.tabs.popup.as_ref().expect("the list of tabs");
-    assert_eq!(popup.rows.len(), 2);
-    assert_eq!(popup.cursor, 1);
+    assert_eq!(popup.rows.entries.len(), 2);
+    assert_eq!(popup.rows.cursor, 1);
     harness.send(Message::Tabs(TabsMessage::Pick(0))).await;
     assert!(harness.app.tabs.popup.is_none());
     assert_eq!(shown(&harness), root.path());
@@ -89,11 +89,12 @@ async fn alt_down_opens_the_history_and_enter_jumps() {
     // The most visited folders follow below a heading (RC-100-92).
     let history = popup
         .rows
+        .entries
         .iter()
         .filter(|row| matches!(row.action, Some(PopupAction::HistoryJump(_))))
         .count();
     assert_eq!(history, 3);
-    assert_eq!(popup.cursor, 0, "the folder shown, the newest");
+    assert_eq!(popup.rows.cursor, 0, "the folder shown, the newest");
     harness.press("ArrowDown").await;
     harness.press("Enter").await;
     assert!(harness.app.tabs.popup.is_none());
@@ -111,6 +112,21 @@ async fn ctrl_d_offers_to_add_the_current_folder() {
         .send(Message::Tabs(TabsMessage::HotlistRead(Ok(Vec::new()))))
         .await;
     assert!(harness.app.tabs.popup.is_some());
+    // "No entries" is a heading: the arrows wrap past it (RC-120-30).
+    let cursor = |harness: &Harness| harness.app.tabs.popup.as_ref().map(|p| p.rows.cursor);
+    assert_eq!(cursor(&harness), Some(1), "on \"add current folder\"");
+    harness.press("ArrowUp").await;
+    assert_eq!(
+        cursor(&harness),
+        Some(2),
+        "Up on the first wraps to Configure"
+    );
+    harness.press("ArrowDown").await;
+    assert_eq!(
+        cursor(&harness),
+        Some(1),
+        "Down on the last wraps past the heading"
+    );
     harness.press("Enter").await;
     let listed = harness
         .app
@@ -223,7 +239,7 @@ async fn ctrl_shift_a_lists_the_tabs_and_reaches_their_menu() {
             .tabs
             .popup
             .as_ref()
-            .map(|popup| popup.rows.len()),
+            .map(|popup| popup.rows.entries.len()),
         Some(1),
         "one tab is a list too"
     );
@@ -246,6 +262,7 @@ async fn ctrl_shift_a_lists_the_tabs_and_reaches_their_menu() {
     let second = harness.app.tabs.strips[0][1].id;
     assert!(
         menu.rows
+            .entries
             .iter()
             .any(|row| row.action == Some(PopupAction::CloseTab(second))),
         "the menu of the tab under the cursor"
@@ -272,6 +289,7 @@ async fn typing_in_the_history_list_filters_it() {
         let popup = harness.app.tabs.popup.as_ref().expect("the history");
         popup
             .rows
+            .entries
             .iter()
             .filter(|row| matches!(row.action, Some(PopupAction::HistoryJump(_))))
             .count()
@@ -297,6 +315,7 @@ fn row_of(harness: &Harness, action: PopupAction) -> usize {
     let popup = harness.app.tabs.popup.as_ref().expect("a popup");
     popup
         .rows
+        .entries
         .iter()
         .position(|row| row.action.as_ref() == Some(&action))
         .expect("the row")
@@ -349,7 +368,7 @@ async fn the_tab_menu_renames_a_tab_and_closes_the_others() {
         .await;
     let question = harness.app.tabs.popup.as_ref().expect("the question");
     assert_eq!(
-        question.rows[question.cursor].action,
+        question.rows.entries[question.rows.cursor].action,
         Some(PopupAction::CloseAllNow(false)),
         "keeping the locked tabs is the default"
     );

@@ -1,0 +1,22 @@
+[package]
+name = "rc-plugin-kit"
+description = "The scaffold rCommander's bundled plugins share: the viewer world's types, the windowed line reader, the line index, the UTF-8 text writer, the WIT glue of a viewer and the test source and sink"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# MIT, as the plugins that link it (docs/plugins.md, "SDK").
+license = "MIT"
+publish = false
+
+# Plain Rust over `rc-plugin-text` only: a plugin links it into its component, so it builds for
+# wasm32-unknown-unknown. The WIT binding stays in each plugin (`src/guest.rs`, `generate!`); the
+# glue around it is a macro here (`viewer_guest!`), expanded against that binding.
+[dependencies]
+rc-plugin-text.workspace = true
+
+[features]
+# The tests' source and sink (`test_support`), for a plugin's dev-dependency; never in a component.
+test-support = []
+
+[lints]
+workspace = true

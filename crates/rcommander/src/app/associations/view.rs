@@ -7,7 +7,7 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Row, Space, column, container, mouse_area, row, scrollable, text},
+    widget::{Column, Row, Space, column, container, mouse_area, row, scrollable},
 };
 use rc_engine::FileAssociation;
 
@@ -42,46 +42,25 @@ fn command(message: crate::app::user_commands::CmdMsg) -> Message {
 
 /// The list, the form and the one row of buttons: the whole of the window.
 pub fn body<'a>(window: &'a AssocWindow, tokens: &'static Tokens) -> Element<'a, Message> {
-    let main = row![
-        // The list and the form share the width, 2:3.
-        container(list_side(window, tokens))
-            .width(Length::FillPortion(2))
-            .height(Length::Fill),
-        container(form_side(window, tokens))
-            .width(Length::FillPortion(3))
-            .height(Length::Fill),
-    ]
-    .spacing(16)
-    .height(Length::Fill);
-    let note: Element<'a, Message> = match &window.note {
-        Some((note, error)) => {
-            let color = if *error {
-                tokens.status.danger
-            } else {
-                tokens.text_secondary
-            };
-            fit::label(note.as_str())
-                .color(color)
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .into()
-        }
-        None => Space::new().into(),
-    };
-    let buttons = Row::new()
-        .push(container(note).width(Length::Fill))
-        .push(layout::primary_icon_button(
-            Icon::Save,
-            t!("associations.save"),
-            (window.dirty && !window.busy).then_some(wrap(AssocMsg::Save)),
-        ))
-        .push(layout::secondary_icon_button(
-            Icon::Close,
-            t!("associations.close"),
-            Some(wrap(AssocMsg::Close)),
-        ))
-        .spacing(12)
-        .align_y(Alignment::Center);
-    column![main, buttons].spacing(12).into()
+    let main = layout::list_and_form(list_side(window, tokens), form_side(window, tokens));
+    let buttons = layout::editor_buttons(
+        None,
+        window.note.as_ref(),
+        [
+            layout::primary_icon_button(
+                Icon::Save,
+                t!("associations.save"),
+                (window.dirty && !window.busy).then_some(wrap(AssocMsg::Save)),
+            ),
+            layout::secondary_icon_button(
+                Icon::Close,
+                t!("associations.close"),
+                Some(wrap(AssocMsg::Close)),
+            ),
+        ],
+        tokens,
+    );
+    layout::editor_frame(None, main, buttons)
 }
 
 /// The left side: the filter, the rules, the buttons, the keys.
@@ -204,7 +183,13 @@ fn form_side<'a>(window: &'a AssocWindow, tokens: &'static Tokens) -> Element<'a
         .push(commands(window, tokens));
     column![
         fit::label(t!("associations.rule_title")).font(theme::UI_FONT_STRONG),
-        scrollable(rows.padding([0, 12])).height(Length::Fill),
+        // The form fits its window, the list beside it scrolls (RC-120-23).
+        crate::theme::form_area::form_area(
+            rows.padding([0, 12]),
+            crate::app::dialog_windows::form_report(
+                crate::app::dialog_windows::DialogWindow::Associations
+            ),
+        ),
     ]
     .spacing(10)
     .into()

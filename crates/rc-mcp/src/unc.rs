@@ -2,12 +2,14 @@
 //! another machine is refused with `network_path` before its tool runs. Opening such a path makes
 //! Windows sign in to the server with the person's NTLM hash, and the server may be anyone's.
 //!
-//! Every tool is judged by its argument names ([`PATH_ARGUMENTS`]), so a new tool with a `path`
-//! is covered without a line of its own; `settings_set` also by its value when the key is a path
-//! setting (the start folders), and `workspaces_create` and `workspaces_update` by the folders
-//! their `spec` names, which lie below the top level: each tab on this machine and each terminal's
-//! start folder (RC-110-21) - applying the workspace, by the person's click or at the start, would
-//! open them. A WSL distribution's share is no network share
+//! Every tool is judged by its argument names ([`PATH_ARGUMENTS`], [`NAME_ARGUMENTS`]), so a new
+//! tool with a `path` is covered without a line of its own, and a contract test holds every text
+//! argument of every tool to one of them or to a reasoned exception (RC-120-24); `settings_set`
+//! also by its value when the key is a path setting (the start folders), and `workspaces_create`
+//! and `workspaces_update` by the folders their `spec` names, which lie below the top level: each
+//! tab on this machine and each terminal's start folder (RC-110-21) - applying the workspace, by
+//! the person's click or at the start, would open them. A WSL distribution's share is no network
+//! share
 //! ([`rc_engine::network_path`]), and the share of a mapped network drive is one the person
 //! connected already (RC-010-16): both pass. What the person types or picks in the window never
 //! comes here.
@@ -40,6 +42,13 @@ pub(crate) const PATH_ARGUMENTS: &[&str] = &[
     "wincmd_ini",
 ];
 
+/// The arguments that name entries of a folder another argument names (RC-120-24): judged here
+/// like a path, not by the panel gate (`roots.rs`), which judges their folder. A name that is a
+/// share replaces its folder where a tool's guard joins it on, and the guard would open it
+/// before the command refuses a name that is no plain one.
+pub(crate) const NAME_ARGUMENTS: &[&str] =
+    &["entries", "file_name", "names", "new_names", "target_name"];
+
 /// The refusal for a call of `tool` with `arguments` when one of its paths reaches a share on
 /// another machine that no mapped network drive reaches.
 pub(crate) async fn refuse_network(
@@ -68,7 +77,12 @@ pub(crate) async fn refuse_network(
             text
         }
     };
-    Some(error_result(
+    Some(refusal(&text))
+}
+
+/// The `network_path` refusal of `text`, a path on a share no mapped drive reaches.
+pub(crate) fn refusal(text: &str) -> CallToolResult {
+    error_result(
         "network_path",
         &format!(
             "{text} is on another machine: rCommander opens a network share for an agent only \
@@ -77,7 +91,19 @@ pub(crate) async fn refuse_network(
              WSL distributions (\\\\wsl.localhost\\<name>) are no network shares. The person \
              can open the share in rCommander."
         ),
-    ))
+    )
+}
+
+/// Whether `network` is a share a mapped network drive reaches: one the person connected.
+pub(crate) async fn reached(engine: &Engine, network: &NetworkPath) -> bool {
+    let NetworkPath::Share(share) = network else {
+        return false;
+    };
+    // Boxed: the guard's future would otherwise hold the whole dispatch inline.
+    match Box::pin(engine.dispatch_mcp(Command::ListDrives { refresh: false })).await {
+        Ok(Outcome::Drives { drives }) => mapped(share, &drives),
+        _ => false,
+    }
 }
 
 /// The first named path that no mapped drive lets through - a device or NT path, a UNC path
@@ -101,7 +127,9 @@ fn network_arguments(tool: &str, arguments: &JsonObject) -> Vec<(String, Network
             .is_some_and(|spec| matches!(spec.kind, SettingKind::Path { .. }));
     let mut found = Vec::new();
     for (name, value) in arguments {
-        if PATH_ARGUMENTS.contains(&name.as_str()) || (path_setting && name == "value") {
+        let named =
+            PATH_ARGUMENTS.contains(&name.as_str()) || NAME_ARGUMENTS.contains(&name.as_str());
+        if named || (path_setting && name == "value") {
             judge(value, &mut found);
         }
     }

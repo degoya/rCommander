@@ -1,10 +1,13 @@
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
-use rc_vfs::Result;
+use rc_vfs::{Entry, EntryKind, Result};
 
 use super::{TreeOps, mkdir_all, remove_tree};
 
@@ -16,6 +19,9 @@ struct Fake {
     /// Every directory holds one more directory, without end.
     endless: bool,
     log: Mutex<Vec<(&'static str, PathBuf)>>,
+    /// The removals of files under way, and the most there were at once.
+    removing: AtomicUsize,
+    most: AtomicUsize,
 }
 
 impl Fake {
@@ -40,6 +46,8 @@ impl Fake {
 }
 
 impl TreeOps for Fake {
+    const REMOVALS_AT_ONCE: usize = 4;
+
     async fn kind_of(&self, path: &Path) -> Result<Option<bool>> {
         if self.dirs.lock().expect("dirs").contains(path) {
             return Ok(Some(true));
@@ -53,32 +61,42 @@ impl TreeOps for Fake {
         Ok(())
     }
 
-    async fn entries_of(&self, dir: &Path) -> Result<Vec<(String, bool)>> {
+    async fn dir_listing(&self, dir: &Path) -> Result<Vec<Entry>> {
         if self.endless {
-            return Ok(vec![("again".to_owned(), true)]);
+            return Ok(vec![Entry::new("again", EntryKind::Dir)]);
         }
         let dirs = self.dirs.lock().expect("dirs");
         let below = |path: &PathBuf| path.parent() == Some(dir);
-        let name = |path: &PathBuf| -> Option<String> {
-            path.file_name()
-                .map(|name| name.to_string_lossy().into_owned())
+        let entry = |path: &PathBuf, kind: EntryKind| -> Option<Entry> {
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            Some(Entry::new(name, kind))
         };
-        let mut entries: Vec<(String, bool)> = dirs
+        let mut entries: Vec<Entry> = dirs
             .iter()
             .filter(|path| below(path))
-            .filter_map(|path| Some((name(path)?, true)))
+            .filter_map(|path| entry(path, EntryKind::Dir))
             .collect();
         entries.extend(
             self.files
                 .iter()
                 .filter(|path| below(path))
-                .filter_map(|path| Some((name(path)?, false))),
+                .filter_map(|path| entry(path, EntryKind::File)),
         );
         Ok(entries)
     }
 
     async fn remove_one(&self, path: &Path) -> Result<()> {
         self.note("rm", path);
+        let now = self.removing.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most.fetch_max(now, Ordering::SeqCst);
+        // Another removal gets its turn before this one ends.
+        tokio::task::yield_now().await;
+        self.removing.fetch_sub(1, Ordering::SeqCst);
+        if path.ends_with("refused") {
+            return Err(rc_vfs::VfsError::PermissionDenied {
+                path: path.to_path_buf(),
+            });
+        }
         Ok(())
     }
 
@@ -145,4 +163,33 @@ async fn remove_tree_stops_at_the_depth_limit() {
         .expect_err("too deep");
     assert_eq!(error.code(), "unsupported");
     assert!(fake.log().is_empty(), "nothing removed on the way down");
+}
+
+/// RC-120-27: a folder's files go several at once, never more than the backend takes, in the
+/// listing's order; a refusal ends the removal and the folder stays.
+#[tokio::test]
+async fn remove_tree_removes_a_folders_files_several_at_once() {
+    let files: Vec<String> = (0..10).map(|index| format!("/t/f{index}")).collect();
+    let names: Vec<&str> = files.iter().map(String::as_str).collect();
+    let fake = Fake::with(&["/", "/t"], &names);
+    remove_tree(&fake, Path::new("/t")).await.expect("removed");
+    let most = fake.most.load(Ordering::SeqCst);
+    assert!(
+        (2..=4).contains(&most),
+        "several at once, never over four: {most}"
+    );
+    let removed: Vec<PathBuf> = fake.log().into_iter().map(|(_, path)| path).collect();
+    let mut expected: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();
+    expected.push(PathBuf::from("/t"));
+    assert_eq!(removed, expected, "in the listing's order, the folder last");
+
+    let fake = Fake::with(&["/", "/t"], &["/t/a", "/t/refused", "/t/z"]);
+    let error = remove_tree(&fake, Path::new("/t"))
+        .await
+        .expect_err("refused");
+    assert_eq!(error.code(), "permission_denied");
+    assert!(
+        !fake.log().contains(&step("rmdir", "/t")),
+        "the folder stays"
+    );
 }

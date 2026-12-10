@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from page_io import write_or_check  # noqa: E402
 from settings_reference_rust import Evaluator, Lexer, RustError, World  # noqa: E402
 
 SCHEMA = "crates/rc-engine/src/settings/schema.rs"
@@ -232,7 +233,11 @@ def protected_prefixes(root: Path) -> list[str]:
 
 
 def cell(text: str) -> str:
-    """`text` as Markdown in a table cell: punctuation that would format escaped."""
+    """`text` as Markdown in a table cell: punctuation that would format escaped.
+
+    Its own, not the other generators' cell(): labels and values are plain text, so every
+    character Markdown would format is escaped.
+    """
     return re.sub(r"([\\`*_\[\]<>|#])", r"\\\1", text)
 
 
@@ -360,20 +365,7 @@ def main(argv: list[str]) -> int:
             return 0
         print(f"error: no wiki at {wiki} (set RC_WIKI)", file=sys.stderr)
         return 2
-    current = target.read_text(encoding="utf-8") if target.exists() else None
-    if check:
-        if current != page:
-            print(f"{target} is stale: run scripts/settings-reference.sh", file=sys.stderr)
-            return 1
-        print(f"==> {target} is current")
-        return 0
-    if current == page:
-        print(f"==> {target} was already current")
-    else:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(page, encoding="utf-8")
-        print(f"==> wrote {target}")
-    return 0
+    return write_or_check(target, page, check, "scripts/settings-reference.sh")
 
 
 if __name__ == "__main__":

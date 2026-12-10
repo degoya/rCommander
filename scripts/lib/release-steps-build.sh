@@ -81,7 +81,11 @@ step_test() { scripts/check.sh --full; }
 # candidate replace an earlier local package of the same version, which the release is the one
 # build of.
 step_package_windows() { RC_REPACK=1 scripts/package-windows.sh --profile release; }
-step_package_linux_x64() { RC_REPACK=1 scripts/package-linux.sh --profile release --arch x64; }
+# The Linux package takes the plugins the Windows step just built and signed (RC-120-36): the
+# packages are the same WebAssembly for every platform, so a second build-plugins.sh is saved.
+step_package_linux_x64() {
+    RC_REPACK=1 scripts/package-linux.sh --profile release --plugins artifacts/plugins --arch x64
+}
 
 # The archives of version $1, as the asset names of release.yml spell them: where the package
 # scripts write them, or with $2 wherever below that folder a download put them.

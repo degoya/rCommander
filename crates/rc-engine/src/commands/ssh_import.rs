@@ -12,12 +12,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rc_db::connections::{ImportCandidate, ImportStatus, ImportTarget};
+use rc_db::connections::ImportTarget;
 use rc_vfs::BackendId;
 
 use crate::recover::LogPanic as _;
 use crate::{
-    Engine, EngineError, FolderId, ImportError, Outcome, TreeChange, TreeItem,
+    Engine, EngineError, FolderId, ImportError, Outcome,
     import::{
         ssh_config::{self, LoadError, McpScope, SshConfigImport},
         ssh_config_apply::{self, DEFAULT_FOLDER},
@@ -69,7 +69,8 @@ impl Engine {
         hosts: Option<&[String]>,
         folder_id: Option<FolderId>,
     ) -> Result<Outcome, EngineError> {
-        let db = self.db()?;
+        // No database, no import: answered before the file is read.
+        self.db()?;
         let path = match path {
             Some(path) => PathBuf::from(path),
             None => user
@@ -112,66 +113,15 @@ impl Engine {
             ImportTarget::Folder,
         );
         let source = ssh_config_apply::source_of(&canonical);
-        let held = if read_guard::from_mcp() {
-            self.hold_secret_endpoints(&source, &target, &mut candidates)
-                .await?
-        } else {
-            Vec::new()
-        };
-        let mut result = db
-            .import_connections(&source, &target, &candidates, dry_run)
+        let result = self
+            .import_group(&source, &target, &mut candidates, dry_run)
             .await?;
-        for index in held {
-            result.statuses[index] = ImportStatus::Refused {
-                code: "endpoint_change_needs_gui".to_owned(),
-            };
-        }
-        if let (true, Some(folder)) = (result.folder_created, result.folder) {
-            self.announce(TreeItem::Folder(folder), TreeChange::Created);
-        }
-        for status in &result.statuses {
-            match status {
-                ImportStatus::Created { id } => {
-                    self.announce(TreeItem::Connection(*id), TreeChange::Created);
-                }
-                ImportStatus::Updated { id } => {
-                    self.announce(TreeItem::Connection(*id), TreeChange::Updated);
-                }
-                _ => {}
-            }
-        }
         let mut report = ssh_config_apply::report(shown, dry_run, &found, &candidates, result);
         // The jump hosts and the forwards, once every host is written (RC-110-03).
         if !dry_run {
             self.link_imported(&found, &mut report).await?;
         }
         Ok(Outcome::SshConfigImported(report))
-    }
-}
-
-impl Engine {
-    /// Deselects every candidate that would update a connection holding a stored secret, or
-    /// running a login script that sends one; their indices.
-    pub(super) async fn hold_secret_endpoints(
-        &self,
-        source: &str,
-        target: &ImportTarget,
-        candidates: &mut [ImportCandidate],
-    ) -> Result<Vec<usize>, EngineError> {
-        let db = self.db()?;
-        let plan = db
-            .import_connections(source, target, candidates, true)
-            .await?;
-        let mut held = Vec::new();
-        for (index, status) in plan.statuses.iter().enumerate() {
-            if let ImportStatus::Update { id } = status
-                && self.holds_secrets(&db.connection(*id).await?).await
-            {
-                candidates[index].selected = false;
-                held.push(index);
-            }
-        }
-        Ok(held)
     }
 }
 

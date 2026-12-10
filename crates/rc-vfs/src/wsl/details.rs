@@ -67,6 +67,11 @@ pub(crate) fn from_registry(default_guid: Option<&str>, entries: &[LxssEntry]) -
     Details { default, versions }
 }
 
+/// The build number from the registry's `CurrentBuildNumber` text.
+pub(crate) fn build_number(text: &str) -> Option<u32> {
+    text.trim().parse().ok()
+}
+
 /// The UNC host the distributions are reached under on Windows build `build`: `wsl.localhost`
 /// where Windows serves it, `wsl$` before that build and when the build is unknown, since every
 /// version still accepts it.

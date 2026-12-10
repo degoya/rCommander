@@ -1,24 +1,10 @@
 use std::path::PathBuf;
 
 use iced::widget::image::Handle;
-use rc_engine::{Entry, EntryKind, VfsPath};
-use rc_vfs::Attributes;
+use rc_engine::{EntryKind, VfsPath};
 
 use super::{IconMode, Icons, key::IconKey, loader::Loaded};
-
-fn entry(name: &str, kind: EntryKind) -> Entry {
-    Entry {
-        name: name.to_owned(),
-        kind,
-        size: 0,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
-}
+use crate::app::harness::entry;
 
 fn dir() -> VfsPath {
     VfsPath::local("/data/work")
@@ -48,8 +34,8 @@ fn the_setting_names_the_mode_and_native_is_the_default() {
 #[test]
 fn off_shows_no_icon_and_generic_shows_file_or_folder() {
     let mut icons = Icons::default();
-    let file = entry("a.txt", EntryKind::File);
-    let folder = entry("src", EntryKind::Dir);
+    let file = entry("a.txt", EntryKind::File, 0);
+    let folder = entry("src", EntryKind::Dir, 0);
     icons.set_mode(IconMode::Off);
     assert_eq!(icons.of(&dir(), Some(&file)), None);
     icons.set_mode(IconMode::Generic);
@@ -68,7 +54,7 @@ fn without_native_icons_native_shows_the_generic_ones_and_loads_nothing() {
         unavailable: true,
         ..Icons::default()
     };
-    let file = entry("a.txt", EntryKind::File);
+    let file = entry("a.txt", EntryKind::File, 0);
     assert_eq!(icons.of(&dir(), Some(&file)), Some(icons.file.clone()));
     assert!(
         icons
@@ -81,7 +67,7 @@ fn without_native_icons_native_shows_the_generic_ones_and_loads_nothing() {
 #[test]
 fn a_loaded_native_icon_replaces_the_generic_one() {
     let mut icons = native();
-    let tool = entry("tool.exe", EntryKind::File);
+    let tool = entry("tool.exe", EntryKind::File, 0);
     let key = IconKey::File(PathBuf::from("/data/work/tool.exe"));
     assert_eq!(icons.of(&dir(), Some(&tool)), Some(icons.file.clone()));
     icons.cache.want(key.clone());

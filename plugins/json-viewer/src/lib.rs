@@ -14,7 +14,7 @@
 //! - **Classes, not colours.** A token names a class; the theme colours it.
 //! - **Moving on cancels.** Every window asks `should-stop` first.
 //! - **The text is UTF-8.** A byte that is not is written as U+FFFD, and token offsets count the
-//!   text written (`src/utf8.rs`), so they fall on its character boundaries.
+//!   text written (`rc_plugin_kit::utf8`), so they fall on its character boundaries.
 //!
 //! The setting `format` (`as_is` or `pretty`) chooses the text: the file's own lines, or the
 //! JSON indented two spaces a level, since a minified file is otherwise one line.
@@ -39,7 +39,6 @@ mod text;
 pub mod tokens;
 pub mod tree;
 pub mod types;
-mod utf8;
 mod walk;
 
 #[cfg(test)]
@@ -49,6 +48,7 @@ use dialect::Dialect;
 use lexer::Lexer;
 use lines::LineIndex;
 use pretty::LayoutState;
+use rc_plugin_kit::utf8;
 use reader::{Bytes, Reader};
 use structure::{Builder, ParseError, Structure};
 use tree::Tree;

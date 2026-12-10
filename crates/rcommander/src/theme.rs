@@ -14,6 +14,7 @@
 //! text size scales the interface (`access.rs`, RC-110-79).
 
 pub mod access;
+pub mod bounds;
 pub mod builtin;
 mod chrome;
 pub mod colour_rules;
@@ -23,6 +24,7 @@ pub mod ellipsis;
 pub mod fit;
 pub mod focus;
 pub mod fonts;
+pub mod form_area;
 pub mod icon;
 pub mod layout;
 mod light;

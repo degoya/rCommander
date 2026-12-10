@@ -18,7 +18,7 @@
 //! Stored secrets are read only through [`Engine::resolve_secret`], which never asks a person by
 //! itself (`secrets.rs`). The SSH agents' keys are listed by `agent.list_identities`, which never
 //! touches the vault.
-//! The SSH sessions of the connections are pooled here ([`sessions`], RC-060-01): one per
+//! The SSH sessions of the connections are pooled here (`sessions.rs`, RC-060-01): one per
 //! connection, every channel on it, `connections.connect`, `.disconnect` and `.test` steer them,
 //! [`Engine::ssh_channel`] opens a channel for SFTP, the terminal and commands; `ssh.exec` runs
 //! one command on one (RC-060-04).
@@ -116,15 +116,17 @@ mod remote_edit;
 pub mod search;
 pub mod secret_sources;
 mod secrets;
-pub mod session_lock;
-pub mod sessions;
+mod session_lock;
+mod sessions;
 pub mod settings;
 mod sort;
 mod state;
+mod stored_rows;
 pub mod sync;
 pub mod tabs;
 #[cfg(test)]
 mod test_support;
+mod text;
 mod transfers;
 pub mod tree;
 pub mod unpacked;
@@ -195,8 +197,9 @@ struct Inner {
     host_keys: hostkeys::HostKeyDesk,
     /// Where `agent.list_identities` looks when fixed ([`Engine::attach_agent_sources`]).
     agent_sources: OnceLock<Vec<AgentSource>>,
-    /// The fingerprints (never values) of the secrets seen, for [`Engine::scrub_secrets`].
-    known_secrets: Mutex<secrets::Fingerprints>,
+    /// The fingerprints (never values) of the secrets seen, for [`Engine::scrub_secrets`]; shared
+    /// with the snapshots [`Engine::secret_scrubber`] hands out, copied when one is remembered.
+    known_secrets: Mutex<Arc<secrets::Fingerprints>>,
     /// Serializes storing a secret and removing the vault, so no secret lands in a removed one,
     /// and every write that makes a connection hold a secret with MCP's endpoint check.
     secret_writes: tokio::sync::Mutex<()>,
@@ -324,7 +327,7 @@ impl Engine {
                 db: OnceLock::new(),
                 host_keys: hostkeys::HostKeyDesk::default(),
                 agent_sources: OnceLock::new(),
-                known_secrets: Mutex::new(secrets::Fingerprints::default()),
+                known_secrets: Mutex::new(Arc::default()),
                 secret_writes: tokio::sync::Mutex::new(()),
                 drives,
                 read_judge: OnceLock::new(),
@@ -420,6 +423,14 @@ impl Engine {
 
     fn resolve(&self, panel: Option<PanelId>) -> PanelId {
         panel.unwrap_or_else(|| self.active_panel())
+    }
+
+    /// The directory of panel `id` and the entry under its cursor: where a command that takes
+    /// "the path given, else the entry under the cursor" starts.
+    fn place_and_cursor(&self, id: PanelId) -> (rc_vfs::VfsPath, Option<rc_vfs::Entry>) {
+        let state = self.state();
+        let panel = state.panel(id);
+        (panel.path.clone(), panel.cursor_entry().cloned())
     }
 
     fn snapshot(&self, panel: Option<PanelId>) -> PanelSnapshot {

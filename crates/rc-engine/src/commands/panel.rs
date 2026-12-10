@@ -105,6 +105,8 @@ impl Engine {
                 },
             };
         let archive = self.archive_info(&path).await;
+        // A sort chosen meanwhile, applied before the lock (RC-120-28).
+        let (entries, sort) = self.in_panel_order(id, &path, entries, sort).await?;
         // The column set a folder mask gives the folder (RC-100-90).
         let rule = self.folder_rule(&path).await;
         let drive = drive_key(&path, &self.inner.drives.roots());
@@ -183,6 +185,7 @@ impl Engine {
         let vfs = self.open_vfs(&path, self.announces_locked_vault()).await?;
         let entries = list_sorted(&vfs, &path, sort, show_hidden).await?;
         let archive = self.archive_info(&path).await;
+        let (entries, sort) = self.in_panel_order(id, &path, entries, sort).await?;
         let snapshot = {
             let mut state = self.state();
             let active = state.active == id;

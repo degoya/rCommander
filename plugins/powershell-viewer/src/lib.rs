@@ -25,13 +25,13 @@
 mod guest;
 mod lexer;
 pub mod lines;
-mod reader;
 pub mod tokens;
 pub mod types;
 
 #[cfg(test)]
-mod test_support;
+use rc_plugin_kit::test_support;
 
+use rc_plugin_kit::reader;
 pub use rc_plugin_text::Encoding;
 use rc_plugin_text::{Decoder, detect};
 

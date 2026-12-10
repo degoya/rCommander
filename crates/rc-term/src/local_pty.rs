@@ -86,7 +86,7 @@ pub struct LocalCommand {
 
 /// The variables every local terminal sets: a terminal type the emulation answers to, on Unix.
 #[must_use]
-pub fn default_env() -> Vec<(String, String)> {
+fn default_env() -> Vec<(String, String)> {
     if cfg!(windows) {
         Vec::new()
     } else {

@@ -24,6 +24,18 @@ macro_rules! arms {
                 $self.remove_old_plugin_versions(versions.as_deref()).await
             }
             Command::ResumePlugin { id } => $self.resume_plugin(&id).await,
+            Command::RevokePluginDigest {
+                id,
+                version,
+                reason,
+            } => {
+                $self
+                    .revoke_plugin_digest(&id, &version, reason.as_deref())
+                    .await
+            }
+            Command::RevokePluginKey { fingerprint } => {
+                $self.revoke_plugin_key(&fingerprint).await
+            }
             Command::RollbackPlugin { id } => $self.rollback_plugin(&id).await,
         } }
     };

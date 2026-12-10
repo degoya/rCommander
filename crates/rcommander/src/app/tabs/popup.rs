@@ -3,17 +3,18 @@
 //! Ctrl+Shift+A) and the list of a panel's terminal sessions (Ctrl+Shift+A while the panel shows
 //! its terminal, RC-080-16). Pure data, so the keys are tested without a window.
 //!
-//! As Total Commander's popups: the arrows, Home and End move, Enter or Space takes the row,
-//! a letter takes the one row starting with it or moves to the next of several (`menu_letter`),
-//! Escape closes. A row without an action (a hotlist folder) is a heading the cursor skips. In
-//! the lists of tabs and sessions Delete closes the row's tab or session, and Shift+F10 or the
-//! context-menu key open a tab's own menu; in the list of tabs Ctrl+Up and Ctrl+Down move the
-//! row's tab one place, as dragging it in the tab bar does (RC-010-24).
+//! As Total Commander's popups, with every drawn menu's keys (`app/popup.rs`): the arrows, Home
+//! and End move and wrap at the end, Enter or Space takes the row, a letter takes the one row
+//! starting with it or moves to the next of several (`menu_letter`), Escape closes. A row without
+//! an action (a hotlist folder) is a heading the cursor skips. In the lists of tabs and sessions
+//! Delete closes the row's tab or session, and Shift+F10 or the context-menu key open a tab's own
+//! menu; in the list of tabs Ctrl+Up and Ctrl+Down move the row's tab one place, as dragging it in
+//! the tab bar does (RC-010-24).
 
 use rc_engine::{Chord, HotlistEntry, PanelId, TabId, TabView, TermId, VfsPath, shown_path};
 
 use crate::{
-    app::menu_letter::{self, Letter},
+    app::popup::{self, Key, Menu},
     i18n::t,
 };
 
@@ -66,12 +67,22 @@ pub struct PopupRow {
     pub current: bool,
 }
 
+impl popup::Entry for PopupRow {
+    fn enabled(&self) -> bool {
+        self.action.is_some()
+    }
+
+    fn label(&self) -> Option<&str> {
+        Some(&self.label)
+    }
+}
+
 /// An open popup of a panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Popup {
     pub panel: PanelId,
-    pub rows: Vec<PopupRow>,
-    pub cursor: usize,
+    /// The rows and the one the keyboard is on.
+    pub rows: Menu<PopupRow>,
 }
 
 /// What a key does to a popup.
@@ -115,11 +126,16 @@ impl Popup {
                 )
             })
             .collect();
+        Self::on_current(panel, rows)
+    }
+
+    /// `rows` with the cursor on the current one (the folder or the tab shown), else on the first
+    /// row with an action.
+    pub(super) fn on_current(panel: PanelId, rows: Vec<PopupRow>) -> Self {
         let cursor = rows.iter().position(|row| row.current).unwrap_or(0);
         Self {
             panel,
-            rows,
-            cursor,
+            rows: Menu::at(rows, cursor),
         }
     }
 
@@ -147,13 +163,10 @@ impl Popup {
             0,
             Some(PopupAction::Configure),
         ));
-        let mut popup = Self {
+        Self {
             panel,
-            rows,
-            cursor: 0,
-        };
-        popup.cursor = popup.next_action(0, 1).unwrap_or(0);
-        popup
+            rows: Menu::new(rows),
+        }
     }
 
     /// The menu of tab `tab` of `panel`, each entry with the key `key_of` gives its registry
@@ -202,8 +215,7 @@ impl Popup {
             .collect();
         Self {
             panel,
-            rows,
-            cursor: 0,
+            rows: Menu::new(rows),
         }
     }
 
@@ -225,8 +237,7 @@ impl Popup {
         ];
         Self {
             panel,
-            rows,
-            cursor: 1,
+            rows: Menu::new(rows),
         }
     }
 
@@ -248,12 +259,7 @@ impl Popup {
                 }
             })
             .collect();
-        let cursor = rows.iter().position(|row| row.current).unwrap_or(0);
-        Self {
-            panel,
-            rows,
-            cursor,
-        }
+        Self::on_current(panel, rows)
     }
 
     /// The terminal sessions of `panel` - each its id, its title and whether the panel shows it
@@ -269,25 +275,16 @@ impl Popup {
                 ..row(title, 0, Some(PopupAction::ShowTerminal(terminal)))
             })
             .collect();
-        let cursor = rows.iter().position(|row| row.current).unwrap_or(0);
-        Self {
-            panel,
-            rows,
-            cursor,
-        }
+        Self::on_current(panel, rows)
     }
 
     /// What `chord` does.
     pub fn key(&mut self, chord: &Chord) -> PopupKey {
-        let plain = !chord.ctrl && !chord.alt;
-        let last = self.rows.len().saturating_sub(1);
-        if menu_letter::is_letter(chord) {
-            return self.letter(&chord.key);
+        if let Some(key) = self.rows.letter(chord) {
+            return self.outcome(key);
         }
-        let row_action = self
-            .rows
-            .get(self.cursor)
-            .and_then(|row| row.action.clone());
+        let plain = !chord.ctrl && !chord.alt;
+        let row_action = self.rows.current().and_then(|row| row.action.clone());
         let menu_key = chord.key == "ContextMenu" || (chord.key == "F10" && chord.shift);
         if plain && menu_key {
             return match row_action {
@@ -296,7 +293,6 @@ impl Popup {
             };
         }
         match chord.key.as_str() {
-            "Escape" => PopupKey::Close,
             "Delete" if plain && !chord.shift => match row_action {
                 Some(PopupAction::SelectTab(tab)) => PopupKey::Take(PopupAction::CloseTab(tab)),
                 Some(PopupAction::ShowTerminal(terminal)) => {
@@ -309,35 +305,30 @@ impl Popup {
             }
             // Alt+Down again closes the history, as it opened it.
             "ArrowDown" if chord.alt => PopupKey::Close,
-            "ArrowUp" if plain => self.move_to(
-                self.cursor
-                    .checked_sub(1)
-                    .and_then(|from| self.next_action(from, -1)),
-            ),
-            "ArrowDown" if plain => self.move_to(self.next_action(self.cursor + 1, 1)),
-            "Home" | "PageUp" if plain => self.move_to(self.next_action(0, 1)),
-            "End" | "PageDown" if plain => self.move_to(self.next_action(last, -1)),
-            "Enter" | "Space" if plain => self.take(self.cursor),
-            _ => PopupKey::Stay,
+            _ => {
+                let key = self.rows.key(chord);
+                self.outcome(key)
+            }
         }
     }
 
-    /// A letter: the one row starting with it is taken, of several the next is chosen.
-    fn letter(&mut self, key: &str) -> PopupKey {
-        let labels = self
-            .rows
-            .iter()
-            .map(|row| row.action.as_ref().map(|_| row.label.as_str()));
-        match menu_letter::letter(key, labels, self.cursor) {
-            Letter::None => PopupKey::Stay,
-            Letter::Move(index) => self.move_to(Some(index)),
-            Letter::Take(index) => self.take(index),
+    /// What a key of the rows (`app/popup.rs`) does: a row taken is its action.
+    fn outcome(&self, key: Key) -> PopupKey {
+        match key {
+            Key::Stay | Key::Pass => PopupKey::Stay,
+            Key::Close => PopupKey::Close,
+            Key::Take(index) => self.take(index),
         }
     }
 
     /// A click on row `index`.
     pub fn take(&self, index: usize) -> PopupKey {
-        match self.rows.get(index).and_then(|row| row.action.clone()) {
+        match self
+            .rows
+            .entries
+            .get(index)
+            .and_then(|row| row.action.clone())
+        {
             Some(action) => PopupKey::Take(action),
             None => PopupKey::Stay,
         }
@@ -346,46 +337,26 @@ impl Popup {
     /// Ctrl+Up or Ctrl+Down on a row of the list of tabs: its tab moves one place, the cursor
     /// with it; nothing at an end or in another popup.
     fn move_row(&mut self, down: bool) -> PopupKey {
-        let action = self
-            .rows
-            .get(self.cursor)
-            .and_then(|row| row.action.clone());
-        let Some(PopupAction::SelectTab(tab)) = action else {
+        let Some(PopupAction::SelectTab(tab)) =
+            self.rows.current().and_then(|row| row.action.clone())
+        else {
             return PopupKey::Stay;
         };
+        let cursor = self.rows.cursor;
         let to = if down {
-            self.cursor + 1
+            cursor + 1
         } else {
-            match self.cursor.checked_sub(1) {
+            match cursor.checked_sub(1) {
                 Some(to) => to,
                 None => return PopupKey::Stay,
             }
         };
-        if to >= self.rows.len() {
+        if to >= self.rows.entries.len() {
             return PopupKey::Stay;
         }
-        self.rows.swap(self.cursor, to);
-        self.cursor = to;
+        self.rows.entries.swap(cursor, to);
+        self.rows.cursor = to;
         PopupKey::MoveTab(tab, to)
-    }
-
-    fn move_to(&mut self, index: Option<usize>) -> PopupKey {
-        if let Some(index) = index {
-            self.cursor = index;
-        }
-        PopupKey::Stay
-    }
-
-    /// The first row with an action from `from` on, walking by `step` (1 or -1).
-    fn next_action(&self, from: usize, step: isize) -> Option<usize> {
-        let mut index = Some(from);
-        while let Some(at) = index.filter(|at| *at < self.rows.len()) {
-            if self.rows[at].action.is_some() {
-                return Some(at);
-            }
-            index = at.checked_add_signed(step);
-        }
-        None
     }
 }
 

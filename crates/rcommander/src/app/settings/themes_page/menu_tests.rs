@@ -6,26 +6,23 @@ use std::collections::BTreeMap;
 use iced::{Point, Rectangle, Vector, advanced::widget::Id};
 use rc_db::Db;
 use rc_engine::{
-    Chord, Command,
+    Command,
     settings::{THEME_DARK_KEY, THEME_LIGHT_KEY, themes::ThemeDraft},
 };
 use tempfile::TempDir;
 
 use super::{Entry, Item, LIST_STOP, MenuKey, MenuMsg, ThemeMenu, is_menu_key, spot};
+use crate::app::harness::chord;
 use crate::app::{
     Message,
-    context_menu::MENU_WIDTH,
     harness::Harness,
+    popup::WIDTH as MENU_WIDTH,
     settings::{
         self, Page, SettingsMessage, Tab,
         draft::Field,
         themes_page::{ThemesMsg, actions, read, usage::Environment},
     },
 };
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
-}
 
 fn item(label: &str, enabled: bool) -> Item {
     Item {
@@ -62,19 +59,19 @@ fn shift_f10_and_the_menu_key_open_it_nothing_else() {
 #[test]
 fn the_keys_move_past_greyed_out_entries_and_round_the_ends() {
     let mut open = menu();
-    assert_eq!(open.cursor, 0);
+    assert_eq!(open.items.cursor, 0);
     assert_eq!(open.key(&chord("ArrowDown")), MenuKey::Stay);
-    assert_eq!(open.cursor, 2, "Edit... is greyed out");
+    assert_eq!(open.items.cursor, 2, "Edit... is greyed out");
     open.key(&chord("ArrowDown"));
-    assert_eq!(open.cursor, 4, "Rename is greyed out");
+    assert_eq!(open.items.cursor, 4, "Rename is greyed out");
     open.key(&chord("ArrowDown"));
-    assert_eq!(open.cursor, 0, "round the end");
+    assert_eq!(open.items.cursor, 0, "round the end");
     open.key(&chord("ArrowUp"));
-    assert_eq!(open.cursor, 4, "round the start");
+    assert_eq!(open.items.cursor, 4, "round the start");
     open.key(&chord("Home"));
-    assert_eq!(open.cursor, 0);
+    assert_eq!(open.items.cursor, 0);
     open.key(&chord("End"));
-    assert_eq!(open.cursor, 4);
+    assert_eq!(open.items.cursor, 4);
     assert_eq!(open.key(&chord("Enter")), MenuKey::Run(4));
     assert_eq!(open.key(&chord("Space")), MenuKey::Run(4));
     assert_eq!(open.key(&chord("F5")), MenuKey::Stay, "swallowed");
@@ -90,17 +87,17 @@ fn a_letter_takes_its_one_entry_and_passes_greyed_out_ones() {
     assert_eq!(open.key(&chord("r")), MenuKey::Stay, "Rename is greyed out");
     assert_eq!(open.key(&chord("u")), MenuKey::Run(0));
     assert_eq!(open.key(&chord("d")), MenuKey::Stay, "Duplicate and Delete");
-    assert_eq!(open.cursor, 2);
+    assert_eq!(open.items.cursor, 2);
     open.key(&chord("d"));
-    assert_eq!(open.cursor, 4);
+    assert_eq!(open.items.cursor, 4);
 }
 
 #[test]
 fn a_menu_without_an_entry_that_runs_closes_on_enter() {
     let mut open = ThemeMenu::new("x".into(), vec![item("Edit...", false)]);
-    assert_eq!(open.cursor, 0);
+    assert_eq!(open.items.cursor, 0);
     assert_eq!(open.key(&chord("ArrowDown")), MenuKey::Stay);
-    assert_eq!(open.cursor, 0);
+    assert_eq!(open.items.cursor, 0);
     assert_eq!(open.key(&chord("Enter")), MenuKey::Close);
 }
 
@@ -188,11 +185,11 @@ async fn a_right_click_uses_a_theme_for_its_mode() {
     assert_eq!(menu.theme, "nord-dark");
     assert_eq!(menu.at, None, "not shown before it is measured");
     assert_eq!(
-        menu.items[0].entry,
+        menu.items.entries[0].entry,
         Entry::Use(Environment::Mode { dark: true })
     );
-    assert!(!menu.items[0].checked);
-    let actions: Vec<(&Entry, bool)> = menu.items[1..]
+    assert!(!menu.items.entries[0].checked);
+    let actions: Vec<(&Entry, bool)> = menu.items.entries[1..]
         .iter()
         .map(|item| (&item.entry, item.enabled))
         .collect();
@@ -219,7 +216,7 @@ async fn a_right_click_uses_a_theme_for_its_mode() {
     harness
         .send(menu_message(MenuMsg::Open("nord-dark".into())))
         .await;
-    assert!(open_menu(&harness).items[0].checked, "used now");
+    assert!(open_menu(&harness).items.entries[0].checked, "used now");
     harness.send(menu_message(MenuMsg::Pick(0))).await;
     assert_eq!(
         drafted(&harness, THEME_DARK_KEY).as_deref(),
@@ -230,7 +227,7 @@ async fn a_right_click_uses_a_theme_for_its_mode() {
         .send(menu_message(MenuMsg::Open("nord-light".into())))
         .await;
     assert_eq!(
-        open_menu(&harness).items[0].entry,
+        open_menu(&harness).items.entries[0].entry,
         Entry::Use(Environment::Mode { dark: false }),
         "a light theme is offered for the light mode"
     );
@@ -273,7 +270,16 @@ async fn the_keyboard_opens_works_and_closes_the_menu() {
     harness.send(menu_message(MenuMsg::Wanted(None))).await;
     assert!(page(&harness).menu.is_some(), "no stop has the keyboard");
     harness.press("ArrowDown").await;
-    assert_eq!(open_menu(&harness).cursor, 2, "past Edit..., greyed out");
+    assert_eq!(
+        open_menu(&harness).items.cursor,
+        2,
+        "past Edit..., greyed out"
+    );
+    // Duplicate is the last that runs: the arrows wrap past Rename and Delete (RC-120-30).
+    harness.press("ArrowDown").await;
+    assert_eq!(open_menu(&harness).items.cursor, 0, "round the end");
+    harness.press("ArrowUp").await;
+    assert_eq!(open_menu(&harness).items.cursor, 2, "round the start");
     harness.press("Enter").await;
     assert!(harness.app.settings.is_some(), "Enter is the menu's");
     assert!(page(&harness).menu.is_none());
@@ -305,12 +311,14 @@ async fn an_own_theme_s_menu_presses_the_row_s_buttons() {
     harness.send(menu_message(MenuMsg::Open(id.clone()))).await;
     let enabled: Vec<bool> = open_menu(&harness)
         .items
+        .entries
         .iter()
         .map(|item| item.enabled)
         .collect();
     assert_eq!(enabled, vec![true, true, true, true, true]);
     let rename = open_menu(&harness)
         .items
+        .entries
         .iter()
         .position(|item| item.entry == Entry::Rename)
         .expect("Rename");
@@ -331,6 +339,7 @@ async fn an_own_theme_s_menu_presses_the_row_s_buttons() {
     harness.send(menu_message(MenuMsg::Open(id.clone()))).await;
     let delete = open_menu(&harness)
         .items
+        .entries
         .iter()
         .find(|item| item.entry == Entry::Delete)
         .expect("Delete");

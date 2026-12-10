@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*", "plugins/json-viewer", "plugins/xml-viewer", "plugins/yaml-viewer", "plugins/csv-viewer", "plugins/batch-viewer", "plugins/shell-viewer", "plugins/diff-viewer", "plugins/config-viewer", "plugins/powershell-viewer", "plugins/python-viewer", "plugins/log-viewer", "plugins/web-viewer", "plugins/svg-viewer", "plugins/dockerfile-viewer", "plugins/sql-viewer", "plugins/make-viewer", "plugins/server-config-viewer", "plugins/c-family-viewer", "plugins/hcl-viewer", "plugins/schema-viewer", "plugins/script-viewer", "plugins/markup-viewer", "plugins/office-viewer", "plugins/media-viewer", "plugins/pdf-viewer"]
 
 [workspace.package]
-version = "0.36.0"
+version = "0.37.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -77,6 +77,10 @@ portable-pty = "0.9"
 # Property tests only (dev-dependency); without the fork and timeout runners.
 proptest = { version = "1", default-features = false, features = ["std"] }
 rand = "0.10"
+# The scaffold the bundled plugins share (RC-120-29): the viewer world's types, the windowed line
+# reader, the line index, the UTF-8 text writer and, behind `test-support`, the tests' source and
+# sink. MIT, builds for wasm32; the SDK's templates keep their own copy.
+rc-plugin-kit = { path = "crates/rc-plugin-kit" }
 # The text encodings the bundled plugins read (RC-100-22): BOM detection and a streaming decoder
 # from UTF-8, UTF-16 and three code pages; no dependency, builds for wasm32.
 rc-plugin-text = { path = "crates/rc-plugin-text" }

@@ -1,7 +1,8 @@
 use rc_db::Db;
-use rc_engine::{Chord, Keymap, Outcome, settings::themes};
+use rc_engine::{Keymap, Outcome, settings::themes};
 
 use super::*;
+use crate::app::harness::chord;
 use crate::app::{
     Message,
     harness::Harness,
@@ -28,10 +29,6 @@ fn listed() -> Vec<ThemeRow> {
 
 fn named<'a>(entries: &'a [Entry], name: &str) -> Option<&'a Entry> {
     entries.iter().find(|entry| entry.name == name)
-}
-
-fn chord(text: &str) -> Chord {
-    text.parse().expect("a chord")
 }
 
 /// One row per theme and mode, named by mode and theme, running `theme.select`, the chosen ones

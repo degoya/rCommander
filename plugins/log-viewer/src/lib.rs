@@ -31,7 +31,7 @@ pub mod tokens;
 pub mod types;
 
 #[cfg(test)]
-mod test_support;
+use rc_plugin_kit::test_support;
 
 use rc_plugin_text::{Decoder, Encoding, detect};
 

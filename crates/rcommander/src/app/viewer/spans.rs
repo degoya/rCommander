@@ -30,8 +30,9 @@ use crate::theme::{self, Syntax};
 
 /// The most lines whose tokens are kept; past it only the page's stay.
 pub const MAX_CACHED_LINES: usize = 4096;
-/// The most tokens taken of one line; the rest of it shows uncoloured.
-pub const MAX_TOKENS_PER_LINE: usize = 4096;
+/// The most tokens taken of one line, as many as a viewer plugin may answer; the rest of it shows
+/// uncoloured.
+pub use rc_plugin_host::MAX_TOKENS_PER_LINE;
 
 /// The stamp of the next set of highlights: a highlighter repaints when the stamp changes.
 static NEXT_STAMP: AtomicU64 = AtomicU64::new(1);

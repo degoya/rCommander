@@ -42,7 +42,7 @@ pub use crate::keymap::{
 pub use crate::mcp_questions::{
     MAX_MCP_GRANTS, MAX_MCP_QUESTIONS, MAX_SHOWN_CHARS, McpAnswer, McpArgument, McpAsk,
     McpFrozenPanel, McpGrant, McpJudged, McpPanelContext, McpPin, McpQuestion, McpSessionOffer,
-    McpVerdict, readable as mcp_readable, with_mcp_judged, with_mcp_pins,
+    McpVerdict, SCREEN_TOOL, readable as mcp_readable, with_mcp_judged, with_mcp_pins,
 };
 pub use crate::plugin_admin::{
     KeyStatus, OldReason, OldVersion, PackagePreview, Permissions, PluginAdminError, PluginInfo,
@@ -50,6 +50,7 @@ pub use crate::plugin_admin::{
     bundled_plugins_dir,
 };
 pub use crate::properties::{DirSize, ItemProperties, NameFormat, PathUsage, PropertiesReport};
+pub use crate::question_desk::MAX_QUESTIONS;
 pub use crate::read_guard::{RDM_EXPORT_PASSWORDS, ReadJudge, SSH_PRIVATE_FILE, TC_FTP_PASSWORDS};
 pub use crate::registry::{
     BackupToRequest, COMMANDS, ChecksumDialog, ChecksumFilesRequest, ChecksumJob, ChecksumRequest,

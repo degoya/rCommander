@@ -1,12 +1,12 @@
 //! Drawing the tree's context menu (RC-100-63, `tree_menu.rs`): a card of entries, each with its
 //! key on the right as in a Windows menu, an entry that cannot run greyed out; over the tree's
-//! side, so that a click beside it closes it. The look is the file list's own menu's
-//! (`app/context_menu/view.rs`).
+//! side, so that a click beside it closes it. The card, the faces and the layer are every drawn
+//! menu's (`app/popup.rs`).
 
 use iced::{
     Alignment, Element, Length,
     mouse::Interaction,
-    widget::{column, container, mouse_area, pin, row, stack},
+    widget::{column, mouse_area, pin, row, stack},
 };
 
 use super::wrap;
@@ -19,9 +19,10 @@ use crate::{
             tree_menu::MENU_WIDTH,
         },
         context_menu::keys,
+        popup,
     },
     keymap,
-    theme::{self, Tokens, fit::line},
+    theme::{Tokens, fit::line},
 };
 
 /// `side` with the open menu over it, once its place is known.
@@ -42,14 +43,9 @@ pub(super) fn over<'a>(
         .into_iter()
         .enumerate()
         .map(|(index, action)| entry(action, index, index == cursor, manager.can(action), tokens));
-    let card = container(column(entries).padding(4))
-        .width(MENU_WIDTH)
-        .style(move |_| theme::dialog(tokens));
+    let card = popup::card(column(entries), MENU_WIDTH, tokens);
     let close = wrap(ConnMsg::Tree(TreeMsg::MenuClose));
-    // focus-ring: pointer only (the layer that closes the menu)
-    let layer = mouse_area(pin(card).x(at.x).y(at.y))
-        .on_press(close.clone())
-        .on_right_press(close);
+    let layer = popup::layer(pin(card).x(at.x).y(at.y), close);
     stack![side, layer].into()
 }
 
@@ -71,16 +67,14 @@ fn entry<'a>(
     if !enabled {
         name = name.color(tokens.text_secondary);
     }
-    let face = container(
+    let face = popup::face(
         row![name, line(key).color(tokens.text_secondary)]
             .spacing(16)
             .padding([0, 10])
             .align_y(Alignment::Center),
-    )
-    .height(theme::ROW_HEIGHT)
-    .width(Length::Fill)
-    .align_y(Alignment::Center)
-    .style(move |_| theme::row(tokens, cursor && enabled, true, false));
+        cursor && enabled,
+        tokens,
+    );
     // focus-ring: pointer only (an entry of the menu, worked by the menu's own keys)
     let mut area = mouse_area(face)
         .on_enter(wrap(ConnMsg::Tree(TreeMsg::MenuHover(index))))

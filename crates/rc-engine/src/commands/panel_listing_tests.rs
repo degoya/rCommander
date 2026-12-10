@@ -9,8 +9,7 @@ use std::{
 
 use async_trait::async_trait;
 use rc_vfs::{
-    Attributes, BackendId, Capabilities, EntryKind, ReadStream, SetAttributes, WriteMode,
-    WriteStream,
+    BackendId, Capabilities, EntryKind, ReadStream, SetAttributes, WriteMode, WriteStream,
 };
 use tokio::sync::{Semaphore, mpsc::Sender};
 
@@ -59,15 +58,8 @@ impl Trickle {
 
 fn entry(name: &str, kind: EntryKind) -> Entry {
     Entry {
-        name: name.to_owned(),
-        kind,
         size: 1,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new(name.to_owned(), kind)
     }
 }
 

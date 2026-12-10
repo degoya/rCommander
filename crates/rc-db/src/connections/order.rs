@@ -40,6 +40,20 @@ impl Kind {
         }
     }
 
+    /// One past the largest `sort_order` of the level `parent`; 0 on an empty one.
+    const fn next_place(self) -> &'static str {
+        match self {
+            Self::Folders => {
+                "SELECT ifnull(max(sort_order) + 1, 0) FROM connection_folders \
+                 WHERE ifnull(parent_id, 0) = ifnull(?, 0)"
+            }
+            Self::Connections => {
+                "SELECT ifnull(max(sort_order) + 1, 0) FROM connections \
+                 WHERE ifnull(folder_id, 0) = ifnull(?, 0)"
+            }
+        }
+    }
+
     /// The node's own level (its parent or folder).
     const fn level(self) -> &'static str {
         match self {
@@ -56,6 +70,22 @@ pub(super) fn slot(position: Option<i64>, count: usize) -> usize {
         None => count,
         Some(position) => usize::try_from(position.max(0)).map_or(count, |at| at.min(count)),
     }
+}
+
+/// One past the largest `sort_order` among `parent`'s nodes of `kind`; 0 when it has none.
+///
+/// # Errors
+///
+/// The read fails.
+pub(super) async fn next_sort_order(
+    connection: &mut SqliteConnection,
+    kind: Kind,
+    parent: Option<FolderId>,
+) -> TreeResult<i64> {
+    Ok(sqlx::query_scalar(kind.next_place())
+        .bind(parent.map(|parent| parent.0))
+        .fetch_one(&mut *connection)
+        .await?)
 }
 
 /// The position of the node `id` among its siblings of `kind`, as the tree lists them.

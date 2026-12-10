@@ -68,15 +68,15 @@ rest stays plain.
   promises at the top
 - `src/lang.rs` - `Lang`: the extensions, the rules that differ; `src/lang/tables.rs` the
   keywords, types and constants of each language, sorted
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs` - the lexer, the state a line starts in, the strings `open` sees left open;
   `src/lexer/code.rs` code, `src/lexer/marks.rs` `#`, `@` and `'`, `src/lexer/strings.rs`
   strings, fields and format specs, `src/lexer/words.rs` names, numbers and operators,
   `src/lexer/frames.rs` the open frames
 - `src/tokens.rs` - the tokens of the lines asked for, a line's text decoded
-- `src/lines.rs` - the line index; `src/reader.rs` - the windows read and the lines of each
-  encoding
+- `src/lines.rs` - the line index over the lexer's state; the windows read and the lines of
+  each encoding are `rc-plugin-kit`'s reader
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the `encoding` setting;
   the fields every bundled plugin shares are in `../metadata.toml`
 - `locales/` - the plugin's name, description and the setting's label in English, German, French

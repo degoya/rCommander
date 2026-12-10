@@ -169,7 +169,7 @@ impl Runner {
             match attempt {
                 Ok(()) => {
                     self.keep_zone(item, &placement.dest).await;
-                    self.preserve(&item.entry, &placement.dest).await;
+                    self.preserve(item, &placement.dest).await;
                     return Ok(Moved::Copied);
                 }
                 Err(Step::Fail(error)) if is_connection_lost(&error) => {
@@ -296,18 +296,12 @@ impl Runner {
         len: u64,
         hasher: &mut blake3::Hasher,
     ) -> Result<(), Step> {
-        let mut reader = self.src.open_read(source).await?.take(len);
+        let reader = self.src.open_read(source).await?.take(len);
         let mut buffer = vec![0_u8; self.buffer_size];
-        loop {
-            self.checkpoint().await?;
-            let read = self.job.control.or_cancel(reader.read(&mut buffer)).await?;
-            match read.map_err(|error| OpsError::from_io(error, source))? {
-                0 => return Ok(()),
-                count => {
-                    hasher.update(&buffer[..count]);
-                }
-            }
-        }
+        self.read_all(reader, source, &mut buffer, |_, chunk| {
+            hasher.update(chunk);
+        })
+        .await
     }
 
     /// After a lost connection (`why`): a growing wait and a new backend, or - the retries

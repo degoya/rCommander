@@ -39,14 +39,14 @@ pub fn middle_ellipsis_by(text: &str, max_width: f32, width: impl Fn(&str) -> f3
 
 /// [`middle_ellipsis_by`] of a text already [`visible`].
 fn middle_cut(text: &str, max_width: f32, width: impl Fn(&str) -> f32) -> Cow<'_, str> {
+    if fits(text, max_width, &width) {
+        return Cow::Borrowed(text);
+    }
     let clusters = clusters(text);
     let widths: Vec<f32> = clusters
         .iter()
         .map(|&(start, end)| width(&text[start..end]))
         .collect();
-    if widths.iter().sum::<f32>() <= max_width {
-        return Cow::Borrowed(text);
-    }
     let budget = max_width - width(ELLIPSIS);
     if budget.is_nan() || budget <= 0.0 {
         return Cow::Borrowed(ELLIPSIS);
@@ -85,14 +85,14 @@ pub fn end_ellipsis_by(text: &str, max_width: f32, width: impl Fn(&str) -> f32) 
 
 /// [`end_ellipsis_by`] of a text already [`visible`].
 fn end_cut(text: &str, max_width: f32, width: impl Fn(&str) -> f32) -> Cow<'_, str> {
+    if fits(text, max_width, &width) {
+        return Cow::Borrowed(text);
+    }
     let clusters = clusters(text);
     let widths: Vec<f32> = clusters
         .iter()
         .map(|&(start, end)| width(&text[start..end]))
         .collect();
-    if widths.iter().sum::<f32>() <= max_width {
-        return Cow::Borrowed(text);
-    }
     let budget = max_width - width(ELLIPSIS);
     let (mut head, mut used) = (0, 0.0);
     while head < clusters.len() && used + widths[head] <= budget {
@@ -250,23 +250,38 @@ fn joins_previous(c: char) -> bool {
     )
 }
 
+/// Whether `text` fits `max_width` by `width`: the sum of its clusters' widths, as the cut adds
+/// them up, without a list - a text that fits, nearly every one, allocates nothing (RC-120-28).
+fn fits(text: &str, max_width: f32, width: &impl Fn(&str) -> f32) -> bool {
+    cluster_ranges(text)
+        .map(|(start, end)| width(&text[start..end]))
+        .sum::<f32>()
+        <= max_width
+}
+
 /// The byte ranges of `text`'s clusters: a character with the joining characters after it, and
 /// the character after a zero-width joiner.
 fn clusters(text: &str) -> Vec<(usize, usize)> {
-    let mut clusters: Vec<(usize, usize)> = Vec::new();
-    let mut after_joiner = false;
-    for (start, c) in text.char_indices() {
-        let end = start + c.len_utf8();
-        if (after_joiner || joins_previous(c))
-            && let Some(last) = clusters.last_mut()
-        {
-            last.1 = end;
-        } else {
-            clusters.push((start, end));
+    cluster_ranges(text).collect()
+}
+
+/// [`clusters`] one by one.
+fn cluster_ranges(text: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let mut chars = text.char_indices().peekable();
+    std::iter::from_fn(move || {
+        let (start, first) = chars.next()?;
+        let mut end = start + first.len_utf8();
+        let mut after_joiner = first == '\u{200D}';
+        while let Some(&(at, c)) = chars.peek() {
+            if !(after_joiner || joins_previous(c)) {
+                break;
+            }
+            end = at + c.len_utf8();
+            after_joiner = c == '\u{200D}';
+            chars.next();
         }
-        after_joiner = c == '\u{200D}';
-    }
-    clusters
+        Some((start, end))
+    })
 }
 
 #[cfg(test)]

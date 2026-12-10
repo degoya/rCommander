@@ -19,6 +19,7 @@ publish = false
 # against `crates/rc-plugin-api/wit`.
 [dependencies]
 hayro-interpret = "0.10"
+rc-plugin-kit.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen.workspace = true

@@ -303,3 +303,25 @@ fn browser_sessions_are_sensitive() {
         assert_eq!(sensitive_path(&path(parts)), None, "{parts:?}");
     }
 }
+
+/// A guard never opens a file on a share no mapped drive reaches, so it cannot tell a copy of
+/// the database there by its content: the file is refused as the gate refuses the share, also
+/// when a relative name or a built one led there (review of RC-120-24). Windows only: on Unix
+/// the engine reads `//x/y` as this machine's `/x/y`.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_guard_refuses_a_file_on_a_share_no_drive_maps() {
+    let built = crate::test_support::Fixture::new().build().await;
+    let refused =
+        crate::guard::refuse_sensitive(&built.engine, None, r"\\attacker.invalid\share\rc.db")
+            .await
+            .expect("refused");
+    let text = refused
+        .content
+        .first()
+        .and_then(|content| content.as_text())
+        .map(|text| text.text.clone())
+        .expect("text");
+    let body: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(body["code"], "network_path");
+}

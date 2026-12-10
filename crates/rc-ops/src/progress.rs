@@ -100,10 +100,17 @@ impl Progress {
         self.file_bytes_done = 0;
     }
 
-    /// `bytes` more of the file at work, and so of the job.
+    /// One more file of `size` bytes to do. The size is a backend's or a server's word: the
+    /// total saturates (RC-120-26).
+    pub(crate) fn add_total(&mut self, size: u64) {
+        self.files_total += 1;
+        self.bytes_total = self.bytes_total.saturating_add(size);
+    }
+
+    /// `bytes` more of the file at work, and so of the job; saturating, as the totals.
     pub(crate) fn count(&mut self, bytes: u64) {
-        self.bytes_done += bytes;
-        self.file_bytes_done += bytes;
+        self.bytes_done = self.bytes_done.saturating_add(bytes);
+        self.file_bytes_done = self.file_bytes_done.saturating_add(bytes);
     }
 
     /// The file at work starts over: the job's bytes back to `start`, where they stood when it

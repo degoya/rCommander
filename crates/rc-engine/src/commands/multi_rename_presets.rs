@@ -13,7 +13,9 @@ use rc_rename::RenameRule;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use crate::{Engine, EngineError, EngineEvent, MultiRenameError, Outcome, PanelId};
+use crate::{
+    Engine, EngineError, EngineEvent, MultiRenameError, Outcome, PanelId, text::same_name,
+};
 
 /// The setting the presets are kept under.
 pub const PRESETS_KEY: &str = "multi_rename.presets";
@@ -56,11 +58,6 @@ fn preset_name(name: &str) -> Result<String, EngineError> {
     Err(EngineError::MultiRename(MultiRenameError::PresetInvalid {
         reason: reason.to_owned(),
     }))
-}
-
-/// Whether two preset names are the same one.
-fn same_name(a: &str, b: &str) -> bool {
-    a.to_lowercase() == b.to_lowercase()
 }
 
 /// The stored presets as far as they can be trusted: valid names, bounded rules, no name twice,

@@ -118,14 +118,10 @@ async fn ctrl_shift_backquote_opens_the_shell_picker() {
 mod with_a_shell {
     use std::time::Duration;
 
-    use rc_engine::{Chord, Command};
+    use rc_engine::Command;
 
     use super::*;
-    use crate::app::Effect;
-
-    fn chord(keys: &str) -> Chord {
-        keys.parse().expect("a chord")
-    }
+    use crate::app::{Effect, harness::chord};
 
     /// Settles until `done` holds; the shell runs on its own.
     async fn until(harness: &mut Harness, what: &str, done: impl Fn(&Harness) -> bool) {
@@ -385,8 +381,8 @@ mod with_a_shell {
             .popup
             .as_ref()
             .expect("the list of sessions");
-        assert_eq!(popup.rows.len(), 2);
-        assert_eq!(popup.cursor, 1, "on the session shown");
+        assert_eq!(popup.rows.entries.len(), 2);
+        assert_eq!(popup.rows.cursor, 1, "on the session shown");
         harness.press("ArrowUp").await;
         harness.press("Enter").await;
         assert!(harness.app.tabs.popup.is_none());

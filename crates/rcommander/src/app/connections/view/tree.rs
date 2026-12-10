@@ -7,9 +7,7 @@
 
 use iced::{
     Alignment, Background, Element, Length, Padding,
-    widget::{
-        Column, Space, button, column, container, mouse_area, responsive, row, scrollable, stack,
-    },
+    widget::{Column, Space, column, container, mouse_area, responsive, row, scrollable, stack},
 };
 use rc_engine::TreeItem;
 
@@ -377,12 +375,7 @@ fn delete_question<'a>(
 /// A small button with its icon, a stop of the focus ring with the access key its title marks;
 /// its title stays on one line, a row of them wraps instead.
 fn small<'a>(icon: Option<Icon>, title: &'static str, message: ConnMsg) -> Element<'a, Message> {
-    let message = wrap(message);
-    let face = button(layout::marked_icon_button(icon, title))
-        .padding([4, 10])
-        .style(button::secondary)
-        .on_press(message.clone());
-    layout::keyed(focus::Stop::button(face, title, Some(message)), title)
+    layout::small_icon_button(icon, title, Some(wrap(message)))
 }
 
 #[cfg(test)]

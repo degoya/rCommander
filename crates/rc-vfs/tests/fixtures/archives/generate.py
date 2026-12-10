@@ -238,6 +238,16 @@ def limits():
         file.write(gzip.compress(tar_bytes([("zeros.bin", zeros)]), compresslevel=9, mtime=0))
 
 
+def header_size():
+    """A 7z whose start header states a next header of 1 GiB in a file of 33 bytes: refused as
+    damaged before a byte of it is read, past the decoder memory allowed (RC-120-26). Also a
+    seed of the `archive_listing` fuzz target."""
+    start = struct.pack("<QQI", 0, 1 << 30, 0)
+    with open(out("header-size.7z"), "wb") as file:
+        file.write(b"7z\xbc\xaf\x27\x1c\x00\x04" + struct.pack("<I", zlib.crc32(start)))
+        file.write(start + b"\x01")
+
+
 def overlapping():
     """A zip whose 16 entries all point at the one deflated block of the first (David Fifield's
     "better zip bomb", small): each entry passes the ratio on its own, together they store more
@@ -303,6 +313,7 @@ def main():
     encodings()
     encrypted()
     limits()
+    header_size()
     overlapping()
     large_solid()
     others()

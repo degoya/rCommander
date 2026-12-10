@@ -1,11 +1,6 @@
-use rc_engine::Chord;
-
 use super::{key_message, typed_text};
+use crate::app::harness::chord;
 use crate::app::{Message, cmdline::CmdLineMsg};
-
-fn chord(keys: &str) -> Chord {
-    keys.parse().expect("a chord")
-}
 
 #[test]
 fn a_printable_key_without_ctrl_or_alt_types_its_character() {

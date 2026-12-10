@@ -53,6 +53,7 @@ mod multi_rename;
 mod palette;
 mod panel;
 mod path_bar;
+mod popup;
 mod properties;
 mod queue_window;
 mod quick_connect;

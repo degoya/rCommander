@@ -6,7 +6,7 @@
 //! one a `number` or `literal` when its text is one, else it stays uncoloured. Every span starts
 //! and ends at an ASCII byte or the line's end of the file's bytes; a line that is not valid UTF-8
 //! is read again up to its last token, and its spans moved onto the text written, where a byte
-//! that is not UTF-8 is U+FFFD (`src/utf8.rs`).
+//! that is not UTF-8 is U+FFFD (`rc_plugin_kit::utf8`).
 
 use crate::lexer::{Kind, Lexeme, Lexer};
 use crate::lines::LineIndex;

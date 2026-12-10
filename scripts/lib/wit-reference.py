@@ -240,7 +240,11 @@ def parse_world(source, body, world):
 
 
 def cell(docs):
-    """Comment lines as one table cell: joined, pipes and angle brackets escaped."""
+    """Comment lines as one table cell: joined, pipes and angle brackets escaped.
+
+    Its own, not the other generators' cell(): the WIT's comments are prose whose markup stays,
+    only what would break the table or read as HTML is escaped.
+    """
     text = " ".join(line.strip() for line in docs if line.strip())
     return text.replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
 

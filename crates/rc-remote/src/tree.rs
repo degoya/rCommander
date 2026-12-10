@@ -1,11 +1,17 @@
 //! Whole trees over single commands, alike for FTP and SFTP (RC-080-48): creating a path's
 //! missing directories and removing a directory with everything below it, the latter to
 //! [`MAX_TREE_DEPTH`] levels - a server that lists a directory inside every directory cannot
-//! keep the removal going for ever.
+//! keep the removal going for ever. A folder's files go [`TreeOps::REMOVALS_AT_ONCE`] at a time
+//! (RC-120-27): SFTP answers many requests at once, FTP one command after the other.
 
-use std::{future::Future, path::Path, pin::Pin};
+use std::{
+    future::Future,
+    path::{Path, PathBuf},
+    pin::Pin,
+};
 
-use rc_vfs::{Result, VfsError};
+use futures_util::{StreamExt, stream};
+use rc_vfs::{Entry, EntryKind, Result, VfsError};
 
 /// How many levels below the directory given a removal descends.
 pub(crate) const MAX_TREE_DEPTH: usize = 256;
@@ -14,6 +20,9 @@ type Boxed<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
 /// The single commands of a backend the tree helpers are built from.
 pub(crate) trait TreeOps: Sync {
+    /// How many files of one folder a removal has on their way at once.
+    const REMOVALS_AT_ONCE: usize = 1;
+
     /// `Some(true)` for a directory (or a link to one), `Some(false)` for anything else, `None`
     /// when `path` is missing.
     fn kind_of(&self, path: &Path) -> impl Future<Output = Result<Option<bool>>> + Send;
@@ -21,8 +30,8 @@ pub(crate) trait TreeOps: Sync {
     /// Creates the one directory `path`.
     fn make_one_dir(&self, path: &Path) -> impl Future<Output = Result<()>> + Send;
 
-    /// The names in `dir`, each with whether the listing calls it a directory - a link is not.
-    fn entries_of(&self, dir: &Path) -> impl Future<Output = Result<Vec<(String, bool)>>> + Send;
+    /// The entries of `dir` as the backend lists them; a link is a link, never a directory.
+    fn dir_listing(&self, dir: &Path) -> impl Future<Output = Result<Vec<Entry>>> + Send;
 
     /// Removes the file (or link) `path`.
     fn remove_one(&self, path: &Path) -> impl Future<Output = Result<()>> + Send;
@@ -78,16 +87,32 @@ fn remove_below<'a, T: TreeOps>(ops: &'a T, dir: &'a Path, depth: usize) -> Boxe
                 operation: "removing a tree deeper than 256 levels",
             });
         }
-        for (name, is_dir) in ops.entries_of(dir).await? {
-            let child = dir.join(&name);
-            if is_dir {
+        // The files between two folders of the listing go together; the order stays.
+        let mut files = Vec::new();
+        for entry in ops.dir_listing(dir).await? {
+            let child = dir.join(&entry.name);
+            if entry.kind == EntryKind::Dir {
+                remove_files(ops, std::mem::take(&mut files)).await?;
                 remove_below(ops, &child, depth + 1).await?;
             } else {
-                ops.remove_one(&child).await?;
+                files.push(child);
             }
         }
+        remove_files(ops, files).await?;
         ops.remove_empty(dir).await
     })
+}
+
+/// Removes `files`, [`TreeOps::REMOVALS_AT_ONCE`] at a time; the first failure in their order
+/// ends it.
+async fn remove_files<T: TreeOps>(ops: &T, files: Vec<PathBuf>) -> Result<()> {
+    let mut removals = stream::iter(files)
+        .map(|file| async move { ops.remove_one(&file).await })
+        .buffered(T::REMOVALS_AT_ONCE.max(1));
+    while let Some(removed) = removals.next().await {
+        removed?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

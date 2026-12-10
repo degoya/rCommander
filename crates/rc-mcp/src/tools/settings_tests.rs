@@ -203,3 +203,25 @@ async fn an_agent_may_not_name_the_start_workspace() {
         None
     );
 }
+
+/// RC-120-24: the terminal's clipboard and image switches are a person's choice; an agent reads
+/// them and changes none.
+#[tokio::test]
+async fn an_agent_may_not_set_the_terminal_clipboard_switches() {
+    let setup = setup().await;
+    for key in [
+        "terminal.osc52_copy",
+        "terminal.osc52_remote",
+        "terminal.paste_image",
+    ] {
+        let refused = call(&setup, "settings_set", json!({ "key": key, "value": true })).await;
+        assert_eq!(refused["code"], "setting_protected", "{key}: {refused}");
+        assert_eq!(
+            setup.db.get::<Value>(key).await.expect("read"),
+            None,
+            "{key}"
+        );
+        let read = call(&setup, "settings_get", json!({ "key": key })).await;
+        assert_eq!(read["settings"][0]["setting"], key, "{key}: {read}");
+    }
+}

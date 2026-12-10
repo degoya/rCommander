@@ -64,7 +64,8 @@ The tabs and start folders in a workspace's spec are held to the same rule.
 
 `settings_get` reads rCommander's settings (theme, start folders, default shell, ...) with their
 types and bounds; `settings_set` changes one - the MCP and vault settings (switch, port, token,
-policy, idle lock) only a person changes in the window, and `settings_set` refuses them with
+policy, idle lock), the workspace of the next start and the terminal's clipboard and image
+switches only a person changes in the window, and `settings_set` refuses them with
 setting_protected. `keymap_list` reads the keys in force, the person's changes marked; only the
 person moves a key.
 

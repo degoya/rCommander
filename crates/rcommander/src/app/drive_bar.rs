@@ -52,7 +52,7 @@ pub(super) use self::line::concerns as line_concerns;
 pub(super) use self::network_view::{body as network_body, title as network_title};
 pub(super) use self::view::{above_panel, above_panels, with_menu};
 // The button bars draw their buttons and tooltips alike (RC-100-87).
-pub(in crate::app) use self::view::{button_style, card_style};
+pub(in crate::app) use self::view::{SMALL, button_style, small, with_tooltip};
 use self::{
     actions::{DriveAction, DriveContext, context_actions, menu_actions},
     line::{LineSettings, LineStep},
@@ -60,7 +60,7 @@ use self::{
     network::{NetworkDialog, NetworkMsg},
     place::{Anchor, Button},
 };
-use super::{App, Effect, Message, scroll};
+use super::{App, Effect, Message, popup::Menu, scroll};
 
 /// The settings key of the layout.
 pub const LAYOUT_KEY: &str = "drive_bar.layout";
@@ -372,8 +372,7 @@ impl App {
         self.drive_bar.context = Some(DriveContext {
             panel,
             drive: id.to_owned(),
-            actions,
-            cursor: 0,
+            actions: Menu::new(actions),
         });
         if from_menu {
             return Vec::new();

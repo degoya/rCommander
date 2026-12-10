@@ -66,6 +66,7 @@ if [[ -f "$DOC" ]]; then
     documented cargo-xwin "$RC_CARGO_XWIN_VERSION"
     documented cargo-nextest "$RC_NEXTEST_VERSION"
     documented shellcheck "$RC_SHELLCHECK_VERSION"
+    documented actionlint "$RC_ACTIONLINT_VERSION"
     documented wasm-tools "$RC_WASM_TOOLS_VERSION"
     documented "Rust nightly" "$RC_FUZZ_NIGHTLY"
     documented cargo-fuzz "$RC_CARGO_FUZZ_VERSION"

@@ -14,14 +14,15 @@
 
 use std::path::Path;
 
-use rc_db::connections::{ImportCandidate, ImportStatus, ImportTarget};
+use rc_db::connections::{ImportCandidate, ImportStatus};
 use rc_vault::{ExposeSecret as _, SecretString};
 use rc_vfs::BackendId;
 
+use super::import_group::{Group, add_to_group, group_target};
 use crate::recover::LogPanic as _;
 use crate::{
     AuthMethod, ConnectionDraft, Engine, EngineError, ImportError, Outcome, PanelId, SecretKind,
-    SecretParam, TreeChange, TreeItem,
+    SecretParam,
     import::{
         tc_password::{TcPassword, reveal},
         total_commander::{self as tc, TcConnection},
@@ -36,14 +37,6 @@ use crate::{
     read_guard,
     registry::{TcImportRequest, TcPasswordsRequest},
 };
-
-/// The connections of one folder, the way the repository imports them.
-struct Group {
-    folders: Vec<String>,
-    /// Indices into the found connections.
-    members: Vec<usize>,
-    candidates: Vec<ImportCandidate>,
-}
 
 /// The `import_source` of the file at `path`.
 fn source_of(path: &Path) -> String {
@@ -85,39 +78,9 @@ fn groups(found: &[TcConnection], only: Option<&[String]>) -> Vec<Group> {
             key,
             draft,
         };
-        let folder_key: Vec<String> = connection
-            .folders
-            .iter()
-            .map(|name| name.to_ascii_lowercase())
-            .collect();
-        let existing = groups.iter_mut().find(|group| {
-            group
-                .folders
-                .iter()
-                .map(|name| name.to_ascii_lowercase())
-                .eq(folder_key.iter().cloned())
-        });
-        let group = match existing {
-            Some(group) => group,
-            None => {
-                groups.push(Group {
-                    folders: connection.folders.clone(),
-                    members: Vec::new(),
-                    candidates: Vec::new(),
-                });
-                groups.last_mut().expect("just pushed")
-            }
-        };
-        group.members.push(at);
-        group.candidates.push(candidate);
+        add_to_group(&mut groups, &connection.folders, at, candidate);
     }
     groups
-}
-
-fn target(folders: &[String]) -> ImportTarget {
-    let mut path = vec![DEFAULT_FOLDER.to_owned()];
-    path.extend(folders.iter().cloned());
-    ImportTarget::RootPath(path)
 }
 
 /// The files of a request, read off the async threads.
@@ -266,7 +229,7 @@ impl Engine {
         only: Option<&[String]>,
         dry_run: bool,
     ) -> Result<Vec<TcConnectionRow>, EngineError> {
-        let db = self.db()?;
+        self.db()?;
         let mut rows: Vec<TcConnectionRow> = found
             .iter()
             .map(|connection| TcConnectionRow {
@@ -289,39 +252,16 @@ impl Engine {
             })
             .collect();
         for mut group in groups(found, only) {
-            let target = target(&group.folders);
-            let held = if read_guard::from_mcp() {
-                self.hold_secret_endpoints(source, &target, &mut group.candidates)
-                    .await?
-            } else {
-                Vec::new()
-            };
-            let mut result = db
-                .import_connections(source, &target, &group.candidates, dry_run)
+            let target = group_target(DEFAULT_FOLDER, &group.folders);
+            let result = self
+                .import_group(source, &target, &mut group.candidates, dry_run)
                 .await?;
-            for index in held {
-                result.statuses[index] = ImportStatus::Refused {
-                    code: "endpoint_change_needs_gui".to_owned(),
-                };
-            }
-            if let (true, Some(folder)) = (result.folder_created, result.folder) {
-                self.announce(TreeItem::Folder(folder), TreeChange::Created);
-            }
             for ((at, candidate), status) in group
                 .members
                 .iter()
                 .zip(&group.candidates)
                 .zip(result.statuses)
             {
-                match &status {
-                    ImportStatus::Created { id } => {
-                        self.announce(TreeItem::Connection(*id), TreeChange::Created);
-                    }
-                    ImportStatus::Updated { id } => {
-                        self.announce(TreeItem::Connection(*id), TreeChange::Updated);
-                    }
-                    _ => {}
-                }
                 rows[*at].selected = candidate.selected;
                 rows[*at].status = status;
             }
@@ -368,7 +308,12 @@ impl Engine {
         for group in groups(&found, only) {
             let plan = self
                 .db()?
-                .import_connections(&source, &target(&group.folders), &group.candidates, true)
+                .import_connections(
+                    &source,
+                    &group_target(DEFAULT_FOLDER, &group.folders),
+                    &group.candidates,
+                    true,
+                )
                 .await?;
             for ((at, candidate), status) in group
                 .members

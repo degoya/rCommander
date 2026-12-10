@@ -23,7 +23,12 @@
 //! `perf ftp-viewer <MiB>` reads a large file on the in-process FTP server as the viewer does
 //! (`perf_cases/ftp_viewer.rs`). The case of RC-110-63: `perf dir-sizes <work folder> <folders>`
 //! counts the sizes of many small folders at once, as Alt+Shift+Enter does
-//! (`perf_cases/dir_sizes.rs`).
+//! (`perf_cases/dir_sizes.rs`). The case of RC-120-28: `perf git-folders <work folder> <changes>`
+//! changes folders in a git working tree with the marks on, and times one settings read
+//! (`perf_cases/git_folders.rs`).
+//! The case of RC-120-27: `perf sftp-small <work folder> <files>
+//! <host> <port> <user>` copies many small files to an SFTP server and back and deletes them
+//! there (`perf_cases/sftp_small.rs`).
 
 use std::{
     error::Error,
@@ -44,6 +49,10 @@ mod archive;
 mod dir_sizes;
 #[path = "perf_cases/ftp_viewer.rs"]
 mod ftp_viewer;
+#[path = "perf_cases/git_folders.rs"]
+mod git_folders;
+#[path = "perf_cases/sftp_small.rs"]
+mod sftp_small;
 
 const LEFT: Option<PanelId> = Some(PanelId::Left);
 
@@ -111,6 +120,27 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .ok_or("usage: perf dir-sizes <work folder> <folders>")?;
         let folders = usize::try_from(number(args.next())?)?;
         return dir_sizes::run(&dir, folders).await;
+    }
+    if folder.as_os_str() == "git-folders" {
+        let dir = args
+            .next()
+            .ok_or("usage: perf git-folders <work folder> <changes>")?;
+        let changes = usize::try_from(number(args.next())?)?;
+        return git_folders::run(&dir, changes).await;
+    }
+    if folder.as_os_str() == "sftp-small" {
+        let usage = "usage: perf sftp-small <work folder> <files> <host> <port> <user>";
+        let dir = args.next().ok_or(usage)?;
+        let files = usize::try_from(number(args.next())?)?;
+        let text = |arg: Option<PathBuf>| -> Result<String, &'static str> {
+            Ok(arg.ok_or(usage)?.to_string_lossy().into_owned())
+        };
+        let server = sftp_small::Server {
+            host: text(args.next())?,
+            port: u16::try_from(number(args.next())?)?,
+            user: text(args.next())?,
+        };
+        return sftp_small::run(&dir, files, &server).await;
     }
     let database = args.next();
     let db = match &database {

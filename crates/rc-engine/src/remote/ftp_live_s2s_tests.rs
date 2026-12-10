@@ -8,46 +8,12 @@
 use std::path::Path;
 
 use super::live_tests::{Live, completed, content, digest, live_on, port_var, read_remote, var};
-use crate::{
-    AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionKind, HostKeyAnswer, Outcome,
-    PanelId, SecretKind, SecretParam,
-};
+use crate::{AuthMethod, Command, ConnectionDraft, ConnectionKind, HostKeyAnswer, PanelId};
 
 /// The second FTP connection's name, to the slow instance.
 const OTHER: &str = "live-other";
 /// The SFTP connection's name.
 const SFTP: &str = "live-sftp";
-
-/// A saved connection of the live engine with its password stored.
-async fn saved(live: &Live, draft: ConnectionDraft, password: &str) -> ConnectionId {
-    let engine = live.engine();
-    let Ok(Outcome::Connection { connection }) = engine
-        .dispatch(Command::CreateConnection {
-            folder_id: None,
-            connection: draft,
-        })
-        .await
-    else {
-        panic!("a connection");
-    };
-    engine
-        .dispatch(Command::SaveConnection(crate::SaveConnectionRequest {
-            fields: crate::SaveFields::Update {
-                id: connection.id,
-                patch: crate::ConnectionPatch::default(),
-            },
-            secrets: vec![crate::SecretChange::Set {
-                kind: SecretKind::Password,
-                value: SecretParam::from(password),
-            }],
-            login_script: None,
-            favourite: None,
-            credential: None,
-        }))
-        .await
-        .expect("password stored");
-    connection.id
-}
 
 /// The SFTP connection, its unknown host key trusted as the window's question does it.
 async fn sftp(live: &Live, port: u16) -> String {
@@ -58,7 +24,12 @@ async fn sftp(live: &Live, port: u16) -> String {
         auth_method: AuthMethod::Password,
         ..ConnectionDraft::new(SFTP, "127.0.0.1")
     };
-    let id = saved(live, draft, &var("RC_LIVE_FTP_SFTP_PASSWORD")).await;
+    let id = crate::test_support::connection_with_password(
+        live.engine(),
+        draft,
+        &var("RC_LIVE_FTP_SFTP_PASSWORD"),
+    )
+    .await;
     let engine = live.engine();
     let first = engine
         .dispatch(Command::ConnectSession { id })
@@ -114,7 +85,7 @@ async fn live_ftp_s2s_between_two_sessions_and_through_sftp_byte_for_byte() {
         ftp_data_mode: Some(live.env.mode),
         ..ConnectionDraft::new(OTHER, "127.0.0.1")
     };
-    saved(&live, other, &live.env.password).await;
+    crate::test_support::connection_with_password(live.engine(), other, &live.env.password).await;
     let across = format!("{home}/s2s-other");
     vfs.mkdir(Path::new(&across), true).await.expect("a folder");
     completed(

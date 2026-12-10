@@ -35,6 +35,28 @@ pub(crate) fn decoder<R: Read + 'static>(
     })
 }
 
+/// Bytes read from the archive file at once beneath a decoder (RC-120-27): each refill is a
+/// `block_on` on the outer backend, a request of its own on a server. The seekable reader of
+/// `source.rs` fetches 64 KiB.
+pub(crate) const STREAM_BUFFER: usize = 256 * 1024;
+
+/// [`guarded`] over the archive file's stream, read [`STREAM_BUFFER`] bytes at a time: zstd
+/// buffers its frames itself, every other decoder gets the buffer beneath it - one buffer each.
+pub(crate) fn guarded_stream<R: Read + 'static>(
+    compression: Compression,
+    stream: R,
+    limits: ArchiveLimits,
+    path: &Path,
+) -> io::Result<Guard> {
+    match compression {
+        Compression::Zstd => guarded(compression, stream, limits, path),
+        _ => {
+            let buffered = BufReader::with_capacity(STREAM_BUFFER, stream);
+            guarded(compression, buffered, limits, path)
+        }
+    }
+}
+
 /// A guarded decoder: the unpacked bytes may not pass the limits' size, nor - beyond the ratio
 /// threshold - the ratio to the packed bytes read so far.
 pub(crate) fn guarded<R: Read + 'static>(
@@ -109,7 +131,8 @@ struct ZstdFrames<R: Read> {
 
 impl<R: Read> ZstdFrames<R> {
     fn new(inner: R) -> io::Result<Self> {
-        let decoder = StreamingDecoder::new(BufReader::new(inner)).map_err(zstd_error)?;
+        let buffered = BufReader::with_capacity(STREAM_BUFFER, inner);
+        let decoder = StreamingDecoder::new(buffered).map_err(zstd_error)?;
         Ok(Self {
             decoder: Some(decoder),
         })

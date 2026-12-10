@@ -1,0 +1,169 @@
+//! Sources and sinks for the tests: a file in memory or generated on the fly, counting what is
+//! read from it. A plugin's `src/test_support.rs` re-exports them (`pub(crate) use
+//! rc_plugin_kit::test_support::*;`) beside the helpers only it has; a helper of its own with a
+//! name used here shadows this one.
+
+use crate::types::{Failure, FailureKind, Sink, Source};
+
+/// The most one `read-at` or `write-at` moves (`docs/plugins.md`, "Shared interfaces").
+pub const MAX_WINDOW: u32 = 1 << 20;
+
+/// What a test source serves.
+pub trait Content {
+    /// The number of bytes served.
+    fn size(&self) -> u64;
+    /// The bytes from `offset`, at most `length` of them.
+    fn slice(&self, offset: u64, length: usize) -> Vec<u8>;
+}
+
+impl Content for Vec<u8> {
+    fn size(&self) -> u64 {
+        self.len() as u64
+    }
+
+    fn slice(&self, offset: u64, length: usize) -> Vec<u8> {
+        let start = (offset as usize).min(self.len());
+        let end = (start + length).min(self.len());
+        self[start..end].to_vec()
+    }
+}
+
+/// `head`, then `body` `times` times, then `tail`, never held whole: a 100 MiB file in a few
+/// hundred bytes.
+pub struct Repeated {
+    pub head: Vec<u8>,
+    pub body: Vec<u8>,
+    pub times: u64,
+    pub tail: Vec<u8>,
+}
+
+impl Content for Repeated {
+    fn size(&self) -> u64 {
+        self.head.len() as u64 + self.body.len() as u64 * self.times + self.tail.len() as u64
+    }
+
+    fn slice(&self, offset: u64, length: usize) -> Vec<u8> {
+        let end = (offset + length as u64).min(self.size());
+        let head = self.head.len() as u64;
+        let body = self.body.len() as u64 * self.times;
+        let mut out = Vec::with_capacity(length);
+        let mut at = offset;
+        while at < end {
+            let piece: &[u8] = if at < head {
+                &self.head[at as usize..]
+            } else if at < head + body {
+                &self.body[((at - head) % self.body.len() as u64) as usize..]
+            } else {
+                &self.tail[(at - head - body) as usize..]
+            };
+            let take = piece.len().min((end - at) as usize);
+            out.extend_from_slice(&piece[..take]);
+            at += take as u64;
+        }
+        out
+    }
+}
+
+/// A source over `content` that counts its reads and can be told to stop.
+pub struct TestSource<C: Content> {
+    pub content: C,
+    /// `info(src).name`: empty unless a test names it.
+    pub name: String,
+    pub reads: u64,
+    pub bytes_read: u64,
+    pub largest_read: u32,
+    /// `should-stop` answers true after this many reads.
+    pub stop_after: Option<u64>,
+}
+
+impl<C: Content> TestSource<C> {
+    pub fn new(content: C) -> Self {
+        Self {
+            content,
+            name: String::new(),
+            reads: 0,
+            bytes_read: 0,
+            largest_read: 0,
+            stop_after: None,
+        }
+    }
+
+    /// The same source under `name`.
+    #[must_use]
+    pub fn named(mut self, name: &str) -> Self {
+        name.clone_into(&mut self.name);
+        self
+    }
+
+    /// Forgets the reads so far.
+    pub fn reset_counts(&mut self) {
+        self.reads = 0;
+        self.bytes_read = 0;
+        self.largest_read = 0;
+    }
+}
+
+impl<C: Content> Source for TestSource<C> {
+    fn size(&self) -> u64 {
+        self.content.size()
+    }
+
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+
+    fn read_at(&mut self, offset: u64, length: u32) -> Result<Vec<u8>, Failure> {
+        assert!(length <= MAX_WINDOW, "read-at of {length} bytes");
+        if offset > self.content.size() {
+            return Err(Failure::of(FailureKind::BadData));
+        }
+        let bytes = self.content.slice(offset, length as usize);
+        self.reads += 1;
+        self.bytes_read += bytes.len() as u64;
+        self.largest_read = self.largest_read.max(length);
+        Ok(bytes)
+    }
+
+    fn should_stop(&mut self) -> bool {
+        self.stop_after.is_some_and(|after| self.reads >= after)
+    }
+}
+
+/// A source over `text`.
+pub fn source(text: &str) -> TestSource<Vec<u8>> {
+    TestSource::new(text.as_bytes().to_vec())
+}
+
+/// A source over `text` named `name`.
+pub fn named(text: &str, name: &str) -> TestSource<Vec<u8>> {
+    source(text).named(name)
+}
+
+/// `text` in UTF-16 LE, after a byte-order mark when `bom`.
+pub fn utf16le(text: &str, bom: bool) -> Vec<u8> {
+    let mark: &[u8] = if bom { b"\xFF\xFE" } else { b"" };
+    mark.iter()
+        .copied()
+        .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect()
+}
+
+/// A sink in memory.
+#[derive(Default)]
+pub struct VecSink(pub Vec<u8>);
+
+impl Sink for VecSink {
+    fn write_at(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Failure> {
+        assert!(
+            bytes.len() <= MAX_WINDOW as usize,
+            "write-at of {} bytes",
+            bytes.len()
+        );
+        let start = offset as usize;
+        if self.0.len() < start + bytes.len() {
+            self.0.resize(start + bytes.len(), 0);
+        }
+        self.0[start..start + bytes.len()].copy_from_slice(bytes);
+        Ok(())
+    }
+}

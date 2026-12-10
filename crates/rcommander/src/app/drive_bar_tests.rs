@@ -301,6 +301,19 @@ async fn alt_f1_opens_the_left_menu_which_then_has_the_keyboard() {
     assert_eq!(menu.panel, PanelId::Left);
     assert_eq!(menu.cursor, 0, "on the panel's drive");
 
+    // The arrows wrap at the menu's end (RC-120-30).
+    let cursor = |harness: &Harness| harness.app.drive_bar.menu.as_ref().map(|menu| menu.cursor);
+    harness.press("ArrowUp").await;
+    assert!(
+        cursor(&harness) > Some(0),
+        "Up on the first goes to the last"
+    );
+    harness.press("ArrowDown").await;
+    assert_eq!(
+        cursor(&harness),
+        Some(0),
+        "Down on the last goes to the first"
+    );
     harness.press("ArrowDown").await;
     assert_eq!(
         harness.app.drive_bar.menu.as_ref().map(|menu| menu.cursor),

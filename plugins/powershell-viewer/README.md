@@ -53,15 +53,15 @@ line is coloured up to 1 MiB and 4096 tokens; the rest stays plain.
 
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`), `probe` and the setting, with the host's
   promises at the top
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs` - the lexer, the state a line starts in, the strings `open` sees left open;
   `src/lexer/code.rs` statements, commands and expressions, `src/lexer/strings.rs` strings,
   here-strings and comments, `src/lexer/words.rs` names, variables, numbers, keywords,
   `src/lexer/frames.rs` the open frames
 - `src/tokens.rs` - the tokens of the lines asked for, a line's text decoded
-- `src/lines.rs` - the line index; `src/reader.rs` - the windows read and the lines of each
-  encoding
+- `src/lines.rs` - the line index over the lexer's state; the windows read and the lines of
+  each encoding are `rc-plugin-kit`'s reader
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the `encoding` setting;
   the fields every bundled plugin shares are in `../metadata.toml`
 - `locales/en.json` - the plugin's name and the setting's label

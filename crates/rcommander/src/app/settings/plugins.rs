@@ -7,9 +7,10 @@
 //!
 //! Every action is a registry command run as a [`PluginsCall`] - `plugins.list`, `.preview`,
 //! `.install`, `.enable`, `.disable`, `.rollback`, `.resume`, `.remove`, `.remove_old` ("Remove
-//! old versions...", `plugins_old.rs`) - except a plugin's own setting, which only the window
-//! sets (`Engine::set_plugin_setting`). An unknown signing key is trusted only by installing from
-//! the preview that showed its fingerprint.
+//! old versions...", `plugins_old.rs`), `.revoke_key`, `.revoke_digest` ("Revoke key...",
+//! "Withdraw version...", `plugins_revoke.rs`) - except a plugin's own setting, which only the
+//! window sets (`Engine::set_plugin_setting`). An unknown signing key is trusted only by
+//! installing from the preview that showed its fingerprint.
 
 use std::collections::BTreeMap;
 
@@ -22,6 +23,7 @@ use rc_engine::{
 use super::{
     Page, SettingsMessage, Tab,
     plugins_old::{self, OldMsg, OldVersions},
+    plugins_revoke::{self, Revoke, RevokeMsg},
     wrap,
 };
 use crate::{
@@ -78,6 +80,8 @@ pub struct PluginsPage {
     pub sources: Vec<rc_engine::secret_sources::SecretSourceInfo>,
     /// The old versions "Remove old versions..." takes, and its question (RC-110-55).
     pub old: OldVersions,
+    /// The open question before revoking a key or withdrawing a version (RC-120-25).
+    pub revoke: Option<Revoke>,
 }
 
 impl PluginsPage {
@@ -120,6 +124,8 @@ pub enum PluginsMsg {
     ToggleCalls,
     /// "Remove old versions..." and its question (RC-110-55).
     Old(OldMsg),
+    /// "Revoke key...", "Withdraw version..." and their question (RC-120-25).
+    Revoke(RevokeMsg),
     Answered(Box<PluginsAnswer>),
 }
 
@@ -330,6 +336,7 @@ impl App {
                 page.selected = Some(id.clone());
                 page.drafts.clear();
                 page.version = None;
+                page.revoke = None;
                 return call(PluginsCall::List { selected: Some(id) });
             }
             PluginsMsg::Enable(id, on) if !page.busy => {
@@ -374,6 +381,9 @@ impl App {
             PluginsMsg::ToggleCalls => page.calls_open = !page.calls_open,
             PluginsMsg::Old(message) => {
                 return plugins_old::update(page, &mut dialog.note, message);
+            }
+            PluginsMsg::Revoke(message) => {
+                return plugins_revoke::update(page, &mut dialog.note, message);
             }
             PluginsMsg::SaveSettings if !page.busy => {
                 let Some(id) = page.selected_plugin().map(|plugin| plugin.id.clone()) else {

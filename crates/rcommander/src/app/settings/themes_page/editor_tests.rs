@@ -47,6 +47,23 @@ async fn a_look_is_built_after_the_last_change_only() {
     );
 }
 
+/// RC-120-28: the looks of the editor's pauses are not kept with every look made; the last one
+/// is the preview, and the swatches show that very look.
+#[tokio::test]
+async fn the_editor_keeps_no_look_of_its_own() {
+    let mut editor = Editor::open(day());
+    assert!(!theme::themes::is_made(editor.shown), "the opening look");
+    for (change, text) in [(1, "#102030"), (2, "#203040"), (3, "#304050")] {
+        let _ = editor.update(EditorMsg::Hex(Slot::Token("window"), text.into()));
+        let _ = editor.update(EditorMsg::Pause(change));
+        assert!(!theme::themes::is_made(editor.shown), "the pause on {text}");
+        assert!(std::ptr::eq(
+            theme::themes::preview_look(&editor.theme),
+            editor.shown
+        ));
+    }
+}
+
 /// Reset goes back to the theme as it opened: its own colour, or none for a token it lacked.
 #[tokio::test]
 async fn reset_goes_back_to_the_theme_as_it_opened() {

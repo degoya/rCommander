@@ -62,6 +62,24 @@ pub struct Owner {
 }
 
 impl Entry {
+    /// An entry named `name` of `kind` with nothing else known: size 0, no times, no
+    /// attributes, not hidden, no owner. A caller sets what differs with
+    /// `Entry { size, ..Entry::new(name, kind) }`, so a new field costs one line here.
+    #[must_use]
+    pub fn new(name: impl Into<String>, kind: EntryKind) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            size: 0,
+            modified: None,
+            created: None,
+            accessed: None,
+            attributes: Attributes::default(),
+            hidden: false,
+            owner: None,
+        }
+    }
+
     /// Whether the entry is a directory or a link to one: what a panel can enter.
     #[must_use]
     pub fn is_dir_like(&self) -> bool {

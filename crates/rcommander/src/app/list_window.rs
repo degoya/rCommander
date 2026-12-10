@@ -102,6 +102,17 @@ impl ListWindow {
     }
 }
 
+/// The row `by` rows from `cursor` among `shown`, clamped to the ends; the first row when the
+/// cursor is on none of them, `None` for an empty list. The cursor of the windows that keep it
+/// as the row's own value - an id, a rule's place, a stored entry (RC-120-31).
+pub fn step_among<T: Copy + PartialEq>(shown: &[T], cursor: Option<T>, by: isize) -> Option<T> {
+    let Some(at) = cursor.and_then(|cursor| shown.iter().position(|row| *row == cursor)) else {
+        return shown.first().copied();
+    };
+    let last = shown.len().saturating_sub(1);
+    shown.get(at.saturating_add_signed(by).min(last)).copied()
+}
+
 #[cfg(test)]
 #[path = "list_window_tests.rs"]
 mod tests;

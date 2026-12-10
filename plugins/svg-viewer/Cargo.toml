@@ -15,7 +15,9 @@ publish = false
 # document once for the `<use>` budget and for usvg; flate2 inflates `.svgz` under a limit. The
 # source text and its tokens are the XML viewer's (RC-100-15), taken as a library: without its
 # guest binding, so its WIT exports do not clash with this plugin's. The guest binding
-# (src/guest.rs) needs wit-bindgen on wasm32 only, against `crates/rc-plugin-api/wit`.
+# (src/guest.rs) needs wit-bindgen on wasm32 only, against `crates/rc-plugin-api/wit`, and
+# rc-plugin-kit's `viewer_guest!` around it (RC-120-29; the crate is in the tree through the XML
+# viewer already).
 [dependencies]
 flate2.workspace = true
 rc-plugin-xml-viewer = { path = "../xml-viewer", default-features = false }
@@ -32,6 +34,7 @@ svgtypes = "0.16"
 filtra = { version = "0.1", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+rc-plugin-kit.workspace = true
 wit-bindgen.workspace = true
 
 [dev-dependencies]

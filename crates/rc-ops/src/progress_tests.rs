@@ -70,3 +70,19 @@ fn the_throttle_lets_one_event_through_per_interval() {
     assert!(always.ready(start));
     assert!(always.ready(start));
 }
+
+/// RC-120-26: the totals and the counts saturate at sizes near `u64::MAX` (a server's word).
+#[test]
+fn totals_and_counts_saturate() {
+    let mut progress = Progress::default();
+    progress.add_total(u64::MAX - 1);
+    progress.add_total(5);
+    assert_eq!((progress.files_total, progress.bytes_total), (2, u64::MAX));
+    progress.begin_file(VfsPath::local("/a"), u64::MAX);
+    progress.count(u64::MAX - 1);
+    progress.count(5);
+    assert_eq!(
+        (progress.bytes_done, progress.file_bytes_done),
+        (u64::MAX, u64::MAX)
+    );
+}

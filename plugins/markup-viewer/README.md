@@ -63,16 +63,16 @@ ahead a bounded distance only, so their time is linear in the file. A line is co
 - `src/lib.rs` - `Viewer` (`open`, `text`, `tokens`), `probe` and the setting, with the host's
   promises at the top
 - `src/lang.rs` - `Lang`: the extensions
-- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, mirrored one
-  to one
+- `src/types.rs` - the viewer world's records and the `source`/`sink` interfaces, from
+  `rc-plugin-kit`
 - `src/lexer.rs` - the state a line starts in, the openings `open` sees left open, the
   dispatch; `src/lexer/rst.rs` reStructuredText's lines and blocks, `src/lexer/inline.rs` its
   inline markup, `src/lexer/latex.rs`, `src/lexer/bibtex.rs`, `src/lexer/todo.rs`, `src/lexer/cursor.rs` the
   cursor
 - `src/tokens.rs` - the tokens of the lines asked for, a line's text decoded, the next line read
   ahead
-- `src/lines.rs` - the line index; `src/reader.rs` - the windows read and the lines of each
-  encoding
+- `src/lines.rs` - the line index over the lexer's state; the windows read and the lines of
+  each encoding are `rc-plugin-kit`'s reader
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the `encoding` setting;
   the fields every bundled plugin shares are in `../metadata.toml`
 - `locales/` - the plugin's name, description and the setting's label in English, German, French

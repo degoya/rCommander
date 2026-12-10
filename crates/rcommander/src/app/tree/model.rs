@@ -86,7 +86,7 @@ pub struct Shown<'a> {
     pub truncated: bool,
 }
 
-/// A step of the cursor, by its key.
+/// A step of the cursor, by its key; the Lister's tree of a document takes it too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Up,
@@ -95,7 +95,7 @@ pub enum Step {
     PageDown,
     Home,
     End,
-    /// ArrowRight: unfold, or on to the first sub-folder.
+    /// ArrowRight: unfold, or on to the first sub-folder - the first child.
     Open,
     /// ArrowLeft: fold, or back to the parent.
     Close,

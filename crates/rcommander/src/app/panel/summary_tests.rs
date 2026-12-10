@@ -4,25 +4,11 @@
 use std::collections::BTreeMap;
 
 use rc_engine::{
-    DirSize, Entry, EntryKind, ListMode, PanelState, PanelView, Selection, SortOrder, VfsPath,
+    DirSize, EntryKind, ListMode, PanelState, PanelView, Selection, SortOrder, VfsPath,
 };
-use rc_vfs::Attributes;
 
 use super::Summary;
-
-fn entry(name: &str, kind: EntryKind, size: u64) -> Entry {
-    Entry {
-        name: name.to_owned(),
-        kind,
-        size,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
-}
+use crate::app::harness::entry;
 
 /// A folder with two directories and 40 files of 10 bytes each, nothing selected.
 fn folder() -> PanelState {

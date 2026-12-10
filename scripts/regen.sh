@@ -15,12 +15,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 
 check=0
 case "$#:${1:-}" in
     0:) ;;
     1:--check) check=1 ;;
-    1:-h | 1:--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    1:-h | 1:--help) rc_help_from_header "$0"; exit 0 ;;
     *) echo "usage: scripts/regen.sh [--check]" >&2; exit 2 ;;
 esac
 

@@ -9,10 +9,7 @@ use rc_remote::{
 };
 
 use super::tests::harness;
-use crate::{
-    Command, ConnectionDraft, ConnectionId, Engine, Outcome, PanelId, SecretKind, SecretParam,
-    TransferRequest,
-};
+use crate::{Command, ConnectionDraft, ConnectionId, Engine, Outcome, PanelId, TransferRequest};
 
 /// A second SFTP server serving `served` with `/home/tester` as home, as the connection `name`:
 /// its key trusted, its password stored.
@@ -34,37 +31,13 @@ async fn add_server(
         username: Some("tester".to_owned()),
         ..ConnectionDraft::new(name, "127.0.0.1")
     };
-    let Ok(Outcome::Connection { connection }) = engine
-        .dispatch(Command::CreateConnection {
-            folder_id: None,
-            connection: draft,
-        })
-        .await
-    else {
-        panic!("a connection");
-    };
-    engine
-        .dispatch(Command::SaveConnection(crate::SaveConnectionRequest {
-            fields: crate::SaveFields::Update {
-                id: connection.id,
-                patch: crate::ConnectionPatch::default(),
-            },
-            secrets: vec![crate::SecretChange::Set {
-                kind: SecretKind::Password,
-                value: SecretParam::from(PASSWORD),
-            }],
-            login_script: None,
-            favourite: None,
-            credential: None,
-        }))
-        .await
-        .expect("password stored");
+    let id = crate::test_support::connection_with_password(engine, draft, PASSWORD).await;
     let offered = OfferedKey::from_public_key(host_key_a().public_key()).expect("a key");
     let db = engine.db().expect("a database");
     trust::trust(db, "127.0.0.1", server.port, offered)
         .await
         .expect("trusted");
-    (server, connection.id)
+    (server, id)
 }
 
 /// The server's drive button in `panel`.

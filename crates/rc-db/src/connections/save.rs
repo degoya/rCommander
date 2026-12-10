@@ -18,7 +18,8 @@ use crate::{
         endpoint::guard_endpoint,
         fetch,
         folders::require_folder,
-        store::{apply_patch, insert, require_free_name},
+        names::{Named, require_free_name},
+        store::{apply_patch, insert},
         validate::Fields,
     },
     login_scripts::{LoginScriptError, LoginScriptId, write_login_script},
@@ -121,7 +122,7 @@ impl Db {
                 if let Some(folder) = folder {
                     require_folder(&mut reader, folder).await?;
                 }
-                require_free_name(&mut reader, folder, &fields.name, None).await
+                require_free_name(&mut reader, Named::Connections, folder, &fields.name, None).await
             }
             SaveTarget::Update { id, patch } => {
                 let current = fetch(&mut reader, id).await?;
@@ -129,7 +130,14 @@ impl Db {
                     return Ok(());
                 }
                 let fields = Fields::patched(&current, patch)?;
-                require_free_name(&mut reader, current.folder_id, &fields.name, Some(id)).await
+                require_free_name(
+                    &mut reader,
+                    Named::Connections,
+                    current.folder_id,
+                    &fields.name,
+                    Some(id.0),
+                )
+                .await
             }
         }
     }

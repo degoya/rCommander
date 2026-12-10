@@ -44,6 +44,8 @@ mod rename;
 mod rename_rollback;
 mod restore;
 mod resume;
+mod server_delete;
+mod server_requests;
 mod sftp_case;
 mod sftp_transfer;
 mod sync_before_remove;

@@ -1,19 +1,9 @@
-use rc_vfs::{Attributes, Entry, EntryKind};
+use rc_vfs::{Entry, EntryKind};
 
 use super::*;
 
 fn entry(name: &str) -> Entry {
-    Entry {
-        name: name.to_owned(),
-        kind: EntryKind::File,
-        size: 0,
-        modified: None,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
-    }
+    Entry::new(name.to_owned(), EntryKind::File)
 }
 
 /// `Docs/`, `notes.txt`, `README.md`, `report.txt`, `todo.md`, `NOTES-old.txt`.

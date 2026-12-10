@@ -2,7 +2,7 @@
 //! host's inventory of the plugin folder, the person's rows in the database and each plugin's
 //! health.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rc_plugin_host::{
     Permissions, PluginManifest, PluginState, SettingKind, VersionEntry, VersionRole, installed,
@@ -48,6 +48,14 @@ impl Engine {
             }
         }
         let db = self.db()?;
+        // The keys a person confirmed and still trusts: Revoke key... is offered for those.
+        let confirmed: BTreeSet<String> = db
+            .plugin_keys()
+            .await?
+            .into_iter()
+            .filter(|key| key.revoked_at.is_none())
+            .map(|key| key.fingerprint)
+            .collect();
         let mut plugins = Vec::with_capacity(by_id.len());
         for (id, entries) in by_id {
             let row = db.plugin(&id).await?;
@@ -107,6 +115,9 @@ impl Engine {
                 refused: unverified.and_then(|entry| entry.refused.map(str::to_owned)),
                 key_id: text(manifest, |manifest| manifest.key_id.clone()),
                 key_fingerprint: shown.and_then(|entry| entry.fingerprint.clone()),
+                key_confirmed: shown
+                    .and_then(|entry| entry.fingerprint.as_ref())
+                    .is_some_and(|fingerprint| confirmed.contains(fingerprint)),
                 permissions: manifest.map(Permissions::of).unwrap_or_default(),
                 versions: entries
                     .iter()

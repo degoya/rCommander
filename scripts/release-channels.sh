@@ -13,9 +13,14 @@
 #   scripts/release-channels.sh push            # CHECKOUT and RENDERED: one commit, pushed
 #   scripts/release-channels.sh winget          # komac's pull request to microsoft/winget-pkgs
 #   scripts/release-channels.sh install-nfpm    # nfpm, checksum-pinned, on GITHUB_PATH
+#   scripts/release-channels.sh tags [--stable] <tag>...
+#                                               # every tag vX.Y.Z or vX.Y.Z-beta.N (--stable:
+#                                               # vX.Y.Z), else `::error::` and exit 1 - the
+#                                               # workflows' gates (lib/release-tag.sh, RC-120-38)
 #
-# Every command reads REF_NAME (the tag) from the step's environment; `gate` the channel's
-# secret (HOMEBREW_TAP_DEPLOY_KEY, SCOOP_BUCKET_DEPLOY_KEY, WINGET_TOKEN), `render` GH_TOKEN,
+# Every command reads REF_NAME (the tag) from the step's environment; `gate` HAS_KEY, `true` when
+# the channel's secret (HOMEBREW_TAP_DEPLOY_KEY, SCOOP_BUCKET_DEPLOY_KEY, WINGET_TOKEN) is set -
+# the workflow's `secrets.X != ''`, so the gate never holds the secret (RC-120-37) -, `render` GH_TOKEN,
 # `winget` GITHUB_TOKEN and GH_TOKEN (the WINGET_TOKEN) - never from the command line, and
 # nothing here prints one. komac and nfpm are pinned in scripts/lib/tool-versions.sh. A channel whose secret is missing (a fork, or
 # before the owner made it) is skipped with a notice; the release is out by then, so the jobs
@@ -24,15 +29,36 @@ set -euo pipefail
 
 # shellcheck source=lib/tool-versions.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/tool-versions.sh"
+# shellcheck source=lib/release-tag.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/release-tag.sh"
 
 # Only plain vX.Y.Z tags count, and sort -V orders v1.10.0 after v1.9.0.
 newest() {
-    git ls-remote --tags --refs origin 'refs/tags/v*' \
-        | sed 's#.*refs/tags/##' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
-        | sort -V | tail -n 1
+    git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's#.*refs/tags/##' \
+        | while read -r tag; do
+            if [[ "$tag" == v* ]] && rc_stable_version "${tag#v}"; then echo "$tag"; fi
+        done | sort -V | tail -n 1
 }
 
-# A secret cannot be tested in `if:`, so this says whether the channel has its key.
+# Whether every argument is a release tag: `v` and rc_release_version (with --stable,
+# rc_stable_version instead). Each other one is named as a workflow error.
+tags() {
+    local check=rc_release_version form="v1.0.0 or v1.0.0-beta.1" tag status=0
+    if [[ "${1:-}" == --stable ]]; then
+        check=rc_stable_version form="v1.0.0"
+        shift
+    fi
+    [[ $# -gt 0 ]] || { echo "usage: scripts/release-channels.sh tags [--stable] <tag>..." >&2; exit 2; }
+    for tag in "$@"; do
+        if [[ "$tag" != v* ]] || ! "$check" "${tag#v}"; then
+            echo "::error::'${tag}' is not a release tag like ${form}"
+            status=1
+        fi
+    done
+    return "$status"
+}
+
+# A secret cannot be tested in `if:`, so this says whether the channel has its key (HAS_KEY).
 gate() {
     local channel="${1:-}" secret newest
     case "$channel" in
@@ -45,7 +71,7 @@ gate() {
     if [[ "${REF_NAME}" != "${newest}" ]]; then
         echo "::notice::${REF_NAME} is not the newest release tag (${newest:-none}); the ${channel} stays where it is"
         echo "move=false" >> "${GITHUB_OUTPUT}"
-    elif [[ -z "${!secret:-}" ]]; then
+    elif [[ "${HAS_KEY:-}" != true ]]; then
         echo "::notice::${secret} is not set; the ${channel} stays on its last release"
         echo "move=false" >> "${GITHUB_OUTPUT}"
     else
@@ -119,5 +145,6 @@ case "${1:-}" in
     push) push ;;
     winget) winget ;;
     install-nfpm) install_nfpm ;;
-    *) echo "usage: scripts/release-channels.sh newest|gate <channel>|render|push|winget|install-nfpm" >&2; exit 2 ;;
+    tags) shift; tags "$@" ;;
+    *) echo "usage: scripts/release-channels.sh newest|gate <channel>|render|push|winget|install-nfpm|tags" >&2; exit 2 ;;
 esac

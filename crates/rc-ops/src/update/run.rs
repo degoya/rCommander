@@ -10,9 +10,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use rc_vfs::{
-    ArchiveFormat, Attributes, Entry, EntryKind, VfsError, VfsPath, detect_format_within, long_path,
-};
+use rc_vfs::{ArchiveFormat, Entry, EntryKind, VfsError, VfsPath, detect_format_within, long_path};
 use tokio::sync::watch;
 
 use super::{Change, Kind, Old, Rewrite, Stats, needed_space, ops_error, prefix, rewrite, scan};
@@ -341,15 +339,9 @@ fn in_use(error: &io::Error) -> bool {
 fn old_entry(old: &Old) -> Entry {
     let name = old.name.rsplit('/').next().unwrap_or(&old.name).to_owned();
     Entry {
-        name,
-        kind: EntryKind::File,
         size: old.size,
         modified: old.modified,
-        created: None,
-        accessed: None,
-        attributes: Attributes::default(),
-        hidden: false,
-        owner: None,
+        ..Entry::new(name, EntryKind::File)
     }
 }
 

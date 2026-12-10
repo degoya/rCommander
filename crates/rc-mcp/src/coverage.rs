@@ -3,8 +3,8 @@
 //! Every row of `rc_engine::COMMANDS` has exactly one row here, kept with its registry group:
 //! `coverage/<group>.rs` holds the rows of `registry/<group>.rs`, sorted by id, and `COVERAGE`
 //! is all of them in the registry's order of groups (`rc_engine::command_groups!`).
-//! `tests/mcp_coverage.rs` fails when one is missing in either direction or a `Covered` tool is
-//! not served; the server's own tools, which wrap no command, are `server.rs`'s
+//! `tests/mcp/mcp_coverage.rs` fails when one is missing in either direction or a `Covered` tool
+//! is not served; the server's own tools, which wrap no command, are `server.rs`'s
 //! [`SERVER_TOOLS`]. The rows are also the source of `crates/rc-mcp/mcp-coverage.md`:
 //! `scripts/mcp-coverage.sh` reads every file of `coverage/` without compiling, so a row keeps
 //! this exact shape - `("<id>", Coverage::Covered("<tool>")),` or

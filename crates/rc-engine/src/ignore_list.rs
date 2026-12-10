@@ -31,6 +31,7 @@ use crate::{
     import::total_commander_path::{environment, expand},
     mask::{lowercase, wildcard},
     recover::LockOrRecover as _,
+    text::own_name,
 };
 
 /// The switch.
@@ -154,11 +155,6 @@ fn rule(line: &str) -> Option<Rule> {
         scope,
         folders_only,
     })
-}
-
-/// The last part of a name that may carry folders (a flat view's `sub\file.txt`).
-fn own_name(name: &str) -> &str {
-    name.rsplit(['\\', '/']).next().unwrap_or(name)
 }
 
 /// The path of `name` in `dir` as the rules compare it - lower case, `/` for every separator,

@@ -38,7 +38,8 @@ git_quiet() { git -c user.name=test -c user.email=test@example.invalid -c init.d
 mkdir -p "$TREE/scripts/lib" "$FAKE" "$BIN"
 cp "$ROOT/scripts/public-ci.sh" "$TREE/scripts/"
 printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$RC_FAKE/ci-log.log"' > "$TREE/scripts/ci-log.sh"
-cp "$ROOT/scripts/lib/public-ci.sh" "$ROOT/scripts/lib/workspace-version.sh" "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/public-ci.sh" "$ROOT/scripts/lib/workspace-version.sh" "$ROOT/scripts/lib/common.sh" \
+    "$ROOT/scripts/lib/release-tag.sh" "$TREE/scripts/lib/"
 cat > "$TREE/scripts/export-public.sh" << 'SH'
 #!/usr/bin/env bash
 set -euo pipefail

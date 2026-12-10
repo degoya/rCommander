@@ -166,6 +166,28 @@ fn the_context_menu_walks_its_entries_that_can_run() {
     assert_eq!(effects.len(), 2, "F2 renames: focus and select the name");
 }
 
+/// The arrows wrap at the menu's end, past the entries that cannot run (RC-120-30).
+#[test]
+fn the_context_menu_wraps_at_its_end() {
+    let mut manager = manager(WORK);
+    key(&mut manager, "Shift+F10");
+    let action = |manager: &ConnectionManager| {
+        let menu = manager.edit.menu.as_ref().expect("open");
+        TreeAction::MENU[menu.cursor]
+    };
+    assert_eq!(action(&manager), TreeAction::Rename);
+    key(&mut manager, "ArrowUp");
+    assert_eq!(
+        action(&manager),
+        TreeAction::NewFolder,
+        "Up on the first goes to the last that can run, past Duplicate"
+    );
+    key(&mut manager, "ArrowDown");
+    assert_eq!(action(&manager), TreeAction::Rename, "Down on the last");
+    key(&mut manager, "ArrowDown");
+    assert_eq!(action(&manager), TreeAction::Down, "past Up");
+}
+
 /// The keys of the toolbar's actions in the tree.
 #[test]
 fn ctrl_and_the_arrows_arrange_the_tree() {

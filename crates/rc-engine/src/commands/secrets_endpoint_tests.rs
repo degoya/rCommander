@@ -140,3 +140,48 @@ async fn a_secret_stored_meanwhile_stops_an_mcp_move() {
         assert_ne!(stored(&engine, bare).await.host, "attacker.example");
     }
 }
+
+/// A new jump host alone moves the endpoint too (RC-110-03): MCP's look at the endpoint refuses
+/// it for a connection that holds a secret, the vault locked or not (RC-120-24). The request
+/// carries no secret step - MCP refuses those as `gui_only` before any look at the endpoint.
+#[tokio::test]
+async fn mcp_refuses_a_new_jump_host_early() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let engine = engine_in(dir.path()).await;
+    let bastion = connection(&engine, "bastion", AuthMethod::Password).await;
+    let web = connection(&engine, "web", AuthMethod::Password).await;
+    engine
+        .dispatch(Command::CreateVault {
+            password: master(MASTER),
+        })
+        .await
+        .expect("vault");
+    engine
+        .dispatch(test_support::store_secret(
+            web,
+            SecretKind::Password,
+            SecretParam::from("hunter2-web"),
+        ))
+        .await
+        .expect("stored");
+    engine.dispatch(Command::LockVault).await.expect("locked");
+    let request = crate::SaveConnectionRequest {
+        fields: crate::SaveFields::Update {
+            id: web,
+            patch: ConnectionPatch {
+                jump_id: Some(bastion.0),
+                ..ConnectionPatch::default()
+            },
+        },
+        secrets: Vec::new(),
+        login_script: None,
+        favourite: None,
+        credential: None,
+    };
+    let refused = engine
+        .dispatch_mcp(Command::SaveConnection(request))
+        .await
+        .expect_err("refused");
+    assert_eq!(refused.code(), "endpoint_change_needs_gui");
+    assert_eq!(stored(&engine, web).await.jump_id, None);
+}

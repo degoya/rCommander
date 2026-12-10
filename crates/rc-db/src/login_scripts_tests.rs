@@ -277,3 +277,43 @@ fn every_code_is_listed_once() {
         );
     }
 }
+
+/// RC-120-26: the list reads one snapshot. A script deleted after the ids were read is still
+/// read whole on the list's transaction, where a connection of its own no longer finds it.
+#[tokio::test]
+async fn the_list_reads_one_snapshot_while_a_script_is_deleted() {
+    let dir = tempfile::tempdir().expect("dir");
+    let db = Db::open(dir.path().join(DB_FILE)).await.expect("open");
+    let first = db
+        .create_login_script(&fields("first"))
+        .await
+        .expect("create");
+    let second = db
+        .create_login_script(&fields("second"))
+        .await
+        .expect("create");
+    let mut snapshot = db.readers().begin().await.expect("begin");
+    let ids = script_ids(&mut snapshot).await.expect("ids");
+    assert_eq!(ids, [first.id, second.id]);
+    db.delete_login_script(second.id).await.expect("delete");
+    for id in ids {
+        fetch(&mut snapshot, id)
+            .await
+            .expect("read from the snapshot");
+    }
+    snapshot.rollback().await.expect("rollback");
+    let mut fresh = db.readers().acquire().await.expect("acquire");
+    assert!(matches!(
+        fetch(&mut fresh, second.id).await,
+        Err(LoginScriptError::NotFound { .. })
+    ));
+    drop(fresh);
+    let names: Vec<String> = db
+        .login_scripts()
+        .await
+        .expect("list")
+        .into_iter()
+        .map(|script| script.name)
+        .collect();
+    assert_eq!(names, ["first"]);
+}

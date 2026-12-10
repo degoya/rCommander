@@ -20,6 +20,19 @@ updates:
       actions:
         patterns: ["*"]
 
+  # The live suites' SFTP server image (scripts/live-servers/sftp/Dockerfile, alpine by tag and
+  # digest; RC-120-37): a new digest or patch release as a proposal, which ci.yml does not test -
+  # the live suites (live.yml, by hand on its ci/ branch) do. The FTP image is left out: its
+  # `FROM debian@sha256:` names no tag Dependabot could follow, and its packages are pinned to
+  # the versions of that digest, so a new base moves only together with them, by hand.
+  - package-ecosystem: docker
+    directory: "/scripts/live-servers/sftp"
+    schedule:
+      interval: monthly
+    groups:
+      live-servers:
+        patterns: ["*"]
+
   # One pull request for everything semver-compatible and one for the major versions: a major
   # update is work of its own, while the compatible group is a `cargo update` away and says which
   # crates moved. The plugins are workspace members, so the root covers them.

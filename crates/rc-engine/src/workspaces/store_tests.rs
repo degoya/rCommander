@@ -308,3 +308,15 @@ async fn the_manager_is_the_windows() {
         "applying may start shells"
     );
 }
+
+/// RC-120-26: only "not found" is a connection that is gone; a read that fails is an error, not
+/// a missing connection.
+#[tokio::test]
+async fn a_failed_read_is_no_missing_connection() {
+    let (_root, engine) = test_support::engine_with_db(&[]).await;
+    let exists = engine.connection_exists(ConnectionId(4711)).await;
+    assert!(!exists.expect("read"));
+    // The readers closed: the next read fails.
+    engine.db().expect("db").clone().close().await;
+    assert!(engine.connection_exists(ConnectionId(4711)).await.is_err());
+}

@@ -39,8 +39,8 @@ use std::{
 };
 
 use rc_vfs::{
-    ArchiveFormat, ArchiveFs, ArchivePassword, BackendId, EntryKind, Vfs, VfsError, VfsPath,
-    detect_format_within,
+    ARCHIVE_SESSION_HOLD, ArchiveFormat, ArchiveFs, ArchivePassword, BackendId, Entry, EntryKind,
+    Vfs, VfsError, VfsPath, detect_format_within,
 };
 use serde::{Deserialize, Serialize};
 
@@ -253,8 +253,7 @@ impl Runner {
             match self.walk_archive(&fs, &base, target, settings, mask).await {
                 Ok(entries) => {
                     for planned in entries.iter().filter(|p| p.item.is_file()) {
-                        self.progress.files_total += 1;
-                        self.progress.bytes_total += planned.item.entry.size;
+                        self.progress.add_total(planned.item.entry.size);
                     }
                     return Ok(Plan {
                         outer: Arc::clone(outer),
@@ -289,7 +288,8 @@ impl Runner {
             archive.path.clone(),
             format,
             self.archive.for_outer(&archive.backend),
-        );
+        )
+        .holding_stamp(ARCHIVE_SESSION_HOLD);
         Arc::new(match password {
             Some(password) => fs.with_password(password.clone()),
             None => fs,
@@ -406,28 +406,35 @@ impl Runner {
         let parent = item.rel.parent().unwrap_or(Path::new(""));
         let ready = attempt!(self, &at, {
             match make_dirs(dst.as_ref(), &target.path, parent, verified).await {
-                Ok(()) => not_a_link(dst.as_ref(), &dest).await,
+                Ok(()) => target_path::not_a_link(dst.as_ref(), &dest).await,
                 Err(step) => Err(step),
             }
         });
-        if ready.is_none() {
+        let Some(seen) = ready else {
             self.count_done(1, size);
             return Ok(());
-        }
-        self.unpack_file(plan, item, &at).await?;
+        };
+        self.unpack_file(plan, item, &at, seen).await?;
         self.count_done(1, size);
         Ok(())
     }
 
-    /// The conflict and the copy of one file; a password asked for where it needs one.
+    /// The conflict and the copy of one file, `seen` what the look for a link found at its
+    /// target; a password asked for where it needs one.
     async fn unpack_file(
         &mut self,
         plan: &mut Plan,
         item: &Item,
         at: &VfsPath,
+        seen: rc_vfs::Result<Entry>,
     ) -> Result<(), Stop> {
         let source = self.src_path(&item.path);
-        let resolved = attempt!(self, at, self.resolve(item, &source, at).await);
+        let mut seen = Some(seen);
+        let resolved = attempt!(
+            self,
+            at,
+            self.resolve_seen(item, &source, at, seen.take()).await
+        );
         let (dest, mode) = match resolved {
             Some(Resolved::Write(placement)) => (placement.dest, placement.mode),
             // Only a restored job finds a file complete; an unpacking is never restored.
@@ -471,20 +478,6 @@ impl Runner {
         }
         self.progress.bytes_done = start;
         Ok(())
-    }
-}
-
-/// Refuses writing through a link that stands where the file goes.
-async fn not_a_link(dst: &dyn Vfs, dest: &Path) -> Result<(), Step> {
-    match dst.stat(dest).await {
-        Ok(entry) if matches!(entry.kind, EntryKind::Symlink { .. }) => {
-            Err(OpsError::UnsafeEntry {
-                path: dest.to_path_buf(),
-                reason: "a link in the target folder",
-            }
-            .into())
-        }
-        _ => Ok(()),
     }
 }
 

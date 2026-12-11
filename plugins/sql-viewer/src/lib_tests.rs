@@ -283,3 +283,43 @@ fn a_17_mib_document_stays_bounded() {
 fn a_100_mib_document_stays_bounded() {
     large_document_stays_bounded(100 << 20);
 }
+
+/// The fuel `open` took a MiB beyond what the host credits for the bytes read, measured
+/// 2026-12-11 (release build, `perf plugin-viewer sql`): 26 MiB opened with the host's
+/// default 2e9, 28 MiB ran out, so at most 77 million a MiB. Fuel is counted only in the
+/// component, so a native test cannot measure it; the coordinator's `scripts/perf.sh --plugins`
+/// does.
+const MEASURED_OPEN_FUEL_PER_MIB: u64 = 77_000_000;
+
+/// The host's `MAX_FUEL` (`crates/rc-plugin-host/src/limits.rs`), which a manifest may not pass.
+const HOST_MAX_FUEL: u64 = 40_000_000_000;
+
+/// A number `manifest.toml` states as `key = <number>`.
+fn manifest_number(key: &str) -> u64 {
+    include_str!("../manifest.toml")
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix(key)?
+                .trim_start()
+                .strip_prefix('=')?
+                .trim()
+                .parse()
+                .ok()
+        })
+        .unwrap_or_else(|| panic!("manifest.toml states {key}"))
+}
+
+/// `open` reads the whole file in one call, so the fuel the manifest declares carries the largest
+/// file the viewer claims (`max_size`), with a quarter to spare, at the measured rate - and stays
+/// within what the host grants.
+#[test]
+fn the_declared_fuel_opens_the_largest_file_the_viewer_claims() {
+    let fuel = manifest_number("fuel");
+    let largest_mib = manifest_number("max_size") >> 20;
+    assert!(fuel <= HOST_MAX_FUEL, "{fuel} is past the host's ceiling");
+    let carries_mib = fuel / MEASURED_OPEN_FUEL_PER_MIB;
+    assert!(
+        carries_mib >= largest_mib + largest_mib / 4,
+        "{fuel} fuel opens about {carries_mib} MiB, the viewer claims {largest_mib} MiB"
+    );
+}

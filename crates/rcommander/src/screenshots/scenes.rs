@@ -10,14 +10,16 @@
 //!                                           "params": { "path": "Documents" } } },
 //!                            { "wait_ms": 300 }, { "open": "settings" },
 //!                            { "open": "settings", "page": "appearance", "tab": "themes" },
-//!                            { "close": "lister" },
+//!                            { "close": "lister" }, { "input": "{demo}\\Downloads\\*.bak" },
 //!                            { "mcp_question": { "tool": "ops_copy", "class": "write" } } ] } ] }
 //! ```
 //!
-//! `{demo}` in a command's strings and a question's values stands for the demo folder, so a
-//! scene names its files wherever the folder lies; `{wsl}` stands for an installed WSL
+//! `{demo}` in a command's strings, a question's values and an input stands for the demo folder,
+//! so a scene names its files wherever the folder lies; `{wsl}` stands for an installed WSL
 //! distribution, and a scene naming it is skipped where there is none (RC-100-56, `places.rs`).
-//! An `open` step may name the settings' page and tab to open on (RC-100-55, `opening.rs`).
+//! An `open` step may name the settings' page and tab to open on (RC-100-55, `opening.rs`). An
+//! `input` step puts its text into the open file-operation dialog (F5, F6, F7), as typed - the
+//! mask of RC-110-04's copy, for instance; without such a dialog the run ends.
 //!
 //! A `command` step runs as its key would (`App::run_bound`) and may only read or write - no
 //! command that deletes, overwrites, runs a program or decides about trust. A `key` step goes
@@ -50,7 +52,7 @@ pub const MAX_WAIT_MS: u64 = 30_000;
 pub const MAX_STARTUP_MS: u64 = 60_000;
 /// The longest scene name; it becomes `<name>.png`.
 pub const MAX_NAME: usize = 64;
-/// The most arguments of an MCP question, and the longest value shown.
+/// The most arguments of an MCP question, and the longest value shown or typed.
 pub const MAX_ARGUMENTS: usize = 16;
 pub const MAX_VALUE: usize = 500;
 
@@ -121,6 +123,8 @@ pub enum Step {
     Close(Capture),
     /// The question an MCP call would ask, shown without a call behind it.
     Ask(Ask),
+    /// The text of the open file-operation dialog, as typed.
+    Input(String),
 }
 
 /// An MCP question to show; the panel it names is the active one as it stands.
@@ -176,6 +180,7 @@ enum RawStep {
     Open(RawOpening),
     Close(Capture),
     McpQuestion(RawAsk),
+    Input(String),
 }
 
 #[derive(Deserialize)]
@@ -354,6 +359,13 @@ fn check_step(mut step: Value, places: &Places<'_>) -> Result<Step> {
         RawStep::Close(Capture::Main) => bail!("the main window is not closed by a step"),
         RawStep::Close(capture) => Step::Close(capture),
         RawStep::McpQuestion(ask) => Step::Ask(check_ask(ask, places)?),
+        RawStep::Input(text) => {
+            ensure!(
+                text.chars().count() <= MAX_VALUE,
+                "an input is longer than {MAX_VALUE}"
+            );
+            Step::Input(places.fill(&text))
+        }
     })
 }
 

@@ -136,7 +136,7 @@ pub struct MultiRenameDialog {
     next_names: Option<Vec<String>>,
     /// The "More..." row is open (Alt+M, Shift+F10).
     pub more: bool,
-    /// The editor's file of names (Edit names), until Take names or Cancel.
+    /// The editor's file of names (Edit names), until Use names or Cancel.
     pub edited: Option<PathBuf>,
     /// When the dialog opened (`[T2]`) and the rule last changed (`[T3]`).
     opened_at: DateTime,

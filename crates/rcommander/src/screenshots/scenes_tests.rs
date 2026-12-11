@@ -3,7 +3,9 @@ use std::time::Duration;
 use rc_engine::{Command, CommandClass, PanelId};
 use serde_json::{Value, json};
 
-use super::{Capture, Look, MAX_SCENES, MAX_STEPS, NO_WSL, Opening, Step, check_name, parse};
+use super::{
+    Capture, Look, MAX_SCENES, MAX_STEPS, MAX_VALUE, NO_WSL, Opening, Step, check_name, parse,
+};
 
 const DEMO: &str = "C:\\Demo";
 /// The WSL distribution `{wsl}` stands for; `None` for a machine without one.
@@ -60,6 +62,17 @@ fn the_repository_scenes_parse_and_each_has_an_alt_text() {
         "archive-in-panel",
         "wsl-theme",
         "workspaces",
+        "tree",
+        "thumbnails",
+        "column-sets",
+        "git-status",
+        "disk-usage",
+        "compare-edit",
+        "copy-mask",
+        "archive-add",
+        "remote-edit",
+        "ssh-jump",
+        "settings-fonts",
     ] {
         assert!(names.contains(&wanted), "the scene {wanted} is missing");
     }
@@ -132,6 +145,33 @@ fn every_step_kind_parses_with_its_defaults() {
     assert_eq!(ask.class, CommandClass::Write);
     assert_eq!(ask.arguments[0].value, "C:\\Demo\\Downloads");
     assert!(ask.session);
+}
+
+/// RC-110-04: an `input` step is the text of the open file dialog, its places filled; a text
+/// longer than a question's value or one that is no text ends the run.
+#[test]
+fn an_input_is_the_dialog_text_with_its_places() {
+    let text = one(json!([{ "input": "{demo}\\Downloads\\*.bak" }]));
+    let plan = parse(&text, DEMO, WSL).expect("plan");
+    assert!(matches!(
+        plan.scenes[0].steps.as_slice(),
+        [Step::Input(text)] if text == "C:\\Demo\\Downloads\\*.bak"
+    ));
+    refused(
+        &one(json!([{ "input": "x".repeat(MAX_VALUE + 1) }])),
+        "longer than",
+    );
+    refused(&one(json!([{ "input": 3 }])), "does not parse");
+}
+
+/// RC-110-01: the list of server files being edited opens by its `open` step.
+#[test]
+fn the_remote_edits_list_opens_by_its_step() {
+    let plan = parse(&one(json!([{ "open": "remote_edits" }])), DEMO, WSL).expect("plan");
+    assert!(matches!(
+        plan.scenes[0].steps.as_slice(),
+        [Step::Open(Opening::RemoteEdits)]
+    ));
 }
 
 /// RC-100-55: an `open` step names the settings' page and tab; they stand beside `open` only, and

@@ -6,15 +6,17 @@
 //! every other backend the whole listing at once). A listing that ends within
 //! [`FIRST_SHOWN`] is shown complete, as before; a longer one is shown with what arrived by then,
 //! marked as still arriving ([`crate::PanelState::listing`]), and a task of its own takes in the
-//! rest. Like the flat view's (`flat.rs`), it shows what arrived sorted in the panel's order every
-//! [`FLUSH_EVERY`] or so - less often as the list grows - and once more at the end, sorted
-//! outside the lock: what arrived since the last time is sorted and merged into what is sorted
-//! already (RC-080-70), the whole is sorted again only when the panel's order changed. The
-//! cursor stays on its entry, the selection and the counted folder sizes stay. A panel that shows
-//! anything else by then - another folder, a refresh, a flat view, a tab - ends the task, and
-//! with its receiver gone the backend stops reading (SFTP after the block in flight, its handle
-//! closed). A listing that breaks off after it was shown keeps what arrived and says why
-//! ([`EngineEvent::ListingFailed`]).
+//! rest (`panel_listing/follow.rs`). Like the flat view's (`flat.rs`), it shows what arrived
+//! sorted in the panel's order every [`FLUSH_EVERY`](super::flat::FLUSH_EVERY) or so - less often
+//! as the list grows - and once more at the end: what arrived since the last time is sorted and
+//! merged into what is sorted already (RC-080-70), the whole is sorted again only when the
+//! panel's order changed. For a long listing that work and the panel's next listing are done on
+//! the blocking pool, and the lock only swaps the listing in (RC-120-44). The cursor stays on its
+//! entry, the selection and the counted folder sizes stay. A panel that shows anything else by
+//! then - another folder, a refresh, a flat view, a tab - ends the task, and with its receiver
+//! gone the backend stops reading (SFTP after the block in flight, its handle closed). A listing
+//! that breaks off after it was shown keeps what arrived and says why
+//! ([`crate::EngineEvent::ListingFailed`]).
 
 use std::{
     io,
@@ -30,14 +32,15 @@ use tokio::{
     time::timeout,
 };
 
-use super::flat::{ENTRIES_PER_MS, FLUSH_EVERY};
 use crate::recover::LogPanic as _;
 use crate::{
-    Engine, EngineError, EngineEvent, PanelChange, PanelId, PanelState, SortOrder,
+    Engine, EngineError, SortOrder,
     flat::next_run,
     sort::{Names, merge_sorted, names_for, sort_entries},
     state::is_hidden,
 };
+
+mod follow;
 
 /// How long a listing may run before the panel shows what has arrived.
 const FIRST_SHOWN: Duration = Duration::from_millis(200);
@@ -51,15 +54,21 @@ pub(crate) struct Arriving {
     run: u64,
     /// The folder listed: for the ignore list, and the error of a listing that breaks off.
     dir: VfsPath,
-    /// What arrived up to the last flush, hidden entries left out unless shown, sorted as
-    /// `sorted_as` says.
-    found: Vec<Entry>,
-    sorted_as: (SortOrder, Names),
-    /// What arrived since, in the backend's order.
-    fresh: Vec<Entry>,
+    sorting: Sorting,
     receiver: Receiver<Vec<Entry>>,
     lister: Lister,
     show_hidden: bool,
+}
+
+/// What arrived of a listing, hidden entries left out unless shown. A flush of a long listing
+/// takes it to the blocking pool and brings it back (RC-120-44).
+#[derive(Default)]
+struct Sorting {
+    /// What arrived up to the last flush, sorted as `sorted_as` says.
+    found: Vec<Entry>,
+    sorted_as: Option<(SortOrder, Names)>,
+    /// What arrived since, in the backend's order.
+    fresh: Vec<Entry>,
 }
 
 /// Where the cursor goes while the listing arrives.
@@ -122,9 +131,11 @@ impl Engine {
         let arriving = Arriving {
             run: next_run(),
             dir: path.clone(),
-            found,
-            sorted_as: (sort, names),
-            fresh: Vec::new(),
+            sorting: Sorting {
+                found,
+                sorted_as: Some((sort, names)),
+                fresh: Vec::new(),
+            },
             receiver,
             lister,
             show_hidden,
@@ -138,6 +149,13 @@ impl Arriving {
     pub(crate) fn run(&self) -> u64 {
         self.run
     }
+}
+
+impl Sorting {
+    /// How many entries arrived so far.
+    fn arrived(&self) -> usize {
+        self.found.len() + self.fresh.len()
+    }
 
     /// Everything that arrived, in the order `order` and `names`: what came since the last time
     /// merged in, or - the panel sorted another way meanwhile - the whole sorted anew. A copy for
@@ -148,7 +166,7 @@ impl Arriving {
             std::mem::take(&mut self.found),
             std::mem::take(&mut self.fresh),
         );
-        self.found = if self.sorted_as == (order, names) {
+        self.found = if self.sorted_as == Some((order, names)) {
             merge_sorted(found, fresh, order, names)
         } else {
             let mut all = found;
@@ -156,25 +174,12 @@ impl Arriving {
             sort_entries(&mut all, order, names);
             all
         };
-        self.sorted_as = (order, names);
+        self.sorted_as = Some((order, names));
         if last {
             std::mem::take(&mut self.found)
         } else {
             self.found.clone()
         }
-    }
-
-    /// Takes in the rest of the listing for panel `panel`, in a task of its own.
-    pub(crate) fn follow(self, engine: Engine, panel: PanelId, placing: Placing) {
-        let follower = Follower {
-            engine,
-            panel,
-            arriving: self,
-            placing,
-            last_flush: Instant::now(),
-            dirty: false,
-        };
-        tokio::spawn(follower.run());
     }
 }
 
@@ -207,151 +212,6 @@ fn ended(
         }
         .into()),
     }
-}
-
-/// The task that takes in the rest of one listing.
-struct Follower {
-    engine: Engine,
-    panel: PanelId,
-    arriving: Arriving,
-    placing: Placing,
-    last_flush: Instant,
-    /// Entries arrived since the last flush.
-    dirty: bool,
-}
-
-impl Follower {
-    async fn run(mut self) {
-        loop {
-            match timeout(FLUSH_EVERY, self.arriving.receiver.recv()).await {
-                Ok(Some(batch)) => {
-                    let shown = self.arriving.show_hidden;
-                    let arriving = &mut self.arriving;
-                    keep(&mut arriving.fresh, batch, shown, &arriving.dir);
-                    self.dirty = true;
-                }
-                Ok(None) => break,
-                // Nothing new: whether the panel still waits for it is asked all the same.
-                Err(_) => {}
-            }
-            let still = if self.dirty && self.due() {
-                self.flush(false)
-            } else {
-                self.shown()
-            };
-            // Returning drops the receiver: the backend stops reading.
-            if !still {
-                return;
-            }
-        }
-        let failed = ended((&mut self.arriving.lister).await, &self.arriving.dir.path).err();
-        if self.flush(true)
-            && let Some(error) = failed
-        {
-            self.engine.publish(EngineEvent::ListingFailed {
-                panel: self.panel,
-                code: error.code().to_owned(),
-            });
-        }
-    }
-
-    /// Whether it is time to show what arrived: every [`FLUSH_EVERY`], less often for a long list.
-    fn due(&self) -> bool {
-        let arrived = self.arriving.found.len() + self.arriving.fresh.len();
-        let every = FLUSH_EVERY.max(Duration::from_millis((arrived / ENTRIES_PER_MS) as u64));
-        self.last_flush.elapsed() >= every
-    }
-
-    fn shows_run(&self, panel: &PanelState) -> bool {
-        panel.listing == Some(self.arriving.run)
-    }
-
-    fn shown(&self) -> bool {
-        let state = self.engine.state();
-        self.shows_run(state.panel(self.panel))
-    }
-
-    /// What arrived, sorted in the panel's order, into the panel - with `done`, as the complete
-    /// listing. `false` when the panel no longer shows this run. The next flush is due counted
-    /// from the end of this one: a sort slower than the interval (a long list in a debug build)
-    /// would otherwise run the flushes back to back, one block apart.
-    fn flush(&mut self, done: bool) -> bool {
-        loop {
-            let (order, names) = {
-                let state = self.engine.state();
-                let panel = state.panel(self.panel);
-                if !self.shows_run(panel) {
-                    return false;
-                }
-                (panel.sort, names_for(&panel.path))
-            };
-            let sorted = self.dirty.then(|| self.arriving.sorted(order, names, done));
-            {
-                let mut state = self.engine.state();
-                let panel = state.panel_mut(self.panel);
-                if !self.shows_run(panel) {
-                    return false;
-                }
-                if sorted.is_some() && panel.sort != order {
-                    // Sorted another way meanwhile: the next flush has it, the last one waits -
-                    // with the entries the last flush took, given back.
-                    if done {
-                        if let Some(entries) = sorted {
-                            self.arriving.found = entries;
-                        }
-                        continue;
-                    }
-                    self.last_flush = Instant::now();
-                    return true;
-                }
-                match sorted {
-                    Some(sorted) => {
-                        let run = (!done).then_some(self.arriving.run);
-                        *panel = grown(panel, sorted, run, &mut self.placing);
-                    }
-                    None if done => panel.listing = None,
-                    None => {}
-                }
-            }
-            self.dirty = false;
-            self.engine.publish(EngineEvent::Panel {
-                panel: self.panel,
-                change: PanelChange::Listing,
-            });
-            self.last_flush = Instant::now();
-            return true;
-        }
-    }
-}
-
-/// `panel` with the listing so far, `sorted`, still arriving under `run`. The cursor stays on its
-/// entry; while nobody moved it, it goes to the folder just left once that arrived, else to the
-/// top. The selection, the counted folders and the quick filter are kept.
-fn grown(
-    panel: &mut PanelState,
-    sorted: Vec<Entry>,
-    run: Option<u64>,
-    placing: &mut Placing,
-) -> PanelState {
-    let cursor = panel.cursor_entry().map(|entry| entry.name.clone());
-    let untouched = cursor == placing.placed;
-    let mut next = panel.next(panel.path.clone(), sorted, panel.sort, panel.show_hidden);
-    next.selection = std::mem::take(&mut panel.selection);
-    next.dir_sizes = std::mem::take(&mut panel.dir_sizes);
-    next.order_by_sizes();
-    next.archive = panel.archive.take();
-    next.listing = run;
-    next.cursor = if untouched {
-        placing
-            .wanted
-            .as_deref()
-            .and_then(|name| next.index_of(name))
-            .unwrap_or(0)
-    } else {
-        cursor.and_then(|name| next.index_of(&name)).unwrap_or(0)
-    };
-    placing.placed = next.cursor_entry().map(|entry| entry.name.clone());
-    next
 }
 
 #[cfg(test)]

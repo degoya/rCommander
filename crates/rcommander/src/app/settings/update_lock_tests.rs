@@ -45,7 +45,7 @@ fn auto(harness: &Harness) -> (Option<Field>, Option<String>) {
     )
 }
 
-/// RC-100-07: at `unknown` "Install updates by themselves" is locked with the installation's
+/// RC-100-07: at `unknown` "Install updates automatically" is locked with the installation's
 /// reason and takes no choice; a portable installation takes it.
 #[tokio::test]
 async fn the_automatic_install_is_locked_with_its_reason_where_nothing_installs_itself() {

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.5
+
+Opens files up to the viewer's 256 MiB limit; before, a file of about 220 MiB or more ended in
+an out-of-fuel error.
+
 ## 0.1.4
 
 Speaks German, French and Spanish: its name, description, settings and error messages follow

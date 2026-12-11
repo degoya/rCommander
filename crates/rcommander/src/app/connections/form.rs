@@ -62,7 +62,7 @@ pub struct Form {
     pub user: String,
     pub auth: AuthMethod,
     pub key_path: String,
-    /// Take the key file into the vault when saving.
+    /// Store the key file in the vault when saving.
     pub import_key: bool,
     /// Newly typed; never a stored value.
     pub password: SecretString,

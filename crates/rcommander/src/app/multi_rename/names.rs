@@ -8,7 +8,7 @@
 //! checks every name as any new name, an entry without one being a conflict. Edit names writes
 //! the new names into a file in the system's temporary folder and starts `files.editor` on it;
 //! the editor is not waited for (Notepad on Windows 11 returns at once): the person saves and
-//! takes the names with "Take names", and the file is removed. The next step asks the engine for
+//! uses the names with "Use names", and the file is removed. The next step asks the engine for
 //! the entries' names after the run that went through and puts the rule back to `<Default>`;
 //! every step is a run of its own in the undo log, undone one after the other.
 //!
@@ -57,7 +57,7 @@ pub enum NamesMsg {
     Clipboard(ClipboardUse, Option<String>),
     /// Edit names: the new names into a file for the editor.
     Edit,
-    /// "Take names": the edited file read back.
+    /// "Use names": the edited file read back.
     Take,
     /// The edited file dropped.
     Cancel,

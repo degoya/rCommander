@@ -2,10 +2,11 @@
 //! or on a page and a tab of it (RC-100-55) - `{ "open": "settings", "page": "appearance", "tab":
 //! "themes" }` - and the workspaces' window - `{ "open": "workspaces" }`, whose key runs the
 //! `GuiOnly` `workspaces.manager` (RC-100-68) -, and the own commands' window - `{ "open":
-//! "commands" }`, as `usercmd.manager` opens it (RC-100-86). A page or a tab the settings do not
-//! have, a tab of another page, a tab without its page, a page or tab that is no name, or a page
-//! or tab given to the workspaces' or the own commands' window ends the run before a window
-//! opens.
+//! "commands" }`, as `usercmd.manager` opens it (RC-100-86) -, and the list "Server files being
+//! edited" - `{ "open": "remote_edits" }`, filled with the demo's made-up edits (`demo.rs`), since
+//! no server is reached here (RC-110-01). A page or a tab the settings do not have, a tab of
+//! another page, a tab without its page, a page or tab that is no name, or a page or tab given to
+//! any other window ends the run before a window opens.
 
 use anyhow::{Result, bail};
 use serde::Deserialize;
@@ -20,6 +21,7 @@ pub enum RawOpening {
     Settings,
     Workspaces,
     Commands,
+    RemoteEdits,
 }
 
 /// A dialog a step opens, checked.
@@ -34,6 +36,9 @@ pub enum Opening {
     Workspaces,
     /// The own commands' window, as Configuration > "Own commands..." opens it.
     Commands,
+    /// The list "Server files being edited", as the status bar's "N server files open" opens
+    /// it, with made-up edits that go again after the shot.
+    RemoteEdits,
 }
 
 /// The settings' pages by the name a scene gives them.
@@ -72,11 +77,12 @@ pub const TABS: [(&str, Tab); 9] = [
 /// # Errors
 ///
 /// A page or a tab is no name the settings have, a tab is not of the page, a tab comes
-/// without its page, or the workspaces' or the own commands' window is given a page or a tab.
+/// without its page, or another window than the settings is given a page or a tab.
 pub fn check(opening: RawOpening, page: Option<&Value>, tab: Option<&Value>) -> Result<Opening> {
     let window = match opening {
         RawOpening::Workspaces => Some(("workspaces'", Opening::Workspaces)),
         RawOpening::Commands => Some(("own commands'", Opening::Commands)),
+        RawOpening::RemoteEdits => Some(("remote edits'", Opening::RemoteEdits)),
         RawOpening::Settings => None,
     };
     if let Some((name, window)) = window {

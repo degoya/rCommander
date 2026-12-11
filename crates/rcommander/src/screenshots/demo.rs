@@ -1,6 +1,8 @@
-//! The demo data of `--screenshots`: a folder tree of made-up files, an archive among them,
-//! connections to `example.com` hosts (RFC 2606) without a secret and an own colour theme -
-//! nothing of the person's own, and nothing a picture could leak.
+//! The demo data of `--screenshots`: a folder tree of made-up files, an archive, drawn photos
+//! (`photos.rs`) and a git repository (`repo.rs`) among them, connections to `example.com` hosts
+//! (RFC 2606) without a secret - one behind a jump host with two port forwards -, an own colour
+//! theme and the server files being edited the list shows - nothing of the person's own, and
+//! nothing a picture could leak.
 //!
 //! The tree is made in a folder of its own that did not exist or was empty, and is removed
 //! with it at the end; a folder with anything in it is never touched.
@@ -14,12 +16,15 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use rc_engine::{
-    AuthMethod, Command, ConnectionDraft, ConnectionKind, Engine, SaveConnectionRequest,
-    SaveFields, settings::themes::ThemeDraft,
+    AuthMethod, BackendId, Command, ConnectionDraft, ConnectionId, ConnectionKind, Engine,
+    ForwardDraft, Outcome, RemoteEditId, RemoteEditInfo, RemoteEditState, SaveConnectionRequest,
+    SaveFields, SaveForwardRequest, VfsPath, settings::themes::ThemeDraft,
 };
 
+use super::photos;
+
 /// The files of the tree, by path below its root, with their text. The folders come from the
-/// paths.
+/// paths; the photos are [`photos::PHOTOS`].
 pub const FILES: &[(&str, &str)] = &[
     (
         "Documents/Invoices/2026-08 Invoice 1042.pdf",
@@ -41,12 +46,6 @@ pub const FILES: &[(&str, &str)] = &[
         "Documents/Travel checklist.txt",
         "Passport\nCharger\nHeadphones\nTickets\n",
     ),
-    ("Photos/IMG_2041.jpg", "demo photo"),
-    ("Photos/IMG_2042.jpg", "demo photo"),
-    ("Photos/IMG_2043.jpg", "demo photo"),
-    ("Photos/IMG_2044.jpg", "demo photo"),
-    ("Photos/IMG_2045.jpg", "demo photo"),
-    ("Photos/IMG_2046.jpg", "demo photo"),
     (
         "Music/Playlist.m3u",
         "#EXTM3U\n#EXTINF:215,Demo Band - First Light\nfirst-light.flac\n",
@@ -108,6 +107,18 @@ pub const CONNECTIONS: &[(&str, ConnectionKind, &str, &str)] = &[
     ),
 ];
 
+/// The jump host and the SSH server reached through it (RC-110-03): name, host, user. Not on the
+/// drive bar, which keeps the four above; the server is the manager's last row.
+pub const JUMP_HOST: (&str, &str, &str) = ("Bastion", "bastion.example.com", "jump");
+pub const BEHIND_JUMP: (&str, &str, &str) = ("Database server", "db.example.com", "admin");
+
+/// The server's local port forwards, none started with the session: local port, target host,
+/// target port, name.
+pub const FORWARDS: &[(i64, &str, i64, &str)] = &[
+    (15432, "localhost", 5432, "PostgreSQL"),
+    (8080, "localhost", 80, "Admin page"),
+];
+
 const INDEX_HTML: &str = "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>Demo site</title>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n  <h1>Welcome</h1>\n  <p>A small demo site.</p>\n</body>\n</html>\n";
 const STYLE_CSS: &str = "body {\n  font-family: system-ui, sans-serif;\n  margin: 2rem auto;\n  max-width: 40rem;\n}\n\nh1 {\n  color: #2563eb;\n}\n";
 const README_MD: &str = "# Demo site\n\nA small static website, used for rCommander's screenshots.\n\n## Build\n\n1. Edit `index.html` and `style.css`.\n2. Run `tools/deploy.sh` to upload it.\n\n## Layout\n\n| File | What it holds |\n| --- | --- |\n| `index.html` | The page |\n| `style.css` | Its look |\n| `config.toml` | The deploy target |\n";
@@ -149,14 +160,17 @@ pub fn claim(root: &Path) -> Result<PathBuf> {
     Ok(root.to_path_buf())
 }
 
-/// Writes [`FILES`] and [`ARCHIVE`] below `root`.
+/// Writes [`FILES`], [`photos::PHOTOS`] and [`ARCHIVE`] below `root`.
 ///
 /// # Errors
 ///
-/// A file or folder cannot be written.
+/// A file or folder cannot be written, or a photo cannot be encoded.
 pub fn write_tree(root: &Path) -> Result<()> {
     for (index, (name, text)) in FILES.iter().enumerate() {
         write_file(root, name, text.as_bytes(), index)?;
+    }
+    for (index, (name, light)) in photos::PHOTOS.iter().enumerate() {
+        write_file(root, name, &photos::jpeg(light)?, index)?;
     }
     let packed: Vec<(&str, &str)> = FILES
         .iter()
@@ -221,40 +235,112 @@ fn put(field: &mut [u8], bytes: &[u8]) {
     field[..len].copy_from_slice(&bytes[..len]);
 }
 
-/// Stores [`CONNECTIONS`], each a favourite so the drive bar lists it.
+/// Stores [`CONNECTIONS`], each a favourite so the drive bar lists it, then [`JUMP_HOST`] and
+/// [`BEHIND_JUMP`] through it with its [`FORWARDS`].
 ///
 /// # Errors
 ///
 /// The engine refuses one.
 pub async fn add_connections(engine: &Engine) -> Result<()> {
     for (name, kind, host, user) in CONNECTIONS {
-        let mut connection = ConnectionDraft::new(*name, *host);
-        connection.kind = *kind;
-        // No method that stores a secret: the agent for SSH, anonymous FTP without a user.
-        connection.auth_method = match (kind.is_ftp(), user.is_empty()) {
-            (false, _) => AuthMethod::Agent,
-            (true, true) => AuthMethod::Anonymous,
-            (true, false) => AuthMethod::Password,
-        };
-        if !user.is_empty() {
-            connection.username = Some((*user).to_owned());
-        }
-        let request = SaveConnectionRequest {
-            fields: SaveFields::Create {
-                folder_id: None,
-                connection,
+        save_connection(engine, draft(name, *kind, host, user), true).await?;
+    }
+    let (name, host, user) = JUMP_HOST;
+    let jump = save_connection(engine, draft(name, ConnectionKind::Ssh, host, user), false).await?;
+    let (name, host, user) = BEHIND_JUMP;
+    let mut behind = draft(name, ConnectionKind::Ssh, host, user);
+    behind.jump_id = Some(jump);
+    let behind = save_connection(engine, behind, false).await?;
+    for (port, target, target_port, name) in FORWARDS {
+        let request = SaveForwardRequest {
+            connection_id: behind,
+            id: None,
+            forward: ForwardDraft {
+                bind_address: "127.0.0.1".to_owned(),
+                bind_port: *port,
+                target_host: (*target).to_owned(),
+                target_port: *target_port,
+                auto_start: false,
+                name: Some((*name).to_owned()),
             },
-            secrets: Vec::new(),
-            login_script: None,
-            favourite: Some(true),
-            credential: None,
         };
         engine
-            .dispatch(Command::SaveConnection(request))
+            .dispatch(Command::SaveForward(request))
             .await
-            .map_err(|error| anyhow::anyhow!("the demo connection '{name}': {}", error.code()))?;
+            .map_err(|error| anyhow::anyhow!("the demo forward '{name}': {}", error.code()))?;
     }
     Ok(())
+}
+
+/// A connection without a secret: the agent for SSH, anonymous FTP without a user.
+fn draft(name: &str, kind: ConnectionKind, host: &str, user: &str) -> ConnectionDraft {
+    let mut connection = ConnectionDraft::new(name, host);
+    connection.kind = kind;
+    connection.auth_method = match (kind.is_ftp(), user.is_empty()) {
+        (false, _) => AuthMethod::Agent,
+        (true, true) => AuthMethod::Anonymous,
+        (true, false) => AuthMethod::Password,
+    };
+    if !user.is_empty() {
+        connection.username = Some(user.to_owned());
+    }
+    connection
+}
+
+/// Stores `connection` at the top of the tree, on the drive bar when `favourite`; its id.
+async fn save_connection(
+    engine: &Engine,
+    connection: ConnectionDraft,
+    favourite: bool,
+) -> Result<ConnectionId> {
+    let name = connection.name.clone();
+    let request = SaveConnectionRequest {
+        fields: SaveFields::Create {
+            folder_id: None,
+            connection,
+        },
+        secrets: Vec::new(),
+        login_script: None,
+        favourite: Some(favourite),
+        credential: None,
+    };
+    match engine.dispatch(Command::SaveConnection(request)).await {
+        Ok(Outcome::Connection { connection }) => Ok(connection.id),
+        Ok(_) => anyhow::bail!("the demo connection '{name}' was not saved"),
+        Err(error) => anyhow::bail!("the demo connection '{name}': {}", error.code()),
+    }
+}
+
+/// The server files being edited that the scene `remote-edit` lists (RC-110-01): two files of
+/// the web server, one saved and not uploaded yet, one uploaded - made up, with no server, no
+/// copy and no program behind them.
+#[must_use]
+pub fn remote_edits() -> Vec<RemoteEditInfo> {
+    let uploaded = SystemTime::UNIX_EPOCH + Duration::from_secs(BASE_TIME + 2 * STEP);
+    let edit = |id: u64, path: &str, state: RemoteEditState| RemoteEditInfo {
+        id: RemoteEditId(id),
+        name: path.rsplit('/').next().unwrap_or(path).to_owned(),
+        server: CONNECTIONS[0].0.to_owned(),
+        path: VfsPath {
+            // The web server is the first connection the run stores.
+            backend: BackendId::Sftp { connection_id: 1 },
+            path: PathBuf::from(path),
+        },
+        state,
+        question: None,
+    };
+    vec![
+        edit(
+            1,
+            "/etc/nginx/sites-available/demo.conf",
+            RemoteEditState::Changed,
+        ),
+        edit(
+            2,
+            "/srv/www/index.html",
+            RemoteEditState::Uploaded { at: uploaded },
+        ),
+    ]
 }
 
 /// The own theme of the demo (RC-100-55): a dark one of the fixed colours with an accent of its

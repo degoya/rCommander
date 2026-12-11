@@ -266,7 +266,7 @@ async fn the_total_commander_import_walks_its_files_rows_and_buttons() {
         );
         assert_eq!(screen.loose_buttons(), 1, "only the head's X");
         press_every_stop(&mut screen, &stops, "Total Commander import");
-        let passwords = press_on(&mut screen, "Take the passwords", Named::Space);
+        let passwords = press_on(&mut screen, "Import the passwords", Named::Space);
         assert!(matches!(
             passwords[..],
             [Message::Connections(ConnMsg::TcImport(

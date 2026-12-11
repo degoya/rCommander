@@ -481,6 +481,543 @@
       ]
     },
     {
+      "name": "tree",
+      "theme": "dark",
+      "settle_ms": 2000,
+      "steps": [
+        {
+          "close": "settings"
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}\\Projects\\website"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Projects"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "left"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.show_tree",
+            "params": {
+              "panel": "left",
+              "show": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "thumbnails",
+      "theme": "dark",
+      "settle_ms": 3000,
+      "steps": [
+        {
+          "command": {
+            "command": "panel.show_tree",
+            "params": {
+              "panel": "left",
+              "show": false
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}\\Photos"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.set_view",
+            "params": {
+              "panel": "left",
+              "mode": "thumbnails"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Documents"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "left"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "column-sets",
+      "theme": "dark",
+      "settle_ms": 1500,
+      "steps": [
+        {
+          "command": {
+            "command": "panel.set_view",
+            "params": {
+              "panel": "left",
+              "mode": "full"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "column_sets.create",
+            "params": {
+              "name": "Paperwork",
+              "spec": {
+                "version": 1,
+                "columns": [
+                  {
+                    "field": "name",
+                    "width": 240
+                  },
+                  {
+                    "field": "ext",
+                    "width": 56
+                  },
+                  {
+                    "field": "size",
+                    "width": 96,
+                    "align": "right"
+                  },
+                  {
+                    "field": "modified",
+                    "width": 128
+                  },
+                  {
+                    "field": "created",
+                    "width": 128
+                  },
+                  {
+                    "field": "attributes",
+                    "width": 64
+                  }
+                ],
+                "masks": [
+                  "*\\Documents\\*"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Projects"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}\\Documents"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "left"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "git-status",
+      "theme": "dark",
+      "settle_ms": 3000,
+      "steps": [
+        {
+          "command": {
+            "command": "panel.set_view",
+            "params": {
+              "panel": "left",
+              "mode": "full"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}\\Projects\\blog"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Projects\\blog\\posts"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "left"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "disk-usage",
+      "theme": "dark",
+      "settle_ms": 2500,
+      "steps": [
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Projects"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "left"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "files.disk_usage_dialog",
+            "params": {
+              "panel": "left"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "compare-edit",
+      "theme": "dark",
+      "settle_ms": 1500,
+      "steps": [
+        {
+          "key": "Escape"
+        },
+        {
+          "key": "Escape"
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}\\Projects"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.deselect_all",
+            "params": {
+              "panel": "left"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.toggle_selection",
+            "params": {
+              "panel": "left",
+              "names": [
+                "config.old.toml",
+                "config.toml"
+              ]
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "compare.open_diff",
+            "params": {}
+          }
+        },
+        {
+          "wait_ms": 1000
+        },
+        {
+          "key": "F6"
+        },
+        {
+          "key": "Alt+ArrowDown"
+        }
+      ]
+    },
+    {
+      "name": "copy-mask",
+      "theme": "dark",
+      "settle_ms": 1200,
+      "steps": [
+        {
+          "key": "Escape"
+        },
+        {
+          "key": "Escape"
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}\\Projects\\website"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Projects\\website-backup"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.deselect_all",
+            "params": {
+              "panel": "left"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.toggle_selection",
+            "params": {
+              "panel": "left",
+              "names": [
+                "index.html",
+                "style.css"
+              ]
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "left"
+            }
+          }
+        },
+        {
+          "key": "F5"
+        },
+        {
+          "input": "{demo}\\Projects\\website-backup\\*.bak"
+        }
+      ]
+    },
+    {
+      "name": "archive-add",
+      "theme": "dark",
+      "settle_ms": 1200,
+      "steps": [
+        {
+          "key": "Escape"
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}\\Downloads"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.set_cursor",
+            "params": {
+              "panel": "left",
+              "target": "website-0.9.0.tar"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.open_entry",
+            "params": {
+              "panel": "left"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Projects\\tools"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.deselect_all",
+            "params": {
+              "panel": "right"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.toggle_selection",
+            "params": {
+              "panel": "right",
+              "names": [
+                "backup.ps1",
+                "deploy.sh"
+              ]
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "right"
+            }
+          }
+        },
+        {
+          "wait_ms": 500
+        },
+        {
+          "key": "F5"
+        }
+      ]
+    },
+    {
+      "name": "remote-edit",
+      "theme": "dark",
+      "settle_ms": 1200,
+      "steps": [
+        {
+          "key": "Escape"
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}\\Projects\\website"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Projects"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "left"
+            }
+          }
+        },
+        {
+          "open": "remote_edits"
+        }
+      ]
+    },
+    {
+      "name": "ssh-jump",
+      "theme": "dark",
+      "settle_ms": 1500,
+      "steps": [
+        {
+          "key": "Escape"
+        },
+        {
+          "key": "Ctrl+F"
+        },
+        {
+          "wait_ms": 800
+        },
+        {
+          "key": "End"
+        }
+      ]
+    },
+    {
+      "name": "settings-fonts",
+      "theme": "dark",
+      "capture": "settings",
+      "settle_ms": 1500,
+      "steps": [
+        {
+          "key": "Escape"
+        },
+        {
+          "open": "settings",
+          "page": "appearance",
+          "tab": "fonts"
+        }
+      ]
+    },
+    {
       "name": "wsl-theme",
       "theme": "dark",
       "settle_ms": 2000,

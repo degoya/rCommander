@@ -6,7 +6,7 @@ plugin_type = "viewer"
 api_version = "0.6.0"
 id = "01a15984-4cfe-79a8-a86c-38186923b56a"
 name = "CSV viewer"
-version = "0.1.4"
+version = "0.1.5"
 
 [match]
 # Comma, tab and pipe separated values; `separator = "auto"` takes a tab for `tsv` and `tab`, a
@@ -30,6 +30,12 @@ description = "Shows CSV and TSV with every column in its own colour, or the rec
 # The host's 64 MiB of memory hold the index of at most 16 MiB (INDEX_BUDGET_BYTES in
 # src/lib.rs) and the 1 MiB windows `open` and `text` read and write through.
 [limits]
+# `open` reads the whole file in one call: measured 2026-12-11 (`perf plugin-viewer csv`, the
+# release build), a 210 MiB file opened and a 240 MiB one ran out of the default 2e9 fuel, so
+# about 9.6 million fuel a MiB beyond what the host credits for the bytes read. 4e9 carries
+# about 416 MiB at that rate: `max_size` (256 MiB) with a quarter to spare (src/lib_tests.rs
+# checks it), within the host's ceiling of 4e10.
+fuel = 4000000000
 # `open` reads the whole file once, which for a large file on a slow remote takes a while.
 timeout_milliseconds = 60000
 

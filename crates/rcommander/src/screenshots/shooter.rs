@@ -4,7 +4,9 @@
 //! runs a scene's steps one after the other with a pause for the engine's answers, waits the
 //! scene's settle time, photographs the scene's window (retrying while it is still on its way)
 //! and writes the PNG off the UI thread. A step that cannot run, a window that never shows and
-//! a picture that cannot be written end the run with the reason in the report.
+//! a picture that cannot be written end the run with the reason in the report. What a scene
+//! shows without anything behind it - an MCP question, the demo's server files being edited -
+//! goes again after its shot.
 
 use std::{
     sync::{Arc, Mutex},
@@ -15,14 +17,17 @@ use iced::{Element, Subscription, Task, Theme, window, window::Screenshot};
 use rc_engine::{Chord, CommandClass, EngineEvent, McpPanelContext, McpQuestion, McpSessionOffer};
 
 use super::{
-    Setup,
+    Setup, demo,
     out::{self, OutDir, Skipped, Taken},
     scenes::{Ask, Capture, Look, Opening, Plan, Step},
 };
 use crate::recover::LockOrRecover as _;
 use crate::recover::LogPanic as _;
 use crate::{
-    app::{App, Effect, Message, dialog_windows::DialogWindow, settings::SettingsMessage},
+    app::{
+        App, Effect, Message, dialog_windows::DialogWindow, file_ops::FileOpsMsg,
+        settings::SettingsMessage,
+    },
     theme::{self, ThemeChoice},
 };
 
@@ -69,6 +74,8 @@ pub struct Shooter {
     /// The questions shown in this scene, closed after its shot.
     raised: Vec<u64>,
     asked: u64,
+    /// The demo's server files being edited are shown in this scene, emptied after its shot.
+    staged: bool,
     report: Arc<Mutex<Report>>,
     done: bool,
 }
@@ -129,6 +136,7 @@ impl Shooter {
             tries: 0,
             raised: Vec::new(),
             asked: 0,
+            staged: false,
             report,
             done: false,
         };
@@ -229,6 +237,21 @@ impl Shooter {
             Step::Open(Opening::Commands) => {
                 let open = EngineEvent::UserCommandsWindow { start_menu: false };
                 self.app.update(Message::Engine(open)).map(Shot::App)
+            }
+            // No server is reached here: the list shows the demo's made-up edits (RC-110-01).
+            Step::Open(Opening::RemoteEdits) => {
+                let remote = &mut self.app.quit.remote;
+                remote.edits = demo::remote_edits();
+                remote.list = Some(0);
+                self.staged = true;
+                self.perform(Vec::new())
+            }
+            Step::Input(text) => {
+                if self.app.file_ops.dialog.is_none() {
+                    return Err("no file dialog is open to type into".to_owned());
+                }
+                let typed = Message::FileOps(FileOpsMsg::Input(text.clone()));
+                self.app.update(typed).map(Shot::App)
             }
             Step::Close(capture) => {
                 let id = self
@@ -389,6 +412,11 @@ impl Shooter {
                 self.app.update(Message::Engine(event)).map(Shot::App)
             })
             .collect();
+        if std::mem::take(&mut self.staged) {
+            let remote = &mut self.app.quit.remote;
+            remote.edits.clear();
+            remote.list = None;
+        }
         self.at += 1;
         self.step = 0;
         tasks.push(after(GAP, Shot::Step));

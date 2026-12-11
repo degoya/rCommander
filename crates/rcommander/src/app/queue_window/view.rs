@@ -267,7 +267,8 @@ impl App {
 
     /// One row: the selection's buttons at the left (disabled where they do not apply to it) and
     /// "Move to list", then Answer (Enter, while the cursor's job asks), the whole queue's buttons
-    /// and Close. Pause and Resume take the cursor's job.
+    /// and Close. Pause and Resume take the selection too (RC-120-49): Resume while one of it is
+    /// paused.
     fn queue_buttons<'a>(
         &'a self,
         window: &'a QueueWindow,
@@ -275,18 +276,18 @@ impl App {
     ) -> Element<'a, Message> {
         let chosen = window.chosen_entries();
         let waiting = chosen.iter().any(|entry| entry.place.is_some());
-        let live = selected.filter(|entry| !entry.job.state.is_finished());
-        let pause = if live.is_some_and(|entry| entry.job.state == JobState::Paused) {
-            secondary_icon_button(
-                Icon::Resume,
-                t!("queue.resume"),
-                live.map(|entry| msg(QueueMsg::Resume(entry.job.id))),
-            )
-        } else {
+        let pause = if window.paused().is_empty() {
+            let pausable = !window.pausable().is_empty();
             secondary_icon_button(
                 Icon::Pause,
                 t!("queue.pause"),
-                live.map(|entry| msg(QueueMsg::Pause(entry.job.id))),
+                pausable.then(|| msg(QueueMsg::Pause)),
+            )
+        } else {
+            secondary_icon_button(
+                Icon::Resume,
+                t!("queue.resume"),
+                Some(msg(QueueMsg::Resume)),
             )
         };
         // Waiting jobs leave the queue; started ones are cancelled after a yes.

@@ -359,6 +359,78 @@ async fn the_queue_s_one_pause_button_follows_the_jobs() {
     assert_eq!(window(&harness).all, AllToggle::Pause);
 }
 
+/// RC-120-49: Pause and Resume take every chosen job, not the cursor's alone - after Ctrl+A and
+/// Resume the paused jobs run one after the other without another click.
+#[tokio::test]
+async fn pause_and_resume_take_the_whole_selection() {
+    let (root, mut harness) = setup().await;
+    fs::write(root.path().join("c.txt"), b"c").expect("write");
+    fs::create_dir(root.path().join("dest")).expect("mkdir");
+    run(&mut harness, Command::QueueWindow {}).await;
+    // A stopped list holds the three while they are paused.
+    let held = harness
+        .app
+        .engine()
+        .ops()
+        .create_list("held")
+        .expect("made")
+        .id;
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        let copy = Command::OpsCopyTo {
+            panel: Some(PanelId::Left),
+            sources: vec![name.into()],
+            target: "dest".into(),
+            options: JobOptions::default(),
+            queue: Some(held),
+        };
+        run(&mut harness, copy).await;
+    }
+    harness.app.queue_window.as_mut().expect("open").list = held;
+    harness.app.refresh_queue_window();
+    let jobs = order(&harness);
+    assert_eq!(jobs.len(), 3);
+    harness.send(Message::Queue(QueueMsg::SelectAll)).await;
+    harness.send(Message::Queue(QueueMsg::Pause)).await;
+    harness.settle().await;
+    let state = |harness: &Harness, job| harness.app.engine().ops().job(job).expect("known").state;
+    for &job in &jobs {
+        assert_eq!(
+            state(&harness, job),
+            JobState::Paused,
+            "every chosen job paused"
+        );
+    }
+
+    // Into the running default list: still paused, so nothing starts.
+    for &job in &jobs {
+        harness
+            .app
+            .engine()
+            .ops()
+            .assign(job, DEFAULT_LIST)
+            .expect("moved");
+    }
+    harness.app.queue_window.as_mut().expect("open").list = DEFAULT_LIST;
+    harness.app.refresh_queue_window();
+    harness.settle().await;
+    assert!(
+        jobs.iter()
+            .all(|&job| state(&harness, job) == JobState::Paused)
+    );
+
+    harness.send(Message::Queue(QueueMsg::SelectAll)).await;
+    harness.send(Message::Queue(QueueMsg::Resume)).await;
+    for &job in &jobs {
+        finish(&mut harness, job).await;
+    }
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        assert!(
+            root.path().join("dest").join(name).exists(),
+            "{name} copied"
+        );
+    }
+}
+
 /// RC-080-45: a progress event patches the job's row in the window and in the bar from the
 /// queue - its state and progress - and reads nothing else again.
 #[tokio::test]

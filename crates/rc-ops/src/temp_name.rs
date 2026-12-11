@@ -40,6 +40,26 @@ pub(crate) fn pack_path(dest: &Path, job: u64) -> PathBuf {
     dest.with_file_name(fitted(".", dest.file_name().unwrap_or_default(), &suffix))
 }
 
+/// Whether `name` is a temporary file [`pack_path`] gives the archive `dest` under some job: what
+/// an update or a pack of `dest` in an earlier run - another process, whose job numbers began
+/// at 1 again - may have left beside it (RC-110-05).
+pub(crate) fn is_pack_of(dest: &Path, name: &OsStr) -> bool {
+    let Some(stem) = name.as_encoded_bytes().strip_suffix(PART_SUFFIX.as_bytes()) else {
+        return false;
+    };
+    let Some(dot) = stem.iter().rposition(|byte| *byte == b'.') else {
+        return false;
+    };
+    let job = stem.get(dot + 1..).unwrap_or_default();
+    let Some(job) = std::str::from_utf8(job)
+        .ok()
+        .and_then(|digits| digits.parse::<u64>().ok())
+    else {
+        return false;
+    };
+    pack_path(dest, job).file_name() == Some(name)
+}
+
 /// `prefix`, `name` and `suffix` as one file name of at most [`NAME_MAX`] bytes (RC-120-12). A
 /// name that fits stays as it is, so a part file an older version left is still found; a longer
 /// one keeps the start of `name`, cut between two characters, and `~` with a hash of the whole

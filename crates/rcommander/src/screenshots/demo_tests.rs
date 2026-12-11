@@ -1,10 +1,14 @@
 use std::{fs, path::Path};
 
 use rc_db::Db;
-use rc_engine::{Command, Engine, Outcome, VfsPath};
+use rc_engine::{
+    Command, Engine, ForwardsOutcome, Outcome, RemoteEditState, VfsPath,
+    viewer::{ImageFormat, sniff},
+};
 
 use super::{
-    ARCHIVE, CONNECTIONS, FILES, THEME, add_connections, add_theme, claim, tar, write_tree,
+    ARCHIVE, BEHIND_JUMP, CONNECTIONS, FILES, FORWARDS, JUMP_HOST, THEME, add_connections,
+    add_theme, claim, photos::PHOTOS, remote_edits, tar, write_tree,
 };
 
 #[test]
@@ -44,6 +48,15 @@ fn the_tree_holds_every_file_and_the_archive() {
     let archive = fs::read(temp.path().join(ARCHIVE)).expect("archive");
     assert_eq!(archive.len() % 512, 0);
     assert!(archive.starts_with(b"website/"));
+    // RC-100-89: the photos are pictures the thumbnails decode.
+    for (name, _) in &PHOTOS {
+        let photo = fs::read(temp.path().join(name)).expect(name);
+        assert_eq!(
+            sniff::sniff_image(&photo),
+            Some(ImageFormat::Jpeg),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -52,7 +65,11 @@ fn the_demo_names_nothing_real() {
         assert!(!name.contains(".."), "{name}");
         assert!(!name.starts_with('/'), "{name}");
     }
-    for (_, _, host, _) in CONNECTIONS {
+    let hosts = CONNECTIONS
+        .iter()
+        .map(|(_, _, host, _)| *host)
+        .chain([JUMP_HOST.1, BEHIND_JUMP.1]);
+    for host in hosts {
         assert!(
             [".example.com", ".example.net", ".example.org"]
                 .iter()
@@ -110,9 +127,47 @@ async fn the_demo_connections_are_stored() {
         .map(|connection| connection.name.as_str())
         .collect();
     names.sort_unstable();
-    let mut wanted: Vec<&str> = CONNECTIONS.iter().map(|(name, ..)| *name).collect();
+    let mut wanted: Vec<&str> = CONNECTIONS
+        .iter()
+        .map(|(name, ..)| *name)
+        .chain([JUMP_HOST.0, BEHIND_JUMP.0])
+        .collect();
     wanted.sort_unstable();
     assert_eq!(names, wanted);
+    // RC-110-03: the server behind the jump host is the last row, with its two forwards.
+    let last = tree.connections.last().expect("connections");
+    assert_eq!(last.name, BEHIND_JUMP.0);
+    let jump = tree
+        .connections
+        .iter()
+        .find(|connection| connection.name == JUMP_HOST.0)
+        .expect("the jump host");
+    assert_eq!(last.jump_id, Some(jump.id));
+    let Ok(Outcome::Forwards(outcome)) = engine
+        .dispatch(Command::ListForwards {
+            connection_id: Some(last.id),
+        })
+        .await
+    else {
+        panic!("the forwards");
+    };
+    let ForwardsOutcome::Listed { forwards } = *outcome else {
+        panic!("a list");
+    };
+    assert_eq!(forwards.len(), FORWARDS.len());
+    assert!(forwards.iter().all(|forward| !forward.running));
+}
+
+/// RC-110-01: the list shows one change waiting and one uploaded, on the demo's web server.
+#[test]
+fn the_remote_edits_are_one_changed_and_one_uploaded() {
+    let edits = remote_edits();
+    assert_eq!(edits.len(), 2);
+    assert!(edits.iter().all(|edit| edit.server == CONNECTIONS[0].0));
+    assert!(matches!(edits[0].state, RemoteEditState::Changed));
+    assert!(matches!(edits[1].state, RemoteEditState::Uploaded { .. }));
+    assert_eq!(edits[1].name, "index.html");
+    assert!(edits.iter().all(|edit| edit.question.is_none()));
 }
 
 /// RC-100-55: the run's database has an own dark theme beside the built-in ones, which the

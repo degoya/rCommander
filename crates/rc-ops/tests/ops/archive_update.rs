@@ -364,3 +364,28 @@ fn a_crash_leaves_the_old_archive() {
     );
     drop(harness);
 }
+
+/// RC-110-05 (owner 2026-12-10): the next update of an archive removes what an earlier run left
+/// beside it - the temporary archive of any job number, as another process numbers its jobs from
+/// 1 again - and leaves alone what is not that archive's.
+#[tokio::test]
+async fn the_next_update_removes_an_earlier_runs_temporary_archive() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = dir.path().join("a.zip");
+    small_zip(&archive);
+    let leftovers = [".a.zip.1.rcpart", ".a.zip.4711.rcpart"];
+    let foreign = [".b.zip.1.rcpart", ".a.zip.x.rcpart", "a.zip.rcpart"];
+    for name in leftovers.iter().chain(&foreign) {
+        fs::write(dir.path().join(name), b"half an archive").expect("write");
+    }
+    let harness = Harness::start();
+    harness.local();
+    let done = harness.run(update(&archive, Vec::new(), "", &[0])).await;
+    assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
+    assert_eq!(inside(&archive, "/b.txt").await, b"bravo");
+    let mut left = others(dir.path(), "a.zip");
+    left.sort();
+    let mut expected: Vec<String> = foreign.iter().map(|name| (*name).to_owned()).collect();
+    expected.sort();
+    assert_eq!(left, expected, "only the archive's own leftovers are gone");
+}

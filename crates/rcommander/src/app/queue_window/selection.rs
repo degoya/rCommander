@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use rc_engine::{JobId, QueueEntry};
+use rc_engine::{JobId, JobState, QueueEntry};
 
 use super::QueueWindow;
 
@@ -18,6 +18,24 @@ impl QueueWindow {
     pub fn chosen(&self) -> Vec<JobId> {
         self.chosen_entries()
             .into_iter()
+            .map(|entry| entry.job.id)
+            .collect()
+    }
+
+    /// The chosen jobs that are paused: Resume takes them (RC-120-49).
+    pub fn paused(&self) -> Vec<JobId> {
+        self.chosen_where(|state| state == JobState::Paused)
+    }
+
+    /// The chosen jobs that run or wait unpaused: Pause takes them (RC-120-49).
+    pub fn pausable(&self) -> Vec<JobId> {
+        self.chosen_where(|state| state != JobState::Paused && !state.is_finished())
+    }
+
+    fn chosen_where(&self, keep: impl Fn(JobState) -> bool) -> Vec<JobId> {
+        self.chosen_entries()
+            .into_iter()
+            .filter(|entry| keep(entry.job.state))
             .map(|entry| entry.job.id)
             .collect()
     }

@@ -1,6 +1,7 @@
 use super::*;
 use crate::dialect::Dialect;
-use crate::reader::SliceBytes;
+use crate::reader::{Bytes, Reader, SliceBytes};
+use crate::test_support::source;
 
 fn lex(text: &str) -> (Vec<Lexeme>, Vec<(u64, u64)>) {
     let mut lexer = Lexer::new(SliceBytes::new(text.as_bytes()));
@@ -171,4 +172,43 @@ fn json5_numbers_strings_and_names() {
     let mut json = Lexer::new(SliceBytes::new(b"+1 'a' $id"));
     let got: Vec<Kind> = kinds(&mut json).iter().map(|lexeme| lexeme.0).collect();
     assert!(got.iter().all(|kind| matches!(kind, Kind::Invalid(_))));
+}
+
+/// What one lexer makes of a stream: each lexeme with its captured head, the lines it started,
+/// and where it ended.
+type Seen = (Vec<(Lexeme, Vec<u8>)>, Vec<(u64, u64, bool)>, (u64, u64));
+
+fn seen<B: Bytes>(bytes: B, dialect: Dialect) -> Seen {
+    let mut lexer = Lexer::new(bytes).dialect(dialect).with_capture(6);
+    let mut lexemes = Vec::new();
+    let mut starts = Vec::new();
+    while let Some(lexeme) = lexer
+        .next_with(&mut |line, offset, inside| starts.push((line, offset, inside)))
+        .expect("a source in memory cannot fail")
+    {
+        lexemes.push((lexeme, lexer.captured().to_vec()));
+    }
+    (lexemes, starts, lexer.position())
+}
+
+/// RC-120-47: strings and blanks are taken a run at a time from the window in memory. Over a
+/// file read in windows of any size the lexer sees what it sees over the whole text: the same
+/// lexemes, columns, captured heads and lines. A window of one byte leaves no run to take, so it
+/// is the lexer a byte at a time the runs replace.
+#[test]
+fn runs_taken_from_a_window_match_the_lexer_a_byte_at_a_time() {
+    let long = "x\u{e9}\u{1F600}".repeat(200);
+    let text = format!(
+        "{{\r\n\t\"k\u{e9}y\": \"a \\\"quoted\\\" \u{1F600} value\",   \"ctl\": \"a\u{1}b\",\n  \
+         'single': 'it\\'s \u{b} \"x\"',\u{b}\u{c} \"long\": \"{long}\", // note\n /* block\n */ \
+         \"open\r\n, [1, 2.5e3, true, \"\\u00e9\\q\"]}}  \t \"tail"
+    );
+    for dialect in [Dialect::Json, Dialect::Jsonc, Dialect::Json5] {
+        let whole = seen(SliceBytes::new(text.as_bytes()), dialect);
+        for chunk in [1, 2, 3, 7, 64, 4096] {
+            let mut src = source(&text);
+            let windowed = seen(Reader::new(&mut src, 0, chunk), dialect);
+            assert_eq!(windowed, whole, "{dialect:?}, windows of {chunk}");
+        }
+    }
 }

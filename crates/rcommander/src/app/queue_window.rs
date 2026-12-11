@@ -46,8 +46,8 @@ pub use lists::{ListCall, ListChoice, ListMsg, answered, list_choices};
 use lists::{Naming, Note};
 pub use menu::{MenuMsg, QueueMenu};
 use rc_engine::{
-    Chord, Command, DEFAULT_LIST, EngineEvent, JobId, JobState, QueueEntry, QueueList, QueueListId,
-    Reorder, SavedList,
+    Chord, Command, DEFAULT_LIST, EngineEvent, JobId, JobState, PanelId, QueueEntry, QueueList,
+    QueueListId, Reorder, SavedList,
 };
 pub use shown::{Shown, shown};
 
@@ -155,8 +155,10 @@ pub enum QueueMsg {
     RowMenu(JobId),
     /// The selected waiting jobs up, down, to the front or to the back of their lanes.
     Move(Reorder),
-    Pause(JobId),
-    Resume(JobId),
+    /// The chosen jobs that run or wait unpaused pause (RC-120-49).
+    Pause,
+    /// The chosen paused jobs resume (RC-120-49).
+    Resume,
     /// The selected jobs leave the queue; asks first when one of them has started.
     Remove,
     /// Yes to the open question.
@@ -312,11 +314,8 @@ impl App {
             }
             "F10" if shift => return self.open_queue_menu(None),
             "ContextMenu" if plain => return self.open_queue_menu(None),
-            "p" if plain => match selected {
-                Some(job) if job.state == JobState::Paused => QueueMsg::Resume(job.id),
-                Some(job) if !job.state.is_finished() => QueueMsg::Pause(job.id),
-                _ => return Vec::new(),
-            },
+            "p" if plain && !window.paused().is_empty() => QueueMsg::Resume,
+            "p" if plain => QueueMsg::Pause,
             "Delete" if plain => QueueMsg::Remove,
             "Enter" if plain => match selected {
                 Some(job) if job.question.is_some() => QueueMsg::Answer(job.id),
@@ -375,8 +374,16 @@ impl App {
                 }
                 Command::QueueMoveMany { jobs, step }
             }
-            QueueMsg::Pause(job) => Command::OpsPause { job },
-            QueueMsg::Resume(job) => Command::OpsResume { job },
+            QueueMsg::Pause => {
+                let jobs = window.pausable();
+                let pause = jobs.into_iter().map(|job| Command::OpsPause { job });
+                return dispatch_all(self.active, pause.collect());
+            }
+            QueueMsg::Resume => {
+                let jobs = window.paused();
+                let resume = jobs.into_iter().map(|job| Command::OpsResume { job });
+                return dispatch_all(self.active, resume.collect());
+            }
             QueueMsg::Keep => {
                 window.confirm = None;
                 return Vec::new();
@@ -409,6 +416,14 @@ impl App {
         };
         vec![Effect::Dispatch(self.active, vec![command])]
     }
+}
+
+/// `commands` for the active panel's engine, nothing when there are none.
+fn dispatch_all(active: PanelId, commands: Vec<Command>) -> Vec<Effect> {
+    if commands.is_empty() {
+        return Vec::new();
+    }
+    vec![Effect::Dispatch(active, commands)]
 }
 
 #[cfg(test)]

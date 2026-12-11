@@ -202,7 +202,9 @@ fn large(size: u64) -> Repeated {
 fn large_document_stays_bounded(size: u64, format: Format) {
     let content = large(size);
     let (size, times) = (content.size(), content.times);
+    let opened = std::time::Instant::now();
     let mut viewer = open(TestSource::new(content), format);
+    let open_ms = opened.elapsed().as_secs_f64() * 1000.0;
     assert!(viewer.src.largest_read <= OPEN_CHUNK);
     assert!(viewer.src.bytes_read <= size + 3, "one pass");
     assert!(
@@ -217,8 +219,20 @@ fn large_document_stays_bounded(size: u64, format: Format) {
 
     let middle = (viewer.line_count() / 2) as u32;
     viewer.src.reset_counts();
+    let coloured = std::time::Instant::now();
     let tokens = viewer.tokens(middle, 50).expect("tokens");
+    let tokens_ms = coloured.elapsed().as_secs_f64() * 1000.0;
     assert_eq!(tokens.len(), 50);
+    // RC-100-11's figures, seen with `--no-capture`: the open, the index against its budget,
+    // and what 50 lines in the middle read.
+    eprintln!(
+        "RC-100-11: {} MiB {format:?}: open {open_ms:.1} ms, index {} of {} bytes, \
+         50 lines in the middle {tokens_ms:.1} ms reading {} bytes",
+        size >> 20,
+        viewer.index_bytes(),
+        INDEX_BUDGET_BYTES,
+        viewer.src.bytes_read
+    );
     assert!(
         viewer.src.bytes_read <= 1 << 20,
         "{}",
@@ -258,6 +272,45 @@ fn an_8_mib_document_stays_bounded() {
 fn a_100_mib_document_stays_bounded() {
     large_document_stays_bounded(100 << 20, Format::AsIs);
     large_document_stays_bounded(100 << 20, Format::Pretty);
+}
+
+/// The fuel `open` took for a 10 MiB file beyond what the host credits for the bytes read
+/// (RC-120-47, 2026-12-10, release build, `perf plugin-viewer json`): 476.5 million, so about
+/// 47.6 million a MiB. Fuel is counted only in the component, so a native test cannot measure
+/// it; the coordinator's `scripts/perf.sh --plugins` does.
+const MEASURED_OPEN_FUEL_PER_MIB: u64 = 47_600_000;
+
+/// The host's `MAX_FUEL` (`crates/rc-plugin-host/src/limits.rs`), which a manifest may not pass.
+const HOST_MAX_FUEL: u64 = 40_000_000_000;
+
+/// A number `manifest.toml` states as `key = <number>`.
+fn manifest_number(key: &str) -> u64 {
+    include_str!("../manifest.toml")
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix(key)?
+                .trim_start()
+                .strip_prefix('=')?
+                .trim()
+                .parse()
+                .ok()
+        })
+        .unwrap_or_else(|| panic!("manifest.toml states {key}"))
+}
+
+/// RC-120-47: `open` reads the whole file in one call, so the fuel the manifest declares carries
+/// the largest file the viewer claims (`max_size`), with a quarter to spare, at the measured
+/// rate - and stays within what the host grants. The host's default, 2e9, ended near 42 MiB.
+#[test]
+fn the_declared_fuel_opens_the_largest_file_the_viewer_claims() {
+    let fuel = manifest_number("fuel");
+    let largest_mib = manifest_number("max_size") >> 20;
+    assert!(fuel <= HOST_MAX_FUEL, "{fuel} is past the host's ceiling");
+    let carries_mib = fuel / MEASURED_OPEN_FUEL_PER_MIB;
+    assert!(
+        carries_mib >= largest_mib + largest_mib / 4,
+        "{fuel} fuel opens about {carries_mib} MiB, the viewer claims {largest_mib} MiB"
+    );
 }
 
 /// The tokens of `text`, by line, each on character boundaries of its line.

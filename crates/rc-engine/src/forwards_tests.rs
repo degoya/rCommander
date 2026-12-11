@@ -68,6 +68,25 @@ fn the_desk_keeps_one_per_forward_and_stops_by_connection() {
     assert!(desk.stop(2).is_none());
 }
 
+/// The status bar's count (RC-110-03): every running forward while `ssh.forwards_in_status_bar`
+/// is on (the default), none while it is off - the forwards run on all the same.
+#[test]
+fn the_status_bar_counts_the_running_forwards_only_while_the_setting_shows_them() {
+    let desk = ForwardDesk::default();
+    assert!(desk.shown().is_empty(), "none runs");
+    let (one, _one_stop) = running(forward(1, 7));
+    let (two, _two_stop) = running(forward(2, 8));
+    assert!(desk.insert(one));
+    assert!(desk.insert(two));
+    let ids = |forwards: Vec<Forward>| forwards.iter().map(|f| f.id).collect::<Vec<_>>();
+    assert_eq!(ids(desk.shown()), [1, 2], "shown by default");
+    desk.show(false);
+    assert!(desk.shown().is_empty(), "the setting hides them");
+    assert_eq!(desk.running().len(), 2, "they still run");
+    desk.show(true);
+    assert_eq!(ids(desk.shown()), [1, 2]);
+}
+
 #[test]
 fn every_failure_has_its_code() {
     let errors = [

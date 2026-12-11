@@ -96,7 +96,7 @@ fn make_tree(root: &Path, files: usize) -> std::io::Result<()> {
 }
 
 /// Runs `kind` on the engine's queue to its end; anything but a clean completion is an error.
-async fn run_job(engine: &Engine, kind: JobKind) -> Result<JobSnapshot, Box<dyn Error>> {
+pub(super) async fn run_job(engine: &Engine, kind: JobKind) -> Result<JobSnapshot, Box<dyn Error>> {
     let queued = engine.ops().submit(JobSpec {
         kind,
         options: JobOptions::default(),
@@ -109,7 +109,7 @@ async fn run_job(engine: &Engine, kind: JobKind) -> Result<JobSnapshot, Box<dyn 
 }
 
 /// Starts the peak resident memory over from now (`/proc/self/clear_refs`, Linux 4.0 on).
-fn reset_peak() {
+pub(super) fn reset_peak() {
     // Without it the peak counts from the start; the line says so by being higher.
     let _ = std::fs::write("/proc/self/clear_refs", "5");
 }

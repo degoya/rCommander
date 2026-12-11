@@ -98,3 +98,16 @@ fn the_own_commands_window_opens_without_a_page_or_a_tab() {
         .expect_err("no pages or tabs");
     assert!(error.to_string().contains("no pages or tabs"), "{error}");
 }
+
+/// RC-110-01: the list of server files being edited opens like the other windows, without a page
+/// or a tab.
+#[test]
+fn the_remote_edits_list_opens_without_a_page_or_a_tab() {
+    assert_eq!(
+        check(RawOpening::RemoteEdits, None, None).expect("the list"),
+        Opening::RemoteEdits
+    );
+    let error =
+        check(RawOpening::RemoteEdits, None, Some(&json!("themes"))).expect_err("no pages or tabs");
+    assert!(error.to_string().contains("no pages or tabs"), "{error}");
+}

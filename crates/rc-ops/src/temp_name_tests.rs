@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use super::{case_path, is_temp_name, pack_path, part_path, save_path, system_copy_path};
+use super::{
+    case_path, is_pack_of, is_temp_name, pack_path, part_path, save_path, system_copy_path,
+};
 
 #[test]
 fn a_part_file_sits_beside_its_target() {
@@ -105,4 +107,30 @@ fn a_save_writes_beside_its_file_under_a_temporary_name() {
         .unwrap_or_default();
     assert!(name.ends_with("-2a-save"), "{name}");
     assert!(is_temp_name(&name), "{name}");
+}
+
+/// RC-110-05: the temporary archive of any earlier job is known as the archive's own - a long
+/// name shortened as well - and nothing else is.
+#[test]
+fn a_leftover_temporary_archive_is_known_by_its_archive() {
+    let archive = Path::new("/out/site.zip");
+    for job in [1, 7, 12_345, u64::MAX] {
+        let temp = pack_path(archive, job);
+        let name = temp.file_name().unwrap_or_default();
+        assert!(is_pack_of(archive, name), "{temp:?}");
+    }
+    let long = PathBuf::from("/out").join(format!("{}.zip", "n".repeat(300)));
+    let temp = pack_path(&long, 42);
+    assert!(is_pack_of(&long, temp.file_name().unwrap_or_default()));
+    for other in [
+        ".site.zip.rcpart",
+        ".site.zip.x.rcpart",
+        ".site.zip.07.rcpart",
+        ".site.zip.7",
+        "site.zip.rcpart",
+        ".other.zip.7.rcpart",
+        ".site.zip.7.rcpart.bak",
+    ] {
+        assert!(!is_pack_of(archive, other.as_ref()), "{other}");
+    }
 }

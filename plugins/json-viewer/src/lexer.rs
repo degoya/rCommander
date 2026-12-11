@@ -9,6 +9,7 @@
 //! `tokens` can start at any line whose flag the index or the lines before it give.
 
 mod comments;
+mod runs;
 
 use crate::dialect::Dialect;
 use crate::reader::Bytes;
@@ -242,6 +243,7 @@ impl<B: Bytes> Lexer<B> {
             } else if self.is_whitespace(byte) {
                 self.bytes.bump();
                 self.column += 1;
+                self.skip_blank_run();
             } else if byte == b'/' && !self.per_line && self.dialect.comments() {
                 if !self.skip_comment(on_line)? {
                     return Ok(Some(byte));
@@ -316,6 +318,7 @@ impl<B: Bytes> Lexer<B> {
         let json5 = self.dialect.json5();
         let mut problem = None;
         loop {
+            self.take_string_run(quote);
             let Some(byte) = self.bytes.peek()? else {
                 return Ok(Kind::Invalid(Problem::UnterminatedString));
             };

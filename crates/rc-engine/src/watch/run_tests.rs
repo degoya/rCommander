@@ -5,6 +5,10 @@
 //! No test waits on the clock (RC-110-70): a reading is awaited with [`until`], and "no further
 //! reading" is checked once the loop has [`settle`]d - every signal taken, no reading due. A
 //! notice the system sends is awaited by what it does: a panel no longer quiet.
+//!
+//! The new file and the burst print what they measured as `<name>\t<value>` lines, which
+//! `scripts/perf.sh --watch` collects (`--no-capture`): `watch_new_file_ms`, and
+//! `watch_burst_files`, `watch_burst_listed_ms`, `watch_burst_readings`.
 
 use std::{
     fs,
@@ -122,7 +126,7 @@ async fn a_new_file_shows_at_once_and_cursor_and_selection_stay() {
         lists(&engine, LEFT, "c.txt")
     })
     .await;
-    eprintln!("RC-110-02: a new file was listed after {took:?}");
+    println!("watch_new_file_ms\t{:.1}", took.as_secs_f64() * 1000.0);
     let left = engine.panel(LEFT);
     assert_eq!(
         left.cursor_entry().map(|entry| entry.name.as_str()),
@@ -142,6 +146,7 @@ async fn a_new_file_shows_at_once_and_cursor_and_selection_stay() {
 async fn ten_thousand_files_in_one_burst_are_a_few_readings_then_none() {
     let (root, engine) = watching(&[]).await;
     let before = engine.watch_reads(LEFT);
+    let started = Instant::now();
     for index in 0..10_000 {
         fs::write(root.path().join(format!("f{index:05}")), b"").expect("write");
     }
@@ -149,13 +154,17 @@ async fn ten_thousand_files_in_one_burst_are_a_few_readings_then_none() {
         lists(&engine, LEFT, "f09999") && engine.panel(LEFT).entries.len() >= 10_000
     })
     .await;
+    // From the first file written until the last is listed.
+    let listed = started.elapsed();
     // What was noticed during the last reading is read once more, then all is quiet.
     settle(&engine).await;
     let settled = engine.watch_reads(LEFT);
-    eprintln!(
-        "RC-110-02: 10 000 new files took {} readings",
-        settled - before
+    println!("watch_burst_files\t10000");
+    println!(
+        "watch_burst_listed_ms\t{:.1}",
+        listed.as_secs_f64() * 1000.0
     );
+    println!("watch_burst_readings\t{}", settled - before);
     assert!(settled - before <= 8, "{} readings", settled - before);
     settle(&engine).await;
     assert_eq!(engine.watch_reads(LEFT), settled, "no change, no reading");

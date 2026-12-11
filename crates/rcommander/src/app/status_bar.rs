@@ -9,6 +9,7 @@ use iced::{
     Element,
     widget::{Space, row, text},
 };
+use rc_engine::Forward;
 
 use super::{App, Message};
 use crate::{
@@ -55,9 +56,21 @@ pub(super) fn status_bar<'a>(app: &'a App, tokens: &'static Tokens) -> Element<'
 /// (name)`; nothing while none runs or the setting hides it. Read from the engine each frame: a
 /// lock and the few running ones.
 fn forwards<'a>(app: &App, tokens: &'static Tokens) -> Element<'a, Message> {
-    let running = app.engine.status_bar_forwards();
-    if running.is_empty() {
+    let Some((shown, tip)) = forwards_text(&app.engine.status_bar_forwards()) else {
         return Space::new().into();
+    };
+    let face = label_or_glyph(shown)
+        .size(theme::STATUS_SIZE)
+        .color(tokens.text_secondary)
+        .wrapping(text::Wrapping::None);
+    fit::tip(face, tip, tokens)
+}
+
+/// The status bar's count of the `running` forwards and its tooltip, one forward after the
+/// other with its name in brackets; `None` while none runs.
+fn forwards_text(running: &[Forward]) -> Option<(String, String)> {
+    if running.is_empty() {
+        return None;
     }
     let lines: Vec<String> = running
         .iter()
@@ -66,9 +79,12 @@ fn forwards<'a>(app: &App, tokens: &'static Tokens) -> Element<'a, Message> {
             None => forward.label(),
         })
         .collect();
-    let face = label_or_glyph(t!("status.forwards", count = running.len()))
-        .size(theme::STATUS_SIZE)
-        .color(tokens.text_secondary)
-        .wrapping(text::Wrapping::None);
-    fit::tip(face, lines.join(", "), tokens)
+    Some((
+        t!("status.forwards", count = running.len()),
+        lines.join(", "),
+    ))
 }
+
+#[cfg(test)]
+#[path = "status_bar_tests.rs"]
+mod tests;

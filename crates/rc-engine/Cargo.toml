@@ -18,6 +18,9 @@ anyhow.workspace = true
 async-trait.workspace = true
 directories.workspace = true
 encoding_rs.workspace = true
+# The identities of a duplicate search's files, asked a few at once and handed on in order
+# (`search/duplicates.rs`, RC-120-45).
+futures-util.workspace = true
 hex.workspace = true
 # The dates of `clipboard.copy_names` details, in local time (RC-020-06).
 jiff.workspace = true

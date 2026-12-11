@@ -6,7 +6,7 @@ plugin_type = "viewer"
 api_version = "0.6.0"
 id = "01a1aafa-5f73-7283-b0c1-88b39b363fa9"
 name = "SQL viewer"
-version = "0.1.2"
+version = "0.1.3"
 
 [match]
 # Scripts, schema and data scripts, and the dialects' own: PostgreSQL's `psql` scripts and
@@ -32,6 +32,12 @@ description = "Shows SQL scripts (.sql, .ddl, .dml, .psql, .pgsql, .mysql) colou
 # src/lib.rs), the 1 MiB windows `open` and `text` read and write through, and one line of at
 # most 1 MiB with its text.
 [limits]
+# `open` reads the whole file in one call: measured 2026-12-11 (`perf plugin-viewer sql`, the
+# release build), a 26 MiB script opened and a 28 MiB one ran out of the default 2e9 fuel, so
+# about 77 million fuel a MiB beyond what the host credits for the bytes read. 2.6e10 carries
+# about 337 MiB at that rate: `max_size` (256 MiB) with a quarter to spare (src/lib_tests.rs
+# checks it), within the host's ceiling of 4e10.
+fuel = 26000000000
 # `open` reads the whole file once, which for a large dump on a slow remote takes a while.
 timeout_milliseconds = 60000
 

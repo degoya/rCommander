@@ -182,10 +182,12 @@ fn a_rename_onto_the_old_name_of_another_is_a_chain() {
     );
 }
 
-/// 100 000 names worked out and checked for a collision in well under a second, also in a debug
-/// build: the check is one hash set, never a comparison of every pair.
+/// 100 000 names worked out and checked for a collision in about a second, also in a debug build:
+/// the check is one hash set, never a comparison of every pair. The bound is five seconds, since a
+/// debug build on a shared CI runner (macOS Intel) takes up to 1.4 s; a comparison of every pair is
+/// five billion comparisons and far beyond it.
 #[test]
-fn a_hundred_thousand_names_take_less_than_a_second() {
+fn a_hundred_thousand_names_take_seconds_not_minutes() {
     let names: Vec<String> = (0..100_000).map(|n| format!("file{n:06}.txt")).collect();
     let sources: Vec<MaskSource<'_>> = names.iter().map(|name| there(name)).collect();
     let started = Instant::now();
@@ -193,5 +195,5 @@ fn a_hundred_thousand_names_take_less_than_a_second() {
     let elapsed = started.elapsed();
     let unique: HashSet<&Option<String>> = targets.iter().collect();
     assert_eq!(unique.len(), 100_000);
-    assert!(elapsed < Duration::from_secs(1), "took {elapsed:?}");
+    assert!(elapsed < Duration::from_secs(5), "took {elapsed:?}");
 }

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.4
+
+Opens large files: a JSON file up to the viewer's 256 MiB limit opens instead of failing because
+the plugin used up its computing budget, which before happened from about 42 MiB on. Reading a
+file to open it does less work for each byte.
+
 ## 0.3.3
 
 Speaks German, French and Spanish: its name, description and error messages follow rCommander's

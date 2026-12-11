@@ -1,9 +1,13 @@
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::SystemTime,
 };
 
-use rc_vfs::{BackendId, LinkKind, LocalFs, MemoryFs, ReadStream, Vfs, WriteMode};
+use rc_vfs::{
+    BackendId, Capabilities, Details, Entry, FileId, LinkKind, LocalFs, MemoryFs, ReadStream,
+    SetAttributes, Vfs, WriteMode, WriteStream,
+};
 use tokio::io::AsyncWriteExt as _;
 
 use super::{DuplicateQuery, DuplicateReport, Finder};
@@ -280,5 +284,158 @@ async fn past_the_limit_the_result_is_cut() {
         shown(&report, Path::new("/root")),
         [vec!["a.txt", "b.txt"]],
         "the first three files: a.txt, b.txt, big1"
+    );
+}
+
+/// The files of [`linked_tree`].
+const FILES: u64 = 80;
+
+/// A backend that tells every file an identity: the names `/root/fNN` are pairs of names of one
+/// file each (`f00` and `f01`, `f02` and `f03`, ...). Its answers come back out of order (the
+/// later the name, the sooner); it notes every file asked and, when asked, cancels the search at
+/// the first one.
+struct Linked {
+    inner: MemoryFs,
+    asked: Mutex<Vec<PathBuf>>,
+    cancel: Option<SearchCancel>,
+}
+
+/// [`FILES`] files `/root/f00` ... of the same size and contents behind [`Linked`].
+async fn linked_tree(cancel: Option<SearchCancel>) -> Arc<Linked> {
+    let inner = MemoryFs::new();
+    for number in 0..FILES {
+        write(&inner, &format!("/root/f{number:02}"), b"same").await;
+    }
+    Arc::new(Linked {
+        inner,
+        asked: Mutex::new(Vec::new()),
+        cancel,
+    })
+}
+
+/// The number in a name `fNN`.
+fn numbered(path: &Path) -> u64 {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix('f'))
+        .and_then(|digits| digits.parse().ok())
+        .expect("a name fNN")
+}
+
+#[async_trait::async_trait]
+impl Vfs for Linked {
+    fn capabilities(&self) -> Capabilities {
+        self.inner.capabilities()
+    }
+
+    async fn list(&self, dir: &Path) -> rc_vfs::Result<Vec<Entry>> {
+        self.inner.list(dir).await
+    }
+
+    async fn stat(&self, path: &Path) -> rc_vfs::Result<Entry> {
+        self.inner.stat(path).await
+    }
+
+    async fn open_read(&self, path: &Path) -> rc_vfs::Result<ReadStream> {
+        self.inner.open_read(path).await
+    }
+
+    async fn open_write(&self, path: &Path, mode: WriteMode) -> rc_vfs::Result<WriteStream> {
+        self.inner.open_write(path, mode).await
+    }
+
+    async fn mkdir(&self, path: &Path, recursive: bool) -> rc_vfs::Result<()> {
+        self.inner.mkdir(path, recursive).await
+    }
+
+    async fn rename(&self, from: &Path, to: &Path) -> rc_vfs::Result<()> {
+        self.inner.rename(from, to).await
+    }
+
+    async fn remove_file(&self, path: &Path) -> rc_vfs::Result<()> {
+        self.inner.remove_file(path).await
+    }
+
+    async fn remove_dir(&self, path: &Path, recursive: bool) -> rc_vfs::Result<()> {
+        self.inner.remove_dir(path, recursive).await
+    }
+
+    async fn set_mtime(&self, path: &Path, modified: SystemTime) -> rc_vfs::Result<()> {
+        self.inner.set_mtime(path, modified).await
+    }
+
+    async fn set_attributes(&self, path: &Path, change: SetAttributes) -> rc_vfs::Result<()> {
+        self.inner.set_attributes(path, change).await
+    }
+
+    async fn details(&self, path: &Path) -> rc_vfs::Result<Details> {
+        self.asked
+            .lock()
+            .expect("not poisoned")
+            .push(path.to_path_buf());
+        if let Some(cancel) = &self.cancel {
+            cancel.cancel();
+        }
+        let number = numbered(path);
+        for _ in number..FILES {
+            tokio::task::yield_now().await;
+        }
+        Ok(Details {
+            id: Some(FileId {
+                device: 1,
+                index: number / 2,
+            }),
+            ..Details::default()
+        })
+    }
+}
+
+#[tokio::test]
+async fn many_names_keep_their_order_and_their_identity() {
+    let linked = linked_tree(None).await;
+    let marked: Vec<String> = (0..FILES)
+        .map(|number| {
+            let name = format!("f{number:02}");
+            if number.is_multiple_of(2) {
+                name
+            } else {
+                name + "!"
+            }
+        })
+        .collect();
+    for query in [BY_SIZE, BY_CONTENT] {
+        let vfs: Arc<dyn Vfs> = linked.clone();
+        let report = find(vfs, Path::new("/root"), query).await;
+        assert_eq!(
+            shown(&report, Path::new("/root")),
+            std::slice::from_ref(&marked),
+            "walk order, the second name of each file a hard link"
+        );
+    }
+    let asked = linked.asked.lock().expect("not poisoned").len() as u64;
+    assert_eq!(asked, 2 * FILES, "each file asked once a run");
+    let plain: Arc<dyn Vfs> = Arc::new(linked.inner.clone());
+    let report = find(plain, Path::new("/root"), BY_SIZE).await;
+    let names: Vec<String> = (0..FILES).map(|number| format!("f{number:02}")).collect();
+    assert_eq!(
+        shown(&report, Path::new("/root")),
+        [names],
+        "a backend without identities: every name a file"
+    );
+}
+
+#[tokio::test]
+async fn a_stop_while_asking_identities_ends_the_run_as_cancelled() {
+    let cancel = SearchCancel::default();
+    let linked = linked_tree(Some(cancel.clone())).await;
+    let vfs: Arc<dyn Vfs> = linked.clone();
+    let walk = walk(Arc::clone(&vfs), Path::new("/root"), BY_SIZE, &cancel);
+    let report = Finder::new(vfs, BY_SIZE, cancel, None).run(walk).await;
+    assert!(report.cancelled);
+    assert!(report.groups.is_empty());
+    assert_eq!(
+        linked.asked.lock().expect("not poisoned").len(),
+        1,
+        "no file asked after the stop"
     );
 }

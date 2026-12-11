@@ -5,11 +5,12 @@
 //! a panel can be fed; past that the result says it was cut). They are grouped by size and,
 //! when asked, by name - without case where the file system ignores it. Only groups of two or
 //! more go on: their files are asked for their identity, so two names of one file (a hard link)
-//! are never taken for a copy, and - for the same contents - read: first the first 64 KiB of each
-//! ([`hash`]), then, among those still alike, the whole file; BLAKE3 both times. A file the MCP
-//! read guard keeps is never read: it is left out and counted as skipped. The groups come only
-//! after the walk, sorted by the first criterion asked for. A stop ends the run at the next file
-//! or chunk, with the groups finished before it.
+//! are never taken for a copy (asked [`IDENTITIES_AT_ONCE`] at a time and taken in walk order,
+//! RC-120-45), and - for the same contents - read: first the first 64 KiB of each ([`hash`]),
+//! then, among those still alike, the whole file; BLAKE3 both times. A file the MCP read guard
+//! keeps is never read: it is left out and counted as skipped. The groups come only after the
+//! walk, sorted by the first criterion asked for. A stop ends the run at the next file or chunk,
+//! with the groups finished before it.
 
 mod hash;
 
@@ -20,6 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use futures_util::{Stream, StreamExt as _, stream};
 use rc_vfs::{Entry, EntryKind, FileId, Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -30,6 +32,10 @@ use crate::{EngineError, MAX_FLAT_ENTRIES, read_guard::ReadGuard};
 
 /// How often a [`SearchEvent::Progress`] is reported at most while files are read.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+
+/// How many files are asked for their identity at once: one call is a system call on a thread
+/// of the blocking pool (the local backend), whose wait the others fill.
+const IDENTITIES_AT_ONCE: usize = 32;
 
 /// What makes two files duplicates: always the same size (the contents include it), and
 /// optionally the same name. A query without size and contents finds nothing and is refused.
@@ -178,12 +184,19 @@ impl Finder {
         let mut groups = Vec::new();
         if !cancelled {
             let fold = !self.vfs.capabilities().case_sensitive;
-            for alike in self.alike(found, fold) {
+            let alike = self.alike(found, fold);
+            let lengths: Vec<usize> = alike.iter().map(Vec::len).collect();
+            let identified = identities(Arc::clone(&self.vfs), self.cancel.clone(), alike);
+            let mut identified = std::pin::pin!(identified);
+            for length in lengths {
                 if self.cancel.is_cancelled() {
                     cancelled = true;
                     break;
                 }
-                let members = self.identified(alike).await;
+                let Some(members) = next_group(&mut identified, length).await else {
+                    cancelled = true;
+                    break;
+                };
                 let sets = if self.query.content {
                     match self.by_content(members).await {
                         Some(sets) => sets,
@@ -227,19 +240,6 @@ impl Finder {
         }
         alike.retain(|group| group.len() >= 2);
         alike
-    }
-
-    /// Each file with its identity, as far as the backend tells it.
-    async fn identified(&self, hits: Vec<SearchHit>) -> Vec<Member> {
-        let mut members = Vec::with_capacity(hits.len());
-        for hit in hits {
-            let id = match self.vfs.details(&hit.path.path).await {
-                Ok(details) => details.id,
-                Err(_) => None,
-            };
-            members.push(Member { hit, id });
-        }
-        members
     }
 
     /// `members` split by contents: by the digest of their head, then of the whole file where
@@ -363,6 +363,45 @@ impl Finder {
             let _ = events.send(event).await;
         }
     }
+}
+
+/// Each file of `alike`, group after group in walk order, with its identity as far as the
+/// backend tells it; [`IDENTITIES_AT_ONCE`] are asked at once, the answers handed on in order.
+/// `None` for a file not asked because the run was stopped.
+fn identities(
+    vfs: Arc<dyn Vfs>,
+    cancel: SearchCancel,
+    alike: Vec<Vec<SearchHit>>,
+) -> impl Stream<Item = Option<Member>> + Send {
+    stream::iter(alike.into_iter().flatten())
+        .map(move |hit| {
+            let vfs = Arc::clone(&vfs);
+            let cancel = cancel.clone();
+            async move {
+                if cancel.is_cancelled() {
+                    return None;
+                }
+                let id = vfs
+                    .details(&hit.path.path)
+                    .await
+                    .ok()
+                    .and_then(|details| details.id);
+                Some(Member { hit, id })
+            }
+        })
+        .buffered(IDENTITIES_AT_ONCE)
+}
+
+/// The next `length` members `identified` hands on, one group; `None` once the run was stopped.
+async fn next_group(
+    identified: &mut (impl Stream<Item = Option<Member>> + Unpin),
+    length: usize,
+) -> Option<Vec<Member>> {
+    let mut members = Vec::with_capacity(length);
+    for _ in 0..length {
+        members.push(identified.next().await.flatten()?);
+    }
+    Some(members)
 }
 
 /// The group of `members`, the other names of a file marked as hard links; `None` unless at

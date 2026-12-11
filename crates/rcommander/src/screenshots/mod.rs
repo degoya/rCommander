@@ -3,9 +3,12 @@
 //!
 //! The run never touches the person's data: its database lies in a throwaway profile under the
 //! temporary folder, its panels show a demo tree (`demo.rs`) in a folder of its own, and its
-//! connections are made-up ones without a secret. No MCP server starts, nothing connects, and
-//! nothing of the last run is restored. Each scene of the file (`scenes.rs`) switches the look,
-//! runs its steps - keys, commands, a dialog opened - waits for the window to draw, and saves
+//! connections are made-up ones without a secret. No MCP server starts, nothing connects,
+//! nothing of the last run is restored, and no thumbnail goes to the person's cache folder.
+//! Besides the shell of the scene `terminal` it starts only `git`, for the demo tree's repository:
+//! to make it, shut off from the person's configuration (`repo.rs`), and for the marks of the
+//! scene `git-status`. Each scene of the file (`scenes.rs`) switches the look, runs its steps -
+//! keys, commands, a dialog opened - waits for the window to draw, and saves
 //! `iced::window::screenshot` as `<dir>/<scene>.png` (`out.rs`); then the window closes, the
 //! demo tree and the profile go, and `<dir>/screenshots.json` says what was taken or why not -
 //! and which scenes were skipped on this machine (a scene naming `{wsl}` without WSL, RC-100-56).
@@ -17,7 +20,9 @@
 mod demo;
 mod opening;
 mod out;
+mod photos;
 mod places;
+mod repo;
 mod scenes;
 mod shooter;
 
@@ -31,7 +36,10 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use rc_db::Db;
-use rc_engine::{Command, Engine, Outcome, VfsPath, settings::DIALOG_WINDOWS_KEY};
+use rc_engine::{
+    Command, Engine, Outcome, VfsPath,
+    settings::{DIALOG_WINDOWS_KEY, GIT_STATUS_KEY, THUMBNAIL_DISK_CACHE_KEY},
+};
 use rc_vault::Vault;
 use serde_json::Value;
 
@@ -161,6 +169,15 @@ fn shoot(
     };
     let text = read_scenes(scenes)?;
     demo::write_tree(&demo.0)?;
+    // A repository that cannot be made costs one scene its marks, not the run.
+    if let Err(error) =
+        repo::Isolation::new(&profile.0).and_then(|isolation| repo::make(&demo.0, &isolation))
+    {
+        eprintln!(
+            "rcommander --screenshots: the demo repository is not made, the scene git-status \
+             shows no marks: {error:#}"
+        );
+    }
     let runtime = tokio::runtime::Runtime::new().context("no runtime starts")?;
     let shown = runtime
         .block_on(prepare(scenes, &text, &profile.0, &demo.0))
@@ -204,14 +221,23 @@ async fn prepare(file: &Path, text: &str, profile: &Path, demo: &Path) -> Result
         crate::term::set_shells(shells);
     }
     engine.attach_db(db.clone());
-    // The large dialogs over the main window, so its picture shows them in place.
+    // The large dialogs over the main window, so its picture shows them in place; and the demo's
+    // thumbnails only in memory, never in the person's cache folder (RC-100-89).
+    for key in [DIALOG_WINDOWS_KEY, THUMBNAIL_DISK_CACHE_KEY] {
+        engine
+            .dispatch(Command::SetSetting {
+                key: key.to_owned(),
+                value: Value::Bool(false),
+            })
+            .await
+            .map_err(|error| anyhow!("{key} is not set: {}", error.code()))?;
+    }
+    // The marks of the scene git-status (RC-100-97): git may run for this machine's folders, a
+    // protected choice the window makes; outside the demo's repository no git starts.
     engine
-        .dispatch(Command::SetSetting {
-            key: DIALOG_WINDOWS_KEY.to_owned(),
-            value: Value::Bool(false),
-        })
+        .set_protected_setting(GIT_STATUS_KEY, &Value::String("local".to_owned()))
         .await
-        .map_err(|error| anyhow!("{DIALOG_WINDOWS_KEY} is not set: {}", error.code()))?;
+        .map_err(|error| anyhow!("{GIT_STATUS_KEY} is not set: {}", error.code()))?;
     let vault = Vault::open(db.clone())
         .await
         .map_err(|error| anyhow!("the vault does not open: {}", error.code()))?;

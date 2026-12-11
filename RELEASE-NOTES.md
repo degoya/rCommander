@@ -12,6 +12,15 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.39.0
+
+- Opening a folder with hundreds of thousands of files no longer pauses the window while the last entries arrive.
+- Finding duplicates by size is about four times faster in large folders.
+- The JSON, SQL and CSV viewers open files up to 256 MiB; before, a large file could end with an error instead of opening.
+- Resume in the transfer queue now resumes every selected job: after Ctrl+A in a paused queue all jobs run again, one after the other, not only the first.
+- If changing an archive was interrupted, the next change to the same archive removes the temporary file left behind.
+- Clearer English throughout: error messages and setting help were rewritten, and every settings path reads "Settings, <page>".
+
 ## 0.38.0
 
 - Two optional columns beside the panels: your drives, devices, WSL and servers as a list on the left, and Quick View docked on the right, following the active panel. Show them in Settings or the View menu.

@@ -29,6 +29,24 @@
 //! The case of RC-120-27: `perf sftp-small <work folder> <files>
 //! <host> <port> <user>` copies many small files to an SFTP server and back and deletes them
 //! there (`perf_cases/sftp_small.rs`).
+//! The cases of RC-100-88, RC-100-90 and RC-080-70: `perf tree <work folder> <folders>` reads the
+//! folder tree's levels of a wide folder and of `/proc` (`perf_cases/tree.rs`), `perf column-sets
+//! <work folder> <entries>` lists and sorts a folder in a column set of 8 columns against the
+//! full view (`perf_cases/column_sets.rs`), `perf listing-flush <work folder> <entries>` times the
+//! flushes of a listing that arrives in parts (`perf_cases/listing_flush.rs`); the tree and the
+//! flushes on a current-thread runtime of their own, which `perf_cases/stall.rs` watches.
+//! The cases of wave 120-w8: `perf archive-add <work folder>` adds 1 MiB to a large zip against
+//! `cp` of it (RC-110-05, `perf_cases/archive_add.rs`); `perf archive-search <work folder>
+//! <files>` searches a large zip by name and a folder beside it (RC-100-93,
+//! `perf_cases/archive_search.rs`); `perf duplicates-usage <work folder> <files>` finds
+//! duplicates by size and analyses the disk usage of a made tree (RC-100-98,
+//! `perf_cases/duplicates_usage.rs`); `perf plugin-viewer <kind> <work folder> <cache folder>
+//! <component> <manifest> <defaults> <MiB>` opens a large file with a bundled viewer plugin
+//! (RC-100-12, `perf_cases/plugin_viewer.rs`, `scripts/perf.sh --plugins`), since wave 120-w10
+//! also the Python, SQL, Makefile and server configuration viewers (RC-100-81).
+//! The case of RC-110-65: `perf system-copy <work folder> <MiB> <files>` copies one large file
+//! and many files of 2 MiB from disk to disk, once streamed and once through the operating
+//! system's own copy (`perf_cases/system_copy.rs`, `scripts/perf.sh --copy`).
 
 use std::{
     error::Error,
@@ -45,14 +63,32 @@ use rc_vfs::VfsPath;
 
 #[path = "perf_cases/archive.rs"]
 mod archive;
+#[path = "perf_cases/archive_add.rs"]
+mod archive_add;
+#[path = "perf_cases/archive_search.rs"]
+mod archive_search;
+#[path = "perf_cases/column_sets.rs"]
+mod column_sets;
 #[path = "perf_cases/dir_sizes.rs"]
 mod dir_sizes;
+#[path = "perf_cases/duplicates_usage.rs"]
+mod duplicates_usage;
 #[path = "perf_cases/ftp_viewer.rs"]
 mod ftp_viewer;
 #[path = "perf_cases/git_folders.rs"]
 mod git_folders;
+#[path = "perf_cases/listing_flush.rs"]
+mod listing_flush;
+#[path = "perf_cases/plugin_viewer.rs"]
+mod plugin_viewer;
 #[path = "perf_cases/sftp_small.rs"]
 mod sftp_small;
+#[path = "perf_cases/stall.rs"]
+mod stall;
+#[path = "perf_cases/system_copy.rs"]
+mod system_copy;
+#[path = "perf_cases/tree.rs"]
+mod tree;
 
 const LEFT: Option<PanelId> = Some(PanelId::Left);
 
@@ -141,6 +177,72 @@ async fn main() -> Result<(), Box<dyn Error>> {
             user: text(args.next())?,
         };
         return sftp_small::run(&dir, files, &server).await;
+    }
+    if folder.as_os_str() == "tree" {
+        let dir = args
+            .next()
+            .ok_or("usage: perf tree <work folder> <folders>")?;
+        let folders = usize::try_from(number(args.next())?)?;
+        return tree::run(&dir, folders);
+    }
+    if folder.as_os_str() == "column-sets" {
+        let dir = args
+            .next()
+            .ok_or("usage: perf column-sets <work folder> <entries>")?;
+        let entries = usize::try_from(number(args.next())?)?;
+        return column_sets::run(&dir, entries).await;
+    }
+    if folder.as_os_str() == "listing-flush" {
+        let dir = args
+            .next()
+            .ok_or("usage: perf listing-flush <work folder> <entries>")?;
+        let entries = usize::try_from(number(args.next())?)?;
+        return listing_flush::run(&dir, entries);
+    }
+    if folder.as_os_str() == "archive-add" {
+        let dir = args.next().ok_or("usage: perf archive-add <work folder>")?;
+        return archive_add::run(&dir).await;
+    }
+    if folder.as_os_str() == "archive-search" {
+        let dir = args
+            .next()
+            .ok_or("usage: perf archive-search <work folder> <files>")?;
+        let files = usize::try_from(number(args.next())?)?;
+        return archive_search::run(&dir, files).await;
+    }
+    if folder.as_os_str() == "duplicates-usage" {
+        let dir = args
+            .next()
+            .ok_or("usage: perf duplicates-usage <work folder> <files>")?;
+        let files = usize::try_from(number(args.next())?)?;
+        return duplicates_usage::run(&dir, files).await;
+    }
+    if folder.as_os_str() == "system-copy" {
+        let usage = "usage: perf system-copy <work folder> <MiB> <files>";
+        let dir = args.next().ok_or(usage)?;
+        let mib = number(args.next())?;
+        let files = usize::try_from(number(args.next())?)?;
+        return system_copy::run(&dir, mib, files).await;
+    }
+    if folder.as_os_str() == "plugin-viewer" {
+        let usage = "usage: perf plugin-viewer <kind> <work folder> <cache folder> <component> \
+                     <manifest> <defaults> <MiB>";
+        let kind = args.next().ok_or(usage)?;
+        let kind = kind.to_string_lossy();
+        let paths: Vec<PathBuf> = args.by_ref().take(5).collect();
+        let [dir, cache, component, manifest, defaults] = paths.as_slice() else {
+            return Err(usage.into());
+        };
+        let setup = plugin_viewer::Setup {
+            kind: &kind,
+            dir,
+            cache,
+            component,
+            manifest,
+            defaults,
+            mib: number(args.next())?,
+        };
+        return plugin_viewer::run(&setup).await;
     }
     let database = args.next();
     let db = match &database {

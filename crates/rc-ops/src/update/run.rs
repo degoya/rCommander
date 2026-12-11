@@ -132,8 +132,9 @@ impl Runner {
             .await?;
         let (members, mut added_items): (Vec<Member>, Vec<Item>) = members.into_iter().unzip();
         let temp = crate::temp_name::pack_path(&old, self.job.id);
-        // A run that ended without cleaning up (a crash) may have left one under this job's name.
-        remove_temp(&temp).await;
+        // A run that ended without cleaning up (a crash, an earlier process whose job numbers
+        // began at 1 as well) may have left its temporary archive beside this one.
+        remove_leftovers(&old).await;
         let job = Rewrite {
             kind,
             old: old.clone(),
@@ -319,6 +320,40 @@ impl Runner {
                 Err(error) => return Err(OpsError::from_io(error, &archive.path)),
             }
         }
+    }
+}
+
+/// Removes every temporary archive an earlier update or pack of `archive` left beside it
+/// ([`crate::temp_name::is_pack_of`]), whatever its job number (RC-110-05, owner 2026-12-10: the
+/// next update of the archive cleans up, not the program's start).
+async fn remove_leftovers(archive: &Path) {
+    let Some(dir) = archive.parent().map(Path::to_path_buf) else {
+        return;
+    };
+    let target = archive.to_path_buf();
+    let listed = tokio::task::spawn_blocking(move || {
+        std::fs::read_dir(&dir).map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name())
+                .filter(|name| crate::temp_name::is_pack_of(&target, name))
+                .map(|name| dir.join(name))
+                .collect::<Vec<_>>()
+        })
+    })
+    .await
+    .log_panic("ops.archive_update_leftovers");
+    match listed {
+        Ok(Ok(leftovers)) => {
+            for leftover in leftovers {
+                remove_temp(&leftover).await;
+            }
+        }
+        Ok(Err(error)) => tracing::warn!(
+            path = %archive.display(),
+            "the folder of an archive could not be listed for leftovers: {error}"
+        ),
+        Err(_) => {}
     }
 }
 

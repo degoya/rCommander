@@ -13,9 +13,10 @@ use rc_vfs::{
 };
 use tokio::sync::{Semaphore, mpsc::Sender};
 
+use super::follow::{fits, grown, swap_in};
 use super::*;
-use crate::Outcome;
-use crate::test_support;
+use crate::sort::OFF_THREAD;
+use crate::{DirSize, EngineEvent, Outcome, PanelId, PanelState, SortKey, test_support};
 
 /// Batches of [`Trickle::BATCH`] files, the later ones sorting first; the last one also holds
 /// the folder `sub`.
@@ -39,14 +40,16 @@ struct Trickle {
     /// The listing found its receiver gone.
     stopped: Arc<AtomicBool>,
     ending: Ending,
+    /// Files per batch.
+    size: usize,
 }
 
 impl Trickle {
     const BATCH: usize = 50;
 
-    fn batch(index: usize) -> Vec<Entry> {
-        let first = (BATCHES - 1 - index) * Self::BATCH;
-        let mut batch: Vec<Entry> = (first..first + Self::BATCH)
+    fn batch(&self, index: usize) -> Vec<Entry> {
+        let first = (BATCHES - 1 - index) * self.size;
+        let mut batch: Vec<Entry> = (first..first + self.size)
             .map(|number| entry(&format!("f{number:03}"), EntryKind::File))
             .collect();
         if index == BATCHES - 1 {
@@ -83,7 +86,7 @@ impl Vfs for Trickle {
         }
     }
     async fn list(&self, _: &Path) -> rc_vfs::Result<Vec<Entry>> {
-        Ok((0..BATCHES).flat_map(Trickle::batch).collect())
+        Ok((0..BATCHES).flat_map(|index| self.batch(index)).collect())
     }
     async fn list_batches(&self, dir: &Path, batches: Sender<Vec<Entry>>) -> rc_vfs::Result<()> {
         for index in 0.. {
@@ -98,7 +101,7 @@ impl Vfs for Trickle {
                 }
             }
             let batch = if index < BATCHES {
-                Trickle::batch(index)
+                self.batch(index)
             } else if self.ending == Ending::Endless {
                 vec![entry(&format!("g{index:09}"), EntryKind::File)]
             } else {
@@ -154,6 +157,11 @@ type Setup = (Engine, Arc<Semaphore>, Arc<AtomicBool>, tempfile::TempDir);
 
 /// An engine whose connection 7 is a [`Trickle`] that goes on as `ending` says.
 async fn engine_with(ending: Ending) -> Setup {
+    engine_sized(ending, Trickle::BATCH).await
+}
+
+/// [`engine_with`], with batches of `size` files.
+async fn engine_sized(ending: Ending, size: usize) -> Setup {
     let home = tempfile::tempdir().expect("temp dir");
     let engine = test_support::headless(home.path()).await;
     let (gate, stopped) = (
@@ -164,6 +172,7 @@ async fn engine_with(ending: Ending) -> Setup {
         gate: Arc::clone(&gate),
         stopped: Arc::clone(&stopped),
         ending,
+        size,
     });
     engine.inner.remotes.open().insert(SERVER, trickle);
     (engine, gate, stopped, home)
@@ -314,33 +323,26 @@ fn names_of(entries: &[Entry]) -> Vec<&str> {
 
 /// RC-110-93: what arrived is merged in while more is to come, and the last flush hands the
 /// entries over - the listing is held once by then, not once in the panel and once here.
-#[tokio::test]
-async fn the_last_flush_hands_the_entries_over_and_keeps_no_copy() {
-    let (_sender, receiver) = mpsc::channel(1);
-    let lister: Lister = tokio::spawn(async { Ok(()) });
+#[test]
+fn the_last_flush_hands_the_entries_over_and_keeps_no_copy() {
     let (order, names) = (SortOrder::default(), Names::WINDOWS);
-    let mut arriving = Arriving {
-        run: next_run(),
-        dir: on_server("/big"),
+    let mut sorting = Sorting {
         found: vec![entry("b", EntryKind::File), entry("d", EntryKind::File)],
-        sorted_as: (order, names),
+        sorted_as: Some((order, names)),
         fresh: vec![entry("c", EntryKind::File), entry("a", EntryKind::File)],
-        receiver,
-        lister,
-        show_hidden: false,
     };
-    let shown = arriving.sorted(order, names, false);
+    let shown = sorting.sorted(order, names, false);
     assert_eq!(names_of(&shown), ["a", "b", "c", "d"]);
     assert_eq!(
-        names_of(&arriving.found),
+        names_of(&sorting.found),
         ["a", "b", "c", "d"],
         "kept to merge into"
     );
-    arriving.fresh.push(entry("e", EntryKind::File));
-    let last = arriving.sorted(order, names, true);
+    sorting.fresh.push(entry("e", EntryKind::File));
+    let last = sorting.sorted(order, names, true);
     assert_eq!(names_of(&last), ["a", "b", "c", "d", "e"]);
     assert!(
-        arriving.found.is_empty() && arriving.fresh.is_empty(),
+        sorting.found.is_empty() && sorting.fresh.is_empty(),
         "nothing held twice"
     );
 }
@@ -369,4 +371,98 @@ fn batches_are_kept_in_order_without_the_hidden_entries() {
     assert_eq!(names_of(&found), ["b", "a"]);
     keep(&mut found, vec![hidden], true, &dir);
     assert_eq!(names_of(&found), ["b", "a", ".h"]);
+}
+
+/// RC-120-44: the listing is prepared off the lock from a copy of the panel; at the swap the
+/// panel keeps the cursor, the selection and the counted folder sizes it has by then, and hands
+/// back what it showed before, to be freed off the lock.
+#[test]
+fn a_listing_prepared_off_the_lock_keeps_what_the_panel_has_at_the_swap() {
+    let mut panel = PanelState::showing(
+        on_server("/big"),
+        vec![entry("b", EntryKind::File), entry("d", EntryKind::File)],
+    );
+    panel.listing = Some(7);
+    let mut placing = Placing {
+        wanted: None,
+        placed: Some("b".to_owned()),
+    };
+    let all = ["a", "b", "c", "d"].map(|name| entry(name, EntryKind::File));
+    let mut arrived = vec![entry("sub", EntryKind::Dir)];
+    arrived.extend(all);
+    let prepared = grown(panel.clone(), arrived);
+
+    // Meanwhile the cursor moves, an entry is selected and a folder counted.
+    panel.cursor = 1;
+    panel.selection.insert("b".to_owned());
+    Arc::make_mut(&mut panel.dir_sizes).insert("sub".to_owned(), DirSize::Bytes(7));
+    assert!(fits(&panel, &prepared), "same order, same filters");
+    let before = swap_in(&mut panel, prepared, Some(7), &mut placing);
+
+    assert_eq!(names(&panel), ["sub", "a", "b", "c", "d"]);
+    assert_eq!(
+        panel.cursor_entry().map(|entry| entry.name.as_str()),
+        Some("d"),
+        "moved by someone: the cursor stays on its entry"
+    );
+    assert_eq!(placing.placed.as_deref(), Some("d"));
+    assert!(panel.selection.contains("b"), "the selection stays");
+    assert_eq!(panel.dir_sizes.get("sub"), Some(&DirSize::Bytes(7)));
+    assert_eq!(panel.listing, Some(7), "still arriving");
+    assert_eq!(names(&before), ["b", "d"], "what it showed, handed back");
+}
+
+/// RC-120-44: a listing prepared in one order no longer fits a panel sorted or filtered another
+/// way meanwhile; the flush leaves it to the next one, the last flush prepares it again.
+#[test]
+fn a_listing_prepared_before_a_sort_or_a_filter_does_not_fit() {
+    let panel = PanelState::showing(on_server("/big"), vec![entry("a", EntryKind::File)]);
+    let arrived = vec![entry("a", EntryKind::File), entry("b", EntryKind::File)];
+    let prepared = grown(panel.clone(), arrived);
+    assert!(fits(&panel, &prepared));
+
+    let mut sorted = panel.clone();
+    sorted.sort = SortOrder {
+        key: SortKey::Size,
+        descending: true,
+    };
+    assert!(!fits(&sorted, &prepared), "sorted another way");
+    let mut filtered = panel;
+    filtered.set_filter(Some("a".to_owned()));
+    assert!(!fits(&filtered, &prepared), "filtered meanwhile");
+}
+
+/// RC-120-44: a listing long enough for its flushes to run on the blocking pool arrives whole,
+/// in the panel's order, the selection kept.
+#[tokio::test]
+async fn a_listing_flushed_on_the_blocking_pool_arrives_whole_and_in_order() {
+    let (engine, gate, _, _home) = engine_sized(Ending::Complete, OFF_THREAD).await;
+    engine
+        .show_path(PanelId::Left, on_server("/big"))
+        .await
+        .expect("shown");
+    assert!(
+        engine.panel(PanelId::Left).listing.is_some(),
+        "still arriving"
+    );
+    let chosen = format!("f{:03}", (BATCHES - 1) * OFF_THREAD + 5);
+    engine
+        .toggle_selection(Some(PanelId::Left), std::slice::from_ref(&chosen))
+        .expect("selected while arriving");
+
+    gate.add_permits(BATCHES);
+    until("the listing's end", || {
+        engine.panel(PanelId::Left).listing.is_none()
+    })
+    .await;
+    let done = engine.panel(PanelId::Left);
+    assert_eq!(done.entries.len(), BATCHES * OFF_THREAD + 1);
+    assert_eq!(done.entries[0].name, "sub", "folders first");
+    let mut in_order = done.entries.to_vec();
+    sort_entries(&mut in_order, done.sort, names_for(&done.path));
+    assert!(in_order[..] == done.entries[..], "in the panel's order");
+    assert!(
+        done.selection.contains(chosen.as_str()),
+        "the selection stays"
+    );
 }

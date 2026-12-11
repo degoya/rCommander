@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.3
+
+Opens scripts up to the viewer's 256 MiB limit; before, a script of about 27 MiB or more ended
+in an out-of-fuel error.
+
 ## 0.1.2
 
 Rebuilt against plugin contract 0.6.0; no other change.

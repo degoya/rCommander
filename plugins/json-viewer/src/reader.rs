@@ -12,6 +12,12 @@ pub(crate) trait Bytes {
     fn peek_second(&mut self) -> Result<Option<u8>, Failure>;
     /// Takes the byte the last `peek` returned.
     fn bump(&mut self);
+    /// The bytes already in memory from the next one on, without reading more: empty at the
+    /// end of a window. The lexer takes a run of them at once rather than a `peek` a byte
+    /// (RC-120-47).
+    fn window(&self) -> &[u8];
+    /// Takes the next `count` bytes, at most [`Self::window`]'s length.
+    fn advance(&mut self, count: usize);
     /// The offset of the next byte.
     fn offset(&self) -> u64;
 }
@@ -195,6 +201,14 @@ impl<S: Source> Bytes for Reader<'_, S> {
         self.pos += 1;
     }
 
+    fn window(&self) -> &[u8] {
+        self.buf.get(self.pos..).unwrap_or_default()
+    }
+
+    fn advance(&mut self, count: usize) {
+        self.pos += count;
+    }
+
     fn offset(&self) -> u64 {
         self.buf_start + self.pos as u64
     }
@@ -233,6 +247,14 @@ impl Bytes for SliceBytes<'_> {
 
     fn bump(&mut self) {
         self.pos += 1;
+    }
+
+    fn window(&self) -> &[u8] {
+        self.bytes.get(self.pos..).unwrap_or_default()
+    }
+
+    fn advance(&mut self, count: usize) {
+        self.pos += count;
     }
 
     fn offset(&self) -> u64 {

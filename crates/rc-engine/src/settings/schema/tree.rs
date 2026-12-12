@@ -4,7 +4,8 @@
 //! window". None is protected: `panel.cycle_separate_tree` writes the first. Beside them the
 //! columns of RC-120-39: the drive menu's entries left of the panels and Quick View right of
 //! them, each shown at the start while its switch is on. The favorites column can also list the
-//! standard folders (`panels.favorites_places`).
+//! standard folders (`panels.favorites_places`) and group its entries in sections
+//! (`panels.favorites_sections`).
 
 use super::{Choice, SettingKind, SettingPage, SettingSpec};
 
@@ -17,6 +18,9 @@ pub const FAVORITES_COLUMN_KEY: &str = "panels.favorites_column";
 /// Whether the favorites column lists the standard folders above the drives, and the drive menu
 /// (Alt+F1, Alt+F2) too.
 pub const FAVORITES_PLACES_KEY: &str = "panels.favorites_places";
+/// Whether the favorites column groups its entries as Favorites, Devices, Connections and Shares
+/// under plain names.
+pub const FAVORITES_SECTIONS_KEY: &str = "panels.favorites_sections";
 /// Whether Quick View stands in a column right of the panels at the start, following the active
 /// panel.
 pub const PREVIEW_COLUMN_KEY: &str = "panels.preview_column";
@@ -107,6 +111,17 @@ pub(super) const FAVORITES_PLACES: SettingSpec = SettingSpec {
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.favorites_places",
     help: "setting.panels.favorites_places.help",
+    protected: false,
+    restart: false,
+};
+
+/// Off by default: the favorites column lists the drive menu's groups.
+pub(super) const FAVORITES_SECTIONS: SettingSpec = SettingSpec {
+    key: FAVORITES_SECTIONS_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.panels.favorites_sections",
+    help: "setting.panels.favorites_sections.help",
     protected: false,
     restart: false,
 };

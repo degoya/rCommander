@@ -1,7 +1,9 @@
 //! What the favorites column (`drive_bar::dock`) and the drive menu (Alt+F1, Alt+F2) list besides
-//! the drives, behind a setting that is off by default: `panels.favorites_places` adds the
-//! standard folders above the drives (`places.rs`). The column's rows are for the pointer, as the
-//! drive rows are; the drive menu has the same folders for the keyboard.
+//! the drives, each behind a setting that is off by default: `panels.favorites_places` adds the
+//! standard folders above the drives (`places.rs`); `panels.favorites_sections` groups the column
+//! as Favorites, Devices, Connections and Shares under plain names (`sections.rs`,
+//! `sections_view.rs`). The column's rows are for the pointer, as the drive rows are; the drive
+//! menu has the folders and the drives for the keyboard.
 //!
 //! The setting is read at the start and after it changed, and says what stands; the folders
 //! themselves are looked up once, off the window's thread, at the first key or click after the
@@ -15,7 +17,7 @@ use iced::Task;
 use rc_db::Db;
 use rc_engine::{
     PanelId,
-    settings::{FAVORITES_PLACES_KEY, stored_bool},
+    settings::{FAVORITES_PLACES_KEY, FAVORITES_SECTIONS_KEY, stored_bool},
 };
 use rc_vfs::BackendId;
 
@@ -30,6 +32,8 @@ use crate::app::{App, Effect, Message};
 pub struct Wanted {
     /// `panels.favorites_places`: the standard folders above the drives.
     pub places: bool,
+    /// `panels.favorites_sections`: Favorites, Devices, Connections and Shares.
+    pub sections: bool,
 }
 
 /// Where the lookup of the standard folders stands.
@@ -58,6 +62,11 @@ impl Favorites {
             _ => &[],
         }
     }
+
+    /// Whether the column is in sections.
+    pub fn sections(&self) -> bool {
+        self.wanted.sections
+    }
 }
 
 /// What the drive bar is told about the content.
@@ -73,13 +82,14 @@ pub enum FavoritesMessage {
 
 /// Whether a changed setting is one of the switches.
 pub fn concerns(key: &str) -> bool {
-    key == FAVORITES_PLACES_KEY
+    key == FAVORITES_PLACES_KEY || key == FAVORITES_SECTIONS_KEY
 }
 
 /// The stored switches; off where nothing is stored.
 pub async fn load(db: Db) -> Wanted {
     Wanted {
         places: stored_bool(&db, FAVORITES_PLACES_KEY).await,
+        sections: stored_bool(&db, FAVORITES_SECTIONS_KEY).await,
     }
 }
 

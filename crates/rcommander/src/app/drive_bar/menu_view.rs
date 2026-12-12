@@ -26,6 +26,7 @@ use super::{
     network_view,
     place::{self, Anchor},
     places::Place,
+    sections_view::sectioned,
     view::{CONNECTED, button_style, display_name, kind_symbol, line_text, small},
 };
 use crate::{
@@ -37,7 +38,7 @@ use crate::{
 const MENU_WIDTH: f32 = 360.0;
 const MENU_MAX_HEIGHT: f32 = 440.0;
 /// How far a server in a folder of the menu stands in from the folder's heading.
-const FOLDER_INDENT: f32 = 16.0;
+pub(super) const FOLDER_INDENT: f32 = 16.0;
 
 /// `base` with the open drive menu over it, a click beside the menu closing it.
 pub(super) fn menu_layer<'a>(
@@ -138,6 +139,34 @@ pub(in crate::app) fn dock<'a>(
 /// The favorites column's card for `panel`: every entry of the drive menu under the headings of
 /// its groups and folders.
 fn dock_card<'a>(app: &'a App, panel: PanelId, tokens: &'static Tokens) -> Element<'a, Message> {
+    let mut items = column_items(app, panel, tokens);
+    if items.is_empty() {
+        items.push(
+            container(small(t!("drives.menu_empty")).color(tokens.text_secondary))
+                .padding([6, 10])
+                .into(),
+        );
+    }
+    let list = scrollable(column(items).padding(popup::PADDING)).id(DOCK_SCROLL_ID);
+    container(list)
+        .padding(1)
+        .width(FAVORITES_WIDTH)
+        .height(Length::Fill)
+        .clip(true)
+        .style(move |_| theme::panel(tokens, false))
+        .into()
+}
+
+/// The rows of the favorites column for `panel`: the sections with `panels.favorites_sections`,
+/// else the drive menu's groups.
+pub(super) fn column_items<'a>(
+    app: &'a App,
+    panel: PanelId,
+    tokens: &'static Tokens,
+) -> Vec<Element<'a, Message>> {
+    if app.drive_bar.favorites.sections() {
+        return sectioned(app, panel, tokens);
+    }
     let drives = &app.drive_bar.drives;
     // The whole list without the network actions; the column draws no cursor.
     let menu = DriveMenu {
@@ -148,7 +177,7 @@ fn dock_card<'a>(app: &'a App, panel: PanelId, tokens: &'static Tokens) -> Eleme
         scope: Scope::All,
     };
     let current = app.current_drive(panel).map(|drive| drive.id.as_str());
-    let mut items: Vec<Element<'a, Message>> = lines(drives, &menu)
+    lines(drives, &menu)
         .into_iter()
         .filter_map(|line| match line {
             MenuLine::Favorites => Some(heading(t!("drives.group_favorites"), tokens)),
@@ -167,22 +196,7 @@ fn dock_card<'a>(app: &'a App, panel: PanelId, tokens: &'static Tokens) -> Eleme
             // The whole list without actions has neither actions nor "Disconnect".
             MenuLine::Actions | MenuLine::Action(..) | MenuLine::Disconnect { .. } => None,
         })
-        .collect();
-    if items.is_empty() {
-        items.push(
-            container(small(t!("drives.menu_empty")).color(tokens.text_secondary))
-                .padding([6, 10])
-                .into(),
-        );
-    }
-    let list = scrollable(column(items).padding(popup::PADDING)).id(DOCK_SCROLL_ID);
-    container(list)
-        .padding(1)
-        .width(FAVORITES_WIDTH)
-        .height(Length::Fill)
-        .clip(true)
-        .style(move |_| theme::panel(tokens, false))
-        .into()
+        .collect()
 }
 
 fn group_header<'a>(group: DriveGroup, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -195,7 +209,7 @@ fn group_header<'a>(group: DriveGroup, tokens: &'static Tokens) -> Element<'a, M
     heading(title, tokens)
 }
 
-fn heading<'a>(title: &'a str, tokens: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn heading<'a>(title: &'a str, tokens: &'static Tokens) -> Element<'a, Message> {
     container(small(title).color(tokens.text_secondary))
         .padding([4, 8])
         .into()
@@ -282,7 +296,7 @@ fn dock_row<'a>(
 }
 
 /// A row of the favorites column: `line` marked as `current`, a click sending `press`.
-fn dock_button<'a>(
+pub(super) fn dock_button<'a>(
     line: Element<'a, Message>,
     press: Message,
     current: bool,
@@ -309,7 +323,7 @@ fn dock_button<'a>(
 
 /// A standard folder's row in the favorites column: a click shows it in `panel`; the folder the
 /// panel shows is marked.
-fn place_row<'a>(
+pub(super) fn place_row<'a>(
     app: &App,
     panel: PanelId,
     place: &'a Place,
@@ -359,7 +373,7 @@ fn place_line<'a>(place: &'a Place) -> Element<'a, Message> {
 }
 
 /// What a click on `drive` in the favorites column sends: the drive shown in `panel`.
-fn dock_pick(panel: PanelId, drive: &Drive) -> Message {
+pub(super) fn dock_pick(panel: PanelId, drive: &Drive) -> Message {
     Message::Drive(DriveMessage::Pick(panel, drive.id.clone()))
 }
 

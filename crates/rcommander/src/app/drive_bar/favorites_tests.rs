@@ -19,7 +19,10 @@ fn place(name: &str) -> Place {
 
 fn favorites(places: bool, folders: Folders) -> Favorites {
     Favorites {
-        wanted: Wanted { places },
+        wanted: Wanted {
+            places,
+            ..Wanted::default()
+        },
         armed: false,
         folders,
     }
@@ -38,7 +41,10 @@ fn the_folders_are_listed_only_once_read_and_while_the_setting_is_on() {
 async fn nothing_is_looked_up_before_a_key_or_a_click() {
     let root = tempfile::tempdir().expect("temp dir");
     let mut harness = Harness::headless(root.path()).await;
-    harness.app.drive_bar.favorites.wanted = Wanted { places: true };
+    harness.app.drive_bar.favorites.wanted = Wanted {
+        places: true,
+        ..Wanted::default()
+    };
     assert!(!harness.app.places_wanted(false), "the start reads no disk");
     assert!(harness.app.places_wanted(true), "the first input starts it");
     assert!(!harness.app.places_wanted(true), "once");
@@ -58,7 +64,10 @@ async fn with_the_setting_off_nothing_is_ever_looked_up() {
 async fn the_lookup_does_not_wait_for_the_column() {
     let root = tempfile::tempdir().expect("temp dir");
     let mut harness = Harness::headless(root.path()).await;
-    harness.app.drive_bar.favorites.wanted = Wanted { places: true };
+    harness.app.drive_bar.favorites.wanted = Wanted {
+        places: true,
+        ..Wanted::default()
+    };
     assert!(!harness.app.dock_shown().favorites, "the column is hidden");
     assert!(harness.app.places_wanted(true), "the drive menu needs them");
 }
@@ -94,7 +103,10 @@ async fn a_click_on_a_folder_shows_it_in_the_panel_and_closes_the_menu() {
 async fn the_open_menu_gains_the_folders_when_they_are_read() {
     let root = tempfile::tempdir().expect("temp dir");
     let mut harness = Harness::headless(root.path()).await;
-    harness.app.drive_bar.favorites.wanted = Wanted { places: true };
+    harness.app.drive_bar.favorites.wanted = Wanted {
+        places: true,
+        ..Wanted::default()
+    };
     harness.app.drive_bar.menu = Some(crate::app::drive_bar::menu::DriveMenu::scoped(
         PanelId::Left,
         Scope::All,
@@ -112,7 +124,10 @@ async fn the_open_menu_gains_the_folders_when_they_are_read() {
 async fn the_setting_on_off_and_on_again_lists_the_folders_read_once() {
     let root = tempfile::tempdir().expect("temp dir");
     let mut harness = Harness::headless(root.path()).await;
-    let on = Wanted { places: true };
+    let on = Wanted {
+        places: true,
+        ..Wanted::default()
+    };
     let read = |harness: &mut Harness, wanted: Wanted| {
         harness
             .app
@@ -124,9 +139,23 @@ async fn the_setting_on_off_and_on_again_lists_the_folders_read_once() {
         .app
         .on_favorites(FavoritesMessage::Places(vec![place("Documents")]));
     assert_eq!(harness.app.drive_bar.favorites.places().len(), 1);
-    assert!(read(&mut harness, Wanted { places: false }));
+    assert!(read(&mut harness, Wanted::default()));
     assert!(harness.app.drive_bar.favorites.places().is_empty());
     assert!(read(&mut harness, on));
     assert_eq!(harness.app.drive_bar.favorites.places().len(), 1);
     assert!(!harness.app.places_wanted(true), "no second lookup");
+}
+
+#[test]
+fn the_sections_switch_is_its_own() {
+    let on = Favorites {
+        wanted: Wanted {
+            sections: true,
+            ..Wanted::default()
+        },
+        ..Favorites::default()
+    };
+    assert!(on.sections());
+    assert!(on.places().is_empty(), "sections do not list the folders");
+    assert!(!Favorites::default().sections());
 }

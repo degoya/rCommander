@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (Alt+F1, Alt+F2) takes them with the arrows, Enter and letters, the column's rows are for the
   pointer as its drive rows are. The folders are looked up at the first key or click, never at
   the start.
+- **Sections in the favorites column**: with the new setting `panels.favorites_sections` (off,
+  Settings, Appearance) the column lists Favorites (the standard folders, when that setting is
+  on), Devices, Connections and Shares under plain names: the volume's own name, "Computer" for
+  the root, "Home" for the home folder, and a network share under its server with its free
+  space. The rows are for the pointer, as the drive rows are; the drive menu (Alt+F1, Alt+F2)
+  keeps its groups for the keyboard.
 
 ## [0.39.0] - 2026-12-11
 

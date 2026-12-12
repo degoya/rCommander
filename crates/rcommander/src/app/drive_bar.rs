@@ -32,6 +32,8 @@ mod network_view;
 mod overflow;
 mod place;
 pub mod places;
+mod sections;
+mod sections_view;
 mod view;
 
 use std::{

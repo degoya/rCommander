@@ -82,9 +82,28 @@ impl App {
         if let Some(menu) = &mut bar.menu {
             if menu.scope == Scope::All {
                 menu.actions = menu_actions(&bar.drives, bar.network);
+                menu.set_places(bar.favorites.places().to_vec());
             }
             menu.clamp(&bar.drives);
         }
+    }
+
+    /// `panel` shows the drive `id`: the panel becomes active, then changes the drive - one job,
+    /// in this order. A server connects on the way (SFTP or FTP); what keeps it from opening is
+    /// the panel's error.
+    pub(super) fn pick_drive(&mut self, panel: PanelId, id: &str) -> Vec<Effect> {
+        if !self.drive_bar.drives.iter().any(|drive| drive.id == id) {
+            return Vec::new();
+        }
+        let mut commands = Vec::with_capacity(2);
+        if panel != self.active {
+            commands.push(Command::SwitchActivePanel { panel: Some(panel) });
+        }
+        commands.push(Command::ChangeDrive {
+            panel: Some(panel),
+            drive: id.to_owned(),
+        });
+        vec![Effect::Dispatch(panel, commands)]
     }
 
     /// The context menu of the open connection `id` from `panel`'s bar or drive menu: in the

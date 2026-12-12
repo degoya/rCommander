@@ -3,7 +3,8 @@
 //! follows a tree's cursor on the Folders page, as its "Tree: Press ENTER to open Dir in other
 //! window". None is protected: `panel.cycle_separate_tree` writes the first. Beside them the
 //! columns of RC-120-39: the drive menu's entries left of the panels and Quick View right of
-//! them, each shown at the start while its switch is on.
+//! them, each shown at the start while its switch is on. The favorites column can also list the
+//! standard folders (`panels.favorites_places`).
 
 use super::{Choice, SettingKind, SettingPage, SettingSpec};
 
@@ -13,6 +14,9 @@ pub const SEPARATE_TREE_KEY: &str = "panels.separate_tree";
 pub const TREE_WIDTH_KEY: &str = "panels.tree_width";
 /// Whether the drive menu's entries stand as a column left of the panels at the start.
 pub const FAVORITES_COLUMN_KEY: &str = "panels.favorites_column";
+/// Whether the favorites column lists the standard folders above the drives, and the drive menu
+/// (Alt+F1, Alt+F2) too.
+pub const FAVORITES_PLACES_KEY: &str = "panels.favorites_places";
 /// Whether Quick View stands in a column right of the panels at the start, following the active
 /// panel.
 pub const PREVIEW_COLUMN_KEY: &str = "panels.preview_column";
@@ -92,6 +96,17 @@ pub(super) const PREVIEW_COLUMN: SettingSpec = SettingSpec {
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.preview_column",
     help: "setting.panels.preview_column.help",
+    protected: false,
+    restart: false,
+};
+
+/// Off by default: the favorites column and the drive menu list the drives only.
+pub(super) const FAVORITES_PLACES: SettingSpec = SettingSpec {
+    key: FAVORITES_PLACES_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.panels.favorites_places",
+    help: "setting.panels.favorites_places.help",
     protected: false,
     restart: false,
 };

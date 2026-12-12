@@ -1,7 +1,10 @@
 use rc_engine::{Chord, Drive, DriveGroup, DriveKind, DriveState, PanelId, VfsPath};
 
+use std::path::PathBuf;
+
 use super::{DriveMenu, MenuAction, MenuLine, Scope, cursor_line, lines};
 use crate::app::drive_bar::actions::DriveAction;
+use crate::app::drive_bar::places::Place;
 
 fn entry(id: &str, group: DriveGroup, label: &str) -> Drive {
     Drive {
@@ -345,4 +348,122 @@ fn the_keys_work_on_the_scoped_list_only() {
     );
     overflow.clamp(&drives[..5]);
     assert_eq!(overflow.cursor, 1, "Ubuntu and web are left");
+}
+
+fn folder(name: &str) -> Place {
+    Place {
+        name: name.to_owned(),
+        path: PathBuf::from("/home/ann").join(name),
+        symbol: "x",
+    }
+}
+
+/// The full menu with the standard folders `Desktop` and `Documents` above the drives.
+fn with_places() -> DriveMenu {
+    DriveMenu::new(PanelId::Left, &drives(), None).with_places(
+        vec![folder("Desktop"), folder("Documents")],
+        &drives(),
+        None,
+    )
+}
+
+#[test]
+fn the_standard_folders_come_first_under_their_heading() {
+    let menu = with_places();
+    let all = drives();
+    let built = lines(&all, &menu);
+    assert!(matches!(built[0], MenuLine::Favorites));
+    assert!(matches!(built[1], MenuLine::Place { stop: 0, place: 0 }));
+    assert!(matches!(built[2], MenuLine::Place { stop: 1, place: 1 }));
+    assert!(matches!(built[3], MenuLine::Group(DriveGroup::Drives)));
+    assert!(matches!(built[4], MenuLine::Entry { stop: 2, .. }));
+}
+
+#[test]
+fn the_arrows_reach_the_folders_and_enter_takes_one() {
+    let mut menu = with_places();
+    assert_eq!(key(&mut menu, "ArrowDown"), MenuAction::Stay);
+    assert_eq!(
+        key(&mut menu, "Enter"),
+        MenuAction::Place(PathBuf::from("/home/ann/Documents"))
+    );
+    assert_eq!(
+        key(&mut menu, "Space"),
+        MenuAction::Place(PathBuf::from("/home/ann/Documents"))
+    );
+    key(&mut menu, "ArrowDown");
+    assert_eq!(key(&mut menu, "Enter"), MenuAction::Pick("C:".into()));
+}
+
+#[test]
+fn a_letter_moves_to_the_folder_starting_with_it() {
+    let mut menu = with_places();
+    key(&mut menu, "End");
+    assert_eq!(key(&mut menu, "d"), MenuAction::Pick("D:".into()));
+    assert_eq!(key(&mut menu, "Shift+D"), MenuAction::Pick("D:".into()));
+    // `e` is no drive letter here: it only moves on, and no entry starts with it.
+    assert_eq!(key(&mut menu, "e"), MenuAction::Stay);
+    let mut menu = DriveMenu::new(PanelId::Left, &drives(), None).with_places(
+        vec![folder("Pictures"), folder("Music")],
+        &drives(),
+        None,
+    );
+    key(&mut menu, "End");
+    assert_eq!(key(&mut menu, "m"), MenuAction::Stay);
+    assert_eq!(menu.cursor, 1, "the cursor stands on Music");
+    assert_eq!(
+        key(&mut menu, "Enter"),
+        MenuAction::Place(PathBuf::from("/home/ann/Music"))
+    );
+}
+
+#[test]
+fn a_menu_opens_on_the_panel_s_drive_below_the_folders() {
+    let menu = DriveMenu::new(PanelId::Left, &drives(), Some("D:")).with_places(
+        vec![folder("Desktop")],
+        &drives(),
+        Some("D:"),
+    );
+    assert_eq!(menu.cursor, 2);
+}
+
+#[test]
+fn a_menu_opened_on_a_drive_keeps_its_cursor_there_when_the_folders_arrive() {
+    let mut menu = DriveMenu::new(PanelId::Left, &drives(), Some("D:"));
+    assert_eq!(menu.cursor, 1);
+    menu.set_places(vec![folder("Desktop"), folder("Documents")]);
+    assert_eq!(menu.cursor, 3, "still D:");
+    menu.set_places(Vec::new());
+    assert_eq!(menu.cursor, 1);
+}
+
+#[test]
+fn the_context_menu_key_on_a_folder_does_nothing() {
+    let mut menu = with_places();
+    assert_eq!(key(&mut menu, "ContextMenu"), MenuAction::Stay);
+}
+
+#[test]
+fn only_the_full_menu_lists_the_folders() {
+    let all = drives();
+    let menu = DriveMenu::scoped(PanelId::Left, Scope::Overflow(0), &all, None).with_places(
+        vec![folder("Desktop")],
+        &all,
+        None,
+    );
+    assert!(menu.places.is_empty());
+    assert!(
+        !lines(&all, &menu)
+            .iter()
+            .any(|line| matches!(line, MenuLine::Place { .. } | MenuLine::Favorites))
+    );
+}
+
+#[test]
+fn the_cursor_line_counts_the_folders() {
+    let menu = with_places();
+    let all = drives();
+    let (at, count) = cursor_line(&all, &menu);
+    assert_eq!(at, 1, "the heading stands above the first folder");
+    assert_eq!(count, lines(&all, &menu).len());
 }

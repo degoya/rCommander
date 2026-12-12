@@ -68,7 +68,7 @@ pub use schema::thumbnails::{
 };
 pub use schema::totp::TOTP_AUTOFILL_KEY;
 pub use schema::tree::{FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY, SEPARATE_TREE_KEY};
-pub use schema::tree::{TREE_OPEN_ON_ENTER_KEY, TREE_WIDTH_KEY};
+pub use schema::tree::{FAVORITES_PLACES_KEY, TREE_OPEN_ON_ENTER_KEY, TREE_WIDTH_KEY};
 pub use schema::viewer::{
     CERT_EXPIRY_WARNING_DAYS_KEY, CERTIFICATES_KEY as VIEWER_CERTIFICATES_KEY,
 };

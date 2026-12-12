@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Standard folders in the favorites column and the drive menu**: with the new setting
+  `panels.favorites_places` (off, Settings, Appearance) both start with a Favorites heading and
+  the folders that exist among Home, Desktop, Documents, Downloads and Applications (macOS) or
+  Pictures, Music and Videos. A click shows the folder in the active panel, also from inside an
+  archive or on a server, and the folder the panel shows is marked in the column; the drive menu
+  (Alt+F1, Alt+F2) takes them with the arrows, Enter and letters, the column's rows are for the
+  pointer as its drive rows are. The folders are looked up at the first key or click, never at
+  the start.
+
 ## [0.39.0] - 2026-12-11
 
 ### Added

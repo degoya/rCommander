@@ -24,11 +24,13 @@ impl App {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        let input = matches!(message, Message::Key(_) | Message::Press);
         let effects = self.apply(message);
         let mut tasks: Vec<Task<Message>> = effects
             .into_iter()
             .map(|effect| self.perform(effect))
             .collect();
+        tasks.push(self.favorites_sync(input));
         tasks.push(self.request_icons());
         tasks.push(self.request_thumbnails());
         tasks.push(self.sync_dialog_windows());

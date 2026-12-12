@@ -23,6 +23,7 @@
 
 pub mod actions;
 mod connections;
+mod favorites;
 mod line;
 mod menu;
 mod menu_view;
@@ -30,6 +31,7 @@ pub mod network;
 mod network_view;
 mod overflow;
 mod place;
+pub mod places;
 mod view;
 
 use std::{
@@ -48,6 +50,7 @@ use rc_engine::{
 };
 use serde::{Deserialize, Serialize};
 
+pub(super) use self::favorites::concerns as favorites_concerns;
 pub(super) use self::line::concerns as line_concerns;
 pub(super) use self::menu_view::dock;
 pub(super) use self::network_view::{body as network_body, title as network_title};
@@ -56,6 +59,7 @@ pub(super) use self::view::{above_panel, above_panels, with_menu};
 pub(in crate::app) use self::view::{SMALL, button_style, small, with_tooltip};
 use self::{
     actions::{DriveAction, DriveContext, context_actions, menu_actions},
+    favorites::{Favorites, FavoritesMessage},
     line::{LineSettings, LineStep},
     menu::{DriveMenu, MenuAction, Scope},
     network::{NetworkDialog, NetworkMsg},
@@ -151,6 +155,8 @@ pub enum DriveMessage {
     Step(PanelId, LineStep),
     /// The drive line's settings, read at the start and after a change.
     Line(LineSettings),
+    /// What the favorites column and the drive menu list besides the drives.
+    Favorites(FavoritesMessage),
 }
 
 /// What the window knows of the drives.
@@ -183,6 +189,8 @@ pub struct DriveBar {
     pub network: bool,
     /// The network drive dialogs opened so far, each one's generation.
     dialogs: u64,
+    /// What the favorites column and the drive menu list besides the drives.
+    pub favorites: Favorites,
 }
 
 impl DriveBar {
@@ -209,6 +217,7 @@ impl Default for DriveBar {
             again: false,
             network: NETWORK_DRIVES,
             dialogs: 0,
+            favorites: Favorites::default(),
         }
     }
 }
@@ -283,6 +292,7 @@ impl App {
                 self.drive_bar.merge();
                 self.drive_menu_follows();
             }
+            DriveMessage::Favorites(message) => return self.on_favorites(message),
             DriveMessage::Stored => {}
         }
         Vec::new()
@@ -312,6 +322,7 @@ impl App {
                 self.drive_bar.menu = None;
                 self.pick_drive(panel, &id)
             }
+            MenuAction::Place(path) => self.pick_place(panel, &path),
             MenuAction::Run(action) => self.run_drive_action(panel, action, None),
             MenuAction::Switch(other) => self.open_drive_menu(other, Scope::All, None),
             MenuAction::Context(id) => self.open_drive_context(panel, &id),
@@ -329,9 +340,12 @@ impl App {
     fn open_drive_menu(&mut self, panel: PanelId, scope: Scope, button: Option<Id>) -> Vec<Effect> {
         let current = self.current_drive(panel).map(|drive| drive.id.clone());
         let mut menu = DriveMenu::scoped(panel, scope, &self.drive_bar.drives, current.as_deref());
+        let places = self.drive_bar.favorites.places().to_vec();
         // The network drive actions are the full menu's, as in Total Commander's.
         if menu.scope == Scope::All {
-            menu = menu.with_actions(menu_actions(&self.drive_bar.drives, self.drive_bar.network));
+            menu = menu
+                .with_actions(menu_actions(&self.drive_bar.drives, self.drive_bar.network))
+                .with_places(places, &self.drive_bar.drives, current.as_deref());
         }
         // One menu at a time: a drive's context menu still open closes (Alt+F1 over it).
         self.drive_bar.context = None;
@@ -392,24 +406,6 @@ impl App {
         };
         let (line, lines) = menu::cursor_line(&self.drive_bar.drives, menu);
         vec![scroll::keep_in_view(MENU_SCROLL_ID, line, lines)]
-    }
-
-    /// `panel` shows the drive `id`: the panel becomes active, then changes the drive - one job,
-    /// in this order. A server connects on the way (SFTP or FTP); what keeps it from opening is
-    /// the panel's error.
-    fn pick_drive(&mut self, panel: PanelId, id: &str) -> Vec<Effect> {
-        if !self.drive_bar.drives.iter().any(|drive| drive.id == id) {
-            return Vec::new();
-        }
-        let mut commands = Vec::with_capacity(2);
-        if panel != self.active {
-            commands.push(Command::SwitchActivePanel { panel: Some(panel) });
-        }
-        commands.push(Command::ChangeDrive {
-            panel: Some(panel),
-            drive: id.to_owned(),
-        });
-        vec![Effect::Dispatch(panel, commands)]
     }
 
     /// Reads the entries off the job queue; one list at a time.

@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Eject on network shares in the favorites column**: with `panels.favorites_sections` on, a
+  share in the Shares section has an eject button that runs `drives.unmap_network` without
+  force, as the drive menu's Disconnect does but without its dialog: a share in use stays, and
+  the error shows in the status line. It is drawn only where the platform maps network drives
+  (Windows and macOS).
+
 ## [0.40.0] - 2026-12-13
 
 ### Added

@@ -2,15 +2,20 @@
 //! when `panels.favorites_places` is on), Devices, Connections and Shares by server, each under a
 //! heading. The rows keep the column's look (`menu_view::dock_button`); a share shows its free
 //! space at the right, and a server's row only names the server. The rows are for the pointer, as
-//! the drive rows are; the drive menu (Alt+F1, Alt+F2) has the entries for the keyboard.
+//! the drive rows are; the drive menu (Alt+F1, Alt+F2) has the entries for the keyboard. Where
+//! the platform maps network drives, a share has an eject button at the right: the command of the
+//! drive menu's Disconnect, run without its dialog.
 
 use iced::{
     Alignment, Element, Length, Padding,
-    widget::{container, row},
+    mouse::Interaction,
+    widget::{container, mouse_area, row},
 };
 use rc_engine::{Drive, DriveKind, PanelId};
 
 use super::{
+    DriveMessage,
+    favorites::FavoritesMessage,
     menu_view::{FOLDER_INDENT, dock_button, dock_pick, heading, place_row},
     sections::{self, Host, Named, free_text},
     view::{CONNECTED, kind_symbol, line_text, small, tooltip_text, with_tooltip},
@@ -63,7 +68,7 @@ pub(super) fn sectioned<'a>(
     if !found.hosts.is_empty() {
         items.push(heading(t!("drives.section_shares"), tokens));
         for host in &found.hosts {
-            items.extend(host_rows(host, panel, current, tokens));
+            items.extend(host_rows(app, host, panel, current, tokens));
         }
     }
     items
@@ -71,6 +76,7 @@ pub(super) fn sectioned<'a>(
 
 /// A server's row, when its remote is known, and a row for each of its shares under it.
 fn host_rows<'a>(
+    app: &App,
     host: &Host<'_>,
     panel: PanelId,
     current: Option<&str>,
@@ -81,19 +87,41 @@ fn host_rows<'a>(
         let face = Face::new(kind_symbol(DriveKind::Server), host.host.clone());
         rows.push(face.row(tokens));
     }
+    rows.extend(
+        share_faces(app, host)
+            .into_iter()
+            .map(|(drive, face)| face.pick(panel, drive, current).row(tokens)),
+    );
+    rows
+}
+
+/// The faces of a server's shares, each with the drive it shows; they have the eject where the
+/// platform maps network drives (`app.drive_bar.network`).
+fn share_faces<'a>(app: &App, host: &Host<'a>) -> Vec<(&'a Drive, Face)> {
     let indent = if host.host.is_empty() {
         0.0
     } else {
         FOLDER_INDENT
     };
-    rows.extend(host.shares.iter().map(|Named { drive, name }| {
-        let mut face = Face::new(kind_symbol(drive.kind), name.clone());
-        face.indent = indent;
-        face.info = free_text(drive);
-        face.tip = line_text(drive);
-        face.pick(panel, drive, current).row(tokens)
-    }));
-    rows
+    host.shares
+        .iter()
+        .map(|Named { drive, name }| {
+            (
+                *drive,
+                share_face(drive, name, indent, app.drive_bar.network),
+            )
+        })
+        .collect()
+}
+
+/// The face of a share's row; with `network` (the platform maps network drives) it has the eject.
+fn share_face(drive: &Drive, name: &str, indent: f32, network: bool) -> Face {
+    let mut face = Face::new(kind_symbol(drive.kind), name.to_owned());
+    face.indent = indent;
+    face.info = free_text(drive);
+    face.tip = line_text(drive);
+    face.eject = network.then(|| drive.id.clone());
+    face
 }
 
 /// What a row of the sectioned column shows and does.
@@ -106,6 +134,8 @@ struct Face {
     tip: String,
     indent: f32,
     current: bool,
+    /// The drive an eject button at the right disconnects; `None` for no button.
+    eject: Option<String>,
     /// What a click sends; `None` for a row that only names a server.
     press: Option<Message>,
 }
@@ -119,6 +149,7 @@ impl Face {
             tip: String::new(),
             indent: 0.0,
             current: false,
+            eject: None,
             press: None,
         }
     }
@@ -130,7 +161,7 @@ impl Face {
         self
     }
 
-    /// The row: symbol, name and free space.
+    /// The row: symbol, name, free space and the eject button.
     fn row<'a>(self, tokens: &'static Tokens) -> Element<'a, Message> {
         // A row that only names a server is quiet: a click does nothing there.
         let colour = if self.press.is_some() {
@@ -151,6 +182,20 @@ impl Face {
         if !self.info.is_empty() {
             line = line.push(small(self.info).color(tokens.text_secondary));
         }
+        if let Some(id) = self.eject {
+            // padding 2: no theme token fits; the drive bar's own buttons pad 2 vertically
+            // focus-ring: pointer only (the drive menu has Disconnect for the keyboard)
+            let eject = mouse_area(container(fit::line("\u{23cf}")).padding(2))
+                .on_press(Message::Drive(DriveMessage::Favorites(
+                    FavoritesMessage::Eject(id),
+                )))
+                .interaction(Interaction::Pointer);
+            line = line.push(with_tooltip(
+                eject.into(),
+                t!("drives.eject").to_owned(),
+                tokens,
+            ));
+        }
         let line = line
             .spacing(6)
             .padding(Padding::from([0, 8]).left(8.0 + self.indent))
@@ -167,3 +212,7 @@ impl Face {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sections_view_tests.rs"]
+mod tests;

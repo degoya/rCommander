@@ -3,7 +3,8 @@
 //! standard folders above the drives (`places.rs`); `panels.favorites_sections` groups the column
 //! as Favorites, Devices, Connections and Shares under plain names (`sections.rs`,
 //! `sections_view.rs`). The column's rows are for the pointer, as the drive rows are; the drive
-//! menu has the folders and the drives for the keyboard.
+//! menu has the folders and the drives for the keyboard. A share there has an eject button, which
+//! runs the command of the drive menu's Disconnect without its dialog.
 //!
 //! The setting is read at the start and after it changed, and says what stands; the folders
 //! themselves are looked up once, off the window's thread, at the first key or click after the
@@ -16,7 +17,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use rc_db::Db;
 use rc_engine::{
-    PanelId,
+    Command, PanelId,
     settings::{FAVORITES_PLACES_KEY, FAVORITES_SECTIONS_KEY, stored_bool},
 };
 use rc_vfs::BackendId;
@@ -27,6 +28,7 @@ use super::{
 };
 use crate::{
     app::{App, Effect, Message},
+    i18n,
     recover::LogPanic as _,
 };
 
@@ -55,6 +57,8 @@ pub struct Favorites {
     /// A key or a click came since the start.
     armed: bool,
     folders: Folders,
+    /// The shares whose eject runs, until it answers.
+    ejecting: Vec<String>,
 }
 
 impl Favorites {
@@ -81,6 +85,14 @@ pub enum FavoritesMessage {
     Places(Vec<Place>),
     /// A click on a standard folder of the column: the panel shows it.
     Go(PanelId, PathBuf),
+    /// The eject button of a share: the network drive with this id is disconnected.
+    Eject(String),
+    /// The eject of share `id`, run for `panel`, is over; `Err` is the code of its failure.
+    Ejected {
+        id: String,
+        panel: PanelId,
+        result: Result<(), &'static str>,
+    },
 }
 
 /// Whether a changed setting is one of the switches.
@@ -93,6 +105,20 @@ pub async fn load(db: Db) -> Wanted {
     Wanted {
         places: stored_bool(&db, FAVORITES_PLACES_KEY).await,
         sections: stored_bool(&db, FAVORITES_SECTIONS_KEY).await,
+    }
+}
+
+/// The answer of the eject of share `id`, pressed while `panel` was active, as a message.
+fn ejected_as(
+    id: String,
+    panel: PanelId,
+) -> impl FnOnce(Result<(), &'static str>) -> Message + Send + 'static {
+    move |result| {
+        Message::Drive(DriveMessage::Favorites(FavoritesMessage::Ejected {
+            id,
+            panel,
+            result,
+        }))
     }
 }
 
@@ -127,9 +153,53 @@ impl App {
             FavoritesMessage::Read(wanted) => favorites.wanted = wanted,
             FavoritesMessage::Places(places) => favorites.folders = Folders::Read(places),
             FavoritesMessage::Go(panel, path) => return self.pick_place(panel, &path),
+            FavoritesMessage::Eject(id) => return self.eject_drive(id),
+            FavoritesMessage::Ejected { id, panel, result } => {
+                favorites.ejecting.retain(|ejecting| *ejecting != id);
+                if let Err(code) = result {
+                    self.pane_mut(panel).error = Some(i18n::error_text(code));
+                }
+                return Vec::new();
+            }
         }
         self.drive_menu_follows();
         Vec::new()
+    }
+
+    /// Disconnects the network drive `id` without a dialog, off the window's job queue so a
+    /// slow share stalls nothing; a failure, such as a drive in use, lands in the status line of
+    /// the active panel. A press on the same share does nothing until the eject has answered.
+    fn eject_drive(&mut self, id: String) -> Vec<Effect> {
+        let Some((command, panel)) = self.eject_pressed(&id) else {
+            return Vec::new();
+        };
+        let engine = self.engine.clone();
+        let eject = Task::perform(
+            async move {
+                engine
+                    .dispatch(command)
+                    .await
+                    .map(|_| ())
+                    .map_err(|error| error.code())
+            },
+            ejected_as(id, panel),
+        );
+        vec![Effect::Task(eject)]
+    }
+
+    /// Notes that the eject of `id` runs and returns its command and the panel active now, the
+    /// one its failure is shown in; `None` while an eject of `id` still runs.
+    fn eject_pressed(&mut self, id: &str) -> Option<(Command, PanelId)> {
+        let ejecting = &mut self.drive_bar.favorites.ejecting;
+        if ejecting.iter().any(|ejecting| ejecting == id) {
+            return None;
+        }
+        ejecting.push(id.to_owned());
+        let command = Command::UnmapNetworkDrive {
+            drive: id.to_owned(),
+            force: false,
+        };
+        Some((command, self.active))
     }
 
     /// `panel` shows the standard folder `path`, as a pick of a drive shows the drive; the open

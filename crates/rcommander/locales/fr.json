@@ -1247,6 +1247,7 @@
   "drives.group_wsl": "WSL",
   "drives.group_servers": "Serveurs",
   "drives.group_favorites": "Favoris",
+  "drives.eject": "Éjecter",
   "drives.computer": "Ordinateur",
   "drives.home": "Dossier personnel",
   "drives.section_devices": "Appareils",

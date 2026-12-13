@@ -5,8 +5,9 @@ use rmcp::{handler::server::wrapper::Parameters, model::CallToolResult};
 use serde_json::Value;
 
 use super::{
-    ColumnParams, MaskParams, ModeArg, OpenParams, SelectAction, SelectParams, SetViewParams,
-    ShowHiddenParams, ShowTreeParams, SortKeyArg, SortParams,
+    ColumnParams, FavoritesFoldParams, FavoritesMoveParams, MaskParams, ModeArg, OpenParams,
+    SectionArg, SelectAction, SelectParams, SetViewParams, ShowHiddenParams, ShowTreeParams,
+    SortKeyArg, SortParams,
 };
 use crate::test_support::{Fixture, hidden_file};
 use crate::{RcMcpServer, coverage::command_of};
@@ -220,6 +221,69 @@ async fn the_column_tools_announce_their_column_to_the_window() {
     assert_eq!(announced(), (rc_engine::DockColumn::Preview, None));
 }
 
+/// The sections' tools announce the section and what is asked to the window, which keeps the
+/// folds and the order, and answer the active panel's state.
+#[tokio::test]
+async fn the_favorites_tools_announce_their_section_to_the_window() {
+    let (_root, server, engine) = server().await;
+    let mut events = engine.subscribe();
+    let mut announced = || loop {
+        match events.try_recv().expect("an event") {
+            rc_engine::EngineEvent::FavoritesFold { section, folded } => {
+                break (section, folded, None);
+            }
+            rc_engine::EngineEvent::FavoritesMove { section, before } => {
+                break (section, None, before);
+            }
+            _ => {}
+        }
+    };
+    let answer = server
+        .view_favorites_fold(Parameters(FavoritesFoldParams {
+            section: SectionArg::Shares,
+            folded: Some(true),
+        }))
+        .await
+        .expect("answer");
+    assert!(
+        body(&answer)["panel"].is_string(),
+        "the active panel's state"
+    );
+    assert_eq!(
+        announced(),
+        (rc_engine::FavoritesSection::Shares, Some(true), None)
+    );
+    server
+        .view_favorites_move(Parameters(FavoritesMoveParams {
+            section: SectionArg::Shares,
+            before: Some(SectionArg::Devices),
+        }))
+        .await
+        .expect("answer");
+    assert_eq!(
+        announced(),
+        (
+            rc_engine::FavoritesSection::Shares,
+            None,
+            Some(rc_engine::FavoritesSection::Devices)
+        )
+    );
+}
+
+#[test]
+fn the_favorites_tools_refuse_a_section_that_is_none_and_arguments_they_do_not_take() {
+    let fold = |text: &str| serde_json::from_str::<FavoritesFoldParams>(text);
+    assert!(fold(r#"{"section":"devices"}"#).is_ok());
+    let unknown = fold(r#"{"section":"drives"}"#).expect_err("no such section");
+    assert!(unknown.to_string().contains("unknown variant"), "{unknown}");
+    assert!(fold(r#"{"section":"devices","shown":true}"#).is_err());
+    assert!(fold("{}").is_err(), "the section is required");
+    let moved = |text: &str| serde_json::from_str::<FavoritesMoveParams>(text);
+    assert!(moved(r#"{"section":"shares"}"#).is_ok());
+    assert!(moved(r#"{"section":"shares","before":"nowhere"}"#).is_err());
+    assert!(moved(r#"{"section":"shares","after":"devices"}"#).is_err());
+}
+
 /// A directory only: a file would really be handed to the system here.
 #[tokio::test]
 async fn file_open_enters_a_directory() {
@@ -258,6 +322,8 @@ fn file_open_runs_something_and_the_rest_only_reads() {
         "panel_show_tree",
         "view_favorites_column",
         "view_preview_column",
+        "view_favorites_fold",
+        "view_favorites_move",
     ] {
         assert_eq!(class(tool), CommandClass::Read, "{tool}");
     }

@@ -152,6 +152,7 @@ pub fn problems(ids: &[&str], keymap: &Keymap, rows: &[ReachRow]) -> Vec<String>
                 if !super::themes::LISTED.contains(&id)
                     && !super::workspaces::LISTED.contains(&id)
                     && !super::user_commands::LISTED.contains(&id)
+                    && !super::sections::LISTED.contains(&id)
                     && !super::TOGGLE_LISTED.contains(&id) =>
             {
                 problems.push(format!(

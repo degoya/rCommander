@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Fold and move the sections of the favorites column**: with `panels.favorites_sections` on, a
+  click on a section's heading folds or unfolds it and a press held for 0.4 seconds lifts it to
+  be dropped on another heading. The commands `view.favorites_fold` and `view.favorites_move`
+  (MCP tools `view_favorites_fold` and `view_favorites_move`, and rows in the command palette)
+  do the same, so the keyboard reaches them. The folds and the order are kept for the next
+  start; the stored folds and order are read once, after the first key or click, when the
+  sections are on and the column is shown, or when a fold/move command first needs them.
+
 ## [0.40.0] - 2026-12-13
 
 ### Added

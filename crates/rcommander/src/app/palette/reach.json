@@ -138,6 +138,8 @@
   { "command": "files.read_hex", "shown": "the Lister (F3) in its hex view" },
   { "command": "files.read_text", "shown": "the Lister (F3) in its text view" },
   { "command": "view.open", "via": "file.open_external", "how": "F3 opens the Lister when no external viewer is set" },
+  { "command": "view.favorites_fold", "listed": "a row per section of the sectioned favorites column, while it is in sections: Fold or unfold section" },
+  { "command": "view.favorites_move", "listed": "a row per section of the sectioned favorites column, while it is in sections, that moves it to the end; before another section is the heading's drag" },
   { "command": "view.toggle_favorites_column", "palette": true },
   { "command": "view.toggle_preview_column", "palette": true },
   { "command": "wsl.list_distros", "shown": "the drive bar lists the WSL distributions" },

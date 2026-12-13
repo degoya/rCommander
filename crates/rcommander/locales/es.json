@@ -3350,6 +3350,8 @@
   "keys.start_menu.manager": "Cambiar el menú Inicio",
   "palette.user_command": "Comando: {name}",
   "palette.start_item": "Inicio: {title}",
+  "palette.favorites_fold": "Plegar o desplegar sección: {name}",
+  "palette.favorites_move_end": "Mover sección al final: {name}",
   "settings.shortcuts.add_user_command": "Añadir tecla para un coma&ndo propio...",
   "settings.shortcuts.add_start_item": "Añadir tecla para una entrada del men&ú Inicio...",
   "settings.shortcuts.user_command": "Comando &propio:",

@@ -23,7 +23,9 @@ use rc_vfs::BackendId;
 
 use super::{
     DriveMessage,
+    arrangement::{Arrangement, SectionId},
     places::{self, Place},
+    reorder::{Grab, Memory},
 };
 use crate::{
     app::{App, Effect, Message},
@@ -55,6 +57,19 @@ pub struct Favorites {
     /// A key or a click came since the start.
     armed: bool,
     folders: Folders,
+    /// The folded sections and the order of the sections.
+    pub(super) arrangement: Arrangement,
+    /// Where the read of the stored arrangement stands, and the changes made meanwhile.
+    pub(super) memory: Memory,
+    pub(super) pending: Vec<super::arrangement::Change>,
+    /// A write of the arrangement is under way, and the arrangement changed during it.
+    pub(super) writing: bool,
+    pub(super) dirty: bool,
+    /// A heading held down, and the heading the pointer is over.
+    pub(super) grab: Grab,
+    pub(super) over: Option<SectionId>,
+    /// The presses so far, for telling one's hold timer from an older one's.
+    pub(super) turns: u64,
 }
 
 impl Favorites {
@@ -81,6 +96,22 @@ pub enum FavoritesMessage {
     Places(Vec<Place>),
     /// A click on a standard folder of the column: the panel shows it.
     Go(PanelId, PathBuf),
+    /// The stored folds and order of the sections; `None` when they could not be read.
+    Arranged(Option<Arrangement>),
+    /// A heading pressed: it folds on release, or lifts when held.
+    HeadPress(SectionId),
+    /// A heading held for [`HOLD`](super::reorder::HOLD); the second is the press' turn.
+    HeadHeld(SectionId, u64),
+    /// The pointer came over or left a heading.
+    HeadOver(SectionId),
+    HeadLeft(SectionId),
+    /// The button came up while a heading was held.
+    HeadReleased,
+    /// The pointer left the window, or the window lost focus, with a heading held: the move is
+    /// dropped.
+    HeadCancel,
+    /// The folds and the order were written.
+    Stored,
 }
 
 /// Whether a changed setting is one of the switches.
@@ -127,6 +158,21 @@ impl App {
             FavoritesMessage::Read(wanted) => favorites.wanted = wanted,
             FavoritesMessage::Places(places) => favorites.folders = Folders::Read(places),
             FavoritesMessage::Go(panel, path) => return self.pick_place(panel, &path),
+            FavoritesMessage::Arranged(read) => return self.on_arranged(read),
+            FavoritesMessage::HeadPress(id) => return self.head_press(id),
+            FavoritesMessage::HeadHeld(id, turn) => self.head_held(id, turn),
+            FavoritesMessage::HeadOver(id) => favorites.over = Some(id),
+            FavoritesMessage::HeadLeft(id) => {
+                if favorites.over == Some(id) {
+                    favorites.over = None;
+                }
+            }
+            FavoritesMessage::HeadReleased => return self.head_released(),
+            FavoritesMessage::HeadCancel => {
+                favorites.grab = Grab::Idle;
+                favorites.over = None;
+            }
+            FavoritesMessage::Stored => return self.on_stored(),
         }
         self.drive_menu_follows();
         Vec::new()
@@ -159,12 +205,34 @@ impl App {
 
     /// [`App::places_wanted`] as the task that reads the folders, run after every message.
     pub(in crate::app) fn favorites_sync(&mut self, input: bool) -> Task<Message> {
-        if !self.places_wanted(input) {
-            return Task::none();
+        let mut tasks = Vec::new();
+        if self.places_wanted(input) {
+            tasks.push(Task::perform(read_places(), |places| {
+                Message::Drive(DriveMessage::Favorites(FavoritesMessage::Places(places)))
+            }));
         }
-        Task::perform(read_places(), |places| {
-            Message::Drive(DriveMessage::Favorites(FavoritesMessage::Places(places)))
-        })
+        if let Some(read) = self.arrangement_wanted() {
+            tasks.push(read);
+        }
+        Task::batch(tasks)
+    }
+
+    /// The read of the stored arrangement: the stored folds and order are read once, after the
+    /// first key or click, when the sections are on and the column is shown, or when a fold or
+    /// move command first needs them.
+    pub(super) fn arrangement_wanted(&mut self) -> Option<Task<Message>> {
+        let shown = self.dock_shown().favorites;
+        let favorites = &mut self.drive_bar.favorites;
+        let due = favorites.armed
+            && shown
+            && favorites.wanted.sections
+            && favorites.memory == Memory::Unread;
+        if !due {
+            return None;
+        }
+        let db = self.db.clone()?;
+        favorites.memory = Memory::Reading;
+        Some(Self::read_task(db))
     }
 }
 

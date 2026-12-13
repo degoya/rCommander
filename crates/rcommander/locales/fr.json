@@ -3350,6 +3350,8 @@
   "keys.start_menu.manager": "Modifier le menu Démarrer",
   "palette.user_command": "Commande : {name}",
   "palette.start_item": "Démarrer : {title}",
+  "palette.favorites_fold": "Replier ou déplier la section : {name}",
+  "palette.favorites_move_end": "Déplacer la section à la fin : {name}",
   "settings.shortcuts.add_user_command": "Ajouter une touche pour une comma&nde personnelle...",
   "settings.shortcuts.add_start_item": "Ajouter une touche pour une entrée du men&u Démarrer...",
   "settings.shortcuts.user_command": "Commande &personnelle :",

@@ -167,6 +167,7 @@ fn a_listed_row_names_a_command_the_palette_lists() {
         .collect();
     let lists = [
         super::super::themes::LISTED,
+        super::super::sections::LISTED,
         super::super::workspaces::LISTED,
         super::super::user_commands::LISTED,
         super::super::TOGGLE_LISTED,

@@ -1,8 +1,9 @@
 //! The file-list tools: a panel's order, its view (full, brief, a column set, the comments),
 //! hidden entries, the selection by mask (Num+, Num-) or extension, and opening an entry as Enter
 //! does; and the columns the window shows beside the panels (RC-120-39).
+//! `view_favorites_fold` and `view_favorites_move` fold and move the sections of the favorites column.
 
-use rc_engine::{Command, ListMode, SortKey};
+use rc_engine::{Command, FavoritesSection, ListMode, SortKey};
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::Deserialize;
 
@@ -49,6 +50,31 @@ pub(crate) enum ModeArg {
     Comments,
     /// A grid of tiles: a picture's thumbnail or an icon over each name.
     Thumbnails,
+}
+
+/// A section of the favorites column.
+#[derive(Debug, Clone, Copy, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SectionArg {
+    /// The standard folders.
+    Favorites,
+    /// Disks and devices.
+    Devices,
+    /// The saved servers and open connections.
+    Connections,
+    /// The network shares, by server.
+    Shares,
+}
+
+impl From<SectionArg> for FavoritesSection {
+    fn from(section: SectionArg) -> Self {
+        match section {
+            SectionArg::Favorites => Self::Favorites,
+            SectionArg::Devices => Self::Devices,
+            SectionArg::Connections => Self::Connections,
+            SectionArg::Shares => Self::Shares,
+        }
+    }
 }
 
 /// What `panel_select` does.
@@ -122,6 +148,26 @@ pub(crate) struct ColumnParams {
     /// `true` shows the column, `false` hides it; omitted, it switches.
     #[serde(default)]
     pub shown: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FavoritesFoldParams {
+    /// `favorites`, `devices`, `connections` or `shares`.
+    pub section: SectionArg,
+    /// `true` folds the section, `false` unfolds it; omitted, it switches.
+    #[serde(default)]
+    pub folded: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FavoritesMoveParams {
+    /// `favorites`, `devices`, `connections` or `shares`.
+    pub section: SectionArg,
+    /// The section it is put before; omitted, it goes to the end.
+    #[serde(default)]
+    pub before: Option<SectionArg>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -313,6 +359,34 @@ impl RcMcpServer {
     ) -> ToolResult {
         self.run(Command::TogglePreviewColumn {
             shown: params.shown,
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Fold or unfold one section of the window's favorites column, as a click on its heading does: section is favorites, devices, connections or shares; folded true folds it, false unfolds it, omitted switches. Only while the setting panels.favorites_sections groups the column; otherwise it changes nothing. The fold is kept for the next start. Purely visual: drives_list reads the same entries. Answers the active panel's state."
+    )]
+    pub(crate) async fn view_favorites_fold(
+        &self,
+        Parameters(params): Parameters<FavoritesFoldParams>,
+    ) -> ToolResult {
+        self.run(Command::FavoritesFold {
+            section: params.section.into(),
+            folded: params.folded,
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Move one section of the window's favorites column before another, or to the end when before is omitted, as dragging its heading does: section and before are favorites, devices, connections or shares. Only while the setting panels.favorites_sections groups the column; otherwise it changes nothing. The order is kept for the next start. Purely visual: drives_list reads the same entries. Answers the active panel's state."
+    )]
+    pub(crate) async fn view_favorites_move(
+        &self,
+        Parameters(params): Parameters<FavoritesMoveParams>,
+    ) -> ToolResult {
+        self.run(Command::FavoritesMove {
+            section: params.section.into(),
+            before: params.before.map(Into::into),
         })
         .await
     }

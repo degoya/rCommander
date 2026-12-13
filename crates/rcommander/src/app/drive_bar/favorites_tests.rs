@@ -25,6 +25,7 @@ fn favorites(places: bool, folders: Folders) -> Favorites {
         },
         armed: false,
         folders,
+        ..Favorites::default()
     }
 }
 

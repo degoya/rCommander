@@ -8609,6 +8609,99 @@
       "type": "object"
     }
   },
+  "view_favorites_fold": {
+    "class": "read",
+    "input_schema": {
+      "$defs": {
+        "SectionArg": {
+          "oneOf": [
+            {
+              "const": "favorites",
+              "type": "string"
+            },
+            {
+              "const": "devices",
+              "type": "string"
+            },
+            {
+              "const": "connections",
+              "type": "string"
+            },
+            {
+              "const": "shares",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "folded": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "section": {
+          "$ref": "#/$defs/SectionArg"
+        }
+      },
+      "required": [
+        "section"
+      ],
+      "type": "object"
+    }
+  },
+  "view_favorites_move": {
+    "class": "read",
+    "input_schema": {
+      "$defs": {
+        "SectionArg": {
+          "oneOf": [
+            {
+              "const": "favorites",
+              "type": "string"
+            },
+            {
+              "const": "devices",
+              "type": "string"
+            },
+            {
+              "const": "connections",
+              "type": "string"
+            },
+            {
+              "const": "shares",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SectionArg"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "section": {
+          "$ref": "#/$defs/SectionArg"
+        }
+      },
+      "required": [
+        "section"
+      ],
+      "type": "object"
+    }
+  },
   "view_preview_column": {
     "class": "read",
     "input_schema": {

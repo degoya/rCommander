@@ -21,6 +21,16 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "Show the file under a panel's cursor in the other panel (Quick View), or stop",
     },
     CommandSpec {
+        id: "view.favorites_fold",
+        class: CommandClass::Read,
+        summary: "Fold, unfold or turn over one section of the favorites column in sections, kept for the next start",
+    },
+    CommandSpec {
+        id: "view.favorites_move",
+        class: CommandClass::Read,
+        summary: "Move one section of the favorites column in sections before another, or to the end",
+    },
+    CommandSpec {
         id: "view.open",
         class: CommandClass::Read,
         summary: "Open a file in the window's viewer (Lister): text, binary, hex or image",
@@ -59,6 +69,22 @@ macro_rules! commands {
             "panel.toggle_quick_view" => ToggleQuickView {
                 #[serde(default)]
                 panel: Option<PanelId>,
+            },
+            /// A section of the favorites column in sections folded, unfolded (`folded`; `None`
+            /// turns it over) and kept, as a click on its heading does; announced as
+            /// [`crate::EngineEvent::FavoritesFold`].
+            "view.favorites_fold" => FavoritesFold {
+                section: crate::FavoritesSection,
+                #[serde(default)]
+                folded: Option<bool>,
+            },
+            /// A section of the favorites column in sections moved before `before`, or to the end
+            /// (`None`), and kept, as a drag of its heading does; announced as
+            /// [`crate::EngineEvent::FavoritesMove`].
+            "view.favorites_move" => FavoritesMove {
+                section: crate::FavoritesSection,
+                #[serde(default)]
+                before: Option<crate::FavoritesSection>,
             },
             /// The drive menu's entries as a column left of the panels, shown or hidden for the
             /// session (`shown`; `None` turns it over); announced as

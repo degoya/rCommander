@@ -3350,6 +3350,8 @@
   "keys.start_menu.manager": "Startmenü ändern",
   "palette.user_command": "Befehl: {name}",
   "palette.start_item": "Start: {title}",
+  "palette.favorites_fold": "Abschnitt ein- oder ausklappen: {name}",
+  "palette.favorites_move_end": "Abschnitt ans Ende verschieben: {name}",
   "settings.shortcuts.add_user_command": "Taste für einen eigenen Befehl hi&nzufügen...",
   "settings.shortcuts.add_start_item": "Taste für einen Startmenü-Eintrag h&inzufügen...",
   "settings.shortcuts.user_command": "&Eigener Befehl:",

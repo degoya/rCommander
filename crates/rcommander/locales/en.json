@@ -3350,6 +3350,8 @@
   "keys.start_menu.manager": "Change Start menu",
   "palette.user_command": "Command: {name}",
   "palette.start_item": "Start: {title}",
+  "palette.favorites_fold": "Fold or unfold section: {name}",
+  "palette.favorites_move_end": "Move section to the end: {name}",
   "settings.shortcuts.add_user_command": "Add key for a user comma&nd...",
   "settings.shortcuts.add_start_item": "Add key for a Start men&u entry...",
   "settings.shortcuts.user_command": "&User command:",

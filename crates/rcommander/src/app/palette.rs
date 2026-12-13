@@ -15,11 +15,13 @@
 //! workspaces, one each (RC-100-68, `workspaces.rs`), and the own commands and the Start menu's
 //! entries, one each (RC-100-86, `user_commands.rs`). "Change the master password" is a row
 //! while one is set (RC-080-68).
+//! The column's sections have a row that folds each and one that moves it (`sections.rs`).
 
 mod column_sets;
 pub mod lists;
 pub mod menu_bar;
 pub mod reach;
+mod sections;
 pub mod themes;
 pub mod user_commands;
 mod view;
@@ -337,6 +339,7 @@ impl App {
         let mut entries = entries(&self.keymap, &reach::standard(), self.drive_bar.network);
         themes::add_rows(&mut entries, &themes::known());
         workspaces::add_rows(&mut entries, &workspaces::rows());
+        sections::add_rows(&mut entries, self.drive_bar.favorites.sections());
         let shown = self.pane(self.active).state.mode;
         column_sets::add_rows(&mut entries, self.resize.sets(), shown);
         let (commands, items) = (

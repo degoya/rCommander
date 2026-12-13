@@ -374,6 +374,14 @@ pub(super) fn one_of_each() -> Vec<Command> {
         // The columns beside the panels (RC-120-39).
         Command::ToggleFavoritesColumn { shown: Some(true) },
         Command::TogglePreviewColumn { shown: None },
+        Command::FavoritesFold {
+            section: crate::FavoritesSection::Shares,
+            folded: None,
+        },
+        Command::FavoritesMove {
+            section: crate::FavoritesSection::Shares,
+            before: Some(crate::FavoritesSection::Devices),
+        },
     ]
     .into_iter()
     .chain(super::samples_more::more())

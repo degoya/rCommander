@@ -3,12 +3,14 @@
 //! [`Engine::open_for_view`] and the GUI-free model in [`crate::viewer`]. The columns beside the
 //! panels (`view.toggle_favorites_column`, `view.toggle_preview_column`, RC-120-39) are announced
 //! the same way: which show is the window's state.
+//! So are the folds and the order of the favorites column's sections (`view.favorites_fold`,
+//! `view.favorites_move`).
 
 use rc_vfs::{VfsError, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DockColumn, Engine, EngineError, EngineEvent, Outcome, PanelId,
+    DockColumn, Engine, EngineError, EngineEvent, FavoritesSection, Outcome, PanelId,
     settings::STEP_THROUGH_SELECTION_KEY, viewer::FileWindow,
 };
 
@@ -107,6 +109,30 @@ impl Engine {
     /// answer is the active panel's.
     pub(crate) fn toggle_dock_column(&self, column: DockColumn, shown: Option<bool>) -> Outcome {
         self.publish(EngineEvent::DockColumn { column, shown });
+        Outcome::Panel(self.snapshot(None))
+    }
+
+    /// `view.favorites_fold`: announces that a section of the sectioned favorites column is to be
+    /// folded (`Some(true)`), unfolded (`Some(false)`) or turned over (`None`); which sections
+    /// show, and whether they are folded, is the window's state, so the answer is the active
+    /// panel's.
+    pub(crate) fn fold_favorites_section(
+        &self,
+        section: FavoritesSection,
+        folded: Option<bool>,
+    ) -> Outcome {
+        self.publish(EngineEvent::FavoritesFold { section, folded });
+        Outcome::Panel(self.snapshot(None))
+    }
+
+    /// `view.favorites_move`: announces that a section is to stand before `before`, or last
+    /// (`None`), as for [`Engine::fold_favorites_section`].
+    pub(crate) fn move_favorites_section(
+        &self,
+        section: FavoritesSection,
+        before: Option<FavoritesSection>,
+    ) -> Outcome {
+        self.publish(EngineEvent::FavoritesMove { section, before });
         Outcome::Panel(self.snapshot(None))
     }
 

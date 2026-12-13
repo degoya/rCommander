@@ -240,6 +240,9 @@ fn one_of_each_own() -> Vec<EngineError> {
         EngineError::ThemeInvalid {
             reason: "a theme needs a name".into(),
         },
+        EngineError::LocationInvalid {
+            reason: "another host",
+        },
     ];
     for sample in &samples {
         match sample {
@@ -350,6 +353,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::ThemeInUse { .. }
             | EngineError::ThemeNameTaken { .. }
             | EngineError::ThemeInvalid { .. } => {}
+            EngineError::LocationInvalid { .. } => {}
             EngineError::Import(ImportError::TcIniPathRefused { .. })
             | EngineError::Import(ImportError::TcIniUnreadable { .. })
             | EngineError::Import(ImportError::TcIniTooLarge { .. })

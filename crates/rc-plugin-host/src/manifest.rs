@@ -18,6 +18,7 @@ use crate::PluginLimits;
 mod complete;
 mod grants;
 mod names;
+mod packer;
 mod sections;
 mod settings;
 mod validate;
@@ -29,8 +30,8 @@ pub use grants::{
 };
 pub use names::{NAMES_MIN_APP_VERSION, name_matches};
 pub use sections::{
-    Capabilities, KNOWN_CAPABILITIES, MagicManifest, MatchRank, MatchSection, PluginMetadata,
-    PluginType, SecretsSection, SettingKind, SettingManifest, ViewerSection,
+    Capabilities, KNOWN_CAPABILITIES, MagicManifest, MatchRank, MatchSection, PackerSection,
+    PluginMetadata, PluginType, SecretsSection, SettingKind, SettingManifest, ViewerSection,
 };
 pub(crate) use settings::resolve_settings;
 pub use settings::{MAX_SETTING_LINE_CHARS, MAX_SETTING_TEXT_CHARS};
@@ -43,13 +44,15 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// before it. A viewer's interfaces are the same in each, 0.1.0 without `settings` (RC-100-14);
 /// 0.3.0 adds `http` and the secrets world (RC-100-33), 0.4.0 the inventory world (RC-100-39),
 /// 0.5.0 `checkout` and `checkin` to the secrets world (RC-100-38), 0.6.0 the compare world
-/// (RC-100-41) - a 0.3.0 viewer or secret source runs unchanged.
+/// (RC-100-41), 0.7.0 the packer world (RC-120-40) - a 0.3.0 viewer or secret source runs
+/// unchanged.
 pub const SUPPORTED_API_VERSIONS: &[&str] = &[
     "0.1.0",
     "0.2.0",
     "0.3.0",
     "0.4.0",
     "0.5.0",
+    "0.6.0",
     rc_plugin_api::API_VERSION,
 ];
 
@@ -109,6 +112,9 @@ pub struct PluginManifest {
     /// Only for `plugin_type = "secrets"` (contract 0.5.0; RC-100-38).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secrets: Option<SecretsSection>,
+    /// Required for `plugin_type = "packer"` (contract 0.7.0; RC-120-40).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packer: Option<PackerSection>,
     #[serde(default)]
     pub capabilities: Capabilities,
     pub metadata: PluginMetadata,

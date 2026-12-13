@@ -43,8 +43,8 @@ impl From<PanelArg> for PanelId {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ListDirParams {
-    /// The directory: absolute, or relative to the panel's directory (`..` goes up). Omitted:
-    /// the panel's own directory.
+    /// The directory: absolute, relative to the panel's directory (`..` goes up), or
+    /// file:///<absolute path> on this machine. Omitted: the panel's own directory.
     #[serde(default)]
     pub path: Option<String>,
     /// The panel a relative path starts from; the active one when omitted.
@@ -70,7 +70,8 @@ pub(crate) struct PanelParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NavigateParams {
-    /// The directory to show: absolute, or relative to the panel's directory (`..` goes up).
+    /// The directory to show: absolute, relative to the panel's directory (`..` goes up), or
+    /// file:///<absolute path> on this machine, also from inside an archive or a server's panel.
     pub path: String,
     /// `left` or `right`; the active panel when omitted.
     #[serde(default)]

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.6
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.1.5
 
 Opens files up to the viewer's 256 MiB limit; before, a file of about 220 MiB or more ended in

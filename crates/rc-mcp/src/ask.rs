@@ -123,7 +123,7 @@ pub(crate) async fn ask(
         let run = frozen
             .as_ref()
             .map_or(arguments, |frozen| Some(&frozen.arguments));
-        let mut arguments_shown = shown(asked, engine);
+        let mut arguments_shown = shown(tool, asked, engine);
         arguments_shown.extend(remote_ask::shown(remote, tool, run, engine));
         let ask = McpAsk {
             tool: tool.to_owned(),
@@ -317,9 +317,9 @@ async fn headless(
     let (subject, mut named) = match &frozen {
         Some(frozen) => (
             subject_of(Some(&frozen.arguments)),
-            shown(Some(&shown_without_a_window(frozen)), engine),
+            shown(tool, Some(&shown_without_a_window(frozen)), engine),
         ),
-        None => (subject_of(arguments), shown(arguments, engine)),
+        None => (subject_of(arguments), shown(tool, arguments, engine)),
     };
     let run = frozen
         .as_ref()
@@ -370,7 +370,7 @@ fn takes_the_cursor(tool: &str, arguments: Option<&Map<String, Value>>) -> bool 
 /// carries the value, not as the mask shortens it (RC-080-34). `None` for any other call.
 fn too_long_to_show(tool: &str, arguments: Option<&Map<String, Value>>) -> Option<CallToolResult> {
     let too_long = |text: &str| text.chars().count() > MAX_VALUE_CHARS;
-    let (name, _) = as_text(arguments, None)
+    let (name, _) = as_text(tool, arguments, None)
         .into_iter()
         .find(|(name, value)| too_long(name) || too_long(value))?;
     Some(error_result(
@@ -383,9 +383,14 @@ fn too_long_to_show(tool: &str, arguments: Option<&Map<String, Value>>) -> Optio
     ))
 }
 
-/// The arguments as the person reads them: masked like an answer, the code left out, clipped.
-pub(crate) fn shown(arguments: Option<&Map<String, Value>>, engine: &Engine) -> Vec<McpArgument> {
-    masked(arguments, engine)
+/// The arguments of `tool` as the person reads them: masked like an answer, the code left out,
+/// clipped.
+pub(crate) fn shown(
+    tool: &str,
+    arguments: Option<&Map<String, Value>>,
+    engine: &Engine,
+) -> Vec<McpArgument> {
+    as_text(tool, arguments, Some(engine))
         .into_iter()
         .take(MAX_ARGUMENTS)
         .map(|(name, value)| McpArgument {
@@ -409,8 +414,8 @@ fn refuse_masked(
     if !matches!(class, CommandClass::Exec | CommandClass::Destructive) {
         return None;
     }
-    let masked = masked(arguments, engine);
-    let (name, _) = as_text(arguments, None)
+    let masked = as_text(tool, arguments, Some(engine));
+    let (name, _) = as_text(tool, arguments, None)
         .into_iter()
         .find(|argument| !masked.contains(argument))?;
     Some(error_result(
@@ -424,15 +429,11 @@ fn refuse_masked(
     ))
 }
 
-/// Every argument but the code as text, masked like an answer, not yet clipped; a value that
-/// is no string is its JSON.
-fn masked(arguments: Option<&Map<String, Value>>, engine: &Engine) -> Vec<(String, String)> {
-    as_text(arguments, Some(engine))
-}
-
 /// Every argument but the code as text, not yet clipped, masked when an `engine` is given; a
-/// value that is no string is its JSON.
+/// value that is no string is its JSON, a `file://` location the place `tool` reads there
+/// (`written::as_read`, RC-120-51).
 fn as_text(
+    tool: &str,
     arguments: Option<&Map<String, Value>>,
     engine: Option<&Engine>,
 ) -> Vec<(String, String)> {
@@ -442,6 +443,7 @@ fn as_text(
     let mut value = Value::Object(arguments.clone());
     if let Some(map) = value.as_object_mut() {
         map.remove("confirmation");
+        crate::written::as_read(tool, map);
     }
     if let Some(engine) = engine {
         let scrubber = engine.secret_scrubber();

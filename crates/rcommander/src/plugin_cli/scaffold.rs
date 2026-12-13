@@ -26,6 +26,8 @@ pub enum PluginKind {
     Inventory,
     /// Two files compared by structure beside the line diff (contract 0.6.0).
     Compare,
+    /// An archive format opened like a folder and, by its manifest, written (contract 0.7.0).
+    Packer,
 }
 
 impl PluginKind {
@@ -36,6 +38,7 @@ impl PluginKind {
             Self::Secrets => SECRETS,
             Self::Inventory => INVENTORY,
             Self::Compare => COMPARE,
+            Self::Packer => PACKER,
         }
     }
 }
@@ -217,6 +220,50 @@ pub(super) const COMPARE: &[(&str, &str)] = &[
     (
         "wit/rcommander.wit",
         include_str!("../../../../sdk/templates/compare/wit/rcommander.wit"),
+    ),
+];
+
+/// `sdk/templates/packer`, file by file (RC-120-40).
+pub(super) const PACKER: &[(&str, &str)] = &[
+    (
+        "CHANGES.md",
+        include_str!("../../../../sdk/templates/packer/CHANGES.md"),
+    ),
+    (
+        "Cargo.toml",
+        include_str!("../../../../sdk/templates/packer/Cargo.toml"),
+    ),
+    (
+        "README.md",
+        include_str!("../../../../sdk/templates/packer/README.md"),
+    ),
+    (
+        "locales/en.json",
+        include_str!("../../../../sdk/templates/packer/locales/en.json"),
+    ),
+    (
+        "manifest.toml",
+        include_str!("../../../../sdk/templates/packer/manifest.toml"),
+    ),
+    (
+        "src/guest.rs",
+        include_str!("../../../../sdk/templates/packer/src/guest.rs"),
+    ),
+    (
+        "src/lib.rs",
+        include_str!("../../../../sdk/templates/packer/src/lib.rs"),
+    ),
+    (
+        "src/lib_tests.rs",
+        include_str!("../../../../sdk/templates/packer/src/lib_tests.rs"),
+    ),
+    (
+        "src/types.rs",
+        include_str!("../../../../sdk/templates/packer/src/types.rs"),
+    ),
+    (
+        "wit/rcommander.wit",
+        include_str!("../../../../sdk/templates/packer/wit/rcommander.wit"),
     ),
 ];
 

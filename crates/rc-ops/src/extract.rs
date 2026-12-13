@@ -40,7 +40,7 @@ use std::{
 
 use rc_vfs::{
     ARCHIVE_SESSION_HOLD, ArchiveFormat, ArchiveFs, ArchivePassword, BackendId, Entry, EntryKind,
-    Vfs, VfsError, VfsPath, detect_format_within,
+    Vfs, VfsError, VfsPath, detect_format_with,
 };
 use serde::{Deserialize, Serialize};
 
@@ -236,7 +236,8 @@ impl Runner {
         settings: &ExtractSettings,
         mask: &Mask,
     ) -> Result<Plan, Step> {
-        let format = detect_format_within(outer, &archive.path, self.archive.limits)
+        // Built-in formats first, then the installed packer plugins' (RC-120-40).
+        let format = detect_format_with(outer, &archive.path, &self.archive)
             .await?
             .ok_or_else(|| OpsError::NotAnArchive {
                 path: archive.path.clone(),

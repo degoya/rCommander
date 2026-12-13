@@ -1,7 +1,11 @@
 //! Loading one tile, off the UI thread: from the disk cache, else from the file - read whole
 //! through the engine's `Vfs` (a server's only up to [`REMOTE_MAX_BYTES`]) and decoded on a
-//! blocking thread - or from Explorer. At most [`AT_ONCE`] tiles load at a time, and a tile no
-//! longer on screen when its turn comes is skipped: the newest screen counts.
+//! blocking thread - or from Explorer. The tiles load a few at a time, by the machine's cores
+//! and within bounds on the files and the decoders' memory they hold together (`gate.rs`), and
+//! a tile no longer on screen when its turn comes is skipped: the newest screen counts, and its
+//! tiles go before those of the line below (`wanted.rs`). A new tile goes to the window before
+//! it goes to the disk cache: the write runs behind it and keeps the load's turn until it is
+//! done, so the writes and the loads together stay within the gate's turns (RC-120-48).
 //!
 //! Explorer's handler is another program's code and may never answer: its call has
 //! [`EXPLORER_LIMIT`], after which the tile shows its icon and the turn is free again. The
@@ -9,9 +13,8 @@
 //! past them Explorer is not asked until one came back (RC-110-29).
 
 use std::{
-    collections::HashSet,
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicU32, AtomicUsize, Ordering},
     },
     time::Duration,
@@ -19,27 +22,28 @@ use std::{
 
 use iced::widget::image::Handle;
 use rc_engine::Engine;
-use tokio::sync::Semaphore;
+use tokio::sync::OwnedSemaphorePermit;
 
 use super::{
     decode::{self, Tile},
     disk::DiskCache,
     explorer,
+    gate::FOREIGN_AT_ONCE,
     key::{REMOTE_MAX_BYTES, Source, ThumbKey},
+    stages::{self, Stage},
+    wanted,
 };
-use crate::{
-    app::viewer::picture,
-    recover::{LockOrRecover as _, LogPanic as _},
+pub use super::{
+    gate::Gate,
+    wanted::{Rank, Wanted},
 };
-
-/// How many tiles load at once.
-pub const AT_ONCE: usize = 2;
+use crate::{app::viewer::picture, recover::LogPanic as _};
 
 /// How long Explorer's handler may take for one tile.
 const EXPLORER_LIMIT: Duration = Duration::from_secs(10);
 /// Explorer calls running at once, those past their time included: the loading ones and four
 /// that hang.
-const EXPLORER_CALLS: usize = AT_ONCE + 4;
+const EXPLORER_CALLS: usize = FOREIGN_AT_ONCE + 4;
 /// The Explorer calls that have not come back.
 static EXPLORER_RUNNING: AtomicUsize = AtomicUsize::new(0);
 /// The tiles written to disk in this run, for the trim every [`DiskCache::TRIM_EVERY`] of them.
@@ -56,21 +60,6 @@ pub enum Loaded {
     Skipped,
 }
 
-/// The tiles on screen now, which the loads look at when their turn comes.
-#[derive(Debug, Clone, Default)]
-pub struct Wanted(Arc<Mutex<HashSet<ThumbKey>>>);
-
-impl Wanted {
-    /// `keys` are the tiles on screen now.
-    pub fn set(&self, keys: HashSet<ThumbKey>) {
-        *self.0.lock_or_recover("thumbnails.wanted") = keys;
-    }
-
-    pub fn has(&self, key: &ThumbKey) -> bool {
-        self.0.lock_or_recover("thumbnails.wanted").contains(key)
-    }
-}
-
 /// One tile to load and what it needs.
 pub struct Job {
     pub key: ThumbKey,
@@ -81,19 +70,15 @@ pub struct Job {
     /// The bytes the disk cache may hold (`thumbnails.cache_mb`).
     pub disk_limit: u64,
     pub wanted: Wanted,
-    pub gate: Arc<Semaphore>,
+    pub gate: Arc<Gate>,
 }
 
 /// The tile of `job`, in its turn.
 pub async fn load(job: Job) -> Loaded {
-    let gate = Arc::clone(&job.gate);
-    let Ok(_turn) = gate.acquire().await else {
+    let Some(turn) = wanted::turn(&job.wanted, &job.key, job.gate.turns()).await else {
         return Loaded::Skipped;
     };
-    if !job.wanted.has(&job.key) {
-        return Loaded::Skipped;
-    }
-    match tile(job).await {
+    match tile(job, turn).await {
         Some(tile) => {
             let bytes = tile.rgba.len();
             Loaded::Tile(Handle::from_rgba(tile.width, tile.height, tile.rgba), bytes)
@@ -102,29 +87,30 @@ pub async fn load(job: Job) -> Loaded {
     }
 }
 
-async fn tile(job: Job) -> Option<Tile> {
+/// The tile of `job`, whose `turn` this is: it ends with the tile, or with the tile's write to
+/// the disk cache.
+async fn tile(job: Job, turn: OwnedSemaphorePermit) -> Option<Tile> {
     let Job {
         key,
         source,
         disk,
         disk_limit,
         engine,
+        gate,
         ..
     } = job;
     let disk = disk_for(disk, &key);
     if let Some(disk) = disk.clone() {
         let key = key.clone();
-        if let Some(tile) = blocking(move || disk.read(&key)).await {
+        let read = move || stages::timed(Stage::DiskRead, || disk.read(&key));
+        if let Some(tile) = blocking(read).await {
             return Some(tile);
         }
     }
     let made = match source {
-        Source::Picture => {
-            let bytes = read_whole(&engine, &key).await?;
-            let side = key.tile;
-            blocking(move || decode::picture(&bytes, side)).await
-        }
+        Source::Picture => picture_tile(&engine, &key, &gate).await,
         Source::Explorer if key.local() => {
+            let _handler = gate.foreign().await?;
             let (path, side) = (key.path.path.clone(), key.tile);
             let call = move || explorer::thumbnail(&path, side);
             within(EXPLORER_LIMIT, &EXPLORER_RUNNING, EXPLORER_CALLS, call).await
@@ -132,19 +118,26 @@ async fn tile(job: Job) -> Option<Tile> {
         Source::Explorer => None,
     }?;
     if let Some(disk) = disk {
-        let (kept, key) = (made.clone(), key);
-        // A tile not kept is made again next time; nothing else is lost.
-        let _ = blocking(move || {
-            disk.write(&key, &kept)
+        keep(disk, key, made.clone(), disk_limit, turn);
+    }
+    Some(made)
+}
+
+/// Keeps `tile` in the disk cache without the load waiting for it: the tile is on its way to the
+/// window meanwhile. The write holds the load's `turn` until it is done, so no more of them run
+/// than loads may. A tile not kept is made again next time; nothing else is lost.
+fn keep(disk: DiskCache, key: ThumbKey, tile: Tile, limit: u64, turn: OwnedSemaphorePermit) {
+    tokio::spawn(blocking(move || {
+        let _turn = turn;
+        stages::timed(Stage::DiskWrite, || {
+            disk.write(&key, &tile)
                 .inspect_err(|error| tracing::debug!(%error, "a thumbnail was not kept"))
                 .ok()?;
             // The cache grows while the program runs: it is trimmed as it does, not only at the
             // next start.
-            disk.written(&DISK_WRITES, disk_limit)
+            disk.written(&DISK_WRITES, limit)
         })
-        .await;
-    }
-    Some(made)
+    }));
 }
 
 /// The disk cache for the tile of `key`: only a local file's tile is kept there, never one of a
@@ -153,8 +146,24 @@ pub fn disk_for(disk: Option<DiskCache>, key: &ThumbKey) -> Option<DiskCache> {
     disk.filter(|_| key.local())
 }
 
-/// The whole file of `key`, through the engine: none past the size a tile reads.
-async fn read_whole(engine: &Engine, key: &ThumbKey) -> Option<Vec<u8>> {
+/// The tile of the picture `key`: its file read whole, then decoded on a blocking thread. The
+/// file's room in memory is held until the decode is done with the bytes.
+async fn picture_tile(engine: &Engine, key: &ThumbKey, gate: &Arc<Gate>) -> Option<Tile> {
+    let started = stages::start();
+    let read = read_whole(engine, key, gate).await;
+    stages::end(Stage::Read, started);
+    let (bytes, _room) = read?;
+    let (side, gate) = (key.tile, Arc::clone(gate));
+    blocking(move || decode::picture(&bytes, side, gate.work())).await
+}
+
+/// The whole file of `key`, through the engine, and its room among the files in memory, waited
+/// for before a byte is read: none past the size a tile reads.
+async fn read_whole(
+    engine: &Engine,
+    key: &ThumbKey,
+    gate: &Gate,
+) -> Option<(Vec<u8>, OwnedSemaphorePermit)> {
     let limit = if key.local() {
         picture::MAX_FILE_BYTES
     } else {
@@ -165,7 +174,9 @@ async fn read_whole(engine: &Engine, key: &ThumbKey) -> Option<Vec<u8>> {
         return None;
     }
     let length = usize::try_from(file.size()).ok()?;
-    file.read_uncached(0, length).await.ok()
+    let room = gate.file(file.size()).await?;
+    let bytes = file.read_uncached(0, length).await.ok()?;
+    Some((bytes, room))
 }
 
 /// `work` on a blocking thread, given up after `limit`: `None` then, and the thread goes on

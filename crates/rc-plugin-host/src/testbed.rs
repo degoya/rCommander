@@ -28,6 +28,8 @@ use crate::MAX_WINDOW_BYTES;
 pub mod compare;
 /// The inventory world's bed (RC-100-39).
 pub mod inventory;
+/// The packer world's bed (RC-120-40).
+pub mod packer;
 /// The secrets world's bed (RC-100-33).
 pub mod secrets;
 

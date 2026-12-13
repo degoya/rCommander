@@ -42,12 +42,12 @@ TEMPLATE="$TREE/sdk/templates/viewer"
 
 run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"
 expect_status "the tree's SDK is complete" 0
-expect_output "it counts the worlds" "4 world(s), 4 template(s)"
+expect_output "it counts the worlds" "5 world(s), 5 template(s)"
 
 echo "// changed" >> "$TEMPLATE/wit/rcommander.wit"
 sed -i 's/^min_app_version = ".*"$/min_app_version = "0.0.1"/' "$TEMPLATE/manifest.toml"
 sed -i 's/^  RCOMMANDER_VERSION: .*$/  RCOMMANDER_VERSION: 9.9.9/' "$TREE/sdk/ci/plugin.yml"
-mkdir -p "$TREE/sdk/templates/packer"
+mkdir -p "$TREE/sdk/templates/nosuchkind"
 echo "notes" > "$TEMPLATE/NOTES.md"
 sed -i 's/^    Markdown,$/    Markup,/' "$TEMPLATE/src/types.rs"
 printf 'rc-plugin-kit = { path = "../../crates/rc-plugin-kit" }\n' >> "$TEMPLATE/Cargo.toml"
@@ -56,7 +56,7 @@ expect_status "a template out of step fails" 1
 expect_output "a changed contract copy" "wit/rcommander.wit is not the current contract"
 expect_output "an old min_app_version" "says min_app_version 0.0.1, the workspace is"
 expect_output "a CI pin" "sdk/ci/plugin.yml pins rCommander 9.9.9"
-expect_output "a folder no world names" "sdk/templates/packer belongs to no world"
+expect_output "a folder no world names" "sdk/templates/nosuchkind belongs to no world"
 expect_output "a file not compiled in" "sdk/templates/viewer/NOTES.md is not compiled in"
 expect_output "a shape the crate does not have" 'sdk/templates/viewer/src/types.rs: `enum Output` has `Markup`, rc-plugin-kit'"'"'s has not'
 expect_output "a template that needs the crate" "sdk/templates/viewer names rc-plugin-kit"

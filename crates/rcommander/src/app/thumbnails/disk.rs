@@ -17,7 +17,7 @@ use std::{
     time::SystemTime,
 };
 
-use ::image::{ImageFormat as Codec, RgbaImage};
+use ::image::{ExtendedColorType, ImageFormat as Codec};
 use rc_engine::viewer::ImageFormat;
 
 use super::{decode::Tile, key::ThumbKey};
@@ -72,15 +72,24 @@ impl DiskCache {
     }
 
     /// Keeps `tile` as the tile of `key`: written beside and renamed, so a reader never sees half
-    /// a file.
+    /// a file. The pixels are encoded where they are, not copied first.
     pub fn write(&self, key: &ThumbKey, tile: &Tile) -> io::Result<()> {
         private_dir(&self.dir)?;
-        let image = RgbaImage::from_raw(tile.width, tile.height, tile.rgba.clone())
-            .ok_or_else(|| io::Error::other("the tile's pixels do not match its size"))?;
+        // The encoder panics on a buffer of another length.
+        let pixels = u64::from(tile.width) * u64::from(tile.height) * 4;
+        if tile.width == 0 || tile.height == 0 || tile.rgba.len() as u64 != pixels {
+            return Err(io::Error::other("the tile's pixels do not match its size"));
+        }
         let mut bytes = Vec::new();
-        image
-            .write_to(&mut io::Cursor::new(&mut bytes), Codec::Png)
-            .map_err(io::Error::other)?;
+        ::image::write_buffer_with_format(
+            &mut io::Cursor::new(&mut bytes),
+            &tile.rgba,
+            tile.width,
+            tile.height,
+            ExtendedColorType::Rgba8,
+            Codec::Png,
+        )
+        .map_err(io::Error::other)?;
         let path = self.file_of(key);
         let part = path.with_extension(format!("part{}", std::process::id()));
         fs::write(&part, bytes)?;

@@ -11,8 +11,9 @@
 //! minor, so a component built against 0.1.0 would find no `rcommander:plugin/host@0.3.0` it
 //! imports. The interfaces of 0.1.0 are those of 0.2.0 without `settings`, 0.3.0 adds `http`
 //! for a secret source (RC-100-33), 0.4.0 nothing but the inventory world (RC-100-39), 0.5.0
-//! nothing but two exports of a secret source (RC-100-38) and 0.6.0 nothing but the compare world
-//! (RC-100-41), so the functions of `host_impls.rs` serve every version in
+//! nothing but two exports of a secret source (RC-100-38), 0.6.0 nothing but the compare world
+//! (RC-100-41) and 0.7.0 nothing but the packer world with its `entry-sinks` and `pack-sources`
+//! (RC-120-40, `packer/link.rs`), so the functions of `host_impls.rs` serve every version in
 //! [`crate::SUPPORTED_API_VERSIONS`].
 
 use wasmtime::{StoreContextMut, component::Linker};
@@ -191,6 +192,7 @@ async fn metered_read(
 ) -> wasmtime::Result<Result<Vec<u8>, types::Failure>> {
     let read = source::Host::read_at(store.data_mut(), src, offset, length).await;
     if let Ok(bytes) = &read {
+        store.data_mut().moved_bytes();
         let credit = store.data_mut().streams.take_read_credit(bytes.len());
         credit_fuel(store, credit)?;
     }
@@ -206,6 +208,7 @@ async fn metered_write(
     let length = bytes.len();
     let written = sink::Host::write_at(store.data_mut(), out, offset, bytes).await;
     if written.is_ok() {
+        store.data_mut().moved_bytes();
         let credit = store.data_mut().streams.take_write_credit(length);
         credit_fuel(store, credit)?;
     }

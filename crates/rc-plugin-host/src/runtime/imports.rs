@@ -9,7 +9,9 @@
 //! and `settings` when its manifest declares `[[settings]]` (RC-100-14), and nothing else. A
 //! secret source imports `host`, `types`, `settings` as a viewer does, and `http` when granted
 //! `net_http` (RC-100-33); an inventory likewise (RC-100-39). A compare plugin (RC-100-41) reads
-//! the two files of its call through `source` and writes nothing, so it has no `sink`.
+//! the two files of its call through `source` and writes nothing, so it has no `sink`. A packer
+//! (RC-120-40) reads the archive through `source`, writes through `sink`, and asks the host for
+//! each entry's sink (`entry-sinks`) and each file to pack (`pack-sources`).
 
 use crate::manifest::{NET_HTTP, PluginManifest, PluginType};
 
@@ -51,6 +53,12 @@ pub(crate) fn allowed_imports(manifest: &PluginManifest) -> Vec<String> {
             allowed.extend(["rcommander:plugin/source", "rcommander:plugin/sink"]);
         }
         PluginType::Compare => allowed.push("rcommander:plugin/source"),
+        PluginType::Packer => allowed.extend([
+            "rcommander:plugin/source",
+            "rcommander:plugin/sink",
+            "rcommander:plugin/entry-sinks",
+            "rcommander:plugin/pack-sources",
+        ]),
         _ => {}
     }
     if settings_granted(manifest) {

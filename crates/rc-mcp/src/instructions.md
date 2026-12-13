@@ -124,6 +124,14 @@ SSH connections (kind ssh) are reached over SFTP as sftp://<connection name>/<pa
 in with what the person stored; an unknown host key fails with host_key_unknown - only a person can
 trust it.
 
+A place on this machine can be written as file:///<absolute path> (or file://localhost/<absolute
+path>; on Windows file:///C:/data) where a tool takes a location: `navigate`, `list_dir`,
+`files_stat`, `files_read_text`, `files_read_hex`, `ops_copy`, `ops_move`, `ops_mkdir` and
+`ops_delete`. It leads there also from inside an archive and from a server's panel, where a plain
+path stays in the archive or on the server. %XX is decoded once; another host, a relative path and a
+raw ? or # (write %3F, %23) fail with invalid_params. It is judged as the path it names - a share
+behind it fails with network_path - and no answer writes it; every other tool takes plain paths.
+
 Errors carry a stable code.
 
 A tool whose class the settings mark as 'ask' waits while rCommander asks the person in its window

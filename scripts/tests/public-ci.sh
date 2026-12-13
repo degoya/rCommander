@@ -10,7 +10,8 @@
 # kept and nothing recorded, no run within the timeout, `gh auth status` timing out (retried,
 # exit 1) apart from gh not signed in (exit 2), a run of the same tree another call
 # started waited for instead of exported again (and when not), a run whose jobs never got a runner
-# started again once and only once (RC-110-32), a wrong platform and a wrong ref.
+# started again once and only once (RC-110-32), a red run started again by hand waited for by the
+# next call (RC-120-50), a wrong platform and a wrong ref.
 #
 # Pure bash and git, a few seconds.
 #
@@ -240,6 +241,21 @@ printf '%s\n' "$starved" > "$FAKE/jobs-110"
 RC_PUBLIC_CI_RERUNS=0 public_ci ci/0.9.0 --platforms macos-15
 expect_status "RC_PUBLIC_CI_RERUNS=0: red at once" 1
 expect_true "nothing is started again" '[[ ! -e "$FAKE/rerun.log" ]]'
+
+# RC-120-50: that red run started again by hand (`gh run rerun 110 --failed`) and the script
+# called anew, as the release chain's --resume does: the marker of the red call still stands, so
+# the attempt is waited for - no export, no second run.
+printf '%s\n' "110 in_progress - $url/110 CI" > "$FAKE/runs"
+printf '%s\n' "110 completed success $url/110 CI" > "$FAKE/runs.next"
+: > "$FAKE/jobs-110"
+public_ci ci/0.9.0 --platforms macos-15
+expect_status "a red run started again by hand, green now" 0
+expect_output "is waited for" "waiting for it instead of exporting again"
+expect_true "without an export" '[[ ! -e "$FAKE/export.log" ]]'
+expect_true "a dispatch" '[[ ! -e "$FAKE/dispatch.log" ]]'
+expect_true "or a rerun of its own" '[[ ! -e "$FAKE/rerun.log" ]]'
+expect_output "its green run named for the release chain" "run 110 completed success $url/110"
+expect_true "and recorded" 'grep -q "^$TREE_ID macos-15 " "$VERIFIED"'
 rm -f "$FAKE"/runs.* "$FAKE"/jobs-*
 
 # The green belongs to the tree the export leaves (RC-110-33): a commit that changes only what

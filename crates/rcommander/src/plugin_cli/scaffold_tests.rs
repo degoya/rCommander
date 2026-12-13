@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    COMPARE, IGNORED, INVENTORY, PluginKind, SECRETS, SIGNING_KEY_FILE, VIEWER, scaffold, slug,
-    write_gitignore,
+    COMPARE, IGNORED, INVENTORY, PACKER, PluginKind, SECRETS, SIGNING_KEY_FILE, VIEWER, scaffold,
+    slug, write_gitignore,
 };
 
 fn template_dir(kind: &str) -> PathBuf {
@@ -17,11 +17,12 @@ fn template_dir(kind: &str) -> PathBuf {
 type Files = &'static [(&'static str, &'static str)];
 
 /// Every template folder with its embedded files.
-const TEMPLATES: [(&str, Files); 4] = [
+const TEMPLATES: [(&str, Files); 5] = [
     ("viewer", VIEWER),
     ("secrets", SECRETS),
     ("inventory", INVENTORY),
     ("compare", COMPARE),
+    ("packer", PACKER),
 ];
 
 fn files_under(root: &Path, directory: &Path, found: &mut Vec<String>) {
@@ -159,6 +160,11 @@ fn a_scaffold_packages_verifies_and_passes_conformance_unchanged() {
         "properties_compare",
         &rc_plugin_host::test_support::current_compare_component(),
     );
+    passes_conformance(
+        PluginKind::Packer,
+        "ar_packer",
+        &rc_plugin_host::test_support::current_packer_component(),
+    );
 }
 
 fn passes_conformance(kind: PluginKind, name: &str, component: &[u8]) {
@@ -253,4 +259,23 @@ fn a_compare_scaffold_keeps_no_placeholder() {
     assert!(manifest.contains("plugin_type = \"compare\""));
     let lib = std::fs::read_to_string(out.join("src/lib.rs")).expect("lib.rs");
     assert!(lib.contains(&format!("\"{}.duplicate_key\"", made.id)));
+}
+
+#[test]
+fn a_packer_scaffold_keeps_no_placeholder() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let out = temp.path().join("ar-packer");
+    let made = scaffold(PluginKind::Packer, &out, None).expect("scaffold");
+    for (path, _) in PACKER {
+        let text = std::fs::read_to_string(out.join(path)).expect("a scaffolded file");
+        assert!(!text.contains("{{"), "{path} keeps a placeholder");
+        assert!(
+            !text.contains("REPLACE_WITH_YOUR"),
+            "{path} keeps a placeholder"
+        );
+    }
+    let manifest = std::fs::read_to_string(out.join("manifest.toml")).expect("manifest");
+    assert!(manifest.contains("plugin_type = \"packer\""));
+    let lib = std::fs::read_to_string(out.join("src/lib.rs")).expect("lib.rs");
+    assert!(lib.contains(&format!("\"{}.not_ar\"", made.id)));
 }

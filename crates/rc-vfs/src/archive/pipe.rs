@@ -72,6 +72,17 @@ impl PipeWriter {
     pub(crate) fn fail(&self, error: VfsError) {
         let _ = self.tx.blocking_send(Err(error.into_io()));
     }
+
+    /// [`Self::send`] for a producer that is a task, not a thread (a packer plugin's entry,
+    /// RC-120-40): `blocking_send` panics inside the runtime.
+    pub(crate) async fn send_async(&self, chunk: Vec<u8>) -> bool {
+        self.tx.send(Ok(chunk)).await.is_ok()
+    }
+
+    /// [`Self::fail`] for a producer that is a task.
+    pub(crate) async fn fail_async(&self, error: VfsError) {
+        let _ = self.tx.send(Err(error.into_io())).await;
+    }
 }
 
 /// The reader's end: an [`AsyncRead`] over the chunks.

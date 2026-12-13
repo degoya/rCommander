@@ -17,9 +17,10 @@ Each kind of the contract has a scaffold, one per `--type`:
 | `secrets` | A password manager as the source of a connection's password, key or passphrase | three plain-text requests to a local bridge on one loopback port |
 | `inventory` | The hosts of a server inventory (NetBox, Proxmox, a CMDB), kept as a folder of connections | one plain-text request to the address the person entered, the API token sent as a `{{secret:api_token}}` marker the host fills in |
 | `compare` | Two files compared by what they hold (JSON, CSV, your format) as the compare window's Structure view, beside the line diff | two `key=value` files compared by key; a key found twice is a notice |
+| `packer` | An archive format rCommander has not built in, opened in a panel like a folder and, by its manifest's `features`, packed into | Unix `ar` archives with short member names: list, extract, pack |
 
-The packer, file system, connection, content, command and compare kinds follow with their
-stages, each with its scaffold.
+The file system, connection, content and command kinds follow with their stages, each with its
+scaffold.
 
 A scaffold is a small, working plugin of its kind rather than a set of signatures, with the
 promises the host makes to that kind written at the top of `src/lib.rs`. They shape the code, so
@@ -95,6 +96,7 @@ its kind declares (`world`), and asks it one question of its kind without a netw
 | --- | --- | --- |
 | `viewer_empty_source` | viewer | `probe`, `open` and the first output the document names, on an empty file named like one `[match]` claims, end in an answer or a refusal - never a trap, an exhausted budget or an answer against the rules |
 | `compare_identical` | compare | `status`, then `compare` of two identical empty files named like one `[match]` claims, ends in an answer without a change or a refusal - never a trap, an exhausted budget or an answer against the rules |
+| `packer_empty_archive` | packer | `open` of an empty file named like one `[match]` claims, then `list` to its end, end in answers the host accepts or a refusal - never a trap, an exhausted budget or an answer against the rules |
 
 It does **not** check that your viewer shows a real file correctly. A package that passes every
 check can still be wrong about its format; the report says what was verified, not that the plugin

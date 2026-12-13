@@ -4,15 +4,16 @@
 //! second, the memory grows by at most 64 MiB" and for `docs/performance.md`'s folder of 5 000
 //! photos.
 //!
-//! What runs is the window's own path from the listing on: the keys (`key.rs`), the loads two at
-//! a time behind one gate with the screen's tiles as the wanted ones (`load.rs`: read whole
+//! What runs is the window's own path from the listing on: the keys (`key.rs`), the loads a few at
+//! a time behind one gate (`gate.rs`: by the machine's cores, eight at most) with the screen's
+//! tiles as the wanted ones, those shown before the row below (`load.rs`, `wanted.rs`: read whole
 //! through the engine, decoded off the thread - a JPEG at a fraction of its size, `jpeg.rs` -,
-//! written to the disk cache), and the 64 MiB cache of tiles (`cache.rs`). A screen is a
-//! half-width panel on a 1920 x 1080 screen at the default 96-pixel tile: [`COLUMNS`] by
-//! [`ROWS`] tiles shown and one row more asked for, as `asked_rows` does. Not measured: the
-//! drawing of the tiles and the widget tree - the window's frame rate; what the window's own
-//! thread does for the tiles per frame is `thumbs_frame_cache_us`, the cache's lookups of one
-//! screen.
+//! written to the disk cache behind the tile's way back), and the 64 MiB cache of tiles
+//! (`cache.rs`). A screen is a half-width panel on a 1920 x 1080 screen at the default 96-pixel
+//! tile: [`COLUMNS`] by [`ROWS`] tiles shown and one row more asked for, as `asked_rows` does. Not
+//! measured: the drawing of the tiles and the widget tree - the window's frame rate; what the
+//! window's own thread does for the tiles per frame is `thumbs_frame_cache_us`, the cache's lookups
+//! of one screen.
 //!
 //! Two passes, both with the disk cache on as the settings have it by default: the first on a
 //! new disk cache, the second with a new cache of tiles on the disk cache the first filled - a
@@ -20,15 +21,27 @@
 //! each screen loaded before the next. The photos are [`DISTINCT`] encoded ones under every
 //! name, so their bytes come from the page cache; a cold disk adds its reading.
 //!
+//! The first screen's time is also split (RC-120-48, `stages.rs`): `<pass>_first_sum_lookup`,
+//! `_read`, `_decode`, `_scale` and `_write` are the disk cache's lookups, the files read, the
+//! decoding, the scaling and the disk cache's writes of that screen's loads, each summed over
+//! the loads - they run `thumbs_at_once` at a time, so the sums come to about that many times
+//! the screen's own time; `thumbs_tile_*_us` are the same parts per tile over the whole first
+//! pass. The memory's rise is told apart as far as `/proc/self/status` does: after the first
+//! screen alone (`rss_first_rise_kib`), the anonymous pages - the heap and the stacks - against
+//! the file-backed ones (`rss_anon_rise_kib`, `rss_file_rise_kib`), and what stays once the
+//! tiles are let go (`rss_dropped_rise_kib`): what the allocator keeps of the loads' buffers,
+//! not the tiles.
+//!
 //! Environment: `RC_PERF_THUMBS_DIR` the work folder (default a temporary one; the photos in
 //! `photos/` stay for the next run, the disk cache in `tiles/` is made new),
 //! `RC_PERF_THUMBS_FILES` (2000), `RC_PERF_THUMBS_SIDE` the photos' longer side (6000: 6000 x
-//! 4000, 24 MP, without an EXIF thumbnail, so each is decoded at an eighth of its sides). It
+//! 4000, 24 MP, without an EXIF thumbnail, so each is decoded at an eighth of its sides),
+//! `RC_PERF_THUMBS_AT_ONCE` the loads at once (the machine's own; 2 is what it was until
+//! RC-120-48, for a comparison). It
 //! prints `<name>\t<value>` lines: `thumbs_*` in ms unless named otherwise, `rss_*` in KiB
 //! (Linux).
 
 use std::{
-    collections::HashSet,
     io::Cursor,
     path::{Path, PathBuf},
     sync::Arc,
@@ -39,14 +52,16 @@ use ::image::{ImageFormat as Codec, Rgb, RgbImage};
 use iced::widget::image::Handle;
 use rc_engine::{Engine, VfsPath};
 use rc_vfs::{LocalFs, Vfs as _};
-use tokio::{sync::Semaphore, task::JoinSet};
+use tokio::task::JoinSet;
 
-use super::{AT_ONCE, Job, Loaded, Wanted, load};
+use super::{Gate, Job, Loaded, Rank, Wanted, load};
 use crate::app::thumbnails::{
     ThumbSettings,
     cache::{MEMORY_BYTES, TileCache},
     disk::DiskCache,
+    gate,
     key::{self, Source, ThumbKey},
+    stages::{Stage, counted},
 };
 
 /// Tiles in a row of the grid: 950 pixels of panel over 108-pixel cells.
@@ -76,6 +91,20 @@ fn memory_kib(field: &str) -> Option<u64> {
         .lines()
         .find_map(|line| line.strip_prefix(field)?.strip_prefix(':'))
         .and_then(|value| value.trim().trim_end_matches("kB").trim().parse().ok())
+}
+
+/// The stages' lines: the name each has in the output.
+const STAGES: [(Stage, &str); 5] = [
+    (Stage::DiskRead, "lookup"),
+    (Stage::Read, "read"),
+    (Stage::Decode, "decode"),
+    (Stage::Scale, "scale"),
+    (Stage::DiskWrite, "write"),
+];
+
+/// What every stage took so far, summed over the loads, and how often it ran.
+fn stages_now() -> [(Duration, u64); 5] {
+    STAGES.map(|(stage, _)| counted::of(stage))
 }
 
 /// A JPEG of `width` by `height`: gradients with a grain, so it compresses as a photo does.
@@ -129,7 +158,7 @@ struct Pass {
     disk: Option<DiskCache>,
     disk_limit: u64,
     wanted: Wanted,
-    gate: Arc<Semaphore>,
+    gate: Arc<Gate>,
 }
 
 /// One screen loaded: until its shown tiles and until all asked were in, the tiles loaded, and
@@ -144,8 +173,16 @@ struct Screen {
 /// Asks for `keys` as the window asks for one screen and waits until every load ended.
 async fn screen(pass: &Pass, cache: &mut TileCache<Handle>, keys: &[ThumbKey]) -> Screen {
     let started = Instant::now();
+    let rank = |index| {
+        if index < VISIBLE {
+            Rank::Shown
+        } else {
+            Rank::Ahead
+        }
+    };
+    let ranked = keys.iter().cloned().enumerate();
     pass.wanted
-        .set(keys.iter().cloned().collect::<HashSet<_>>());
+        .set(ranked.map(|(index, key)| (key, rank(index))).collect());
     let mut loads = JoinSet::new();
     for (index, key) in keys.iter().enumerate() {
         if !cache.want(key) {
@@ -193,11 +230,30 @@ async fn screen(pass: &Pass, cache: &mut TileCache<Handle>, keys: &[ThumbKey]) -
     done
 }
 
-/// The first screen, then the folder a screen at a time; prints the pass's lines as `name_*`.
-async fn run_pass(pass: &Pass, cache: &mut TileCache<Handle>, keys: &[ThumbKey], name: &str) {
+/// The first screen, then the folder a screen at a time; prints the pass's lines as `name_*`,
+/// and the memory's rise over `rss_before` after the first screen when that is given.
+async fn run_pass(
+    pass: &Pass,
+    cache: &mut TileCache<Handle>,
+    keys: &[ThumbKey],
+    name: &str,
+    rss_before: Option<u64>,
+) {
+    let stages_before = stages_now();
     let first = screen(pass, cache, &keys[..ASKED.min(keys.len())]).await;
     println!("{name}_first_visible\t{}", ms(first.visible));
     println!("{name}_first_asked\t{}", ms(first.all));
+    println!("{name}_first_tiles\t{}", first.loaded);
+    // The writes to the disk cache run behind the tiles: counted once they are done.
+    pass.gate.settled().await;
+    let stages_first = stages_now();
+    for (index, (_, stage)) in STAGES.iter().enumerate() {
+        let took = stages_first[index].0 - stages_before[index].0;
+        println!("{name}_first_sum_{stage}\t{}", ms(took));
+    }
+    if let (Some(before), Some(now)) = (rss_before, memory_kib("VmRSS")) {
+        println!("rss_first_rise_kib\t{}", now.saturating_sub(before));
+    }
     let (mut tiles, mut took, mut longest, mut screens) = (0, Duration::ZERO, Duration::ZERO, 0);
     let mut missing = first.missing;
     for start in (VISIBLE..keys.len()).step_by(VISIBLE) {
@@ -212,6 +268,14 @@ async fn run_pass(pass: &Pass, cache: &mut TileCache<Handle>, keys: &[ThumbKey],
     println!("{name}_scroll_tiles_per_s\t{rate:.1}");
     println!("{name}_scroll_screen_max\t{}", ms(longest));
     println!("{name}_scroll_screens\t{screens}");
+    pass.gate.settled().await;
+    let stages_after = stages_now();
+    for (index, (_, stage)) in STAGES.iter().enumerate() {
+        let took = stages_after[index].0 - stages_before[index].0;
+        let times = (stages_after[index].1 - stages_before[index].1).max(1);
+        let each = took.as_secs_f64() * 1e6 / times as f64;
+        println!("{name}_tile_{stage}_us\t{each:.1}");
+    }
     assert_eq!(missing, 0, "{name}: {missing} photos got no tile");
 }
 
@@ -256,15 +320,20 @@ async fn a_folder_of_photos_loads_its_tiles() {
         disk: Some(DiskCache::at(&tiles_dir)),
         disk_limit: settings.cache_bytes(),
         wanted: Wanted::default(),
-        gate: Arc::new(Semaphore::new(AT_ONCE)),
+        gate: Arc::new(Gate::new(setting(
+            "RC_PERF_THUMBS_AT_ONCE",
+            gate::at_once(),
+        ))),
     };
 
     // Everything made and listed: the growth counts from here (`clear_refs` starts the peak
     // over, Linux 4.0 on).
+    println!("thumbs_at_once\t{}", pass.gate.at_once());
     let before = memory_kib("VmRSS");
+    let parts_before = (memory_kib("RssAnon"), memory_kib("RssFile"));
     let _ = std::fs::write("/proc/self/clear_refs", "5");
     let mut cache = TileCache::new(MEMORY_BYTES);
-    run_pass(&pass, &mut cache, &keys, "thumbs").await;
+    run_pass(&pass, &mut cache, &keys, "thumbs", before).await;
     println!(
         "thumbs_cache_mib\t{:.1}",
         cache.held() as f64 / f64::from(1 << 20)
@@ -276,6 +345,12 @@ async fn a_folder_of_photos_loads_its_tiles() {
         println!("rss_after_kib\t{after}");
         println!("rss_rise_kib\t{}", after.saturating_sub(before));
         println!("rss_peak_rise_kib\t{}", peak.saturating_sub(before));
+    }
+    if let ((Some(anon), Some(file)), Some(anon_now), Some(file_now)) =
+        (parts_before, memory_kib("RssAnon"), memory_kib("RssFile"))
+    {
+        println!("rss_anon_rise_kib\t{}", anon_now.saturating_sub(anon));
+        println!("rss_file_rise_kib\t{}", file_now.saturating_sub(file));
     }
 
     // The window's own share of a frame: the tiles of the last screen looked up and marked shown.
@@ -291,9 +366,15 @@ async fn a_folder_of_photos_loads_its_tiles() {
     let frame = started.elapsed() / rounds;
     println!("thumbs_frame_cache_us\t{:.1}", frame.as_secs_f64() * 1e6);
 
+    // The tiles let go: what is left of the rise is not theirs.
+    drop(cache);
+    if let (Some(before), Some(now)) = (before, memory_kib("VmRSS")) {
+        println!("rss_dropped_rise_kib\t{}", now.saturating_sub(before));
+    }
+
     // A restart: the tiles' cache new, the disk cache the first pass filled.
     let mut restarted = TileCache::new(MEMORY_BYTES);
-    run_pass(&pass, &mut restarted, &keys, "thumbs_disk").await;
+    run_pass(&pass, &mut restarted, &keys, "thumbs_disk", None).await;
     println!(
         "thumbs_disk_mib\t{:.1}",
         DiskCache::at(&tiles_dir).size() as f64 / f64::from(1 << 20)

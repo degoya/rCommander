@@ -11,8 +11,9 @@
 //! the person's click or at the start, would open them. A WSL distribution's share is no network
 //! share
 //! ([`rc_engine::network_path`]), and the share of a mapped network drive is one the person
-//! connected already (RC-010-16): both pass. What the person types or picks in the window never
-//! comes here.
+//! connected already (RC-010-16): both pass. A `file://` location is judged by the path it names
+//! as well (`written.rs`, RC-120-51). What the person types or picks in the window never comes
+//! here.
 
 use rc_engine::{
     Command, Drive, DriveKind, Engine, NetworkPath, Outcome, WorkspaceSpec, network_path,
@@ -163,7 +164,14 @@ fn judge_workspace(spec: &Value, found: &mut Vec<(String, NetworkPath)>) {
 fn judge(value: &Value, found: &mut Vec<(String, NetworkPath)>) {
     match value {
         Value::String(text) => {
-            if let Some(network) = network_path(text) {
+            // As written, and as the path a `file://` location names once its escapes are
+            // undone (`file:////nas/share`, `file:///%5C%5Cnas%5Cshare`; RC-120-51).
+            let network = network_path(text).or_else(|| {
+                crate::written::url_path(text)
+                    .as_deref()
+                    .and_then(network_path)
+            });
+            if let Some(network) = network {
                 found.push((text.clone(), network));
             }
         }

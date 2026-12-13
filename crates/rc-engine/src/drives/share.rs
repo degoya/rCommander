@@ -139,9 +139,10 @@ pub(crate) fn script_error(stderr: &str) -> Option<i32> {
     number.trim().parse().ok()
 }
 
-/// `text` with its `%XX` escapes undone; `None` when the bytes are no UTF-8. A `%` that starts no
-/// escape stays.
-fn decode(text: &str) -> Option<String> {
+/// `text` with its `%XX` escapes undone, once (`%2541` is `%41`); `None` when the bytes are no
+/// UTF-8. A `%` that starts no escape stays. Shared with the `file://` location
+/// (`crate::file_url`, RC-120-51).
+pub fn decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;

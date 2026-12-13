@@ -7,7 +7,9 @@
 //! - `connections_save` for a host and port no stored connection has yet (`tools::new_host`);
 //! - a copy or move, a pack or an unpack into a server's or a portable device's folder - written
 //!   as `sftp://`, `ftp://`, `ftps://` or `device://`, or a folder below the other panel while it
-//!   shows one - and a synchronisation with a side there.
+//!   shows one - and a synchronisation with a side there. A copy or move into
+//!   `file:///<path>` is one to this machine, also while the other panel shows a server
+//!   (RC-120-51).
 //!
 //! A copy from a server to this machine and one between two local folders run as before. The
 //! question names the server (`remote_host`) and, for a copy, how many entries go (`entries`,
@@ -104,6 +106,14 @@ pub(crate) async fn remote(
         let written = arguments
             .and_then(|arguments| arguments.get(*argument))
             .and_then(Value::as_str);
+        // A `file://` location is this machine's whatever the panel shows - for a tool that
+        // locates its target; any other reads the same text below the panel's folder
+        // (`written.rs`, RC-120-51).
+        if crate::written::locates(tool, argument)
+            && written.is_some_and(|written| crate::written::url_place(written).is_some())
+        {
+            continue;
+        }
         if let Some(host) = server_of(engine, &context.db, read_against, written).await {
             return Some(Remote { host });
         }
@@ -234,7 +244,7 @@ pub(crate) fn shown(
     {
         shown.insert(ENTRIES_ARGUMENT.to_owned(), Value::from(count));
     }
-    crate::ask::shown(Some(&shown), engine)
+    crate::ask::shown(tool, Some(&shown), engine)
 }
 
 #[cfg(test)]

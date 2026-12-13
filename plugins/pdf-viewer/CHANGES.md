@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.2
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.1.1
 
 Built with hayro 0.10: broken and malformed files are handled better, and deeply nested colour

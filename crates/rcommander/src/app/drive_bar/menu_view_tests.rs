@@ -7,7 +7,11 @@ use std::path::Path;
 
 use rc_engine::{Command, Drive, DriveGroup, DriveKind, DriveState, PanelId, VfsPath};
 
-use super::{dock, dock_pick};
+use super::{column_items, dock, dock_pick};
+use crate::app::drive_bar::{
+    favorites::{FavoritesMessage, Wanted},
+    places::Place,
+};
 use crate::app::{
     Effect, Message, drive_bar::DriveMessage, harness::Harness, viewer::ViewerMessage,
 };
@@ -82,4 +86,63 @@ async fn a_click_in_the_column_shows_the_entry_in_the_active_panel() {
         panel: Some(PanelId::Right),
         drive: "B:".into()
     }));
+}
+
+/// A share of the server `nas`, listed after the fixed drive `B:`.
+fn nas_share() -> Drive {
+    let mut share = entry("/Volumes/Media", Path::new("/Volumes/Media"));
+    share.kind = DriveKind::Network;
+    share.remote = Some("smb://nas/Media".to_owned());
+    share
+}
+
+#[tokio::test]
+async fn the_sections_setting_picks_the_sections_over_the_groups() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let tokens = crate::theme::tokens(false);
+    let mut harness = harness(root.path(), 1600.0, true).await;
+    let drives = vec![entry("B:", Path::new("/b")), nas_share()];
+    harness
+        .send(Message::Drive(DriveMessage::Listed(Ok(drives))))
+        .await;
+    let rows = |harness: &Harness| column_items(&harness.app, PanelId::Left, tokens).len();
+    assert_eq!(
+        rows(&harness),
+        3,
+        "the drives group: heading, B:, the share"
+    );
+    harness.app.on_favorites(FavoritesMessage::Read(Wanted {
+        sections: true,
+        ..Wanted::default()
+    }));
+    assert_eq!(
+        rows(&harness),
+        5,
+        "Devices heading and B:, Shares heading, the server and its share"
+    );
+    harness
+        .app
+        .on_favorites(FavoritesMessage::Read(Wanted::default()));
+    assert_eq!(rows(&harness), 3, "off again: the groups");
+}
+
+#[tokio::test]
+async fn the_standard_folders_head_the_sections_when_both_settings_are_on() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let tokens = crate::theme::tokens(false);
+    let mut harness = harness(root.path(), 1600.0, true).await;
+    harness.app.on_favorites(FavoritesMessage::Read(Wanted {
+        places: true,
+        sections: true,
+    }));
+    let before = column_items(&harness.app, PanelId::Left, tokens).len();
+    harness
+        .app
+        .on_favorites(FavoritesMessage::Places(vec![Place {
+            name: "Documents".to_owned(),
+            path: "/home/ann/Documents".into(),
+            symbol: "x",
+        }]));
+    let after = column_items(&harness.app, PanelId::Left, tokens).len();
+    assert_eq!(after, before + 2, "a Favorites heading and the folder");
 }

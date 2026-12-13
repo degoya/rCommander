@@ -3,10 +3,10 @@
 # A failure code and a setting's label start with the plugin's id (locales/en.json).
 plugin_type = "viewer"
 # Contract 0.2.0 and later: `settings`, through which `open` reads `cover`.
-api_version = "0.6.0"
+api_version = "0.7.0"
 id = "01a1b720-fdcc-7b78-bca0-da328630ad19"
 name = "Media viewer"
-version = "0.1.1"
+version = "0.1.2"
 
 [match]
 # Audio (lofty), video (our own ISO base media and Matroska readers) and the photos whose EXIF

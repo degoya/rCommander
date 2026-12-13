@@ -104,6 +104,7 @@ rc_release_archives() {
 # The two archives the `package` job of the public CI run of the release commit built
 # (RC-120-02), downloaded into artifacts/ci-packages-<version>/; prints that folder. Waits for the
 # run public-ci-start began and takes its packages only when it is green: its log names the run.
+# A red result is left as it is, for the --resume that starts the CI again (RC-120-50).
 rc_release_ci_packages() {
     local base code run="" url="" repo="" dir="artifacts/ci-packages-$VERSION"
     base="$(rc_release_ci_await)" || {
@@ -113,6 +114,8 @@ rc_release_ci_packages() {
     code="$(cat "$base.exit" 2> /dev/null || echo 1)"
     if [[ "$code" != 0 ]]; then
         echo "the public CI of the release commit is not green (exit $code, $base.log); its packages are not taken" >&2
+        echo "   --resume starts the public CI again; a run of this tree still going or green on" >&2
+        echo "   ci/$VERSION (after a missing runner: gh run rerun <id> --failed) is waited for instead" >&2
         return 1
     fi
     # "  <time> run <id> completed success <url> <name>", the lines scripts/public-ci.sh prints.

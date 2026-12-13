@@ -66,7 +66,7 @@ fn an_unknown_capability_type_or_version_is_a_rejection() {
         .expect("a rejection");
     assert_eq!(rejection.code(), "plugin_capability_unknown");
 
-    let kind = viewer_manifest_text(&["text"], "").replace("\"viewer\"", "\"packer\"");
+    let kind = viewer_manifest_text(&["text"], "").replace("\"viewer\"", "\"nosuchkind\"");
     let kind = kind.replace("[viewer]\noutputs = [\"text\"]\n", "");
     assert!(
         parse(&kind)

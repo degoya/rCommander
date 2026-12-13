@@ -4,10 +4,16 @@
 //! the shorter way first: its EXIF thumbnail or a decode at a fraction of its size (`jpeg.rs`,
 //! RC-110-67). Blocking: run it off the UI thread.
 
-use ::image::{RgbaImage, imageops};
+use std::io::Cursor;
+
+use ::image::{ImageDecoder as _, ImageReader, RgbaImage, imageops};
 use rc_engine::viewer::{ImageFormat, sniff};
 
-use super::jpeg;
+use super::{
+    gate::Budget,
+    jpeg,
+    stages::{self, Stage},
+};
 use crate::app::viewer::picture;
 
 /// A tile's pixels, RGBA rows, at most the tile's side either way.
@@ -28,18 +34,31 @@ impl std::fmt::Debug for Tile {
 }
 
 /// `bytes`, a whole file, as a tile of at most `side` pixels a side: `None` for a file that is
-/// no picture rCommander decodes, a damaged one, or one past the picture limits.
-pub fn picture(bytes: &[u8], side: u32) -> Option<Tile> {
+/// no picture rCommander decodes, a damaged one, or one past the picture limits. What the decode
+/// will hold is taken from `room` first, and waited for there (RC-120-48).
+pub fn picture(bytes: &[u8], side: u32, room: &Budget) -> Option<Tile> {
     let format = sniff::sniff_image(bytes)?;
     if format == ImageFormat::Jpeg
-        && let Some(tile) = jpeg::tile(bytes, side)
+        && let Some(tile) = jpeg::tile(bytes, side, room)
     {
         return Some(tile);
     }
     // Decoded whole, then scaled down to about the tile's area and fitted into its square.
     let shown = u64::from(side) * u64::from(side);
-    let pixels = picture::decode(bytes, format, shown).ok()?;
+    let _held = room.take(whole_bytes(bytes));
+    let pixels = stages::timed(Stage::Decode, || picture::decode(bytes, format, shown)).ok()?;
     fit(pixels.rgba, pixels.shown_width, pixels.shown_height, side)
+}
+
+/// What decoding the picture in `bytes` whole holds: its pixels in the colour type the decoder
+/// hands them out in, by the decoder's own count from the header. A header that cannot be read
+/// counts as everything: that decode runs alone, and ends at the same header.
+fn whole_bytes(bytes: &[u8]) -> u64 {
+    ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()
+        .and_then(|reader| reader.into_decoder().ok())
+        .map_or(u64::MAX, |decoder| decoder.total_bytes())
 }
 
 /// RGBA pixels of `width` by `height` scaled down to fit a square of `side`; a smaller picture
@@ -50,7 +69,9 @@ pub fn fit(rgba: Vec<u8>, width: u32, height: u32, side: u32) -> Option<Tile> {
     let image = if (fit_width, fit_height) == (width, height) {
         image
     } else {
-        imageops::thumbnail(&image, fit_width, fit_height)
+        stages::timed(Stage::Scale, || {
+            imageops::thumbnail(&image, fit_width, fit_height)
+        })
     };
     Some(Tile {
         width: image.width(),

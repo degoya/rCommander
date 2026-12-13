@@ -16,7 +16,9 @@
 //! with the mask `*.*`, as Total Commander does; off, it always renames the entry under the
 //! cursor in the list.
 
-use super::{Choice, SettingKind, SettingPage, SettingSpec};
+use super::{
+    Choice, MKDIR_PREFILL_KEY, MKDIR_STRIP_EXTENSION_KEY, SettingKind, SettingPage, SettingSpec,
+};
 
 /// What a copy or a move does with a link to a folder: `contents`, `link` or `skip`.
 pub const COPY_LINKS_KEY: &str = "ops.copy_links";
@@ -69,6 +71,28 @@ pub(super) const RENAME_SELECTION_DIALOG: SettingSpec = SettingSpec {
     kind: SettingKind::Bool { default: true },
     label: "setting.rename.selection_dialog",
     help: "setting.rename.selection_dialog.help",
+    protected: false,
+    restart: false,
+};
+
+/// Whether F7 offers the name under the cursor as the new folder's name.
+pub(super) const MKDIR_PREFILL: SettingSpec = SettingSpec {
+    key: MKDIR_PREFILL_KEY,
+    page: SettingPage::Transfers,
+    kind: SettingKind::Bool { default: true },
+    label: "setting.mkdir.prefill_cursor_name",
+    help: "setting.mkdir.prefill_cursor_name.help",
+    protected: false,
+    restart: false,
+};
+
+/// Whether that name is a file's without its extension.
+pub(super) const MKDIR_STRIP_EXTENSION: SettingSpec = SettingSpec {
+    key: MKDIR_STRIP_EXTENSION_KEY,
+    page: SettingPage::Transfers,
+    kind: SettingKind::Bool { default: true },
+    label: "setting.mkdir.prefill_without_extension",
+    help: "setting.mkdir.prefill_without_extension.help",
     protected: false,
     restart: false,
 };

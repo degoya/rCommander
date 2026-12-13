@@ -27,7 +27,7 @@ fn the_subcommands_take_rdownloaders_arguments() {
         parse(&["new", "--type", "viewer", "--out", "x"]),
         PluginCommand::New(_)
     ));
-    assert!(Cli::try_parse_from(["plugin", "new", "--type", "packer", "--out", "x"]).is_err());
+    assert!(Cli::try_parse_from(["plugin", "new", "--type", "nosuchkind", "--out", "x"]).is_err());
     let PluginCommand::Package(args) = parse(&[
         "package",
         "--manifest",

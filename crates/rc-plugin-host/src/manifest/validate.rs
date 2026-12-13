@@ -10,6 +10,7 @@ use base64::Engine as _;
 
 use super::grants::{NET_HTTP, SECRETS, net_http, net_http_entered, secret_slots};
 use super::names::validate_names;
+use super::packer::validate_packer;
 use super::sections::KNOWN_CAPABILITIES;
 use super::settings::validate_settings;
 use super::{
@@ -114,6 +115,9 @@ fn validate_kind(manifest: &PluginManifest) -> Result<()> {
     if manifest.secrets.is_some() && manifest.plugin_type != PluginType::Secrets {
         bail!("only a secret source has a [secrets] section");
     }
+    if manifest.packer.is_some() && manifest.plugin_type != PluginType::Packer {
+        bail!("only a packer has a [packer] section");
+    }
     match manifest.plugin_type {
         PluginType::Viewer => {
             let Some(viewer) = &manifest.viewer else {
@@ -165,6 +169,7 @@ fn validate_kind(manifest: &PluginManifest) -> Result<()> {
         }
         PluginType::Inventory => validate_inventory(manifest)?,
         PluginType::Compare => validate_compare(manifest)?,
+        PluginType::Packer => validate_packer(manifest)?,
         PluginType::Unknown(_) => unreachable!("unknown types are refused before this point"),
     }
     Ok(())
@@ -223,7 +228,7 @@ fn validate_compare(manifest: &PluginManifest) -> Result<()> {
     Ok(())
 }
 
-fn validate_match(matching: &MatchSection) -> Result<()> {
+pub(super) fn validate_match(matching: &MatchSection) -> Result<()> {
     if matching.extensions.is_empty() && matching.names.is_empty() && matching.magic.is_empty() {
         bail!("[match] must name an extension, a name or a magic, or no file is ever offered");
     }

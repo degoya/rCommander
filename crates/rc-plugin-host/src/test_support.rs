@@ -42,6 +42,13 @@ pub fn current_compare_component() -> Vec<u8> {
     testbed::compare::CompareBed::new().build()
 }
 
+/// A packer built against the current contract whose archives are empty (RC-120-40) - standing
+/// in for the SDK's `packer` scaffold.
+#[must_use]
+pub fn current_packer_component() -> Vec<u8> {
+    testbed::packer::PackerBed::new().build()
+}
+
 /// A component importing `http`, which no viewer is granted.
 #[must_use]
 pub fn component_importing_http() -> Vec<u8> {

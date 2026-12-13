@@ -4,9 +4,10 @@
 //!
 //! Tiles load as the icons do: after every message [`App::request_thumbnails`] collects the tiles
 //! on screen and one line below - one screen, whatever the folder's length - and starts the
-//! loads of those not known yet; at most two run at once (`load.rs`), and one whose tile left the
-//! screen before its turn is skipped. A tile comes from the disk cache (`disk.rs`), from
-//! rCommander's own decoder with the Lister's limits (`decode.rs`; a JPEG from its EXIF
+//! loads of those not known yet; a few run at once, by the machine's cores and within bounds on
+//! the memory they hold together (`gate.rs`, `load.rs`), those on screen before the line below
+//! (`wanted.rs`), and one whose tile left the screen before its turn is skipped. A tile comes
+//! from the disk cache (`disk.rs`), from rCommander's own decoder with the Lister's limits (`decode.rs`; a JPEG from its EXIF
 //! thumbnail or decoded at a fraction of its size, `jpeg.rs`), or from Explorer
 //! (`explorer.rs`, Windows, `thumbnails.explorer`); it is kept in a bounded LRU of 64 MiB
 //! (`cache.rs`) by the file's path, size and time and the tile size (`key.rs`). Explorer's
@@ -19,23 +20,25 @@ mod cache;
 mod decode;
 mod disk;
 mod explorer;
+mod gate;
 mod jpeg;
 mod key;
 mod load;
 mod settings;
+mod stages;
+mod wanted;
 
-use std::{collections::HashSet, ops::Range, sync::Arc};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use iced::{Size, Task, mouse::ScrollDelta, widget::image::Handle};
 use rc_engine::{Command, Entry, PanelId, PanelView, VfsPath, ZoomStep};
-use tokio::sync::Semaphore;
 
 pub use self::settings::{ThumbSettings, concerns};
 use self::{
     cache::{MEMORY_BYTES, TileCache},
     disk::DiskCache,
     key::ThumbKey,
-    load::{AT_ONCE, Job, Loaded, Wanted},
+    load::{Gate, Job, Loaded, Rank, Wanted},
 };
 use super::{App, Effect, Message, panel::Pane};
 use crate::{recover::LogPanic as _, theme};
@@ -62,7 +65,7 @@ pub struct Thumbnails {
     ready: bool,
     cache: TileCache<Handle>,
     wanted: Wanted,
-    gate: Arc<Semaphore>,
+    gate: Arc<Gate>,
     /// The tiles on screen when they were last asked for; asked again only once they change.
     asked: Option<Vec<Shown>>,
 }
@@ -74,7 +77,7 @@ impl Default for Thumbnails {
             ready: false,
             cache: TileCache::new(MEMORY_BYTES),
             wanted: Wanted::default(),
-            gate: Arc::new(Semaphore::new(AT_ONCE)),
+            gate: Arc::new(Gate::for_this_machine()),
             asked: None,
         }
     }
@@ -166,12 +169,16 @@ impl App {
             return Task::none();
         }
         thumbnails.asked = Some(shown);
-        let mut on_screen = HashSet::new();
+        let mut on_screen = HashMap::new();
         let mut fresh = Vec::new();
         for pane in grids(&panes[..]) {
             let dir = &pane.state.path;
-            for index in asked_rows(pane).filter_map(|row| pane.entry_index(row)) {
-                let Some(entry) = pane.entries().get(index) else {
+            let shown = pane.visible_range();
+            for row in asked_rows(pane) {
+                let Some(entry) = pane
+                    .entry_index(row)
+                    .and_then(|index| pane.entries().get(index))
+                else {
                     continue;
                 };
                 let Some(source) = key::source(entry, dir, &thumbnails.settings) else {
@@ -181,7 +188,16 @@ impl App {
                 if thumbnails.cache.want(&key) {
                     fresh.push((key.clone(), source));
                 }
-                on_screen.insert(key);
+                // A tile on screen in one panel is on screen, whatever the other asks ahead.
+                let rank = if shown.contains(&row) {
+                    Rank::Shown
+                } else {
+                    Rank::Ahead
+                };
+                let place = on_screen.entry(key).or_insert(rank);
+                if rank == Rank::Shown {
+                    *place = rank;
+                }
             }
         }
         thumbnails.wanted.set(on_screen);

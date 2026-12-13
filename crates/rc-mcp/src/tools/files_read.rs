@@ -43,8 +43,9 @@ impl From<EncodingArg> for TextEncoding {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReadTextParams {
-    /// The file: absolute, relative to the panel's directory, or on a server as
-    /// sftp://<connection name>/<path> or ftp://<connection name>/<path>.
+    /// The file: absolute, relative to the panel's directory, on a server as
+    /// sftp://<connection name>/<path> or ftp://<connection name>/<path>, or
+    /// file:///<absolute path> on this machine.
     pub path: String,
     /// The byte to start at (the end of the previous window to read on); 0 when omitted.
     #[serde(default)]
@@ -63,8 +64,9 @@ pub(crate) struct ReadTextParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReadHexParams {
-    /// The file: absolute, relative to the panel's directory, or on a server as
-    /// sftp://<connection name>/<path> or ftp://<connection name>/<path>.
+    /// The file: absolute, relative to the panel's directory, on a server as
+    /// sftp://<connection name>/<path> or ftp://<connection name>/<path>, or
+    /// file:///<absolute path> on this machine.
     pub path: String,
     /// The first byte to show; 0 when omitted.
     #[serde(default)]

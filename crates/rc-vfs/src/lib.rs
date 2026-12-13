@@ -52,8 +52,9 @@ use serde::{Deserialize, Serialize};
 pub use archive::parse_rar_listing;
 pub use archive::{
     ARCHIVE_SESSION_HOLD, ArchiveEntryInfo, ArchiveFormat, ArchiveFs, ArchiveItem, ArchiveLimits,
-    ArchivePassword, ArchiveSettings, Compression, UnsafeName, check_sevenz_block,
-    check_sevenz_header, detect_format, detect_format_within, find_unrar,
+    ArchivePassword, ArchiveSettings, Compression, PluginArchive, PluginEntry, PluginEntryKind,
+    PluginEntryOut, PluginFormat, PluginPackers, PluginSlot, UnsafeName, check_sevenz_block,
+    check_sevenz_header, detect_format, detect_format_with, detect_format_within, find_unrar,
 };
 pub use copy_watch::CopyWatch;
 pub use device::{DeviceFs, DeviceHub, PortableDevice, system_hub};

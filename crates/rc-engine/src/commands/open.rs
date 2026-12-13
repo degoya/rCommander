@@ -66,7 +66,7 @@ impl Engine {
         }
         // An archive opens in the panel, as a folder does (RC-030-02).
         if target.backend == BackendId::Local
-            && opens_on_enter(&name)
+            && (opens_on_enter(&name) || self.packer_opens(&name).await)
             && self.enter_opens_archives().await
             && let Ok(Some(root)) = self.archive_root(&target).await
         {

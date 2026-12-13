@@ -8,7 +8,9 @@
 //! (RC-080-35); when the setting changes, the open ones are closed and open anew under it.
 //! Before an archive update replaces an archive file, the backends open on it let go of it
 //! ([`rc_ops::ArchiveRelease`], RC-110-05). A RAR opens only with an UnRAR program found and only
-//! from a file of this machine (`unrar.rs`, RC-120-08).
+//! from a file of this machine (`unrar.rs`, RC-120-08). A file no built-in format claims is asked
+//! of the installed packer plugins' manifests, and opened through the one that claims it
+//! (`plugins/packer.rs`, RC-120-40).
 
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -22,7 +24,7 @@ use std::{
 use rc_ops::Backend;
 use rc_vfs::{
     ArchiveEntryInfo, ArchiveFormat, ArchiveFs, ArchiveLimits, ArchiveSettings, BackendId, Vfs,
-    VfsError, VfsPath, detect_format_within,
+    VfsError, VfsPath, detect_format_with,
 };
 use serde_json::Value;
 
@@ -54,6 +56,8 @@ pub(crate) struct ArchiveCatalog {
     decoder_memory: AtomicU64,
     /// The UnRAR program RAR archives open with (RC-120-08).
     pub(crate) unrar: crate::unrar::UnrarDesk,
+    /// The packer plugins built so far, by format (RC-120-40).
+    pub(crate) packers: crate::plugins::PackerDesk,
 }
 
 impl Default for ArchiveCatalog {
@@ -62,6 +66,7 @@ impl Default for ArchiveCatalog {
             open: Mutex::default(),
             decoder_memory: AtomicU64::new(ArchiveLimits::default().max_decoder_memory),
             unrar: crate::unrar::UnrarDesk::default(),
+            packers: crate::plugins::PackerDesk::default(),
         }
     }
 }
@@ -159,6 +164,8 @@ impl Engine {
     pub(crate) fn install_archive_release(&self) {
         let release = Release(Arc::downgrade(&self.inner));
         self.inner.ops.set_archive_release(Arc::new(release));
+        // The unpack and test jobs read a plugin's format as a panel does (RC-120-40).
+        self.inner.ops.set_archive_plugins(self.packer_slot());
     }
 
     /// The archive backend `backend` names, opened when it is not yet.
@@ -186,6 +193,7 @@ impl Engine {
         let settings = ArchiveSettings {
             limits: self.inner.archives.limits(),
             unrar,
+            plugins: self.packer_slot(),
             ..ArchiveSettings::default()
         }
         .for_outer(&outer.backend);
@@ -237,8 +245,13 @@ impl Engine {
         }
         let vfs = self.vfs(file)?;
         self.read_archive_limits().await;
-        let limits = self.inner.archives.limits();
-        let format = detect_format_within(&vfs, &file.path, limits).await?;
+        let settings = ArchiveSettings {
+            limits: self.inner.archives.limits(),
+            plugins: self.packer_slot(),
+            ..ArchiveSettings::default()
+        };
+        // Built-in formats first; then the installed packer plugins' manifests (RC-120-40).
+        let format = detect_format_with(&vfs, &file.path, &settings).await?;
         if format == Some(ArchiveFormat::Rar) {
             self.rar_ready(file).await?;
         }

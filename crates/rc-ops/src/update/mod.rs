@@ -139,7 +139,12 @@ impl Kind {
             ArchiveFormat::Zip => Some(Self::Zip),
             ArchiveFormat::SevenZ => Some(Self::SevenZ),
             ArchiveFormat::Tar { compression: None } => Some(Self::Tar),
-            ArchiveFormat::Tar { .. } | ArchiveFormat::Single { .. } | ArchiveFormat::Rar => None,
+            // A plugin format is read, not changed here (RC-120-40: writing through the plugin
+            // is not wired into the update job).
+            ArchiveFormat::Tar { .. }
+            | ArchiveFormat::Single { .. }
+            | ArchiveFormat::Rar
+            | ArchiveFormat::Plugin { .. } => None,
         }
     }
 

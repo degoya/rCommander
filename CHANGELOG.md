@@ -5,6 +5,72 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-13
+
+### Added
+
+- `file:///<absolute path>` and `file://localhost/<absolute path>` name a place on this machine
+  wherever a location is read - the path bar, `cd`, `panel.navigate`, `panel.list_dir`,
+  `files.stat`, the file reads, and the sources and target of `ops.copy`, `ops.move`,
+  `ops.mkdir` and `ops.delete` - also from inside an archive, from a server and from a device,
+  where a plain path stays there (RC-120-51, public issue #31). Input only: `%XX` is decoded once,
+  on Windows `file:///C:/data` is `C:\data`; another host, a relative path, a raw `?` or `#` and
+  bytes that are no UTF-8 fail with `invalid_params`. Over MCP the network gate, the panel gate,
+  the read and the write guard and the question about a server judge the place the location
+  names, and a question shows it with its escapes undone.
+- Packer plugins, reading (RC-120-40): plugin contract `0.7.0` adds the world `packer-plugin`
+  with `entry-sinks` and `pack-sources`; an archive of a format an installed packer claims
+  (`[match]`, after the built-in formats) opens in a panel, by Enter and in the unpack and test
+  jobs through the archive backend, its names, sizes and counts judged by the code a zip goes
+  through; bulk calls run against an idle deadline; `plugin new --type packer` scaffolds an `ar`
+  packer, and conformance asks `packer_empty_archive`. Packing, adding and deleting through a
+  plugin exist in the host and are not wired into the jobs yet.
+- **Standard folders in the favorites column and the drive menu** (RC-120-53, from public PR #32
+  by jheaton141): with the new setting
+  `panels.favorites_places` (off, Settings, Appearance) both start with a Favorites heading and
+  the folders that exist among Home, Desktop, Documents, Downloads and Applications (macOS) or
+  Pictures, Music and Videos. A click shows the folder in the active panel, also from inside an
+  archive or on a server, and the folder the panel shows is marked in the column; the drive menu
+  (Alt+F1, Alt+F2) takes them with the arrows, Enter and letters, the column's rows are for the
+  pointer as its drive rows are. The folders are looked up at the first key or click, never at
+  the start.
+- **Sections in the favorites column** (RC-120-54, from public PR #34 by jheaton141): with the
+  new setting `panels.favorites_sections` (off,
+  Settings, Appearance) the column lists Favorites (the standard folders, when that setting is
+  on), Devices, Connections and Shares under plain names: the volume's own name, "Computer" for
+  the root, "Home" for the home folder, and a network share under its server with its free
+  space. The rows are for the pointer, as the drive rows are; the drive menu (Alt+F1, Alt+F2)
+  keeps its groups for the keyboard.
+
+### Changed
+
+- Dependencies before 0.40.0, all semver-compatible (`cargo update`, 22 packages): `aws-lc-rs`
+  1.20.0, `aws-lc-sys` 0.48.0, `indexmap` 2.15.0, `lzma-rust2` 0.26.1, `mio` 1.2.6, `ml-kem`
+  0.3.8, `module-lattice` 0.2.7, `moxcms` 0.8.2, `ppmd-rust` 1.6.0, `pxfm` 0.2.1, `relative-path`
+  2.1.0, `roxmltree` 0.21.3, `rustls` 0.23.49, `similar` 3.3.0, `socket2` 0.6.7, `tokio` 1.54.2,
+  `tracing-attributes` 0.1.32, `tracing-core` 0.1.37 and the four `wit-bindgen` crates 0.64.1;
+  `fs_extra` leaves the lockfile. `cargo deny check` clean, the licence files regenerated.
+- The thumbnails view loads its tiles by the machine's cores instead of two at a time - the cores
+  but one, eight at most -, the tiles on screen before the line below, and hands a new tile to the
+  window before it writes it to the disk cache (RC-120-48). What the loads hold together is
+  bounded apart from their number: 64 MiB of files read whole, 256 MiB of decoders' working
+  memory, Explorer's handlers two at a time as before. `scripts/perf.sh --thumbnails` splits the
+  first screen into the disk cache's lookups, reading, decoding, scaling and the disk cache's
+  writes, and the memory's rise into its parts; `RC_PERF_THUMBS_AT_ONCE` sets its loads at once.
+  Measured under WSL2 with 32 cores, eight loads at once, 24 MP JPEGs without an embedded preview
+  (`docs/performance.md`): the first screen of 2 000 photos in 656.7 ms instead of 2 573.8 ms, of
+  5 000 in 629.5 ms instead of 2 572.8 ms; the memory rises by 313 and 342 MiB instead of 115 and
+  171 MiB while the folder is first opened, the budget the owner set for it. Four loads at once
+  take 1 099 ms. Not measured on Windows.
+
+### Fixed
+
+- The release chain's `--resume` after a red public CI on an unchanged tree - a job without a
+  runner, an aborted run - starts the public CI again instead of reading the old result
+  (RC-120-50): `public-ci-start` runs again when the run it started is red or left no result, and
+  `scripts/public-ci.sh` waits for a run of that tree still going or green, one started again
+  with `gh run rerun --failed` included, without a new export.
+
 ## [0.39.0] - 2026-12-11
 
 ### Added

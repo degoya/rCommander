@@ -106,12 +106,37 @@ rc_release_ci_stop() {
     kill -- "-$pid" 2> /dev/null || kill "$pid" 2> /dev/null || true
 }
 
+# Whether the run public-ci-start began is used up, on a --resume that finds the step green and the
+# tree unchanged (RC-120-50); prints why. It is while no step has read it away (the `current` file
+# stands) and it ended red, or its wait is gone without a result: a missing runner, an aborted
+# run, the network. public-ci-start then runs again, and scripts/public-ci.sh waits for a run of
+# this tree still going or green on ci/<version> - one started again by hand
+# (`gh run rerun --failed`) included - and exports anew only when there is none
+# (rc_public_ci_running, scripts/lib/public-ci.sh). A run still waited for is not used up.
+rc_release_ci_spent() {
+    local current base pid code
+    current="$(rc_release_ci_current)"
+    [[ -s "$current" ]] || return 1
+    base="$(cat "$current")"
+    if [[ -f "$base.exit" ]]; then
+        code="$(cat "$base.exit")"
+        [[ "$code" != 0 ]] || return 1
+        echo "the public CI it started is red (exit ${code:-unknown})"
+        return 0
+    fi
+    pid="$(cat "$base.pid" 2> /dev/null || true)"
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2> /dev/null; then return 1; fi
+    echo "the public CI it started left no result"
+}
+
 step_public_ci_start() {
     local commit base current
     commit="$(git rev-parse HEAD)" || return 1
     base="$ROOT/artifacts/release-public-ci-$VERSION-${commit:0:12}"
     current="$(rc_release_ci_current)"
     [[ ! -s "$current" ]] || rc_release_ci_stop "$(cat "$current")"
+    # A second start on the same commit (rc_release_ci_spent): the red run's log stays readable.
+    [[ ! -s "$base.log" ]] || mv -f "$base.log" "$base.previous.log"
     rm -f "$base.pid" "$base.exit"
     printf '%s\n' "$base" > "$current"
     # shellcheck disable=SC2016  # expanded by the background shell
@@ -132,7 +157,9 @@ step_public_ci_start() {
 
 # The result of the run public-ci-start began, waited for while it still goes: red stops the chain
 # before the tag, as it always did. A result is read once, so a --resume after a red run starts
-# the CI afresh. Then scripts/public-ci.sh on HEAD, the commit the tag goes on: its tree is green
+# the CI afresh here; a red result no step has read yet - verify-artifacts stops on it without
+# taking it - starts it afresh in public-ci-start (rc_release_ci_spent). Then
+# scripts/public-ci.sh on HEAD, the commit the tag goes on: its tree is green
 # already when it is the release commit's (after merge-main it is, unless main carried something
 # of its own), and nothing runs; any other tree is run here.
 # Waits for the run public-ci-start began while it still goes, and prints the base name of its

@@ -49,6 +49,15 @@ fn a_tile_comes_back_and_a_changed_file_misses() {
 }
 
 #[test]
+fn a_tile_whose_pixels_do_not_match_its_size_is_not_written() {
+    let (_root, cache) = cache();
+    let mut short = tile(8, 8);
+    short.rgba.pop();
+    assert!(cache.write(&key("a.jpg", 1), &short).is_err());
+    assert_eq!(cache.size(), 0);
+}
+
+#[test]
 fn a_foreign_or_oversized_file_is_discarded() {
     let (_root, cache) = cache();
     cache.write(&key("a.jpg", 1), &tile(8, 8)).expect("written");

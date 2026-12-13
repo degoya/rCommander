@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.2
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.1.1
 
 Built with lofty 0.26: an MP3 now also lists its Lyrics3 tags, a FLAC's undersized comment or

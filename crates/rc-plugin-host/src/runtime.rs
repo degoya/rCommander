@@ -17,6 +17,10 @@
 //!   then the epoch).
 //! - No resolver state (domains, identity, redactions, wait budget): a viewer reaches no network
 //!   and no secret; a secret source reaches one loopback port ([`HttpGrant`], RC-100-33).
+//! - **A bulk call runs against an idle deadline** (RC-120-40; `docs/plugins.md`, "Packer
+//!   (WCX)"): `extract`, `pack` and `delete` end after the call's time without a byte through one
+//!   of their sources or sinks, not after that time in all ([`PluginStoreState::bulk`],
+//!   [`PluginStoreState::moved_bytes`]).
 //! - **Host HTTP time is credited within a budget** (RC-080-69): one request at most its own
 //!   time limit, one call at most [`HTTP_TIME_BUDGET`] in all; past it the call ends with
 //!   `plugin_http_time_budget` at the next tick, so many slow requests cannot hold a call open
@@ -88,6 +92,12 @@ pub(crate) struct PluginStoreState {
     http_credited: Duration,
     /// The running call went past [`HTTP_TIME_BUDGET`]: it ends at the next tick.
     http_over_budget: bool,
+    /// The running call is a bulk call: its deadline moves on by this much with every window
+    /// through a source or a sink.
+    idle_timeout: Option<Duration>,
+    /// What a packer's running `extract` or `pack` asks the host for (RC-120-40); `None` in
+    /// every other store and call.
+    pub(crate) packer: Option<crate::packer::PackerCall>,
 }
 
 impl PluginStoreState {
@@ -118,6 +128,20 @@ impl PluginStoreState {
             self.http_over_budget = true;
         }
         !self.http_over_budget
+    }
+
+    /// Makes the running call a bulk call: from now on its deadline is `idle` after the last
+    /// window through one of its sources or sinks.
+    pub(crate) fn bulk(&mut self, idle: Duration) {
+        self.idle_timeout = Some(idle);
+    }
+
+    /// A window went through a source or a sink: a bulk call's deadline moves on. Every other
+    /// call keeps its plain deadline.
+    pub(crate) fn moved_bytes(&mut self) {
+        if let Some(idle) = self.idle_timeout {
+            self.execution_deadline = self.execution_deadline.max(Instant::now() + idle);
+        }
     }
 
     /// Whether the caller asked the running call to stop.
@@ -216,6 +240,8 @@ impl SandboxEngine {
             http: None,
             http_credited: Duration::ZERO,
             http_over_budget: false,
+            idle_timeout: None,
+            packer: None,
         };
         let mut store = Store::new(self.engine(), state);
         store.limiter(|state| &mut state.limits);
@@ -255,6 +281,8 @@ impl SandboxEngine {
         state.cancel_deadline = None;
         state.http_credited = Duration::ZERO;
         state.http_over_budget = false;
+        state.idle_timeout = None;
+        state.packer = None;
         state.log_budget.begin(operation);
         state.streams.begin_call();
         Ok(())

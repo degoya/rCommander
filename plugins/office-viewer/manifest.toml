@@ -3,10 +3,10 @@
 # A failure code and a setting's label start with the plugin's id (locales/en.json).
 plugin_type = "viewer"
 # Contract 0.2.0 and later: `settings`, through which `open` reads `sheet_rows`.
-api_version = "0.6.0"
+api_version = "0.7.0"
 id = "01a1b720-fdc2-7718-851e-092f28c86d2f"
 name = "Office viewer"
-version = "0.1.1"
+version = "0.1.2"
 
 [match]
 # Word, Excel and PowerPoint as Office Open XML, with and without macros; `probe` takes a zip

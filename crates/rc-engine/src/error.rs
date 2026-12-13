@@ -341,6 +341,10 @@ pub enum EngineError {
     /// A theme to save that does not fit: no name, an unknown token, a colour no `#rrggbb`.
     #[error("the theme does not fit: {reason}")]
     ThemeInvalid { reason: String },
+    /// A written `file://` location [`crate::file_url`] does not read (RC-120-51): another host
+    /// than this machine, no absolute path, a raw `?` or `#`, an escape that is no text.
+    #[error("this file:// location is not read: {reason}")]
+    LocationInvalid { reason: &'static str },
     /// An MCP call the person allowed found a panel in another folder than the question showed
     /// (RC-080-34): the names it carries would mean other entries there.
     #[error(

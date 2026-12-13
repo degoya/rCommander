@@ -18,12 +18,15 @@
 //! joined to a real path; names that climb out are cleaned and marked, links are shown and
 //! never followed, and [`ArchiveLimits`] stop archive bombs ([`safety`]). A RAR archive is
 //! listed and read by an UnRAR program the person installed, never written ([`rar`], RC-120-08).
+//! A format rCommander has not built in is read by a packer plugin ([`plugin`], RC-120-40): the
+//! plugin answers the listing and the bytes, this backend decides about them as about a zip's.
 
 mod cache;
 mod decode;
 mod detect;
 mod password;
 mod pipe;
+mod plugin;
 mod rar;
 mod read;
 pub(crate) mod safety;
@@ -47,6 +50,10 @@ use encoding_rs::Encoding;
 use serde::{Deserialize, Serialize};
 
 pub use password::ArchivePassword;
+pub use plugin::{
+    PluginArchive, PluginEntry, PluginEntryKind, PluginEntryOut, PluginFormat, PluginPackers,
+    PluginSlot, detect_format_with,
+};
 pub use rar::{find_unrar, parse_listing as parse_rar_listing};
 pub use safety::{ArchiveLimits, UnsafeName};
 /// The 7z checks of the decoder memory, for the writer that decodes a block of an archive it
@@ -81,6 +88,11 @@ pub enum ArchiveFormat {
     },
     /// A RAR archive (RAR 1.5 to 5), read through an UnRAR program (RC-120-08), never written.
     Rar,
+    /// A format a packer plugin reads (RC-120-40); never detected from the file's bytes here -
+    /// the engine asks the installed plugins' manifests after the built-in formats.
+    Plugin {
+        format: PluginFormat,
+    },
 }
 
 /// A compressed stream around a tar or a single file.
@@ -107,6 +119,10 @@ pub struct ArchiveSettings {
     /// engine names it, never stored settings: [`ArchiveSettings::for_outer`].
     #[serde(skip)]
     pub unrar: Option<PathBuf>,
+    /// Who opens the archives of plugin formats (RC-120-40); none reads none. Only the engine
+    /// names it, never stored settings.
+    #[serde(skip)]
+    pub plugins: PluginSlot,
 }
 
 impl Default for ArchiveSettings {
@@ -115,6 +131,7 @@ impl Default for ArchiveSettings {
             limits: ArchiveLimits::default(),
             zip_legacy_encoding: "cp437".to_owned(),
             unrar: None,
+            plugins: PluginSlot::default(),
         }
     }
 }
@@ -181,6 +198,8 @@ pub struct ArchiveFs {
     hold: Duration,
     /// The producer that keeps the archive open between reads (RC-080-46).
     sessions: Sessions,
+    /// The archive a packer plugin keeps open between reads (RC-120-40).
+    plugin: plugin::Desk,
 }
 
 impl ArchiveFs {
@@ -201,6 +220,7 @@ impl ArchiveFs {
             cache: Mutex::new(None),
             hold: Duration::ZERO,
             sessions: Sessions::default(),
+            plugin: plugin::Desk::default(),
         }
     }
 
@@ -222,6 +242,7 @@ impl ArchiveFs {
         self.password = Some(password);
         self.cache = Mutex::new(None);
         self.sessions = Sessions::default();
+        self.plugin = plugin::Desk::default();
         self
     }
 
@@ -306,6 +327,7 @@ impl ArchiveFs {
     /// keeps its own.
     pub fn close_sessions(&self) {
         self.sessions.close();
+        self.plugin.close();
     }
 }
 
@@ -350,6 +372,9 @@ impl Vfs for ArchiveFs {
         let node = tree.find(path)?;
         if self.format == ArchiveFormat::Rar {
             return rar::open_read(&self.settings, &self.archive, node, path).await;
+        }
+        if let ArchiveFormat::Plugin { format } = self.format {
+            return self.plugin_read(format, stamp, node, path).await;
         }
         let (index, size) = readable(node, path, &self.settings.limits, self.password.is_some())?;
         let wanted = Wanted {

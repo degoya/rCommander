@@ -173,6 +173,12 @@ impl Streams {
         handle
     }
 
+    /// Takes a source back before the store ends: a file a packer is done packing (RC-120-40).
+    /// The credit it earned stays with the call.
+    pub(crate) fn remove_source(&mut self, handle: u32) -> bool {
+        self.sources.remove(&handle).is_some()
+    }
+
     /// Opens `writer` for the call at hand, holding it to `limit` bytes.
     pub(crate) fn add_sink(&mut self, writer: Box<dyn SinkWriter>, limit: u64) -> u32 {
         let handle = self.next();

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.2
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.1.1
 
 Built with quick-xml 0.42, which checks every part of a document for valid UTF-8: a part with a

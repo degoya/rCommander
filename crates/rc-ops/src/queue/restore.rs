@@ -56,6 +56,12 @@ impl Queue {
         lock(&self.inner.config).archive.unrar = program;
     }
 
+    /// Who opens the archives of plugin formats for the unpack and test jobs started from now on
+    /// (RC-120-40); the default opens none.
+    pub fn set_archive_plugins(&self, plugins: rc_vfs::PluginSlot) {
+        lock(&self.inner.config).archive.plugins = plugins;
+    }
+
     /// Puts a job the store kept back into the queue, paused and resumable: `ops.resume` (or
     /// [`Queue::resume`]) continues it, a cancel discards it.
     ///

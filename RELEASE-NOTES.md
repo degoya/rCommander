@@ -12,6 +12,14 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.40.0
+
+- The thumbnails view fills up to four times faster on a computer with many cores: the tiles on screen come first, and more pictures are prepared at once.
+- Type a location as file:///home/you/notes (or file:///C:/Data on Windows) to reach a folder on your computer from inside an archive or from a server panel.
+- Plugins can add archive formats: an archive in such a format opens like a folder, and its files can be viewed, copied out, unpacked and tested.
+- A new setting lists your standard folders, such as Home, Desktop, Documents and Downloads, above the drives in the favorites column and in the drive menu.
+- A second new setting groups the favorites column into Favorites, Devices, Connections and Shares, with plain names for volumes and the free space of each share.
+
 ## 0.39.0
 
 - Opening a folder with hundreds of thousands of files no longer pauses the window while the last entries arrive.

@@ -47,11 +47,12 @@ impl Reading {
                 single::serve(&source, compression, limits, first, feed);
             }
             // A RAR entry is a process of its own (`rar::open_read`), never a session's.
-            ArchiveFormat::Rar => {
+            // Nor is a plugin format's: its plugin runs on the runtime (`plugin.rs`).
+            ArchiveFormat::Rar | ArchiveFormat::Plugin { .. } => {
                 let path = first.wanted.path.clone();
                 first.fail(VfsError::Unsupported {
                     path,
-                    operation: "reading a RAR archive in a reading session",
+                    operation: "reading this archive in a reading session",
                 });
             }
         }

@@ -47,6 +47,9 @@ impl App {
         if drive_bar::line_concerns(key) {
             return vec![Effect::Task(self.drive_line_task())];
         }
+        if drive_bar::favorites_concerns(key) {
+            return vec![Effect::Task(self.favorites_task())];
+        }
         if crate::app::checksum::enter_concerns(key) {
             return vec![Effect::Task(self.checksum_enter_task())];
         }

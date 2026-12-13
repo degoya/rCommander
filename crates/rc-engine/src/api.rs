@@ -19,6 +19,7 @@ pub use crate::connections::{
     ConnectionKind, ConnectionPatch, ConnectionTree, DefaultView, FolderDeletion, FolderId,
     FolderNode, FtpDataMode, FtpEncoding, ImportStatus, MAX_DEPTH, TreeChange, TreeItem,
 };
+pub use crate::drives::share::decode as percent_decode;
 pub use crate::drives::{
     DETAIL_TIMEOUT, Drive, DriveGroup, DriveKind, DriveSpace, DriveState, NETWORK_DRIVES,
     NETWORK_MOUNT_POINTS, NetworkDriveError, OpenConnection, devices::DEVICE_SCHEME, drive_of,

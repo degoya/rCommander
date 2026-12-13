@@ -8,7 +8,8 @@
 //! manifest never granted, a world that does not match, and one behavioural question per kind
 //! (`questions.rs`) - for a viewer, what it does with an empty file; for a secret source and an
 //! inventory, what it does when its service does not answer (RC-100-33, RC-100-39); for a compare
-//! plugin, what it finds between two identical files (RC-100-41).
+//! plugin, what it finds between two identical files (RC-100-41); for a packer, what it does with
+//! an empty file of its format (RC-120-40).
 //!
 //! Adapted: rCommander's kinds (the viewer in stage 1; `docs/plugins.md`, "SDK" names the
 //! question of each later kind), no network to refuse (no viewer is granted one), and English
@@ -26,8 +27,9 @@ use serde::Serialize;
 mod questions;
 
 use crate::{
-    CompareOptions, ComparePlugin, InventoryOptions, InventoryPlugin, PluginType, PluginVerifier,
-    SecretsOptions, SecretsPlugin, VerifiedPackage, ViewerOptions, ViewerPlugin, net_http,
+    CompareOptions, ComparePlugin, InventoryOptions, InventoryPlugin, PackerOptions, PackerPlugin,
+    PluginType, PluginVerifier, SecretsOptions, SecretsPlugin, VerifiedPackage, ViewerOptions,
+    ViewerPlugin, net_http,
 };
 
 /// What the `package` check covers, named because a run stops there when it fails.
@@ -128,6 +130,7 @@ pub(crate) enum Built {
     Secrets(Box<SecretsPlugin>),
     Inventory(Box<InventoryPlugin>),
     Compare(Box<ComparePlugin>),
+    Packer(Box<PackerPlugin>),
 }
 
 /// Builds the package as the host would.
@@ -174,6 +177,13 @@ fn instantiate(package: &VerifiedPackage) -> Result<Built, String> {
             CompareOptions::default(),
         )
         .map(|compare| Built::Compare(Box::new(compare)))
+        .map_err(|failure| format!("the component is refused: {failure}")),
+        PluginType::Packer => PackerPlugin::new(
+            &package.manifest,
+            &package.component,
+            PackerOptions::default(),
+        )
+        .map(|packer| Built::Packer(Box::new(packer)))
         .map_err(|failure| format!("the component is refused: {failure}")),
         PluginType::Unknown(ref other) => Err(format!("unknown plugin type `{other}`")),
     }

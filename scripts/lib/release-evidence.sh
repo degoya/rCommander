@@ -132,16 +132,26 @@ resume_tree_check() {
     echo "    preflight stands; every other step runs again"
 }
 
+# Whether the green of step $1, standing on HEAD's tree, is used up all the same on --resume;
+# prints why. Only public-ci-start's can be (RC-120-50): it is green once the public CI is started,
+# and what it started may have ended red since (rc_release_ci_spent, release-steps-publish.sh).
+step_spent() {
+    [[ "$1" == public-ci-start ]] && declare -F rc_release_ci_spent > /dev/null && rc_release_ci_spent
+}
+
 run_step() {
-    local id="$1" started before after status bytes from tree head
+    local id="$1" started before after status bytes from tree head spent
     shift
     local -a codes
     if [[ "${RESUME:-0}" -eq 1 ]] && step_is_green "$id"; then
-        if step_stands "$id"; then
+        if ! step_stands "$id"; then
+            echo "==> [$id] green in this run, but not on the tree HEAD carries - it runs again"
+        elif spent="$(step_spent "$id")"; then
+            echo "==> [$id] green in this run, but $spent - it runs again"
+        else
             echo "==> [$id] already green in this run - skipped"
             return 0
         fi
-        echo "==> [$id] green in this run, but not on the tree HEAD carries - it runs again"
     fi
     from="$(rc_worktree_tree)"
     printf '\n===== STEP %s (%s) =====\n' "$id" "$(date -Is)" >> "$LOG"

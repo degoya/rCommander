@@ -31,8 +31,9 @@ mod validate;
 use call::Shared;
 /// The call helpers the secrets kind shares (RC-100-33).
 pub(crate) use call::{Ended, bounded, infallible, settle};
-/// The rules of a plugin's own codes and parameters, a compare plugin's notices' too (RC-100-41).
-pub(crate) use convert::{plugin_code, plugin_params};
+/// The rules of a plugin's own codes and parameters, a compare plugin's notices' too (RC-100-41),
+/// and a plugin's failure held to them, an entry's of a packer too (RC-120-40).
+pub(crate) use convert::{from_wit_failure, plugin_code, plugin_params};
 use guest::ViewerIndices;
 pub use session::{ImageOutput, MAX_NEEDLE_CHARS, TextOutput, ViewerSession};
 pub use tree::{

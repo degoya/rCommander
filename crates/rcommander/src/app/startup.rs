@@ -390,6 +390,9 @@ impl App {
         // Which of the columns beside the panels stand (RC-120-39); the preview column reads
         // nothing before the first key or click.
         let columns = app.dock_task();
+        // What the favorites column and the drive menu list besides the drives; the folders are
+        // not looked up before a key or click.
+        let favorites = app.favorites_task();
         // Whether tabs are dragged and the menus show their keys (RC-010-24).
         let tabs = app.tabs_settings_task();
         // How the terminals copy their selection (RC-040-07).
@@ -444,6 +447,7 @@ impl App {
                 token_colors,
                 quick_pause,
                 columns,
+                favorites,
                 tabs,
                 terminal_copy,
                 cmdline,

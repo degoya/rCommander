@@ -9,7 +9,10 @@ the cases of wave 120-w10, which perf.py hands on (`more`).
 `thumbnails` makes the tables of the thumbnails case of RC-100-89 (`scripts/perf.sh
 --thumbnails`: a folder of large JPEGs loaded as the grid loads it, then again from the disk
 cache) and says whether the job's two figures it measures stay within its limits (the visible
-tiles of the first screen in under 1 s, the memory rising by at most 64 MiB). `copy` makes the
+tiles of the first screen in under 1 s, the memory rising by at most 64 MiB); since RC-120-48
+also where the first screen's time goes - its loads' parts, summed over the loads that run
+beside each other, and the same parts per tile over the pass - and the parts of the memory's
+rise. `copy` makes the
 two tables of RC-110-65 (`perf system-copy`, `scripts/perf.sh --copy`: one large file and many
 files of 2 MiB, streamed and through the system's own copy). `watch` makes the table of RC-110-02
 (`scripts/perf.sh --watch`: the watcher's engine tests on a real temporary folder). `sizes` makes
@@ -38,6 +41,34 @@ THUMBS_DISK_COLUMNS = (
     ("Paging (tiles/s)", "thumbs_disk_scroll_tiles_per_s", "dec"),
     ("Longest screen (ms)", "thumbs_disk_scroll_screen_max", "ms"),
     ("Disk cache (MiB)", "thumbs_disk_mib", "dec"),
+)
+# Where the first screen's time goes (RC-120-48): each part summed over the screen's loads.
+THUMBS_SPLIT_COLUMNS = (
+    ("Loads at once", "thumbs_at_once", "count"),
+    ("Tiles", "thumbs_first_tiles", "count"),
+    ("Disk cache lookups (ms)", "thumbs_first_sum_lookup", "ms"),
+    ("Reading (ms)", "thumbs_first_sum_read", "ms"),
+    ("Decoding (ms)", "thumbs_first_sum_decode", "ms"),
+    ("Scaling (ms)", "thumbs_first_sum_scale", "ms"),
+    ("Disk cache writes (ms)", "thumbs_first_sum_write", "ms"),
+)
+# The same parts for one tile, over the whole first pass.
+THUMBS_TILE_COLUMNS = (
+    ("Disk cache lookup (us)", "thumbs_tile_lookup_us", "dec"),
+    ("Reading (us)", "thumbs_tile_read_us", "dec"),
+    ("Decoding (us)", "thumbs_tile_decode_us", "dec"),
+    ("Scaling (us)", "thumbs_tile_scale_us", "dec"),
+    ("Disk cache write (us)", "thumbs_tile_write_us", "dec"),
+)
+# The memory's rise in its parts, as far as /proc/self/status tells them apart.
+THUMBS_MEMORY_COLUMNS = (
+    ("After the first screen (MiB)", "rss_first_rise_kib", "kib"),
+    ("After the pass (MiB)", "rss_rise_kib", "kib"),
+    ("Anonymous (MiB)", "rss_anon_rise_kib", "kib"),
+    ("File-backed (MiB)", "rss_file_rise_kib", "kib"),
+    ("Tiles held (MiB)", "thumbs_cache_mib", "dec"),
+    ("With the tiles let go (MiB)", "rss_dropped_rise_kib", "kib"),
+    ("Peak (MiB)", "rss_peak_rise_kib", "kib"),
 )
 THUMBS_KEY = ("Photos", "thumbs_files")
 # The job's limits the case measures: (what, line, limit, unit; a KiB line is held in MiB).
@@ -153,6 +184,12 @@ def tables(argv):
     if command == "thumbnails":
         return "\n\n".join([
             case_table(path, THUMBS_KEY, THUMBS_COLUMNS),
+            "The first screen's loads in their parts, each summed over the loads:",
+            case_table(path, THUMBS_KEY, THUMBS_SPLIT_COLUMNS),
+            "One tile's parts, over the whole pass:",
+            case_table(path, THUMBS_KEY, THUMBS_TILE_COLUMNS),
+            "The memory's rise in its parts:",
+            case_table(path, THUMBS_KEY, THUMBS_MEMORY_COLUMNS),
             "From the disk cache, after a restart:",
             case_table(path, THUMBS_KEY, THUMBS_DISK_COLUMNS),
             thumbs_limits(path),

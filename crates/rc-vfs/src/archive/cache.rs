@@ -68,6 +68,19 @@ impl ArchiveFs {
         if let Some(tree) = cached {
             return Ok((tree, stamp));
         }
+        if let ArchiveFormat::Plugin { format } = self.format {
+            // A plugin is asked from the runtime, not from a blocking task; its listing takes
+            // the same budget and builds the same tree.
+            let raws = self.plugin_scan(format, stamp).await?;
+            let tree =
+                Arc::new(blocking(WORK, &self.archive, move || Ok(Tree::build(raws))).await?);
+            *self.slot() = Some(Cached {
+                stamp,
+                tree: Arc::clone(&tree),
+                looked,
+            });
+            return Ok((tree, stamp));
+        }
         let scan = Scan {
             // The size just looked at: the scan's budget needs no look of its own.
             source: Source::new(Arc::clone(&self.outer), &self.archive)?.with_len(outer.size),
@@ -133,6 +146,11 @@ impl Scan {
                 single::scan(&source, compression, &settings, &outer)
             }
             ArchiveFormat::Rar => rar::scan(&source, &settings),
+            // Listed by its plugin (`plugin.rs`), never here.
+            ArchiveFormat::Plugin { .. } => Err(VfsError::Unsupported {
+                path: source.path().to_path_buf(),
+                operation: "scanning a plugin's archive format as a built-in one",
+            }),
         }
     }
 }

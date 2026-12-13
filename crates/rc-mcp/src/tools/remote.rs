@@ -50,8 +50,8 @@ impl From<FtpEncodingArg> for FtpEncoding {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StatParams {
-    /// The entry: absolute, relative to the panel's directory, ftp://<connection name>/<path> or
-    /// sftp://<connection name>/<path>.
+    /// The entry: absolute, relative to the panel's directory, ftp://<connection name>/<path>,
+    /// sftp://<connection name>/<path>, or file:///<absolute path> on this machine.
     pub path: String,
     /// The panel a relative path starts from; the active one when omitted.
     #[serde(default)]

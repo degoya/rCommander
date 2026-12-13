@@ -10,14 +10,16 @@
 # once (RC-110-31); a run of the earlier step order is not resumed; --push --local starts the
 # public CI right after the commit, sends main, development and the tag to origin, and a red public
 # CI holds the tag; --push alone leaves the test and the packages to that CI and verifies the
-# archives its run built, and a red run or a missing archive holds the tag (RC-120-02); after the
-# tag a --resume publishes the unchanged tree and refuses a changed one; a pre-release is not
-# merged into main and skips the wiki and the website.
+# archives its run built, and a red run or a missing archive holds the tag (RC-120-02), a --resume
+# on the unchanged tree starting the CI again after a red or lost result and a fix running the
+# new commit's (RC-120-50); after the tag a --resume publishes the unchanged tree and refuses a
+# changed one; a pre-release is not merged into main and skips the wiki and the website.
 #
 # Pure git, bash and python: it runs in seconds. check.sh --preflight runs it.
 #
 #   scripts/tests/release-pipeline.sh
-# shellcheck disable=SC2016  # the conditions are single-quoted on purpose: expect_true evaluates them
+# shellcheck disable=SC2016,SC2034  # the conditions are single-quoted on purpose: expect_true
+# evaluates them, and reads the variables they name
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -273,6 +275,68 @@ expect_status "a red public CI stops the chain before its packages are taken" 1
 expect_output "at verify-artifacts" "its packages are not taken"
 expect "and nothing was downloaded" "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)" \
     "$(paste -sd '|' "$FAKE_CALLS")"
+
+# RC-120-50: the red result stands while nothing changed it - a missing runner, an aborted run.
+# --resume on the unchanged tree starts the public CI again instead of reading the old exit;
+# scripts/public-ci.sh itself waits for a run of that tree started again on GitHub
+# (scripts/tests/public-ci.sh).
+ci_commit="$(git -C "$T" rev-parse development)"
+ci_base="$T/artifacts/release-public-ci-9.9.9-${ci_commit:0:12}"
+: > "$FAKE_CALLS"
+pipeline 9.9.9 --resume --push
+expect_status "--resume while the run is still red stops again" 1
+expect_output "having started the CI again" \
+    "[public-ci-start] green in this run, but the public CI it started is red (exit 1) - it runs again"
+expect "on the same commit, nothing downloaded" "public-ci ci/9.9.9 --ref $ci_commit" "$(paste -sd '|' "$FAKE_CALLS")"
+expect_true "the earlier red log is kept" 'grep -q "windows red" "$ci_base.previous.log"'
+rm "$FAKE_FAIL_PUBLIC_CI"
+: > "$FAKE_CALLS"
+pipeline 9.9.9 --resume --push
+expect_status "--resume once the run is green passes, the tree unchanged" 0
+expect_output "the commit standing" "[commit] already green in this run - skipped"
+expect "the CI on the release commit again, its packages, then HEAD's" \
+    "public-ci ci/9.9.9 --ref $ci_commit|gh run download 42|public-ci ci/9.9.9" \
+    "$(sed -n '1,3p' "$FAKE_CALLS" | paste -sd '|')"
+expect "the release commit is the one the first run made" "$ci_commit" "$(git -C "$T" rev-parse development)"
+expect_true "and it is tagged" 'git -C "$T" rev-parse -q --verify refs/tags/v9.9.9 > /dev/null'
+
+# A wait that died without a result (the machine went down) is started again as well; a green
+# result nobody read yet is not.
+fresh cigone
+touch "$FAKE_FAIL_PUBLIC_CI"
+pipeline 9.9.9 --push
+rm "$FAKE_FAIL_PUBLIC_CI"
+ci_commit="$(git -C "$T" rev-parse development)"
+rm "$T/artifacts/release-public-ci-9.9.9-${ci_commit:0:12}.exit"
+pipeline 9.9.9 --resume --push
+expect_status "--resume after a wait without a result passes" 0
+expect_output "having started the CI again" "the public CI it started left no result - it runs again"
+
+fresh cigreen
+touch "$FAKE_NO_PACKAGES"
+pipeline 9.9.9 --push
+rm "$FAKE_NO_PACKAGES"
+: > "$FAKE_CALLS"
+pipeline 9.9.9 --resume --push
+expect_status "--resume after a red verify-artifacts on a green CI passes" 0
+expect_output "the green CI run standing" "[public-ci-start] already green in this run - skipped"
+expect "its packages taken again, no second run on the release commit" "gh run download 42|public-ci ci/9.9.9" \
+    "$(sed -n '1,2p' "$FAKE_CALLS" | paste -sd '|')"
+
+# A repair commit is as before: a new tree, every step but preflight again, a run of the new commit.
+fresh cifix
+touch "$FAKE_FAIL_PUBLIC_CI"
+pipeline 9.9.9 --push
+rm "$FAKE_FAIL_PUBLIC_CI"
+ci_commit="$(git -C "$T" rev-parse development)"
+echo "a fix" >> "$T/RELEASE-NOTES.md"
+: > "$FAKE_CALLS"
+pipeline 9.9.9 --resume --push
+expect_status "--resume after a red CI and a fix passes" 0
+expect_output "saying the tree changed" "the tree changed since the last step"
+expect_true "on a new commit" '[[ "$(git -C "$T" rev-parse development)" != "$ci_commit" ]]'
+expect "whose CI run it is" "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)|gh run download 42" \
+    "$(sed -n '1,2p' "$FAKE_CALLS" | paste -sd '|')"
 
 # --- a pre-release -------------------------------------------------------------------------------------
 fresh beta

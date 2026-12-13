@@ -4,7 +4,13 @@ use std::io::Cursor;
 
 use ::image::{ImageFormat, Rgba, RgbaImage};
 
-use super::{fit, fitted, from_bgra, picture};
+use super::{fit, fitted, from_bgra, picture, whole_bytes};
+use crate::app::thumbnails::gate::Budget;
+
+/// Working memory without a bound.
+fn room() -> Budget {
+    Budget::new(u64::MAX)
+}
 
 /// A PNG of `width` by `height` in one colour.
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -64,23 +70,23 @@ fn bomb() -> Vec<u8> {
 
 #[test]
 fn a_decompression_bomb_gives_no_tile_and_no_crash() {
-    assert_eq!(picture(&bomb(), 96), None);
+    assert_eq!(picture(&bomb(), 96, &room()), None);
 }
 
 #[test]
 fn a_broken_or_foreign_file_gives_no_tile() {
     let mut cut = png(40, 40);
     cut.truncate(cut.len() / 2);
-    assert_eq!(picture(&cut, 96), None);
-    assert_eq!(picture(b"%PDF-1.7 not a picture", 96), None);
+    assert_eq!(picture(&cut, 96, &room()), None);
+    assert_eq!(picture(b"%PDF-1.7 not a picture", 96, &room()), None);
 }
 
 #[test]
 fn a_picture_is_fitted_into_its_tile_keeping_its_proportions() {
-    let tile = picture(&png(300, 150), 96).expect("a tile");
+    let tile = picture(&png(300, 150), 96, &room()).expect("a tile");
     assert_eq!((tile.width, tile.height), (96, 48));
     assert_eq!(tile.rgba.len(), 96 * 48 * 4);
-    let small = picture(&png(20, 10), 96).expect("a tile");
+    let small = picture(&png(20, 10), 96, &room()).expect("a tile");
     assert_eq!((small.width, small.height), (20, 10), "never enlarged");
 }
 
@@ -105,4 +111,16 @@ fn a_bgra_bitmap_without_alpha_is_opaque() {
     let with_alpha = from_bgra(1, 1, &[1, 2, 3, 128], 96).expect("a tile");
     assert_eq!(with_alpha.rgba, [3, 2, 1, 128]);
     assert_eq!(from_bgra(2, 2, &bgra, 96), None, "too short");
+}
+
+/// RC-120-48: a whole decode counts its pixels before it holds them, and gives them back.
+#[test]
+fn a_whole_decode_takes_its_pixels_from_the_working_memory() {
+    let bytes = png(300, 150);
+    assert_eq!(whole_bytes(&bytes), 300 * 150 * 4, "8-bit RGBA");
+    assert_eq!(whole_bytes(b"no picture"), u64::MAX, "alone");
+    // A budget below the picture's need: taken whole, the decode still runs.
+    let small = Budget::new(1024);
+    assert!(picture(&bytes, 96, &small).is_some());
+    assert_eq!(small.held(), 0, "given back");
 }

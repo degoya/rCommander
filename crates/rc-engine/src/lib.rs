@@ -90,6 +90,7 @@ mod error;
 mod event;
 pub mod exchange;
 pub mod file_filter;
+pub mod file_url;
 mod flat;
 pub mod forwards;
 pub mod git;
@@ -447,6 +448,10 @@ impl Engine {
         } = event
         {
             self.git_follow(panel);
+        }
+        // The packers built from the packages as they were are let go (RC-120-40).
+        if matches!(event, EngineEvent::PluginsChanged) {
+            self.inner.archives.packers.forget();
         }
         // No subscriber is not an error: a headless engine may have none.
         let _ = self.inner.events.send(event);

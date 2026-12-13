@@ -1,0 +1,34 @@
+manifest_version = 1
+plugin_type = "packer"
+# The contract in `wit/` this plugin is built against; a packer needs 0.7.0 or later.
+api_version = "0.7.0"
+# Your plugin's identity: `plugin new` generated it. Keep it across versions; two plugins
+# sharing one would fight over the same installation folder.
+id = "{{PLUGIN_ID}}"
+name = "{{PLUGIN_NAME}}"
+version = "0.1.0"
+# `plugin new` generated this key pair; the private half is `plugin-signing.key`. Keep it out
+# of version control, and name the key as you like.
+key_id = "{{PLUGIN_SLUG}}-release-v1"
+public_key = "REPLACE_WITH_YOUR_BASE64_ED25519_PUBLIC_KEY"
+
+# The archives this plugin opens, decided without running it: an extension, a whole file name
+# or the file's first bytes. rCommander asks its built-in formats first.
+[match]
+extensions = ["ar", "a"]
+magic = [{ offset = 0, hex = "213c617263683e0a" }]
+
+[packer]
+# The format's name, as the pack dialog and `archives_pack` know it: 2 to 16 characters of a-z,
+# 0-9 and `_`, and none of the formats rCommander has built in.
+format = "ar"
+# What the plugin does beyond reading: `pack` writes a new archive, `modify` adds to an existing
+# one, `delete` writes one without some of its entries. rCommander offers only what is named.
+features = ["pack"]
+
+[metadata]
+description = "Opens and writes Unix ar archives."
+author = "Your name"
+license = "MIT"
+# The first rCommander release that accepts this plugin's `api_version`.
+min_app_version = "0.40.0"

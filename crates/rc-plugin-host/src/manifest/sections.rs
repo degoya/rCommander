@@ -1,5 +1,5 @@
 //! The sections of a manifest: the plugin type, `[match]` (its `names` in `names.rs`),
-//! `[viewer]`, `[capabilities]`, `[metadata]` and `[[settings]]`.
+//! `[viewer]`, `[packer]`, `[capabilities]`, `[metadata]` and `[[settings]]`.
 //!
 //! Copied and adapted from rDownloader's `crates/rd-plugin-host/src/manifest/sections.rs` at
 //! commit 26c8592a6: `[metadata]` and the capture of unknown capabilities as they were;
@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use rc_plugin_api::viewer::Output;
+use rc_plugin_api::{packer::PackerFeature, viewer::Output};
 use serde::{Deserialize, Serialize};
 
 use super::names;
@@ -27,6 +27,9 @@ pub enum PluginType {
     /// Two files of the kinds its `[match]` claims compared by structure (`world compare-plugin`,
     /// contract 0.6.0, RC-100-41).
     Compare,
+    /// An archive format read, and with its `features` written, through the archive view
+    /// (`world packer-plugin`, contract 0.7.0, RC-120-40).
+    Packer,
     /// Anything this build does not know - the kinds of later stages included; refused by
     /// validation rather than treated as a viewer.
     Unknown(String),
@@ -40,6 +43,7 @@ impl PluginType {
             Self::Secrets => "secrets",
             Self::Inventory => "inventory",
             Self::Compare => "compare",
+            Self::Packer => "packer",
             Self::Unknown(value) => value,
         }
     }
@@ -48,8 +52,12 @@ impl PluginType {
     #[must_use]
     pub fn default_timeout_milliseconds(&self) -> u64 {
         match self {
-            // A comparison reads two whole files, as a viewer's `open` reads one.
-            Self::Viewer | Self::Compare => crate::limits::DEFAULT_VIEWER_TIMEOUT_MILLISECONDS,
+            // A comparison reads two whole files, as a viewer's `open` reads one; a packer's
+            // `open` and each `list` batch read an archive's headers, and its bulk calls run
+            // against this time without a byte moved (`docs/plugins.md`, "Packer (WCX)").
+            Self::Viewer | Self::Compare | Self::Packer => {
+                crate::limits::DEFAULT_VIEWER_TIMEOUT_MILLISECONDS
+            }
             Self::Secrets => crate::limits::DEFAULT_SECRETS_TIMEOUT_MILLISECONDS,
             Self::Inventory | Self::Unknown(_) => crate::limits::DEFAULT_TIMEOUT_MILLISECONDS,
         }
@@ -70,6 +78,7 @@ impl<'de> Deserialize<'de> for PluginType {
             "secrets" => Self::Secrets,
             "inventory" => Self::Inventory,
             "compare" => Self::Compare,
+            "packer" => Self::Packer,
             _ => Self::Unknown(raw),
         })
     }
@@ -208,6 +217,20 @@ pub enum MatchRank {
 #[serde(deny_unknown_fields)]
 pub struct ViewerSection {
     pub outputs: Vec<Output>,
+}
+
+/// `[packer]` (`packer` kind, contract 0.7.0; RC-120-40): the format a packer reads and what it
+/// does beside listing, extracting and testing, which every packer does.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackerSection {
+    /// The format's name in the pack dialog and for `archives_pack`: `a-z`, `0-9` and `_`, 2 to
+    /// 16 characters, never a built-in format's.
+    pub format: String,
+    /// `pack`, `modify`, `delete`; `encrypt` is in the contract and refused until the pack
+    /// dialog has its password field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<PackerFeature>,
 }
 
 /// `[secrets]` (`secrets` kind, contract 0.5.0; RC-100-38): what a secret source does besides

@@ -22,8 +22,8 @@ use std::{
 };
 
 use rc_engine::{
-    Engine, PanelId, RDM_EXPORT_PASSWORDS, SSH_PRIVATE_FILE, TC_FTP_PASSWORDS, archive_file,
-    shown_path,
+    Engine, PanelId, RDM_EXPORT_PASSWORDS, SSH_PRIVATE_FILE, TC_FTP_PASSWORDS, VfsPath,
+    archive_file, shown_path,
 };
 use rmcp::model::CallToolResult;
 
@@ -254,10 +254,25 @@ async fn refuse_judged(
     target: &str,
     judge: impl Fn(&Path) -> Option<&'static str>,
 ) -> Option<CallToolResult> {
-    let path = engine.resolve_target(panel, target);
+    // Every place a command can read `target` as: a `file://` location is judged as the local
+    // place it names too, whatever the panel shows (`written.rs`, RC-120-51).
+    for path in crate::written::readings(engine, panel, target) {
+        if let Some(refusal) = refuse_place(engine, &path, &judge).await {
+            return Some(refusal);
+        }
+    }
+    None
+}
+
+/// [`refuse_judged`] for one place.
+async fn refuse_place(
+    engine: &Engine,
+    path: &VfsPath,
+    judge: &impl Fn(&Path) -> Option<&'static str>,
+) -> Option<CallToolResult> {
     // Inside an archive the archive file is judged as well: a key store packed into a zip, or a
     // backup's archive, stays what it is.
-    let mut judged = Some(&path);
+    let mut judged = Some(path);
     while let Some(at) = judged {
         // A share no mapped drive reaches is never opened (Windows would sign in to it), and
         // unopened its contents cannot be judged - a copy of the database under another name
@@ -266,13 +281,11 @@ async fn refuse_judged(
         if let Some(network) = rc_engine::network_path(&at.path.to_string_lossy())
             && !crate::unc::reached(engine, &network).await
         {
-            return Some(crate::unc::refusal(
-                &shown_path(&path).display().to_string(),
-            ));
+            return Some(crate::unc::refusal(&shown_path(path).display().to_string()));
         }
         // Where it really leads first, then the name it was given (a link's or a missing file's).
         let real = engine.link_target(at).await;
-        let mut reason = real.as_deref().and_then(&judge).or_else(|| judge(&at.path));
+        let mut reason = real.as_deref().and_then(judge).or_else(|| judge(&at.path));
         // A copy of the database under any other name is known by its content (fails closed).
         if reason.is_none()
             && let Some(real) = real.as_deref()
@@ -286,7 +299,7 @@ async fn refuse_judged(
                 &format!(
                     "{} is {reason}: its contents are never shown through MCP. A person can open \
                      it in rCommander.",
-                    shown_path(&path).display()
+                    shown_path(path).display()
                 ),
             ));
         }

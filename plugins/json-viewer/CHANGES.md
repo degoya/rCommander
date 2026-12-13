@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.5
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.3.4
 
 Opens large files: a JSON file up to the viewer's 256 MiB limit opens instead of failing because

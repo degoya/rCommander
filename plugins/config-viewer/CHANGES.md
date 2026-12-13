@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.3
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.3.2
 
 Speaks German, French and Spanish: its name, description, settings and error messages follow

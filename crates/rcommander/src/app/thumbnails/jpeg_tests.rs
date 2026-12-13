@@ -6,7 +6,15 @@ use std::io::Cursor;
 use ::image::{ImageFormat as Codec, Rgb, RgbImage};
 
 use super::{fits, header, scaled, thumbnail_bytes, tile};
-use crate::app::thumbnails::decode::{self, Tile};
+use crate::app::thumbnails::{
+    decode::{self, Tile},
+    gate::Budget,
+};
+
+/// Working memory without a bound.
+fn room() -> Budget {
+    Budget::new(u64::MAX)
+}
 
 const RED: [u8; 3] = [220, 20, 20];
 const GREEN: [u8; 3] = [20, 200, 20];
@@ -82,7 +90,9 @@ fn a_large_photo_is_decoded_at_an_eighth_of_its_sides() {
     let (decoder, size) = header(&bytes).expect("a JPEG");
     assert_eq!(size, (width, height));
     let wanted = decode::fitted(width, height, 96);
-    let pixels = scaled(decoder, wanted).expect("decoded");
+    let room = Budget::new(1024 * 1024);
+    let pixels = scaled(decoder, wanted, &room).expect("decoded");
+    assert_eq!(room.held(), 0, "given back");
     assert_eq!((pixels.width, pixels.height), (200, 150));
     // The memory bound: the pixels decoded are a 64th of the whole photo's, 117 KiB, not 7.3 MiB
     // - for a 24 MP photo 1.4 MiB instead of 92.
@@ -94,18 +104,18 @@ fn a_large_photo_is_decoded_at_an_eighth_of_its_sides() {
 #[test]
 fn a_large_photo_without_a_thumbnail_becomes_its_tile() {
     let bytes = jpeg(1600, 1200, GREEN);
-    let made = tile(&bytes, 96).expect("a tile");
+    let made = tile(&bytes, 96, &room()).expect("a tile");
     assert_eq!((made.width, made.height), (96, 72));
     assert_eq!(made.rgba.len(), 96 * 72 * 4);
     assert!(is_green(middle(&made)));
-    let through = decode::picture(&bytes, 96).expect("the tile path takes JPEGs here");
+    let through = decode::picture(&bytes, 96, &room()).expect("the tile path takes JPEGs here");
     assert_eq!((through.width, through.height), (96, 72));
 }
 
 #[test]
 fn the_embedded_thumbnail_stands_in_when_it_is_large_enough() {
     let bytes = with_thumbnail(&jpeg(1200, 900, GREEN), &jpeg(160, 120, RED));
-    let made = tile(&bytes, 96).expect("a tile");
+    let made = tile(&bytes, 96, &room()).expect("a tile");
     assert_eq!((made.width, made.height), (96, 72));
     assert!(is_red(middle(&made)), "from the thumbnail");
 }
@@ -113,7 +123,7 @@ fn the_embedded_thumbnail_stands_in_when_it_is_large_enough() {
 #[test]
 fn a_thumbnail_smaller_than_the_tile_is_passed_over() {
     let bytes = with_thumbnail(&jpeg(1200, 900, GREEN), &jpeg(160, 120, RED));
-    let made = tile(&bytes, 256).expect("a tile");
+    let made = tile(&bytes, 256, &room()).expect("a tile");
     assert_eq!((made.width, made.height), (256, 192));
     assert!(is_green(middle(&made)), "decoded from the photo");
 }
@@ -122,7 +132,7 @@ fn a_thumbnail_smaller_than_the_tile_is_passed_over() {
 fn a_letterboxed_thumbnail_is_passed_over() {
     // A 3:2 photo with a 4:3 thumbnail, as many cameras write it: black bars in the tile.
     let bytes = with_thumbnail(&jpeg(1200, 800, GREEN), &jpeg(160, 120, RED));
-    let made = tile(&bytes, 96).expect("a tile");
+    let made = tile(&bytes, 96, &room()).expect("a tile");
     assert_eq!((made.width, made.height), (96, 64));
     assert!(is_green(middle(&made)));
 }
@@ -148,6 +158,6 @@ fn a_thumbnail_fits_by_its_longer_side_and_the_proportions() {
 
 #[test]
 fn what_is_no_jpeg_this_path_takes_gives_no_tile_here() {
-    assert!(tile(b"\xFF\xD8 not much more", 96).is_none());
-    assert!(tile(b"no JPEG at all", 96).is_none());
+    assert!(tile(b"\xFF\xD8 not much more", 96, &Budget::new(u64::MAX)).is_none());
+    assert!(tile(b"no JPEG at all", 96, &Budget::new(u64::MAX)).is_none());
 }

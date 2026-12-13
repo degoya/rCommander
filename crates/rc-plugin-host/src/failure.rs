@@ -67,6 +67,18 @@ pub mod codes {
     /// A compare plugin answered more changes than the host takes (`MAX_CHANGES`, 10 000;
     /// RC-100-41).
     pub const PLUGIN_COMPARE_TOO_LARGE: &str = "plugin_compare_too_large";
+    /// A packer announced or listed more entries than the archive limits take (RC-120-40).
+    pub const PLUGIN_ARCHIVE_TOO_LARGE: &str = "plugin_archive_too_large";
+    /// A packer asked for an entry or a file to pack the running call does not hold.
+    pub const PLUGIN_ENTRY_NOT_ASKED: &str = "plugin_entry_not_asked";
+    /// A packer asked for the sink of one entry twice.
+    pub const PLUGIN_ENTRY_TWICE: &str = "plugin_entry_twice";
+    /// A packer finished an entry at another length than its listing stated.
+    pub const PLUGIN_ENTRY_LENGTH: &str = "plugin_entry_length";
+    /// A packer's `extract` ended without finishing an entry it was asked for.
+    pub const PLUGIN_ENTRY_UNFINISHED: &str = "plugin_entry_unfinished";
+    /// A packer was asked for something its manifest's `features` do not name.
+    pub const PLUGIN_FEATURE_MISSING: &str = "plugin_feature_missing";
 }
 
 /// Longest trap reason kept as a parameter: one line, never a backtrace.

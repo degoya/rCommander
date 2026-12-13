@@ -53,6 +53,7 @@ mod tool_list;
 mod tools;
 mod unc;
 mod workspace_shown;
+mod written;
 
 /// The argument check before the gate, for the fuzz target (`fuzz/`, RC-110-68); not an API.
 #[doc(hidden)]

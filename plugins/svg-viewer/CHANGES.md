@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.10
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.1.9
 
 Draws with resvg 0.51: gradients and masks with `color-interpolation="linearRGB"`, `pathLength`

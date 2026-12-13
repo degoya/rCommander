@@ -41,12 +41,15 @@ pub(crate) async fn outside_panels(engine: &Engine, arguments: Option<&JsonObjec
         }
     }
     for text in named {
-        let target = engine.resolve_target(panel, &text);
-        let Some(real) = on_this_machine(engine, &target).await else {
-            continue;
-        };
-        if !roots.iter().any(|root| real.starts_with(root)) {
-            return true;
+        // Every place a command can read it as: a `file://` location also as the local place
+        // it names (`written.rs`, RC-120-51).
+        for target in crate::written::readings(engine, panel, &text) {
+            let Some(real) = on_this_machine(engine, &target).await else {
+                continue;
+            };
+            if !roots.iter().any(|root| real.starts_with(root)) {
+                return true;
+            }
         }
     }
     false

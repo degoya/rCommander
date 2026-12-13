@@ -13,7 +13,11 @@ use exif::{In, Reader, Tag};
 use jpeg_decoder::{CodingProcess, Decoder, PixelFormat};
 use rc_engine::viewer::ImageFormat;
 
-use super::decode::{self, Tile};
+use super::{
+    decode::{self, Tile},
+    gate::Budget,
+    stages::{self, Stage},
+};
 use crate::app::viewer::picture;
 
 /// How far an embedded thumbnail's proportions may differ from the photo's, as a fraction: past
@@ -29,9 +33,10 @@ struct Scaled {
 }
 
 /// `bytes`, a whole JPEG file, as a tile of at most `side` pixels a side: from its EXIF
-/// thumbnail or decoded scaled down; `None` when neither way takes it.
-pub fn tile(bytes: &[u8], side: u32) -> Option<Tile> {
-    let (decoder, size) = header(bytes)?;
+/// thumbnail or decoded scaled down; `None` when neither way takes it. The scaled decode takes
+/// what it will hold from `room` first.
+pub fn tile(bytes: &[u8], side: u32, room: &Budget) -> Option<Tile> {
+    let (decoder, size) = stages::timed(Stage::Decode, || header(bytes))?;
     let wanted = decode::fitted(size.0, size.1, side);
     if let Some(tile) = decoder
         .exif_data()
@@ -39,7 +44,7 @@ pub fn tile(bytes: &[u8], side: u32) -> Option<Tile> {
     {
         return Some(tile);
     }
-    let pixels = scaled(decoder, wanted)?;
+    let pixels = stages::timed(Stage::Decode, || scaled(decoder, wanted, room))?;
     decode::fit(pixels.rgba, pixels.width, pixels.height, side)
 }
 
@@ -58,8 +63,15 @@ fn header(bytes: &[u8]) -> Option<Header<'_>> {
 }
 
 /// The photo decoded at the smallest DCT scale that still gives the `wanted` size on one side at
-/// least; `None` when it is no JPEG this path takes.
-fn scaled(mut decoder: Decoder<&[u8]>, (width, height): (u32, u32)) -> Option<Scaled> {
+/// least; `None` when it is no JPEG this path takes. What it holds while it decodes is taken
+/// from `room`: the scaled planes, the samples and their RGBA copy - ten bytes a scaled pixel at
+/// most - and for a progressive JPEG every coefficient of the photo at its full size, which the
+/// decoder keeps until the last scan: two bytes for each of up to three samples a pixel.
+fn scaled(
+    mut decoder: Decoder<&[u8]>,
+    (width, height): (u32, u32),
+    room: &Budget,
+) -> Option<Scaled> {
     let info = decoder.info()?;
     if !matches!(
         info.coding_process,
@@ -71,8 +83,14 @@ fn scaled(mut decoder: Decoder<&[u8]>, (width, height): (u32, u32)) -> Option<Sc
     let (out_width, out_height) = decoder.scale(requested.0, requested.1).ok()?;
     let (out_width, out_height) = (u32::from(out_width), u32::from(out_height));
     // The decoder refuses an output larger than the scaled picture.
-    let most = usize::try_from(u64::from(out_width) * u64::from(out_height) * 4).ok()?;
+    let out_pixels = u64::from(out_width) * u64::from(out_height);
+    let most = usize::try_from(out_pixels * 4).ok()?;
     decoder.set_max_decoding_buffer_size(most);
+    let coefficients = match info.coding_process {
+        CodingProcess::DctProgressive => u64::from(info.width) * u64::from(info.height) * 6,
+        _ => 0,
+    };
+    let _held = room.take(out_pixels * 10 + coefficients);
     let samples = decoder.decode().ok()?;
     let rgba = rgba(
         &samples,
@@ -122,7 +140,8 @@ fn embedded(tiff: &[u8], size: (u32, u32), wanted: (u32, u32), side: u32) -> Opt
         return None;
     }
     let shown = u64::from(found.0) * u64::from(found.1);
-    let pixels = picture::decode(thumbnail, ImageFormat::Jpeg, shown).ok()?;
+    let decode = || picture::decode(thumbnail, ImageFormat::Jpeg, shown);
+    let pixels = stages::timed(Stage::Decode, decode).ok()?;
     decode::fit(pixels.rgba, pixels.shown_width, pixels.shown_height, side)
 }
 

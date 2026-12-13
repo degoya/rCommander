@@ -62,6 +62,7 @@ api_first_release() {
         0.4.0) echo 0.20.0 ;;
         0.5.0) echo 0.21.0 ;;
         0.6.0) echo 0.21.0 ;;
+        0.7.0) echo 0.40.0 ;;
     esac
 }
 

@@ -159,6 +159,7 @@ codes! {
         EngineError::ThemeInUse { .. } => "theme_in_use",
         EngineError::ThemeNameTaken { .. } => "theme_name_taken",
         EngineError::ThemeInvalid { .. } => "theme_invalid",
+        EngineError::LocationInvalid { .. } => "invalid_params",
     }
     carried {
         // A session failure inside a file-system call keeps the FTP or SFTP code; a command

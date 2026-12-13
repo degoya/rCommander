@@ -10,13 +10,12 @@ use rc_engine::{
     Command, ListMode, Outcome, PanelId, PanelState, VfsPath, settings::THUMBNAIL_SIZE_KEY,
 };
 use rc_vfs::BackendId;
-use tokio::sync::Semaphore;
 
 use super::{
     ThumbSettings, ThumbsMsg,
     disk::DiskCache,
     key::{Source, ThumbKey},
-    load::{self, Job, Loaded, disk_for},
+    load::{self, Gate, Job, Loaded, disk_for},
 };
 use crate::app::{
     Message, file_list::GRID_CHROME, file_ops::FileOpsMsg, harness::Harness, panel::Pane,
@@ -163,7 +162,7 @@ async fn a_tile_loads_through_the_engine_and_shows_and_one_off_screen_is_skipped
         disk: None,
         disk_limit: 0,
         wanted: harness.app.thumbnails.wanted.clone(),
-        gate: Arc::new(Semaphore::new(1)),
+        gate: Arc::new(Gate::new(1)),
     };
     let loaded = load::load(job(key.clone())).await;
     assert!(matches!(loaded, Loaded::Tile(_, bytes) if bytes == 96 * 48 * 4));

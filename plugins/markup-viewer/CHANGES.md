@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.1
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.2.0
 
 To-do lists in TaskPaper's and PlainTasks' plain text (`.todo`, `.taskpaper`): projects (a line

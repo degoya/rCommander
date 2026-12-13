@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.4
+
+Rebuilt against plugin contract 0.7.0; no other change.
+
 ## 0.1.3
 
 Speaks German, French and Spanish: its name and description follow rCommander's language instead of

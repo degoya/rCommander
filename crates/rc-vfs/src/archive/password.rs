@@ -25,6 +25,13 @@ impl ArchivePassword {
         Self(password)
     }
 
+    /// The password as text, for the packer plugin that opens the archive (RC-120-40): the
+    /// engine hands it to the plugin's `open` inside the sandbox and nowhere else.
+    #[must_use]
+    pub fn expose(&self) -> &str {
+        self.0.expose_secret()
+    }
+
     /// The bytes zip encryption works on.
     pub(crate) fn bytes(&self) -> &[u8] {
         self.0.expose_secret().as_bytes()

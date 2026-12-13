@@ -428,7 +428,7 @@ async fn the_question_shows_arguments_masked_and_without_the_code() {
         "confirmation": "0123",
         "count": 3,
     });
-    let shown = super::shown(arguments.as_object(), setup.engine());
+    let shown = super::shown("ops_copy", arguments.as_object(), setup.engine());
     let value = |name: &str| {
         shown
             .iter()

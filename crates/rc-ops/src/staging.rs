@@ -245,7 +245,7 @@ impl Runner {
         part: &Path,
         dest: &Path,
         mode: WriteMode,
-    ) -> Result<(), Unsettled> {
+    ) -> Result<(), Box<Unsettled>> {
         let sftp = matches!(self.dst_id, Some(BackendId::Sftp { .. }));
         let renamed = match mode {
             WriteMode::CreateNew if !sftp => self.dst.rename_no_replace(part, dest).await,
@@ -258,18 +258,21 @@ impl Runner {
                         "the overwritten file is gone and its replacement could not be renamed; \
                          the complete part file stays"
                     );
-                    return Err(Unsettled {
+                    return Err(Box::new(Unsettled {
                         step: self.target_refused(unreplaced.error, dest),
                         keep_part: true,
-                    });
+                    }));
                 }
                 Err(unreplaced) => Err(unreplaced.error),
             },
             _ => self.dst.rename(part, dest).await,
         };
-        renamed.map_err(|error| Unsettled {
-            step: self.target_refused(error, dest),
-            keep_part: false,
+        renamed.map_err(|error| {
+            // Boxed: a step carries a path, whose backend grew with a plugin's format (RC-120-40).
+            Box::new(Unsettled {
+                step: self.target_refused(error, dest),
+                keep_part: false,
+            })
         })
     }
 

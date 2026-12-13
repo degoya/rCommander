@@ -18,6 +18,9 @@
 //! RC-100-39 adds the inventory kind ([`InventoryPlugin`]) and `{{secret:<slot>}}` markers in
 //! `http`; RC-100-41 the compare kind ([`ComparePlugin`]), two files compared by structure.
 //!
+//! RC-120-40 adds the packer kind ([`PackerPlugin`], [`PackerSession`]): an archive format read,
+//! and with its features written, through the archive view.
+//!
 //! RC-100-12 adds what a plugin author runs: the conformance run (`conformance`) and the
 //! completion of a bundled manifest from `plugins/metadata.toml` ([`complete_manifest`]).
 
@@ -45,6 +48,7 @@ mod log_budget;
 mod manifest;
 mod package;
 mod packager;
+mod packer;
 mod preview;
 mod recover;
 mod revocation;
@@ -108,10 +112,10 @@ pub use manifest::{
     COMPLETED_MARKER, Capabilities, KNOWN_CAPABILITIES, MANIFEST_VERSION, MAX_MANIFEST_BYTES,
     MAX_SECRET_SLOTS, MAX_SETTING_LINE_CHARS, MAX_SETTING_TEXT_CHARS, MagicManifest,
     ManifestDefaults, ManifestRejection, MatchRank, MatchSection, NAMES_MIN_APP_VERSION, NET_HTTP,
-    NetHttp, PluginManifest, PluginMetadata, PluginType, SECRETS, SUPPORTED_API_VERSIONS,
-    SecretsSection, SettingKind, SettingManifest, ViewerSection, check_app_version,
-    complete_manifest, describe_capability, name_matches, net_http, net_http_entered,
-    parse_manifest, secret_slots, valid_slot,
+    NetHttp, PackerSection, PluginManifest, PluginMetadata, PluginType, SECRETS,
+    SUPPORTED_API_VERSIONS, SecretsSection, SettingKind, SettingManifest, ViewerSection,
+    check_app_version, complete_manifest, describe_capability, name_matches, net_http,
+    net_http_entered, parse_manifest, secret_slots, valid_slot,
 };
 pub use package::{
     COMPONENT_MEMBER, MANIFEST_MEMBER, MAX_COMPONENT_BYTES, MAX_PACKAGE_BYTES, MAX_SIGNATURE_BYTES,
@@ -120,6 +124,10 @@ pub use package::{
 pub use packager::{
     GeneratedKey, generate_signing_key, load_signing_key_pem, package_plugin, public_key_base64,
     verify_package,
+};
+pub use packer::{
+    DeleteRequest, EntrySinks, MAX_FOLDER_BYTES, MAX_NAME_BYTES, PackRequest, PackSources,
+    PackerOptions, PackerPlugin, PackerSession,
 };
 pub use preview::{KeyStatus, PackagePreview, Permissions, preview_package};
 pub use revocation::{RevokedDigests, RevokedKeys, format_package_digest, parse_package_digest};

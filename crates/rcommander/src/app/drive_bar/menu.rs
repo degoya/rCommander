@@ -11,12 +11,18 @@
 //! folder's button that folder's servers; as an open connection's context menu (a right click on
 //! its button, Shift+F10 on its row, RC-110-38) the connection and "Disconnect". The keys work on
 //! the list shown, nothing else.
+//!
+//! With `panels.favorites_places` the full menu starts with the standard folders (`places.rs`),
+//! stops of the cursor like the drives, which the keys take in the same way.
+
+use std::path::PathBuf;
 
 use rc_engine::{Chord, Drive, DriveGroup, PanelId};
 
 use super::{
     actions::DriveAction,
     overflow::{BarItem, bar_items},
+    places::Place,
 };
 use crate::app::popup::{self, Key, Menu};
 
@@ -45,6 +51,8 @@ pub struct DriveMenu {
     pub cursor: usize,
     /// The actions under the drives; listed under [`Scope::All`] only.
     pub actions: Vec<DriveAction>,
+    /// The standard folders above the drives; listed under [`Scope::All`] only.
+    pub places: Vec<Place>,
     pub scope: Scope,
 }
 
@@ -56,6 +64,8 @@ pub enum MenuAction {
     Close,
     /// The entry with this id is taken; the menu closes.
     Pick(String),
+    /// The standard folder with this path is taken; the menu closes.
+    Place(PathBuf),
     /// The action is run; the menu closes.
     Run(DriveAction),
     /// The other panel's menu opens instead.
@@ -70,6 +80,8 @@ pub enum MenuAction {
 /// for the drive at this index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stop {
+    /// A standard folder by its index among the menu's places.
+    Place(usize),
     Drive(usize),
     Action(DriveAction),
     Disconnect(usize),
@@ -91,21 +103,51 @@ impl DriveMenu {
             panel,
             cursor: 0,
             actions: Vec::new(),
+            places: Vec::new(),
             scope,
         };
+        menu.seek(drives, current);
+        menu
+    }
+
+    /// The cursor on the drive `current` when it is listed, else on the first entry.
+    fn seek(&mut self, drives: &[Drive], current: Option<&str>) {
         let cursor = current.and_then(|id| {
-            stops(drives, &menu)
+            stops(drives, self)
                 .iter()
                 .position(|stop| matches!(stop, Stop::Drive(index) if drives[*index].id == id))
         });
-        menu.cursor = cursor.unwrap_or(0);
-        menu
+        self.cursor = cursor.unwrap_or(0);
     }
 
     /// The menu with `actions` under its drives.
     pub fn with_actions(mut self, actions: Vec<DriveAction>) -> Self {
         self.actions = actions;
         self
+    }
+
+    /// The menu with the standard folders `places` above its drives, the cursor where
+    /// [`DriveMenu::scoped`] put it for `current`.
+    pub fn with_places(
+        mut self,
+        places: Vec<Place>,
+        drives: &[Drive],
+        current: Option<&str>,
+    ) -> Self {
+        if self.scope == Scope::All {
+            self.places = places;
+        }
+        self.seek(drives, current);
+        self
+    }
+
+    /// Lists `places` above the drives of the full menu; the cursor stays on its entry.
+    pub fn set_places(&mut self, places: Vec<Place>) {
+        if self.scope == Scope::All {
+            let before = self.places.len();
+            self.cursor = (self.cursor + places.len()).saturating_sub(before);
+            self.places = places;
+        }
     }
 
     /// Keeps the cursor on an entry after the list of `drives` changed.
@@ -135,6 +177,7 @@ impl DriveMenu {
             Key::Stay | Key::Pass => MenuAction::Stay,
             Key::Close => MenuAction::Close,
             Key::Take(at) => match stops[at] {
+                Stop::Place(index) => MenuAction::Place(self.places[index].path.clone()),
                 Stop::Drive(index) => MenuAction::Pick(drives[index].id.clone()),
                 Stop::Action(action) => MenuAction::Run(action),
                 Stop::Disconnect(index) => MenuAction::Disconnect(drives[index].id.clone()),
@@ -180,6 +223,7 @@ impl DriveMenu {
         let count = stops.len();
         let starts = |stop: &Stop| match stop {
             Stop::Drive(index) => drives[*index].label.to_lowercase().starts_with(key),
+            Stop::Place(index) => self.places[*index].name.to_lowercase().starts_with(key),
             Stop::Action(_) | Stop::Disconnect(_) => false,
         };
         if let Some(next) = (1..=count)
@@ -197,6 +241,13 @@ impl DriveMenu {
 /// stop, the place of the cursor on them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuLine<'a> {
+    /// The heading of the standard folders.
+    Favorites,
+    /// The standard folder at index `place` of the menu's places.
+    Place {
+        stop: usize,
+        place: usize,
+    },
     Group(DriveGroup),
     Folder(&'a [String]),
     /// The drive at index `drive` of the entries; `indent` under a folder's heading.
@@ -271,6 +322,16 @@ pub fn lines<'a>(drives: &'a [Drive], menu: &DriveMenu) -> Vec<MenuLine<'a>> {
     let mut built = Lines::default();
     match &menu.scope {
         Scope::All => {
+            if !menu.places.is_empty() {
+                built.lines.push(MenuLine::Favorites);
+            }
+            for place in 0..menu.places.len() {
+                built.lines.push(MenuLine::Place {
+                    stop: built.stops,
+                    place,
+                });
+                built.stops += 1;
+            }
             let mut group = None;
             let mut last: &[String] = &[];
             for (index, drive) in drives.iter().enumerate() {
@@ -320,6 +381,7 @@ fn stops(drives: &[Drive], menu: &DriveMenu) -> Vec<Stop> {
     lines(drives, menu)
         .into_iter()
         .filter_map(|line| match line {
+            MenuLine::Place { place, .. } => Some(Stop::Place(place)),
             MenuLine::Entry { drive, .. } => Some(Stop::Drive(drive)),
             MenuLine::Action(_, action) => Some(Stop::Action(action)),
             MenuLine::Disconnect { drive, .. } => Some(Stop::Disconnect(drive)),
@@ -335,7 +397,8 @@ pub fn cursor_line(drives: &[Drive], menu: &DriveMenu) -> (usize, usize) {
     let at = lines
         .iter()
         .position(|line| match line {
-            MenuLine::Entry { stop, .. }
+            MenuLine::Place { stop, .. }
+            | MenuLine::Entry { stop, .. }
             | MenuLine::Action(stop, _)
             | MenuLine::Disconnect { stop, .. } => *stop == menu.cursor,
             _ => false,

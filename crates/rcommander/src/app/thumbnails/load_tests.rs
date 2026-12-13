@@ -1,12 +1,70 @@
 //! A call that may hang (RC-110-29): given up after its time, counted until it returns, and not
-//! started past the most that may hang.
+//! started past the most that may hang. A new tile comes back before its write to the disk
+//! cache, which keeps the load's turn (RC-120-48).
 
 use std::{
-    sync::atomic::{AtomicUsize, Ordering},
+    collections::HashMap,
+    io::Cursor,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
-use super::within;
+use ::image::{ImageFormat, Rgba, RgbaImage};
+use rc_engine::{Engine, VfsPath};
+
+use super::{Gate, Job, Loaded, Rank, Wanted, load, within};
+use crate::app::thumbnails::{
+    disk::DiskCache,
+    key::{Source, ThumbKey},
+};
+
+/// A folder with the picture `a.png` of 300 by 150 pixels, and the picture's key at 96 pixels.
+fn picture(root: &std::path::Path) -> (VfsPath, ThumbKey) {
+    let photos = root.join("photos");
+    std::fs::create_dir(&photos).expect("folder");
+    let image = RgbaImage::from_pixel(300, 150, Rgba([20, 120, 220, 255]));
+    let mut bytes = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+        .expect("encode");
+    std::fs::write(photos.join("a.png"), &bytes).expect("written");
+    let place = VfsPath::local(&photos);
+    let key = ThumbKey {
+        path: place.join("a.png"),
+        size: bytes.len() as u64,
+        modified: None,
+        tile: 96,
+    };
+    (place, key)
+}
+
+#[tokio::test]
+async fn a_new_tile_comes_back_before_its_write_which_keeps_the_turn() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let (place, key) = picture(root.path());
+    let engine = Engine::open(place.clone(), place).await.expect("engine");
+    let disk = DiskCache::at(root.path().join("tiles"));
+    let wanted = Wanted::default();
+    wanted.set(HashMap::from([(key.clone(), Rank::Shown)]));
+    let gate = Arc::new(Gate::new(1));
+    let job = Job {
+        key: key.clone(),
+        source: Source::Picture,
+        engine,
+        disk: Some(disk.clone()),
+        disk_limit: u64::MAX,
+        wanted,
+        gate: Arc::clone(&gate),
+    };
+    let loaded = load(job).await;
+    assert!(matches!(loaded, Loaded::Tile(_, bytes) if bytes == 96 * 48 * 4));
+    // The one turn is free again only when the write is done.
+    gate.settled().await;
+    assert!(disk.read(&key).is_some(), "kept on disk");
+}
 
 /// Until `running` is `count`, at most two seconds.
 async fn until(running: &AtomicUsize, count: usize) {

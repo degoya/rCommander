@@ -1,7 +1,8 @@
 //! One behavioural question per plugin kind (`docs/plugins.md`, "SDK"): stage 1 asks the viewer
 //! `viewer_empty_source`, contract 0.3.0 the secret source `secrets_no_service` (RC-100-33),
 //! contract 0.4.0 the inventory `inventory_no_service` (RC-100-39), contract 0.6.0 the compare
-//! plugin `compare_identical` (RC-100-41).
+//! plugin `compare_identical` (RC-100-41), contract 0.7.0 the packer `packer_empty_archive`
+//! (RC-120-40).
 //!
 //! Copied and adapted from rDownloader's `crates/rd-plugin-host/src/conformance/questions.rs` at
 //! commit 26c8592a6 (RD-1280-19): instantiating a component proves its exports line up with its
@@ -21,8 +22,8 @@ use rc_plugin_types::Failure;
 
 use super::Built;
 use crate::{
-    BytesSource, ComparePlugin, InventoryPlugin, MemorySink, PluginManifest, SecretsPlugin,
-    ViewerPlugin, failure::codes,
+    BytesSource, ComparePlugin, InventoryPlugin, MemorySink, PackerPlugin, PluginManifest,
+    SecretsPlugin, ViewerPlugin, failure::codes,
 };
 
 /// The codes of a call that did not answer, or answered against the rules: the plugin trapped,
@@ -70,6 +71,45 @@ pub(super) async fn ask(built: &Built, manifest: &PluginManifest) -> Answer {
                     refusal, not a crash",
             result: identical(compare, manifest).await,
         },
+        Built::Packer(packer) => Answer {
+            id: "packer_empty_archive",
+            about: "The packer answers an empty file of a type it claims without crashing: open \
+                    and the whole listing end in an answer the host accepts or a refusal",
+            result: empty_archive(packer, manifest).await,
+        },
+    }
+}
+
+/// The most entries the question lets an empty file list.
+const EMPTY_ARCHIVE_ENTRIES: u64 = 4096;
+
+/// `open` of an empty file named like one the manifest claims, then `list` to its end. What a
+/// packer lists is checked on every call as it is in a panel; no archive of a format the host
+/// does not know can be handed in here, so the hostile ones are the host's own tests.
+async fn empty_archive(packer: &PackerPlugin, manifest: &PluginManifest) -> Result<(), String> {
+    let name = manifest.matching.extensions.first().map_or_else(
+        || "conformance".to_owned(),
+        |ext| format!("conformance.{ext}"),
+    );
+    let archive: Arc<dyn crate::SourceReader> = Arc::new(BytesSource::new(&name, Vec::new()));
+    let opened = packer
+        .open(
+            archive,
+            None,
+            EMPTY_ARCHIVE_ENTRIES,
+            Arc::new(AtomicBool::new(false)),
+        )
+        .await;
+    let mut session = match opened {
+        Ok(session) => session,
+        Err(failure) => return judge_empty_source("open", Err(failure)),
+    };
+    loop {
+        match session.list().await {
+            Ok(batch) if batch.is_empty() => return Ok(()),
+            Ok(_) => {}
+            Err(failure) => return judge_empty_source("list", Err(failure)),
+        }
     }
 }
 

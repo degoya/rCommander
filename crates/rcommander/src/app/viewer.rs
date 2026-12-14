@@ -36,6 +36,7 @@ pub(in crate::app) mod document;
 mod draw;
 mod exif;
 mod find;
+mod inspector;
 mod keys;
 mod last_page;
 pub(in crate::app) mod links;
@@ -68,9 +69,10 @@ use rc_engine::{
 };
 
 use self::{
-    dock::{Columns, Dock},
+    dock::{Columns, Dock, DockRead},
     document::DocumentMessage,
     find::FindOption,
+    inspector::InspectorMsg,
     keys::ListerKey,
     lister::Lister,
     load::{Found, Opened, Page, Picture},
@@ -175,9 +177,11 @@ pub enum ViewerMessage {
     /// `viewer.quick_view_pause_ms` read.
     QuickPause(QuickPause),
     /// `panels.favorites_column` and `panels.preview_column` read (RC-120-39).
-    Dock(Columns),
+    Dock(Columns, DockRead),
     /// The row of the panels and their columns measured: its width.
     DockWidth(f32),
+    /// The inspector under the preview: a click, the folds read or stored (`inspector.rs`).
+    Inspector(InspectorMsg),
     Preview(u64, PreviewMessage),
     TextSize(TextSizeMsg),
     /// A plugin document's answers and inputs (RC-100-10).
@@ -209,6 +213,9 @@ impl App {
             Message::Engine(EngineEvent::DockColumn { column, shown }) => {
                 Some(self.toggle_column(*column, *shown))
             }
+            Message::Engine(EngineEvent::FoldInspector { section, folded }) => {
+                Some(self.fold_inspector(*section, *folded))
+            }
             Message::Engine(EngineEvent::SettingChanged { key }) if text_size::concerns(key) => {
                 Some(vec![Effect::Task(self.text_zoom_task())])
             }
@@ -221,7 +228,7 @@ impl App {
                 Some(vec![Effect::Task(self.quick_pause_task())])
             }
             Message::Engine(EngineEvent::SettingChanged { key }) if dock::concerns(key) => {
-                Some(vec![Effect::Task(self.dock_task())])
+                Some(vec![Effect::Task(self.dock_setting_task(key))])
             }
             Message::Engine(EngineEvent::SettingChanged { key }) if plugin::concerns(key) => {
                 // Loaded again for the next file; documents open keep their sessions.
@@ -307,8 +314,9 @@ impl App {
                 self.viewers.quick_pause = *pause;
                 return Vec::new();
             }
-            ViewerMessage::Dock(wanted) => return self.dock_read(*wanted),
+            ViewerMessage::Dock(read, how) => return self.dock_read(*read, *how),
             ViewerMessage::DockWidth(width) => return self.dock_measured(*width),
+            ViewerMessage::Inspector(message) => return self.inspector_message(*message),
             ViewerMessage::Plugin(id, opened) => return self.on_plugin(*id, opened.clone()),
             ViewerMessage::Preview(id, _) | ViewerMessage::Document(id, _) => *id,
             ViewerMessage::Summary(path, summary) => {
@@ -378,8 +386,9 @@ impl App {
             ViewerMessage::Summary(..)
             | ViewerMessage::QuickRested(_)
             | ViewerMessage::QuickPause(_)
-            | ViewerMessage::Dock(_)
+            | ViewerMessage::Dock(..)
             | ViewerMessage::DockWidth(_)
+            | ViewerMessage::Inspector(_)
             | ViewerMessage::TextSize(_)
             | ViewerMessage::TokenColors(_)
             | ViewerMessage::Plugin(..) => Vec::new(),

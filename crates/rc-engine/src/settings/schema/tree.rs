@@ -24,6 +24,9 @@ pub const FAVORITES_SECTIONS_KEY: &str = "panels.favorites_sections";
 /// Whether Quick View stands in a column right of the panels at the start, following the active
 /// panel.
 pub const PREVIEW_COLUMN_KEY: &str = "panels.preview_column";
+/// Whether the preview column shows the inspector - the entry's General and Permissions
+/// sections - under the preview.
+pub const PREVIEW_INSPECTOR_KEY: &str = "panels.preview_inspector";
 /// Whether a panel shows the folder under a tree's cursor only after Enter, not after a pause.
 pub const TREE_OPEN_ON_ENTER_KEY: &str = "tree.open_on_enter";
 
@@ -100,6 +103,17 @@ pub(super) const PREVIEW_COLUMN: SettingSpec = SettingSpec {
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.preview_column",
     help: "setting.panels.preview_column.help",
+    protected: false,
+    restart: false,
+};
+
+/// Off by default: the preview column shows the preview alone.
+pub(super) const PREVIEW_INSPECTOR: SettingSpec = SettingSpec {
+    key: PREVIEW_INSPECTOR_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.panels.preview_inspector",
+    help: "setting.panels.preview_inspector.help",
     protected: false,
     restart: false,
 };

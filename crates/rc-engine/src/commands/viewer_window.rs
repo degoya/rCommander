@@ -2,7 +2,8 @@
 //! engine names the file and announces it; reading and drawing are the window's, through
 //! [`Engine::open_for_view`] and the GUI-free model in [`crate::viewer`]. The columns beside the
 //! panels (`view.toggle_favorites_column`, `view.toggle_preview_column`, RC-120-39) are announced
-//! the same way: which show is the window's state.
+//! the same way: which show is the window's state, as which sections of the preview column's
+//! inspector are folded (`view.fold_preview_inspector`).
 //! So are the folds and the order of the favorites column's sections (`view.favorites_fold`,
 //! `view.favorites_move`).
 
@@ -10,8 +11,8 @@ use rc_vfs::{VfsError, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DockColumn, Engine, EngineError, EngineEvent, FavoritesSection, Outcome, PanelId,
-    settings::STEP_THROUGH_SELECTION_KEY, viewer::FileWindow,
+    DockColumn, Engine, EngineError, EngineEvent, FavoritesSection, InspectorSection, Outcome,
+    PanelId, settings::STEP_THROUGH_SELECTION_KEY, viewer::FileWindow,
 };
 
 /// Which files N and P step through in a Lister (RC-100-91): the window keeps the list, the
@@ -103,8 +104,9 @@ impl Engine {
         Outcome::Panel(snapshot)
     }
 
-    /// `view.toggle_favorites_column` and `view.toggle_preview_column` (RC-120-39): announces
-    /// that a column beside the panels is to be shown (`Some(true)`), hidden (`Some(false)`) or
+    /// `view.toggle_favorites_column`, `view.toggle_preview_column` (RC-120-39) and
+    /// `view.toggle_preview_inspector`: announces that a column beside the panels, or the
+    /// inspector in the preview column, is to be shown (`Some(true)`), hidden (`Some(false)`) or
     /// turned over (`None`) for the session; which columns show is the window's state, so the
     /// answer is the active panel's.
     pub(crate) fn toggle_dock_column(&self, column: DockColumn, shown: Option<bool>) -> Outcome {
@@ -133,6 +135,19 @@ impl Engine {
         before: Option<FavoritesSection>,
     ) -> Outcome {
         self.publish(EngineEvent::FavoritesMove { section, before });
+        Outcome::Panel(self.snapshot(None))
+    }
+
+    /// `view.fold_preview_inspector`: announces that a section of the inspector under the
+    /// preview column's Quick View (every one without `section`) is to be folded
+    /// (`Some(true)`), unfolded (`Some(false)`) or turned over (`None`); the window keeps the
+    /// folds, so the answer is the active panel's.
+    pub(crate) fn fold_inspector(
+        &self,
+        section: Option<InspectorSection>,
+        folded: Option<bool>,
+    ) -> Outcome {
+        self.publish(EngineEvent::FoldInspector { section, folded });
         Outcome::Panel(self.snapshot(None))
     }
 

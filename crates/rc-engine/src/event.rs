@@ -154,7 +154,8 @@ pub enum EngineEvent {
     },
     /// A column beside the panels is to be shown (`Some(true)`), hidden (`Some(false)`) or
     /// turned over (`None`) for the session (`view.toggle_favorites_column`,
-    /// `view.toggle_preview_column`, RC-120-39). Which columns show is the window's state.
+    /// `view.toggle_preview_column`, RC-120-39, and `view.toggle_preview_inspector` for the
+    /// inspector). Which columns show is the window's state.
     DockColumn {
         column: DockColumn,
         #[serde(default)]
@@ -174,6 +175,15 @@ pub enum EngineEvent {
         section: FavoritesSection,
         #[serde(default)]
         before: Option<FavoritesSection>,
+    },
+    /// A section of the preview column's inspector is to be folded (`Some(true)`), unfolded
+    /// (`Some(false)`) or turned over (`None`); no `section` means every one
+    /// (`view.fold_preview_inspector`). The window keeps which sections are folded.
+    FoldInspector {
+        #[serde(default)]
+        section: Option<InspectorSection>,
+        #[serde(default)]
+        folded: Option<bool>,
     },
     /// The terminal of a panel is to be laid over both panels, or the two panels shown again
     /// (`terminal.maximize`, Ctrl+A-umlaut, RC-040-05); the panel shows its terminal already.
@@ -339,6 +349,8 @@ pub enum DockColumn {
     Favorites,
     /// Quick View, right of the panels, following the active panel.
     Preview,
+    /// The inspector under the preview in the preview column.
+    Inspector,
 }
 
 /// A section of the favorites column when `panels.favorites_sections` groups its entries.
@@ -353,6 +365,16 @@ pub enum FavoritesSection {
     Connections,
     /// The network shares, by server.
     Shares,
+}
+
+/// A section of the inspector under the preview in the preview column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InspectorSection {
+    /// Name, kind, size, location and dates.
+    General,
+    /// Owner, group and mode, or the attribute flags.
+    Permissions,
 }
 
 /// What about a panel changed.

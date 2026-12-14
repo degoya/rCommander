@@ -220,9 +220,11 @@ asks by.
 | `panel.toggle_quick_view` | read | omitted: purely visual; files_read_text and files_read_hex read what it shows | Show the file under a panel's cursor in the other panel (Quick View), or stop |
 | `view.favorites_fold` | read | `view_favorites_fold` | Fold, unfold or turn over one section of the favorites column in sections, kept for the next start |
 | `view.favorites_move` | read | `view_favorites_move` | Move one section of the favorites column in sections before another, or to the end |
+| `view.fold_preview_inspector` | read | `view_fold_preview_inspector` | Fold or unfold a section of the inspector under the preview column's Quick View, kept for the next start |
 | `view.open` | read | omitted: purely visual; files_read_text and files_read_hex read what it shows | Open a file in the window's viewer (Lister): text, binary, hex or image |
 | `view.toggle_favorites_column` | read | `view_favorites_column` | Show or hide the column of drives, devices, WSL and servers left of the panels for this session |
 | `view.toggle_preview_column` | read | `view_preview_column` | Show or hide the Quick View column right of the panels, following the active panel, for this session |
+| `view.toggle_preview_inspector` | read | `view_preview_inspector` | Show or hide the inspector under the preview column's Quick View for this session |
 | `wsl.list_distros` | read | `wsl_list_distros` | The installed WSL distributions: name, default, version, root share |
 | `wsl.refresh` | read | `wsl_refresh` | Read the installed WSL distributions again |
 | `panel.swap` | read | `panel_swap` | Swap the folders of the two panels (Ctrl+U), or their whole tab rows (Ctrl+Shift+U) |
@@ -345,7 +347,7 @@ asks by.
 | `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels |
 | `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
 
-334 commands: 220 covered, 114 omitted.
+336 commands: 222 covered, 114 omitted.
 
 ## The server's own tools
 

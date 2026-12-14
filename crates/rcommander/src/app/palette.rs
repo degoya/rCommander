@@ -340,6 +340,7 @@ impl App {
         themes::add_rows(&mut entries, &themes::known());
         workspaces::add_rows(&mut entries, &workspaces::rows());
         sections::add_rows(&mut entries, self.drive_bar.favorites.sections());
+        sections::add_inspector_rows(&mut entries, self.viewers.dock.wanted.inspector);
         let shown = self.pane(self.active).state.mode;
         column_sets::add_rows(&mut entries, self.resize.sets(), shown);
         let (commands, items) = (

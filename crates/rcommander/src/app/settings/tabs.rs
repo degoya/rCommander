@@ -146,6 +146,7 @@ pub const APPEARANCE: &[(Tab, &[&str])] = &[
             "panels.favorites_places",
             "panels.favorites_sections",
             "panels.preview_column",
+            "panels.preview_inspector",
             "panels.drive_line_volume",
             "panels.drive_line_buttons",
             "panels.path_breadcrumbs",

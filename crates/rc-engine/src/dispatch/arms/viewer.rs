@@ -20,6 +20,12 @@ macro_rules! arms {
             Command::TogglePreviewColumn { shown } => {
                 Ok($self.toggle_dock_column(crate::DockColumn::Preview, shown))
             }
+            Command::TogglePreviewInspector { shown } => {
+                Ok($self.toggle_dock_column(crate::DockColumn::Inspector, shown))
+            }
+            Command::FoldPreviewInspector { section, folded } => {
+                Ok($self.fold_inspector(section, folded))
+            }
         } }
     };
 }

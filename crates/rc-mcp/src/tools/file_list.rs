@@ -3,7 +3,7 @@
 //! does; and the columns the window shows beside the panels (RC-120-39).
 //! `view_favorites_fold` and `view_favorites_move` fold and move the sections of the favorites column.
 
-use rc_engine::{Command, FavoritesSection, ListMode, SortKey};
+use rc_engine::{Command, FavoritesSection, InspectorSection, ListMode, SortKey};
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::Deserialize;
 
@@ -121,6 +121,37 @@ pub(crate) struct SetViewParams {
     /// `left` or `right`; the active panel when omitted.
     #[serde(default)]
     pub panel: Option<PanelArg>,
+}
+
+/// A section of the preview column's inspector.
+#[derive(Debug, Clone, Copy, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum InspectorSectionArg {
+    /// Name, kind, size, location and dates.
+    General,
+    /// Owner, group and mode, or the attribute flags.
+    Permissions,
+}
+
+impl From<InspectorSectionArg> for InspectorSection {
+    fn from(section: InspectorSectionArg) -> Self {
+        match section {
+            InspectorSectionArg::General => Self::General,
+            InspectorSectionArg::Permissions => Self::Permissions,
+        }
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct InspectorFoldParams {
+    /// `general` or `permissions`; omitted, every section.
+    #[serde(default)]
+    pub section: Option<InspectorSectionArg>,
+    /// `true` folds the section, `false` unfolds it; omitted, it switches (every section: all
+    /// fold unless all are folded already).
+    #[serde(default)]
+    pub folded: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -387,6 +418,33 @@ impl RcMcpServer {
         self.run(Command::FavoritesMove {
             section: params.section.into(),
             before: params.before.map(Into::into),
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Show or hide the inspector under the preview column's Quick View for this session: the entry's name, kind, size, location, dates, owner and mode, from what the panel already lists; omitted shown switches. Purely visual: list_dir and files_stat read the same facts. It stands only in the preview column (view_preview_column). The setting panels.preview_inspector is the switch at the next start. Answers the active panel's state."
+    )]
+    pub(crate) async fn view_preview_inspector(
+        &self,
+        Parameters(params): Parameters<ColumnParams>,
+    ) -> ToolResult {
+        self.run(Command::TogglePreviewInspector {
+            shown: params.shown,
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Fold or unfold a section of the inspector under the preview column's Quick View general (name, kind, size, location, dates) or permissions (owner, group, mode); omitted section means every one, omitted folded switches. Purely visual: list_dir and files_stat read the same facts. The inspector shows only while it is on (view_preview_inspector, or the setting panels.preview_inspector); the folds are kept for the next start. Answers the active panel's state."
+    )]
+    pub(crate) async fn view_fold_preview_inspector(
+        &self,
+        Parameters(params): Parameters<InspectorFoldParams>,
+    ) -> ToolResult {
+        self.run(Command::FoldPreviewInspector {
+            section: params.section.map(Into::into),
+            folded: params.folded,
         })
         .await
     }

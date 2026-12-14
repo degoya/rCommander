@@ -13,7 +13,7 @@ use rc_engine::{
 use tempfile::TempDir;
 
 use super::super::{QuickShown, ViewerMessage, wrap};
-use super::{Columns, KeysAt, PANELS_MIN, concerns, fitting, load, next_keys};
+use super::{Columns, DockRead, KeysAt, PANELS_MIN, concerns, fitting, load, next_keys};
 use crate::app::{
     Message,
     harness::{self, Harness},
@@ -22,18 +22,22 @@ use crate::app::{
 const BOTH: Columns = Columns {
     favorites: true,
     preview: true,
+    inspector: false,
 };
 const FAVORITES: Columns = Columns {
     favorites: true,
     preview: false,
+    inspector: false,
 };
 const PREVIEW: Columns = Columns {
     favorites: false,
     preview: true,
+    inspector: false,
 };
 const NONE: Columns = Columns {
     favorites: false,
     preview: false,
+    inspector: false,
 };
 
 /// A row wide enough for both columns.
@@ -48,7 +52,9 @@ fn tree() -> TempDir {
 async fn standing(root: &TempDir, width: f32, wanted: Columns) -> Harness {
     let mut harness = Harness::headless(root.path()).await;
     harness.send(wrap(ViewerMessage::DockWidth(width))).await;
-    harness.send(wrap(ViewerMessage::Dock(wanted))).await;
+    harness
+        .send(wrap(ViewerMessage::Dock(wanted, DockRead::All)))
+        .await;
     harness
 }
 

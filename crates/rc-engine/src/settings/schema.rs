@@ -242,6 +242,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     tree::FAVORITES_PLACES,
     tree::FAVORITES_SECTIONS,
     tree::PREVIEW_COLUMN,
+    tree::PREVIEW_INSPECTOR,
     drive_line::VOLUME,
     drive_line::BUTTONS,
     path_bar::BREADCRUMBS,

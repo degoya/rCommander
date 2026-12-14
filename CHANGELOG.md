@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Inspector in the preview column**: with the new setting `panels.preview_inspector` (off,
+  Settings, Appearance) the preview column shows two sections under the preview, General (name,
+  kind, size, location, created, modified, accessed) and Permissions (owner, group, mode as
+  `rwx` and octal; the attribute flags on Windows), from what the panel already lists and with
+  nothing more read. A click on a heading folds it, as does `view.fold_preview_inspector`
+  (MCP `view_fold_preview_inspector`, and in the command palette a row per section); the folds
+  are one database value, `dock.preview_inspector`, no setting: read with the columns' switches
+  at the start, a value that could not be read is never written over. The command
+  `view.toggle_preview_inspector` (MCP `view_preview_inspector`, a palette row) shows or hides
+  the inspector for the session; no default key.
+
 ## [0.41.0] - 2026-12-14
 
 ### Added

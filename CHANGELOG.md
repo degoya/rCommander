@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The Homebrew cask names its macOS floor as `depends_on macos: :big_sur`, the form current
+  Homebrew asks for, so `brew install` no longer warns that the string comparison format is
+  deprecated.
+
 ## [0.40.0] - 2026-12-13
 
 ### Added

@@ -59,6 +59,7 @@ expect "the cask installs the bundle and its command" \
     'app "rCommander.app" binary "#{appdir}/rCommander.app/Contents/MacOS/rcommander"' \
     "$(grep -E '^  (app|binary) ' "$cask" | sed 's/^  //' | tr '\n' ' ' | sed 's/ $//')"
 expect "the cask explains Gatekeeper" "1" "$(grep -c 'signed ad hoc, not notarised' "$cask")"
+expect "the cask names its macOS floor as a symbol" "1" "$(grep -c '^  depends_on macos: :big_sur$' "$cask")"
 expect "formula, Linux arm64: its archive and its hash" "      sha256 \"$(hash_of a)\"" \
     "$(line_after "$formula" "url \"$base/rcommander-1.6.0-linux-arm64.tar.gz\"")"
 expect "formula, Linux x64: its archive and its hash" "      sha256 \"$(hash_of b)\"" \

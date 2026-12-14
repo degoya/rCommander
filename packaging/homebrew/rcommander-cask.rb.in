@@ -23,7 +23,7 @@ cask "rcommander" do
     strategy :github_latest
   end
 
-  depends_on macos: ">= :big_sur"
+  depends_on macos: :big_sur
 
   app "rCommander.app"
   binary "#{appdir}/rCommander.app/Contents/MacOS/rcommander"

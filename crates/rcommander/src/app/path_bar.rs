@@ -5,6 +5,10 @@
 //! name>/` (RC-070-03), one on a portable device with `device://<device name>/` (RC-110-16),
 //! and is separated by `/` on every platform. The segments are in the file list's chosen font
 //! (RC-010-17).
+//!
+//! With `appearance.path_breadcrumbs` on, the bar is the one in `crumbs.rs`.
+
+mod crumbs;
 
 use std::path::{Component, Path, PathBuf};
 
@@ -17,6 +21,7 @@ use rc_vfs::BackendId;
 
 use super::{
     App, Message,
+    drive_bar::free_bytes,
     file_list::divider,
     keys::{PROMPT_ID, PromptKind},
 };
@@ -116,11 +121,42 @@ impl App {
         Some(format!("{scheme}{name}"))
     }
 
+    /// What the breadcrumb bar's line says of `side`'s folder: the entries the panel lists so far
+    /// (the `..` row not among them), whether it is still reading and the free bytes of its drive,
+    /// as the drive line shows them.
+    fn path_info(&self, side: PanelId) -> crumbs::Info {
+        let state = &self.pane(side).state;
+        crumbs::Info {
+            items: state.entries.len(),
+            reading: state.listing.is_some(),
+            free: self.current_drive(side).and_then(free_bytes),
+        }
+    }
+
+    /// The header the path bar draws: the path's segments, or the breadcrumb bar.
+    fn header(&self) -> Header {
+        if self.drive_bar.line.breadcrumbs {
+            Header::Crumbs
+        } else {
+            Header::Plain
+        }
+    }
+
+    /// What the path bar of `side` draws now, with the path prompt open or not.
+    fn drawn_of(&self, side: PanelId) -> Drawn {
+        let prompt_open = matches!(
+            &self.prompt,
+            Some(prompt) if prompt.panel == side && prompt.kind == PromptKind::Path
+        );
+        drawn(prompt_open, self.header())
+    }
+
     /// The path bar of `side`, or the path prompt while it asks.
     pub(super) fn path_bar(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
         let active = side == self.active;
-        let bar: Element<'_, Message> = match &self.prompt {
-            Some(prompt) if prompt.panel == side && prompt.kind == PromptKind::Path => {
+        let drawn = self.drawn_of(side);
+        let bar: Element<'_, Message> = match (&self.prompt, drawn.bar) {
+            (Some(prompt), Bar::Prompt) => {
                 prompt_field(crate::i18n::t!("prompt.path"), &prompt.text)
             }
             _ => {
@@ -133,7 +169,10 @@ impl App {
                         std::path::MAIN_SEPARATOR_STR,
                     ),
                 };
-                let segments = segments(crumbs, side, active, tokens);
+                let segments = match self.header() {
+                    Header::Crumbs => crumbs::folders(crumbs.0, side, active, tokens),
+                    Header::Plain => segments(crumbs, side, active, tokens),
+                };
                 // A flat view (Ctrl+B, fed search hits) says so beside its folder.
                 match &state.flat {
                     Some(flat) => row![segments, super::search::flat_badge(flat, tokens)]
@@ -144,6 +183,13 @@ impl App {
             }
         };
         let bar = super::cmdline::with_filter(bar, &self.pane(side).state, tokens);
+        let bar = if drawn.info {
+            column![bar, crumbs::info(self.path_info(side), tokens)]
+                .spacing(crumbs::LINE_GAP)
+                .into()
+        } else {
+            bar
+        };
         column![
             container(bar)
                 .padding([7, 12])
@@ -152,6 +198,43 @@ impl App {
             divider(tokens),
         ]
         .into()
+    }
+}
+
+/// Which header the path bar draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Header {
+    /// The plain segments.
+    Plain,
+    /// The breadcrumb bar of `crumbs.rs`.
+    Crumbs,
+}
+
+/// The upper part of the path bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bar {
+    /// The path prompt's field.
+    Prompt,
+    /// The folders, in the given header.
+    Header(Header),
+}
+
+/// What the path bar draws: its upper part and whether the info line sits under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Drawn {
+    bar: Bar,
+    info: bool,
+}
+
+/// The parts drawn for the header choice; the info line stays under the prompt (the list does not jump).
+fn drawn(prompt_open: bool, header: Header) -> Drawn {
+    Drawn {
+        bar: if prompt_open {
+            Bar::Prompt
+        } else {
+            Bar::Header(header)
+        },
+        info: header == Header::Crumbs,
     }
 }
 

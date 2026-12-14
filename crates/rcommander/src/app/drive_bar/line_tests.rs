@@ -1,7 +1,10 @@
 use rc_db::Db;
 use rc_engine::{
     Command, Drive, DriveGroup, DriveKind, DriveState, Keymap, PanelId, PanelView, VfsPath,
-    settings::{DRIVE_LINE_BUTTONS_KEY, DRIVE_LINE_VOLUME_KEY, SHOW_CONNECTIONS_KEY, THEME_KEY},
+    settings::{
+        DRIVE_LINE_BUTTONS_KEY, DRIVE_LINE_VOLUME_KEY, PATH_BREADCRUMBS_KEY, SHOW_CONNECTIONS_KEY,
+        THEME_KEY,
+    },
 };
 
 use super::{
@@ -147,6 +150,7 @@ fn the_line_reads_its_own_settings_only() {
     assert!(concerns(DRIVE_LINE_BUTTONS_KEY));
     assert!(concerns(DRIVE_LINE_VOLUME_KEY));
     assert!(concerns(SHOW_CONNECTIONS_KEY));
+    assert!(concerns(PATH_BREADCRUMBS_KEY));
     assert!(!concerns(THEME_KEY));
 }
 
@@ -160,6 +164,7 @@ async fn both_parts_show_until_a_setting_hides_them() {
             volume: true,
             buttons: true,
             connections: true,
+            breadcrumbs: false,
         }
     );
     db.set(DRIVE_LINE_BUTTONS_KEY, &false)
@@ -171,6 +176,7 @@ async fn both_parts_show_until_a_setting_hides_them() {
             volume: true,
             buttons: false,
             connections: true,
+            breadcrumbs: false,
         }
     );
     db.set(DRIVE_LINE_VOLUME_KEY, &false).await.expect("stored");
@@ -181,7 +187,23 @@ async fn both_parts_show_until_a_setting_hides_them() {
             volume: false,
             buttons: false,
             connections: false,
+            breadcrumbs: false,
         }
+    );
+}
+
+#[tokio::test]
+async fn the_breadcrumb_bar_is_off_until_the_setting_turns_it_on() {
+    let db = Db::open_in_memory().await.expect("db");
+    assert!(!load(db.clone()).await.breadcrumbs);
+    db.set(PATH_BREADCRUMBS_KEY, &true).await.expect("stored");
+    assert!(load(db.clone()).await.breadcrumbs);
+    db.set(PATH_BREADCRUMBS_KEY, &false).await.expect("stored");
+    assert!(!load(db.clone()).await.breadcrumbs);
+    db.set(PATH_BREADCRUMBS_KEY, &"yes").await.expect("stored");
+    assert!(
+        !load(db).await.breadcrumbs,
+        "a stored value that is no bool is off"
     );
 }
 
@@ -212,6 +234,7 @@ async fn a_click_goes_up_in_its_panel_and_the_settings_reach_the_line() {
         volume: false,
         buttons: false,
         connections: false,
+        breadcrumbs: true,
     };
     harness
         .send(Message::Drive(DriveMessage::Line(hidden)))

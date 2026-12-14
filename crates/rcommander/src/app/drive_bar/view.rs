@@ -304,6 +304,15 @@ pub(super) fn display_name(drive: &Drive) -> String {
     }
 }
 
+/// The bytes free on a drive that answered; `None` otherwise - what the drive line's free space
+/// is made of.
+pub(in crate::app) fn free_bytes(drive: &Drive) -> Option<u64> {
+    match (drive.state, drive.space) {
+        (DriveState::Ready, Some(space)) => Some(space.free),
+        _ => None,
+    }
+}
+
 /// The free space, or why there is none, for the drive line and the menu.
 pub(super) fn line_text(drive: &Drive) -> String {
     match (drive.state, drive.space) {

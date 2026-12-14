@@ -58,7 +58,7 @@ pub(super) use self::menu_view::dock;
 pub(super) use self::network_view::{body as network_body, title as network_title};
 pub(super) use self::view::{above_panel, above_panels, with_menu};
 // The button bars draw their buttons and tooltips alike (RC-100-87).
-pub(in crate::app) use self::view::{SMALL, button_style, small, with_tooltip};
+pub(in crate::app) use self::view::{SMALL, button_style, free_bytes, small, with_tooltip};
 use self::{
     actions::{DriveAction, DriveContext, context_actions, menu_actions},
     favorites::{Favorites, FavoritesMessage},

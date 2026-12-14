@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Breadcrumb path bar**: with the new setting `appearance.path_breadcrumbs` (off, Settings,
+  Appearance, Panels and lists) each panel's path header shows its folders as buttons separated
+  by `›`, and under them the folder's item count and the volume's free space ("6 items, 15 GiB
+  available"), or the count alone when the line is narrow. A click on a folder goes there, a
+  click on the empty rest of the row opens the path prompt, and a path too long for the panel is
+  cut at its start by `…`, which goes to the nearest folder that was cut; a last name that still
+  does not fit is shortened in the middle. The buttons are pointer-only. Display setting: no
+  command or MCP tool.
+
 ## [0.40.0] - 2026-12-13
 
 ### Added

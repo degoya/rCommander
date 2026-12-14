@@ -18,8 +18,8 @@ use rc_vfs::{BackendId, VfsPath, WslDistro};
 use super::favourites::Favourites;
 use crate::recover::LogPanic as _;
 use crate::{
-    Connection, ConnectionId, ConnectionKind, Drive, DriveGroup, DriveKind, DriveState, Engine,
-    EngineError, EngineEvent, FolderNode, Outcome, PanelId,
+    Connection, ConnectionId, ConnectionKind, DefaultView, Drive, DriveGroup, DriveKind,
+    DriveState, Engine, EngineError, EngineEvent, FolderNode, Outcome, PanelId,
     drives::{self, drive_key},
     settings::{FOLLOW_ON_OWN_DRIVE_KEY, FOLLOW_OTHER_PANEL_KEY},
 };
@@ -260,8 +260,15 @@ fn servers_of(level: Level<'_>, favourites: &Favourites, entries: &mut Vec<Drive
         folder: level.folder.to_vec(),
         folder_buttons: level.buttons.to_vec(),
         favourite: favourites.contains(connection),
+        terminal: opens_as_terminal(connection),
         remote: None,
     }));
+}
+
+/// Whether the connection's entry opens as a terminal: "Opens as" is Terminal, which only an SSH
+/// connection can be.
+fn opens_as_terminal(connection: &Connection) -> bool {
+    connection.kind == ConnectionKind::Ssh && connection.default_view == DefaultView::Terminal
 }
 
 /// How a server's files are reached: SFTP on an SSH connection, FTP on the others.
@@ -290,6 +297,7 @@ fn wsl_entry(distro: WslDistro) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     }
 }
@@ -297,3 +305,7 @@ fn wsl_entry(distro: WslDistro) -> Drive {
 #[cfg(test)]
 #[path = "drives_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "drives_opens_as_tests.rs"]
+mod opens_as_tests;

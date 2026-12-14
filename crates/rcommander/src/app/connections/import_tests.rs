@@ -61,6 +61,7 @@ fn drive(group: DriveGroup, label: &str, root: &str) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     }
 }

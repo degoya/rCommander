@@ -1,7 +1,10 @@
 use tempfile::TempDir;
 
 use crate::test_support;
-use crate::{Command, CommandClass, CursorTarget, DockColumn, EngineEvent, PanelId, VfsPath};
+use crate::{
+    Command, CommandClass, CursorTarget, DockColumn, EngineEvent, FavoritesSection, PanelId,
+    VfsPath,
+};
 
 fn tree() -> TempDir {
     test_support::tree(&[("sub/", ""), ("notes.txt", "hello\n")])
@@ -142,4 +145,77 @@ async fn the_column_commands_announce_their_column() {
             .expect("the keymap's spelling");
     assert_eq!(turned, Command::TogglePreviewColumn { shown: None });
     assert_eq!(turned.spec().class, CommandClass::Read);
+}
+
+/// The sections' commands announce the section and what is asked; the window keeps the folds and
+/// the order, so the answer is the active panel's.
+#[tokio::test]
+async fn the_favorites_commands_announce_their_section() {
+    let root = tree();
+    let engine = test_support::headless(root.path()).await;
+    let mut events = engine.subscribe();
+    let folded = engine
+        .dispatch(Command::FavoritesFold {
+            section: FavoritesSection::Shares,
+            folded: Some(true),
+        })
+        .await
+        .expect("announces");
+    assert!(matches!(folded, crate::Outcome::Panel(_)));
+    assert_eq!(
+        events.try_recv().ok(),
+        Some(EngineEvent::FavoritesFold {
+            section: FavoritesSection::Shares,
+            folded: Some(true)
+        })
+    );
+    engine
+        .dispatch(Command::FavoritesMove {
+            section: FavoritesSection::Shares,
+            before: None,
+        })
+        .await
+        .expect("announces");
+    assert_eq!(
+        events.try_recv().ok(),
+        Some(EngineEvent::FavoritesMove {
+            section: FavoritesSection::Shares,
+            before: None
+        })
+    );
+}
+
+#[test]
+fn the_favorites_commands_read_their_section_by_name_and_refuse_another() {
+    let fold: Command = serde_json::from_str(
+        r#"{"command":"view.favorites_fold","params":{"section":"connections"}}"#,
+    )
+    .expect("a section");
+    assert_eq!(
+        fold,
+        Command::FavoritesFold {
+            section: FavoritesSection::Connections,
+            folded: None
+        }
+    );
+    assert_eq!(fold.spec().class, CommandClass::Read);
+    let moved: Command = serde_json::from_str(
+        r#"{"command":"view.favorites_move","params":{"section":"shares","before":"favorites"}}"#,
+    )
+    .expect("two sections");
+    assert_eq!(
+        moved,
+        Command::FavoritesMove {
+            section: FavoritesSection::Shares,
+            before: Some(FavoritesSection::Favorites)
+        }
+    );
+    for unknown in [
+        r#"{"command":"view.favorites_fold","params":{"section":"drives"}}"#,
+        r#"{"command":"view.favorites_move","params":{"section":"shares","before":"nowhere"}}"#,
+        r#"{"command":"view.favorites_fold","params":{}}"#,
+    ] {
+        let refused = serde_json::from_str::<Command>(unknown).expect_err(unknown);
+        assert!(!refused.to_string().is_empty(), "{unknown}");
+    }
 }

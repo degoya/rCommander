@@ -114,6 +114,13 @@ pub async fn verified_file(artifact: &Artifact, directory: &Path) -> Option<Path
     (hex(&hasher.finalize()) == artifact.sha256).then_some(target)
 }
 
+/// The name [`download_verified`] gives the file of `artifact` in its folder; `None` for an
+/// address that is no https URL.
+#[must_use]
+pub fn file_name_of(artifact: &Artifact) -> Option<String> {
+    https_url(artifact).ok().map(|url| file_name(&url))
+}
+
 fn https_url(artifact: &Artifact) -> Result<url::Url, UpdateError> {
     let url = url::Url::parse(&artifact.url)
         .map_err(|error| UpdateError::Invalid(format!("artifact URL: {error}")))?;

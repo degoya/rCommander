@@ -21,6 +21,7 @@ fn drive(
         space: None,
         folder: Vec::new(),
         folder_buttons: Vec::new(),
+        terminal: false,
         favourite: false,
         remote: None,
     }

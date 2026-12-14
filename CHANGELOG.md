@@ -5,6 +5,85 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-14
+
+### Added
+
+- **Breadcrumb path bar** (RC-120-61, from public PR #42 by jheaton141, public issue #39): with
+  the new setting `panels.path_breadcrumbs` (off, Settings, Appearance, Panels and lists) each
+  panel's path header shows its folders as buttons separated by `›`, and under them the folder's
+  item count and the volume's free space ("6 items, 15 GiB available"), or the count alone when
+  the line is narrow. A click on a folder goes there, a click on the empty rest of the row opens
+  the path prompt, and a path too long for the panel is cut at its start by `…`, which goes to
+  the nearest folder that was cut; a last name that still does not fit is shortened in the
+  middle. The count is what the panel lists (hidden files only when they are shown), the free
+  space what the drive line shows; nothing is read for either. The buttons are for the pointer,
+  the keyboard keeps the path prompt. A display setting: no command, no MCP tool.
+- **A disconnect button on a share in the favorites column** (RC-120-62, from public PR #41 by
+  jheaton141, public issue #38): with `panels.favorites_sections` on, a share in the Shares
+  section has a button at the right of its row, tooltip "Disconnect". On macOS it disconnects the
+  share at once (`drives.unmap_network` without force): a share in use stays, and the error shows
+  in the status line of the panel that was active. **On Windows it does not disconnect by
+  itself**, because disconnecting there also forgets the drive for the next sign-in: it opens the
+  drive menu's "Disconnect network drive" dialog with that share chosen, which says so and asks
+  (our change to the pull request). The button is drawn only where the platform maps network
+  drives (Windows and macOS) and is for the pointer; no new command, key, text or MCP tool.
+- **Fold and move the sections of the favorites column** (RC-120-63, from public PR #43 by
+  jheaton141, public issue #40): with `panels.favorites_sections` on, a click on a section's
+  heading folds or unfolds it, and a heading held for 0.4 s is lifted and dropped on another
+  heading, whose place it takes. The commands `view.favorites_fold` and `view.favorites_move`
+  (class Read, no default key) do the same for a section named: the MCP tools
+  `view_favorites_fold` and `view_favorites_move`, and in the command palette a row per section
+  that folds it and one that moves it to the end. The folds and the order are one database value,
+  `drive_bar.favorites_sections`, no setting: read once, off the window's thread; a value that
+  could not be read is never written over. Two running instances: the last to write wins.
+
+### Changed
+
+- Dependencies before 0.41.0, all semver-compatible (`cargo update`, 6 packages): `autocfg`
+  1.5.2, `pxfm` 0.2.2, `rmcp` and `rmcp-macros` 3.14.0, `swash` 0.2.11, `trash` 5.4.2;
+  `read-fonts` and `skrifa` leave the lock file with `swash` 0.2.11. `cargo deny check` is clean.
+- **Worktrees share sccache's entries** (RC-120-59, development only): `scripts/lib/lock.sh`
+  sets `SCCACHE_BASEDIRS` to the checkout, so its path is no longer part of a crate's cache key,
+  and `SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS` to `CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH`, so a
+  crate that reads its own directory stays an entry per checkout. A second worktree's first
+  build of the workspace: 1189 hits of 1197 instead of 911, 3:56 min instead of 5:24.
+- **Three build slots instead of one build lock** (RC-120-58, development only): a heavy
+  script or `scripts/cargo.sh` takes the first free of `RC_BUILD_SLOTS` slots (default 3,
+  `/tmp/rc-build.lock`, `/tmp/rc-build-2.lock`, `/tmp/rc-build-3.lock`) and waits only when all
+  are taken, so three checkouts build side by side. Slot 1 is the old lock file: a checkout that
+  still has the one-lock `scripts/lib/lock.sh` shares it. The defaults follow a measurement
+  (a cold workspace build holds 5 to 6 GiB and is as fast with 8 jobs as with 16): `RC_JOBS` 12,
+  never more than the machine's cores, and `RC_CLIPPY_JOBS` 4. `scripts/session-state.sh` shows
+  every slot. `RC_TARGETS=<folder> scripts/worktree.sh new` links a worktree's `target` to
+  `<folder>/<name>` on another disk, and `finish` removes it.
+
+### Fixed
+
+- **A downloaded update is installed after the first ten minutes too** (RC-120-60): the clean-up
+  ten minutes after the start removed every archive in the update's download folder once the
+  last update was proven - the one of the version offered now as well, which the background
+  check had just fetched. The page went on saying "Downloaded and checked", "Install and
+  restart" was refused without a word on the page, and "installs when you quit" installed
+  nothing; only a click soon after a restart worked. The clean-up now keeps the offered
+  version's download, and "Install and restart" on a download whose file is gone fetches it
+  again and installs it.
+- The Homebrew cask names its macOS floor as `depends_on macos: :big_sur`, the form current
+  Homebrew asks for, so `brew install` no longer warns that the string comparison format is
+  deprecated (RC-120-55, from public PR #37 by jheaton141, public issue #36). The meaning is
+  unchanged, Big Sur or newer; the tap gets the line with the next release.
+- **A connection's "Opens as: Terminal" is followed** (RC-120-56, public issue #35): the value
+  was stored and shown but never read, so every server opened as files. Now the entry of an SSH
+  connection set to Terminal starts a shell on the server (`terminal.open_ssh`) in the drive bar,
+  the drive menu (Alt+F1, Alt+F2) and the favorites column, and Enter or a double click in the
+  connection manager does what its "Terminal" button does. An entry picked again shows the shell
+  its tab already runs on that server instead of starting a second one. `drives.list` (MCP
+  `drives_list`) marks such a server with `terminal: true`; `panel.change_drive` still shows a
+  server's files, as "Open in panel" does. **Changed behaviour for existing connections:** every
+  SSH connection already saved with "Opens as: Terminal" now opens as a terminal - above all the
+  ones a server inventory created for hosts with the protocol `ssh`, which opened as files until
+  now. Set "Opens as" to Files in the connection to keep the files.
+
 ## [0.40.0] - 2026-12-13
 
 ### Added

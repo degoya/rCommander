@@ -398,6 +398,7 @@ fn drive(id: &str, kind: DriveKind, remote: Option<&str>) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: remote.map(str::to_owned),
     }
 }

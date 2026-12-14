@@ -63,7 +63,7 @@ esac
 exit 0
 EOF
 chmod +x "$SCRATCH/bin/cargo"
-export PATH="$SCRATCH/bin:$PATH" RC_COVERAGE_DIR="$OUT" RC_LOCK_FILE="$SCRATCH/build.lock" \
+export PATH="$SCRATCH/bin:$PATH" RC_COVERAGE_DIR="$OUT" RC_LOCK_FILE="$SCRATCH/build.lock" RC_BUILD_SLOTS=1 \
     RC_MIN_FREE_MB=0 RC_NO_SCCACHE=1 RC_JOBS=3 RC_TEST_THREADS=5
 unset RC_LOCK_HELD
 COVERAGE="$REPO/scripts/coverage.sh"

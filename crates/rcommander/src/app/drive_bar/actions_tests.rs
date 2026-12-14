@@ -16,6 +16,7 @@ fn drive(id: &str, group: DriveGroup, kind: DriveKind) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: (kind == DriveKind::Network).then(|| r"\\nas\media".to_owned()),
     }
 }

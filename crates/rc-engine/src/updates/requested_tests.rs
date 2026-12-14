@@ -242,3 +242,57 @@ async fn an_installation_that_does_not_update_itself_is_refused() {
     assert!(!status.install_after_download);
     assert_eq!(status.download, DownloadState::None);
 }
+
+/// The offer's download, ready after the check of the default `on_quit`; the file's path.
+async fn downloaded(setup: &Setup) -> std::path::PathBuf {
+    until(&setup.engine, "the download", |status| {
+        matches!(status.download, DownloadState::Ready { .. })
+    })
+    .await;
+    match setup.engine.update_status().await.download {
+        DownloadState::Ready { file } => file.into(),
+        other => panic!("ready, got {other:?}"),
+    }
+}
+
+/// The clean-up ten minutes after the start (RC-120-60) leaves the offer's download alone:
+/// "Install and restart" hands it over at the first click.
+#[tokio::test]
+async fn the_clean_up_after_the_start_keeps_the_offers_download() {
+    let setup = offered(true, None, 1).await;
+    let file = downloaded(&setup).await;
+    setup.engine.clean_up_after_update().await;
+    assert!(file.is_file(), "the offer's download was swept");
+    let mut events = setup.engine.subscribe();
+    let status = status_of(setup.engine.dispatch(Command::InstallUpdate {}).await);
+    assert!(status.installing, "{status:?}");
+    assert!(quits(&mut events, Duration::from_secs(10)).await, "no quit");
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 1);
+}
+
+/// ... and quitting with `on_quit` installs it.
+#[tokio::test]
+async fn quitting_after_the_clean_up_installs_the_download() {
+    let setup = offered(true, None, 1).await;
+    downloaded(&setup).await;
+    setup.engine.clean_up_after_update().await;
+    assert!(setup.engine.update_on_quit().await);
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 1);
+}
+
+/// A download that left the disk behind the engine's back is fetched again by the click and
+/// installed, never refused as "download first" under a page that says "ready".
+#[tokio::test]
+async fn a_download_gone_from_the_disk_is_fetched_again_and_installed() {
+    let setup = offered(true, None, 1).await;
+    let file = downloaded(&setup).await;
+    std::fs::remove_file(&file).expect("removed");
+    let mut events = setup.engine.subscribe();
+    let status = status_of(setup.engine.dispatch(Command::InstallUpdate {}).await);
+    assert!(status.install_after_download, "{status:?}");
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 0);
+    setup.gate.add_permits(1);
+    assert!(quits(&mut events, Duration::from_secs(10)).await, "no quit");
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 1);
+    assert!(file.is_file());
+}

@@ -16,6 +16,7 @@ fn drive(id: &str, group: DriveGroup, kind: DriveKind, label: &str) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     }
 }

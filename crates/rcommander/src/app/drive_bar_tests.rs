@@ -28,6 +28,7 @@ fn entry(id: &str, group: DriveGroup, root: Option<&Path>) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     }
 }

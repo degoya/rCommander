@@ -1,26 +1,40 @@
-//! What the manager opens on a stored connection: Enter or "Open in panel" shows the server in
-//! the active panel, over SFTP (RC-060-02) or FTP (RC-070-03), "Terminal" or Shift+Enter starts a
-//! shell on it (`terminal.open_ssh`, RC-060-03), Ctrl+Enter connects as "Connect" does, "Run command..." opens the dialog of one command
+//! What the manager opens on a stored connection: "Open in panel" shows the server in the active
+//! panel, over SFTP (RC-060-02) or FTP (RC-070-03), "Terminal" or Shift+Enter starts a shell on
+//! it (`terminal.open_ssh`, RC-060-03), Enter or a double click does the one its "Opens as" names
+//! (RC-120-56), Ctrl+Enter connects as "Connect" does, "Run command..." opens the dialog of one command
 //! (RC-060-04). An FTPS connection
 //! shows the certificate trusted for its server, which "Forget" removes (`certificates.list`
 //! and `certificates.remove`, RC-070-02): the next connection asks again.
 
 use iced::Task;
 use rc_db::TrustedCertificate;
-use rc_engine::{Command, ConnectionId, ConnectionKind, TreeItem};
+use rc_engine::{Command, ConnectionId, ConnectionKind, DefaultView, TreeItem};
 
 use super::{ConnMsg, ConnectionManager, jobs::Then, run};
 use crate::app::{App, Effect, Message};
 
 impl ConnectionManager {
-    /// Enter or a double click on a connection: the server opens in the active panel, over SFTP
-    /// or FTP.
+    /// Enter or a double click on a connection: it opens in the active panel as its "Opens as"
+    /// says (RC-120-56) - the server's files, over SFTP or FTP, or for an SSH connection set to
+    /// Terminal a shell on it, as its "Terminal" button starts one.
     pub(super) fn open_connection(&mut self, id: ConnectionId) -> Vec<Effect> {
-        if self.tree.connection(id).is_none() {
-            return Vec::new();
+        match self.opened_by_enter(id) {
+            Some(opened) => vec![Effect::Task(Task::done(Message::Connections(opened)))],
+            None => Vec::new(),
         }
-        let files = Message::Connections(ConnMsg::Files(id));
-        vec![Effect::Task(Task::done(files))]
+    }
+
+    /// What Enter does on the connection `id`: "Terminal" or "Open in panel"; `None` when the
+    /// tree does not hold it.
+    pub(super) fn opened_by_enter(&self, id: ConnectionId) -> Option<ConnMsg> {
+        let connection = self.tree.connection(id)?;
+        let shell = connection.kind == ConnectionKind::Ssh
+            && connection.default_view == DefaultView::Terminal;
+        Some(if shell {
+            ConnMsg::Terminal(id)
+        } else {
+            ConnMsg::Files(id)
+        })
     }
 
     /// Shift+Enter in the tree: "Terminal" for the SSH server at the cursor.

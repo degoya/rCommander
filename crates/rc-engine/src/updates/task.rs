@@ -67,12 +67,21 @@ impl Engine {
     }
 
     /// After a proven update: the newest database copy stays (and after
-    /// `update.backup_retention_days` it goes too), the downloads go, the trash is swept.
+    /// `update.backup_retention_days` it goes too), the downloads go, the trash is swept. The
+    /// download of the version offered now stays: it is the next install's (RC-120-60).
     pub(crate) async fn clean_up_after_update(&self) {
         let Some(started) = self.desk().started.get() else {
             return;
         };
         let retention_days = self.update_config().await.retention_days;
+        let offered_download = self
+            .desk_state()
+            .stored
+            .offer
+            .as_ref()
+            .filter(|offer| rc_update::is_newer(&offer.version, RUNNING))
+            .and_then(|offer| offer.artifact.as_ref())
+            .and_then(rc_update::download::file_name_of);
         let data_dir = started.data_dir.clone();
         let install_dir = started.installation.install_dir.clone();
         let swept = tokio::task::spawn_blocking(move || {
@@ -80,6 +89,7 @@ impl Engine {
                 proven: rc_update::install::recover::update_proven(&data_dir, RUNNING),
                 retention_days,
                 now: std::time::SystemTime::now(),
+                offered_download,
             };
             retention::sweep(&data_dir, &install_dir, policy)
         })

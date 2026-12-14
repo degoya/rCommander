@@ -177,6 +177,11 @@ pub struct Drive {
     /// menu lists every server, marked or not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub favourite: bool,
+    /// A server that opens as a terminal (RC-120-56): an SSH connection whose "Opens as" is
+    /// Terminal. Its entry of the drive bar starts a shell on it (`terminal.open_ssh`) where
+    /// another entry shows files; `panel.change_drive` shows its files all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub terminal: bool,
     /// The folder a network drive is mapped to (`\\server\share`), also while it is not
     /// connected; `None` for every other entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]

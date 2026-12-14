@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{breadcrumb, look, remote_breadcrumb};
+use super::{Bar, Header, breadcrumb, drawn, look, remote_breadcrumb};
 use crate::theme;
 
 fn labels(path: &str) -> Vec<(String, PathBuf)> {
@@ -81,6 +81,7 @@ async fn an_ftp_location_is_written_with_its_connection_name() {
         folder: Vec::new(),
         favourite: true,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     };
     harness
@@ -135,6 +136,7 @@ async fn a_device_location_is_written_with_its_name_or_its_id() {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     };
     let at = |id: &str, path: &str| VfsPath {
@@ -160,4 +162,152 @@ async fn a_device_location_is_written_with_its_name_or_its_id() {
         harness.app.location_text(&at("p2", "/Internal storage")),
         "device://p2/Internal storage"
     );
+}
+
+/// The breadcrumb bar counts what the panel lists, `..` not among it: hidden files and the quick
+/// filter follow the panel, and the free space is the drive line's (none while the drive is not
+/// ready).
+#[tokio::test]
+async fn the_count_is_what_the_panel_lists_and_the_space_the_drive_lines() {
+    use rc_engine::{Command, Drive, DriveGroup, DriveKind, DriveSpace, DriveState, VfsPath};
+
+    use crate::app::{
+        Message,
+        drive_bar::DriveMessage,
+        harness::{Harness, tree},
+    };
+
+    let dir = tree(&[
+        ("a.txt", "x"),
+        ("b.txt", "x"),
+        ("c.md", "x"),
+        (".hidden", "x"),
+        ("sub/inner.txt", "x"),
+    ]);
+    let mut harness = Harness::headless(dir.path()).await;
+    // A leading dot hides a file on Unix alone; Windows hides by attribute, so `.hidden` is
+    // listed there from the start.
+    let listed_at_first = if cfg!(windows) { 5 } else { 4 };
+    assert_eq!(count_and_space(&harness.app), (listed_at_first, None));
+
+    let drive = |state, space| Drive {
+        id: dir.path().display().to_string(),
+        group: DriveGroup::Drives,
+        kind: DriveKind::Fixed,
+        label: "data".to_owned(),
+        root: Some(VfsPath::local(dir.path())),
+        state,
+        volume: None,
+        space,
+        folder: Vec::new(),
+        favourite: false,
+        folder_buttons: Vec::new(),
+        terminal: false,
+        remote: None,
+    };
+    let space = Some(DriveSpace {
+        free: 15 << 30,
+        total: 100 << 30,
+    });
+    let listed = |drive| Message::Drive(DriveMessage::Listed(Ok(vec![drive])));
+    harness.send(listed(drive(DriveState::Ready, space))).await;
+    assert_eq!(
+        count_and_space(&harness.app),
+        (listed_at_first, Some(15 << 30))
+    );
+    harness
+        .send(listed(drive(DriveState::NotReady, space)))
+        .await;
+    assert_eq!(count_and_space(&harness.app), (listed_at_first, None));
+
+    let engine = harness.app.engine().clone();
+    engine
+        .dispatch(Command::ToggleHidden { show: Some(true) })
+        .await
+        .expect("hidden shown");
+    harness.settle().await;
+    assert_eq!(count_and_space(&harness.app).0, 5);
+    engine
+        .dispatch(Command::Filter {
+            panel: None,
+            pattern: Some("*.txt".to_owned()),
+            last: false,
+        })
+        .await
+        .expect("filtered");
+    harness.settle().await;
+    assert_eq!(count_and_space(&harness.app).0, 2);
+}
+
+fn count_and_space(app: &crate::app::App) -> (usize, Option<u64>) {
+    let info = app.path_info(rc_engine::PanelId::Left);
+    (info.items, info.free)
+}
+
+/// The header follows the setting through off, on, off, on; the info line goes with it.
+#[tokio::test]
+async fn the_setting_picks_the_header() {
+    let dir = crate::app::harness::tree(&[("a.txt", "x")]);
+    let mut harness = crate::app::harness::Harness::headless(dir.path()).await;
+    assert_eq!(harness.app.header(), Header::Plain);
+    for on in [true, false, true] {
+        harness.app.drive_bar.line.breadcrumbs = on;
+        let header = harness.app.header();
+        assert_eq!(header, if on { Header::Crumbs } else { Header::Plain });
+        assert_eq!(drawn(false, header).info, on);
+    }
+    assert_eq!(
+        harness.app.path_info(rc_engine::PanelId::Left).items,
+        1,
+        "the info line counts the listed entries"
+    );
+    assert_eq!(harness.app.header(), Header::Crumbs);
+}
+
+/// An open path prompt keeps the info line of the breadcrumb header in the bar the app draws.
+#[tokio::test]
+async fn an_open_path_prompt_keeps_the_info_line() {
+    let dir = crate::app::harness::tree(&[("a.txt", "x")]);
+    let mut harness = crate::app::harness::Harness::headless(dir.path()).await;
+    let side = rc_engine::PanelId::Left;
+    harness.app.drive_bar.line.breadcrumbs = true;
+    harness.send(crate::app::Message::EditPath(side)).await;
+    assert!(harness.app.prompt.is_some(), "the path prompt is open");
+    let open = harness.app.drawn_of(side);
+    assert_eq!((open.bar, open.info), (Bar::Prompt, true));
+    harness.app.drive_bar.line.breadcrumbs = false;
+    let open = harness.app.drawn_of(side);
+    assert_eq!((open.bar, open.info), (Bar::Prompt, false));
+}
+
+/// The path prompt replaces the folders; the info line stays with the breadcrumb header only.
+#[test]
+fn the_prompt_keeps_the_info_line_of_the_breadcrumb_header() {
+    let open = drawn(true, Header::Crumbs);
+    assert_eq!((open.bar, open.info), (Bar::Prompt, true));
+    let open = drawn(true, Header::Plain);
+    assert_eq!((open.bar, open.info), (Bar::Prompt, false));
+    let closed = drawn(false, Header::Crumbs);
+    assert_eq!(
+        (closed.bar, closed.info),
+        (Bar::Header(Header::Crumbs), true)
+    );
+    let closed = drawn(false, Header::Plain);
+    assert_eq!(
+        (closed.bar, closed.info),
+        (Bar::Header(Header::Plain), false)
+    );
+}
+
+/// A listing still arriving is reported as reading, with the entries so far.
+#[tokio::test]
+async fn a_partial_listing_is_reading_not_counted() {
+    let dir = crate::app::harness::tree(&[("a.txt", "x"), ("b.txt", "x")]);
+    let mut harness = crate::app::harness::Harness::headless(dir.path()).await;
+    let side = rc_engine::PanelId::Left;
+    assert!(!harness.app.path_info(side).reading);
+    harness.app.pane_mut(side).state.listing = Some(7);
+    let info = harness.app.path_info(side);
+    assert!(info.reading);
+    assert_eq!(info.items, 2);
 }

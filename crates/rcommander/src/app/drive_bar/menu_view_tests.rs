@@ -29,6 +29,7 @@ fn entry(id: &str, root: &Path) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     }
 }
@@ -145,4 +146,39 @@ async fn the_standard_folders_head_the_sections_when_both_settings_are_on() {
         }]));
     let after = column_items(&harness.app, PanelId::Left, tokens).len();
     assert_eq!(after, before + 2, "a Favorites heading and the folder");
+}
+
+#[tokio::test]
+async fn a_folded_section_keeps_its_heading_and_hides_its_rows() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let tokens = crate::theme::tokens(false);
+    let mut harness = harness(root.path(), 1600.0, true).await;
+    let drives = vec![entry("B:", Path::new("/b")), nas_share()];
+    harness
+        .send(Message::Drive(DriveMessage::Listed(Ok(drives))))
+        .await;
+    harness.app.on_favorites(FavoritesMessage::Read(Wanted {
+        sections: true,
+        ..Wanted::default()
+    }));
+    let rows = |harness: &Harness| column_items(&harness.app, PanelId::Left, tokens).len();
+    assert_eq!(rows(&harness), 5);
+    harness
+        .app
+        .apply(Message::Engine(rc_engine::EngineEvent::FavoritesFold {
+            section: rc_engine::FavoritesSection::Shares,
+            folded: Some(true),
+        }));
+    assert_eq!(
+        rows(&harness),
+        3,
+        "the Shares heading stays, its two rows go"
+    );
+    harness
+        .app
+        .apply(Message::Engine(rc_engine::EngineEvent::FavoritesMove {
+            section: rc_engine::FavoritesSection::Shares,
+            before: Some(rc_engine::FavoritesSection::Devices),
+        }));
+    assert_eq!(rows(&harness), 3, "moving a section changes no count");
 }

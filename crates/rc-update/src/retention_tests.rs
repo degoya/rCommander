@@ -70,6 +70,7 @@ fn policy(proven: bool, retention_days: u32, now: SystemTime) -> Policy {
         proven,
         retention_days,
         now,
+        offered_download: None,
     }
 }
 
@@ -134,5 +135,27 @@ fn the_leftovers_are_counted_without_foreign_files() {
     assert_eq!(
         leftover_bytes(&folders.data, &folders.install),
         named as u64
+    );
+}
+
+/// The offered version's download waits for its install: a sweep after a proven update keeps it
+/// and still removes the older one (RC-120-60).
+#[test]
+fn the_offered_versions_download_stays() {
+    let folders = folders();
+    let download = update_dir(&folders.data).join(DOWNLOAD_DIR);
+    write(&download.join("rcommander-1.2.0-windows-x64.zip"), "next");
+    let policy = Policy {
+        offered_download: Some("rcommander-1.2.0-windows-x64.zip".to_owned()),
+        ..policy(true, 14, SystemTime::now())
+    };
+    let _ = sweep(&folders.data, &folders.install, policy);
+    assert_eq!(
+        names(&download),
+        vec![
+            "other.zip",
+            "rcommander-1.2.0-windows-x64.zip",
+            "rcommander-1.2.0-windows-x64.zip.partial"
+        ]
     );
 }

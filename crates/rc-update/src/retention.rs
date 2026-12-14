@@ -7,6 +7,9 @@
 //! verified downloads in `<data>/update/download/` go, and `<install>/.trash/` is swept. An update
 //! that is not proven - waiting for its proof, rolled back, failed - keeps everything.
 //!
+//! The download of the version offered now is no leftover (RC-120-60): it waits for "Install and
+//! restart" or for quitting, and [`Policy::offered_download`] keeps it.
+//!
 //! Only files this crate names are ever touched: database copies `rcommander-*.db`, downloads
 //! `rcommander-*.zip` and `rcommander-*.tar.gz`. Foreign files and `.partial` downloads stay.
 //!
@@ -20,13 +23,16 @@ use std::time::{Duration, SystemTime};
 use crate::install::{DOWNLOAD_DIR, PRE_UPDATE_DIR, trash, update_dir};
 
 /// What a sweep may do.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Policy {
     /// The last update is proven, or none is recorded.
     pub proven: bool,
     /// Days the newest copy stays after a proven update; 0 keeps it for good.
     pub retention_days: u32,
     pub now: SystemTime,
+    /// The file name of the offered version's download ([`crate::download::file_name_of`]): it
+    /// stays, the next install needs it.
+    pub offered_download: Option<String>,
 }
 
 /// What a sweep removed, and what stays.
@@ -74,7 +80,13 @@ pub fn sweep(data: &Path, install: &Path, policy: Policy) -> Report {
         remove(&mut report, path, size);
     }
     for (path, _, size) in files(&update.join(DOWNLOAD_DIR), is_download) {
-        remove(&mut report, path, size);
+        let offered = policy
+            .offered_download
+            .as_deref()
+            .is_some_and(|name| path.file_name().and_then(std::ffi::OsStr::to_str) == Some(name));
+        if !offered {
+            remove(&mut report, path, size);
+        }
     }
     trash::sweep(install);
     report

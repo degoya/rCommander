@@ -7,6 +7,7 @@
 //! where there is no folder above (a root) and while the panel shows its terminal. The settings
 //! `panels.drive_line_volume` and `panels.drive_line_buttons` hide the name and the buttons; they
 //! are read with the drive bar's `drive_bar.show_connections` (RC-110-38).
+//! The path header's `panels.path_breadcrumbs` is read with them.
 //!
 //! The name and the free space share what the buttons leave, each shortened in the middle
 //! (`docs/design.md`); only then does the whole line show in a tooltip.
@@ -19,7 +20,10 @@ use iced::{
 use rc_db::Db;
 use rc_engine::{
     Command, Drive, DriveGroup, Keymap, PanelId, PanelView, VfsPath,
-    settings::{DRIVE_LINE_BUTTONS_KEY, DRIVE_LINE_VOLUME_KEY, SHOW_CONNECTIONS_KEY, stored_bool},
+    settings::{
+        DRIVE_LINE_BUTTONS_KEY, DRIVE_LINE_VOLUME_KEY, PATH_BREADCRUMBS_KEY, SHOW_CONNECTIONS_KEY,
+        stored_bool,
+    },
 };
 
 use super::{
@@ -46,8 +50,9 @@ const NAME_MIN: f32 = 64.0;
 /// How much wider the volume name's semibold runs than the estimate of the regular face.
 const STRONG: f32 = 1.08;
 
-/// What the drive line shows besides the drive and its free space, and whether the drive bar
-/// shows the open connections; all on until read.
+/// What the drive line shows besides the drive and its free space, whether the drive bar shows
+/// the open connections and whether the path header is a breadcrumb bar; all on but the last
+/// until read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LineSettings {
     /// `panels.drive_line_volume`: the volume name in brackets.
@@ -56,6 +61,8 @@ pub struct LineSettings {
     pub buttons: bool,
     /// `drive_bar.show_connections`: each open connection a button of its own (RC-110-38).
     pub connections: bool,
+    /// `panels.path_breadcrumbs`: the path header as folder buttons with a count line.
+    pub breadcrumbs: bool,
 }
 
 impl Default for LineSettings {
@@ -64,6 +71,7 @@ impl Default for LineSettings {
             volume: true,
             buttons: true,
             connections: true,
+            breadcrumbs: false,
         }
     }
 }
@@ -115,15 +123,20 @@ impl LineStep {
 
 /// Whether the setting `key` is one of the drive line's.
 pub fn concerns(key: &str) -> bool {
-    key == DRIVE_LINE_VOLUME_KEY || key == DRIVE_LINE_BUTTONS_KEY || key == SHOW_CONNECTIONS_KEY
+    key == DRIVE_LINE_VOLUME_KEY
+        || key == DRIVE_LINE_BUTTONS_KEY
+        || key == SHOW_CONNECTIONS_KEY
+        || key == PATH_BREADCRUMBS_KEY
 }
 
-/// The stored settings of the line; each on unless switched off.
+/// The stored settings of the line; the drive line's on unless switched off, the breadcrumb
+/// header off unless switched on.
 pub async fn load(db: Db) -> LineSettings {
     LineSettings {
         volume: stored_bool(&db, DRIVE_LINE_VOLUME_KEY).await,
         buttons: stored_bool(&db, DRIVE_LINE_BUTTONS_KEY).await,
         connections: stored_bool(&db, SHOW_CONNECTIONS_KEY).await,
+        breadcrumbs: stored_bool(&db, PATH_BREADCRUMBS_KEY).await,
     }
 }
 

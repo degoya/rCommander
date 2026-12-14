@@ -3,7 +3,8 @@
 
 use rc_db::TrustedCertificate;
 use rc_engine::{
-    AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionKind, Outcome, TreeItem,
+    AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionKind, DefaultView, Outcome,
+    TreeItem,
 };
 use tempfile::TempDir;
 
@@ -75,6 +76,27 @@ async fn enter_opens_an_ssh_and_an_ftp_server_alike() {
         assert!(matches!(effects.as_slice(), [Effect::Task(_)]));
         assert_eq!(manager.note, None);
     }
+}
+
+/// Enter follows the connection's "Opens as" (RC-120-56): Terminal starts a shell as the
+/// "Terminal" button does, Files (the default, and all an FTP server has) shows the files.
+#[tokio::test]
+async fn enter_opens_a_connection_as_its_opens_as_says() {
+    let (_root, mut harness) = harness().await;
+    let files = create(&harness, closed_ssh("web")).await;
+    let shell = ConnectionDraft {
+        default_view: DefaultView::Terminal,
+        ..closed_ssh("console")
+    };
+    let shell = create(&harness, shell).await;
+    let ftp = create(&harness, ftps("nas", "nas.local")).await;
+    harness.press("Ctrl+F").await;
+    let manager = harness.app.connections.as_ref().expect("open");
+
+    assert!(matches!(manager.opened_by_enter(files), Some(ConnMsg::Files(id)) if id == files));
+    assert!(matches!(manager.opened_by_enter(shell), Some(ConnMsg::Terminal(id)) if id == shell));
+    assert!(matches!(manager.opened_by_enter(ftp), Some(ConnMsg::Files(id)) if id == ftp));
+    assert!(manager.opened_by_enter(ConnectionId(999)).is_none());
 }
 
 #[tokio::test]

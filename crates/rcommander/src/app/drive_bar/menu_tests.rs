@@ -19,6 +19,7 @@ fn entry(id: &str, group: DriveGroup, label: &str) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     }
 }

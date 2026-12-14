@@ -31,4 +31,4 @@ description = "Opens and writes Unix ar archives."
 author = "Your name"
 license = "MIT"
 # The first rCommander release that accepts this plugin's `api_version`.
-min_app_version = "0.40.0"
+min_app_version = "0.41.0"

@@ -12,6 +12,16 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.41.0
+
+- A new setting turns the path bar into breadcrumbs: each folder is a button, and a line below shows the folder's item count and the free space.
+- With sections on in the favorites column, a click on a heading folds the section, and a heading held for a moment can be dragged to another place.
+- A network share in the favorites column has a Disconnect button; on Windows it opens the disconnect dialog with that share chosen.
+- A connection set to open as a terminal now opens a terminal from the drive bar, the drive menu, the favorites column and with Enter in the connection manager.
+- Connections created from a server inventory for SSH hosts are set to Terminal and now open that way; set Opens as to Files in a connection to see its files instead.
+- Installing with Homebrew on macOS no longer prints a deprecation warning.
+- A downloaded update now installs at the first click on Install and restart and when you quit, also when rCommander has been running for more than ten minutes.
+
 ## 0.40.0
 
 - The thumbnails view fills up to four times faster on a computer with many cores: the tiles on screen come first, and more pictures are prepared at once.

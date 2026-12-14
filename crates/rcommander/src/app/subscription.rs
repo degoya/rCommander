@@ -89,6 +89,7 @@ impl App {
             ),
         ];
         all.push(super::drive_bar::poll());
+        all.push(self.head_release());
         all.push(super::cmdline::presses());
         // A lost graphics device, once (gpu_loss.rs).
         all.push(super::quit::gpu_lost());

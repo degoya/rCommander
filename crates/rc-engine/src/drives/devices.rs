@@ -188,6 +188,7 @@ pub(crate) fn entry(device: &PortableDevice) -> Drive {
         space: None,
         folder: Vec::new(),
         folder_buttons: Vec::new(),
+        terminal: false,
         favourite: false,
         remote: None,
     }

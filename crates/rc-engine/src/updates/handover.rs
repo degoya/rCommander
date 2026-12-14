@@ -39,8 +39,7 @@ impl Engine {
                 "jobs run or wait in the queue; the update installs once it is empty",
             )));
         }
-        let downloaded = matches!(self.desk_state().download, DownloadState::Ready { .. });
-        if !downloaded {
+        if !self.download_still_there().await {
             self.install_after_download()
                 .map_err(Self::update_refused)?;
             return self.update_status_outcome().await;
@@ -51,6 +50,28 @@ impl Engine {
         // The window ends as `app.quit` ends it; the queue is empty.
         self.publish(EngineEvent::Quit { unfinished: 0 });
         self.update_status_outcome().await
+    }
+
+    /// Whether the download is ready and its file still on the disk. A file that left the disk
+    /// behind the engine's back (RC-120-60) is no download any more: the click fetches it again
+    /// instead of being refused under a page that says "ready".
+    async fn download_still_there(&self) -> bool {
+        let file = match &self.desk_state().download {
+            DownloadState::Ready { file } => file.clone(),
+            _ => return false,
+        };
+        if tokio::fs::metadata(&file)
+            .await
+            .is_ok_and(|found| found.is_file())
+        {
+            return true;
+        }
+        tracing::warn!("the update's download is gone from the disk; it is fetched again");
+        let mut state = self.desk_state();
+        if matches!(&state.download, DownloadState::Ready { file: ready } if *ready == file) {
+            state.download = DownloadState::None;
+        }
+        false
     }
 
     /// Whether a job runs, waits or is paused in the queue.

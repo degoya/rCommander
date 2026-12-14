@@ -160,6 +160,21 @@ pub enum EngineEvent {
         #[serde(default)]
         shown: Option<bool>,
     },
+    /// A section of the favorites column in sections is to be folded (`Some(true)`), unfolded
+    /// (`Some(false)`) or turned over (`None`) as a click on its heading does
+    /// (`view.favorites_fold`).
+    FavoritesFold {
+        section: FavoritesSection,
+        #[serde(default)]
+        folded: Option<bool>,
+    },
+    /// A section of the favorites column in sections is to stand before another, or last
+    /// (`None`), as a drag of its heading puts it (`view.favorites_move`).
+    FavoritesMove {
+        section: FavoritesSection,
+        #[serde(default)]
+        before: Option<FavoritesSection>,
+    },
     /// The terminal of a panel is to be laid over both panels, or the two panels shown again
     /// (`terminal.maximize`, Ctrl+A-umlaut, RC-040-05); the panel shows its terminal already.
     /// Which panel is maximized is the window's state.
@@ -324,6 +339,20 @@ pub enum DockColumn {
     Favorites,
     /// Quick View, right of the panels, following the active panel.
     Preview,
+}
+
+/// A section of the favorites column when `panels.favorites_sections` groups its entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FavoritesSection {
+    /// The standard folders.
+    Favorites,
+    /// Disks and devices.
+    Devices,
+    /// The saved servers and open connections.
+    Connections,
+    /// The network shares, by server.
+    Shares,
 }
 
 /// What about a panel changed.

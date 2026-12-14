@@ -75,7 +75,7 @@ cat > "$SCRATCH/bin/rustc" << EOF
 EOF
 chmod +x "$SCRATCH/bin/cargo" "$SCRATCH/bin/rustup" "$SCRATCH/bin/rustc"
 export PATH="$SCRATCH/bin:$PATH" RC_FUZZ_DIR="$FUZZ" RC_FUZZ_LOGS="$SCRATCH/logs" \
-    RC_LOCK_FILE="$SCRATCH/build.lock" RC_MIN_FREE_MB=0 RC_NO_SCCACHE=1 RC_JOBS=3
+    RC_LOCK_FILE="$SCRATCH/build.lock" RC_BUILD_SLOTS=1 RC_MIN_FREE_MB=0 RC_NO_SCCACHE=1 RC_JOBS=3
 unset RC_LOCK_HELD RC_FUZZ_TOOLCHAIN RC_FUZZ_TIMEOUT
 FUZZ_SH="$REPO/scripts/fuzz.sh"
 

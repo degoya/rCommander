@@ -14,14 +14,15 @@
 //! open the context menu of the drive under the cursor (RC-080-16).
 //!
 //! A menu opened by a click stands under the button clicked (`place.rs`, RC-100-62) and lists
-//! what that button holds: the drive line's every entry, `»` the items the bar had no room for,
-//! a folder's button its servers (`menu::Scope`).
+//! what that button holds: the line's every entry, `»` what the bar had no room for, a folder's
+//! button its servers, the column its sections (`menu::Scope`, `arrangement.rs`, `reorder.rs`).
 //!
 //! The list is read off the job queue, so a slow drive never holds a key press: on start, every
 //! few seconds (new drives appear), and when the engine announces a change. The connections with a
 //! session open are read with it and are buttons of their own (`connections.rs`, RC-110-38).
 
 pub mod actions;
+mod arrangement;
 mod connections;
 mod favorites;
 mod line;
@@ -32,8 +33,10 @@ mod network_view;
 mod overflow;
 mod place;
 pub mod places;
+mod reorder;
 mod sections;
 mod sections_view;
+mod share_button;
 mod view;
 
 use std::{
@@ -58,7 +61,7 @@ pub(super) use self::menu_view::dock;
 pub(super) use self::network_view::{body as network_body, title as network_title};
 pub(super) use self::view::{above_panel, above_panels, with_menu};
 // The button bars draw their buttons and tooltips alike (RC-100-87).
-pub(in crate::app) use self::view::{SMALL, button_style, small, with_tooltip};
+pub(in crate::app) use self::view::{SMALL, button_style, free_bytes, small, with_tooltip};
 use self::{
     actions::{DriveAction, DriveContext, context_actions, menu_actions},
     favorites::{Favorites, FavoritesMessage},
@@ -228,7 +231,11 @@ impl Default for DriveBar {
 pub fn concerns(event: &EngineEvent) -> bool {
     matches!(
         event,
-        EngineEvent::Drives | EngineEvent::DriveMenu { .. } | EngineEvent::Session { .. }
+        EngineEvent::Drives
+            | EngineEvent::DriveMenu { .. }
+            | EngineEvent::Session { .. }
+            | EngineEvent::FavoritesFold { .. }
+            | EngineEvent::FavoritesMove { .. }
     )
 }
 
@@ -300,12 +307,15 @@ impl App {
         Vec::new()
     }
 
-    /// An event of [`concerns`]: the menu opens, or the drives are read again.
+    /// An event of [`concerns`]: the menu opens, a section of the favorites column folds or
+    /// moves, or the drives are read again.
     pub(super) fn on_drive_event(&mut self, event: EngineEvent) -> Vec<Effect> {
-        if let EngineEvent::DriveMenu { panel } = event {
-            return self.open_drive_menu(panel, Scope::All, None);
+        match event {
+            EngineEvent::DriveMenu { panel } => self.open_drive_menu(panel, Scope::All, None),
+            EngineEvent::FavoritesFold { section, folded } => self.fold_section(section, folded),
+            EngineEvent::FavoritesMove { section, before } => self.move_section(section, before),
+            _ => self.list_drives(),
         }
-        self.list_drives()
     }
 
     /// A key while the drive menu is open: the menu has the keyboard.

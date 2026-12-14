@@ -15,6 +15,7 @@ fn server(label: &str, folder: &[&str], buttons: &[usize], favourite: bool) -> D
         space: None,
         folder: folder.iter().map(|name| (*name).to_owned()).collect(),
         folder_buttons: buttons.to_vec(),
+        terminal: false,
         favourite,
         remote: None,
     }

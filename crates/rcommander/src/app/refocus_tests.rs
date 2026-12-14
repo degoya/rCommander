@@ -204,6 +204,7 @@ fn network_drive(root: &str) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: Some(r"\\server\share".to_owned()),
     }
 }

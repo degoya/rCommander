@@ -298,6 +298,7 @@ fn entry(drive: &RawDrive, known: &Known) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: drive.remote.clone(),
     }
 }

@@ -226,6 +226,8 @@ keeps running. `panel_show_tree` shows the folder tree of a panel's drive in its
 again; the panel keeps its folder. `view_favorites_column` and `view_preview_column` show or hide
 the window's columns beside the panels for the session - the drive menu's entries and a Quick View
 that follows the active panel; they change what the person sees, not what a tool reads.
+`view_favorites_fold` and `view_favorites_move` fold a section of the favorites column and put it in
+another place, where the setting panels.favorites_sections groups the column.
 
 `multi_rename_preview` shows what a multi-rename (masks, case, search and replace, counter) would
 do, `multi_rename_apply` carries it out as a job - never with a conflict, never overwriting - and

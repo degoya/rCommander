@@ -306,6 +306,7 @@ impl Engine {
                 folder: Vec::new(),
                 favourite: true,
                 folder_buttons: Vec::new(),
+                terminal: false,
                 remote: None,
             })
             .collect()

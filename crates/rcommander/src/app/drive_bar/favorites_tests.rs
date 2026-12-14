@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use rc_engine::{Command, PanelId};
 
-use super::{Favorites, FavoritesMessage, Folders, Place, Wanted};
+use super::{Favorites, FavoritesMessage, Folders, Place, Press, Wanted, ejected_as};
 use crate::app::{
     Effect, Message,
     drive_bar::{DriveMessage, menu::Scope},
@@ -25,6 +25,7 @@ fn favorites(places: bool, folders: Folders) -> Favorites {
         },
         armed: false,
         folders,
+        ..Favorites::default()
     }
 }
 
@@ -158,4 +159,92 @@ fn the_sections_switch_is_its_own() {
     assert!(on.sections());
     assert!(on.places().is_empty(), "sections do not list the folders");
     assert!(!Favorites::default().sections());
+}
+
+/// A press that disconnects at once, as on every platform but Windows (`share_button.rs`).
+fn eject(harness: &mut Harness, id: &str) -> Vec<Effect> {
+    harness.app.share_pressed(id.to_owned(), Press::Direct)
+}
+
+#[tokio::test]
+async fn an_eject_runs_as_a_task_of_its_own() {
+    let (_root, mut harness) = Harness::temp().await;
+    harness.app.active = PanelId::Right;
+    let effects = eject(&mut harness, "/Volumes/media");
+    assert!(
+        matches!(effects.as_slice(), [Effect::Task(_)]),
+        "one task of its own, not a dispatch into the window's one job at a time"
+    );
+}
+
+fn ejected(harness: &mut Harness, id: &str, result: Result<(), &'static str>) -> Vec<Effect> {
+    let done = FavoritesMessage::Ejected {
+        id: id.to_owned(),
+        panel: PanelId::Right,
+        result,
+    };
+    harness
+        .app
+        .apply(Message::Drive(DriveMessage::Favorites(done)))
+}
+
+#[tokio::test]
+async fn a_second_press_does_nothing_until_that_eject_has_answered() {
+    let (_root, mut harness) = Harness::temp().await;
+    assert_eq!(eject(&mut harness, "/Volumes/media").len(), 1);
+    assert!(eject(&mut harness, "/Volumes/media").is_empty(), "twice");
+    assert_eq!(eject(&mut harness, "/Volumes/other").len(), 1, "another");
+    harness
+        .app
+        .apply(Message::Drive(DriveMessage::Listed(Ok(Vec::new()))));
+    harness.app.apply(Message::Drive(DriveMessage::Poll));
+    assert!(
+        eject(&mut harness, "/Volumes/media").is_empty(),
+        "a poll of the drives does not end the wait"
+    );
+    assert!(ejected(&mut harness, "/Volumes/media", Ok(())).is_empty());
+    assert_eq!(eject(&mut harness, "/Volumes/media").len(), 1, "after ok");
+    assert!(
+        eject(&mut harness, "/Volumes/other").is_empty(),
+        "the answer of one share does not free another"
+    );
+    ejected(&mut harness, "/Volumes/media", Err("network_drive_in_use"));
+    assert_eq!(eject(&mut harness, "/Volumes/media").len(), 1, "after err");
+}
+
+#[tokio::test]
+async fn a_failed_eject_shows_its_error_in_the_status_line_of_its_panel() {
+    let (_root, mut harness) = Harness::temp().await;
+    ejected(&mut harness, "/Volumes/media", Err("vault_locked"));
+    assert_eq!(
+        harness.app.pane(PanelId::Right).error,
+        Some(crate::i18n::error_text("vault_locked"))
+    );
+    assert_eq!(harness.app.pane(PanelId::Left).error, None);
+    ejected(&mut harness, "/Volumes/media", Ok(()));
+    assert!(
+        harness.app.pane(PanelId::Right).error.is_some(),
+        "ok keeps it"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_eject_lands_in_the_panel_active_when_the_button_was_pressed() {
+    let (_root, mut harness) = Harness::temp().await;
+    harness.app.active = PanelId::Right;
+    let (_, panel) = harness
+        .app
+        .eject_pressed("/Volumes/media")
+        .expect("a first press runs");
+    harness.app.active = PanelId::Left;
+    let answer = ejected_as("/Volumes/media".to_owned(), panel)(Err("network_drive_in_use"));
+    harness.app.apply(answer);
+    let shown = harness.app.pane(PanelId::Right).error.clone();
+    assert_eq!(shown, Some(crate::i18n::error_text("network_drive_in_use")));
+    assert_ne!(
+        shown.as_deref(),
+        Some("network_drive_in_use"),
+        "the engine's code for a share in use has a text of its own"
+    );
+    assert_eq!(harness.app.pane(PanelId::Left).error, None);
 }

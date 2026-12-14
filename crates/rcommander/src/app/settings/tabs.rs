@@ -148,6 +148,7 @@ pub const APPEARANCE: &[(Tab, &[&str])] = &[
             "panels.preview_column",
             "panels.drive_line_volume",
             "panels.drive_line_buttons",
+            "panels.path_breadcrumbs",
         ],
     ),
     (

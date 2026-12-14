@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use rc_engine::{Drive, DriveGroup, DriveKind, DriveSpace, DriveState, PanelId, VfsPath};
 
 use super::{
-    MORE, SMALL, display_name, human_size, item_width, kind_symbol, line_text, short_label, shown,
-    tooltip_text,
+    MORE, SMALL, display_name, free_bytes, human_size, item_width, kind_symbol, line_text,
+    short_label, shown, tooltip_text,
 };
 use crate::app::drive_bar::{
     menu::{DriveMenu, MenuLine, Scope, lines},
@@ -24,6 +24,7 @@ fn drive(label: &str, kind: DriveKind, state: DriveState) -> Drive {
         folder: Vec::new(),
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     }
 }
@@ -105,6 +106,27 @@ fn the_tooltip_tells_the_volume_and_the_free_space_or_why_there_is_none() {
             "web",
             "a server is named, SFTP or FTP"
         );
+    }
+}
+
+#[test]
+fn the_free_bytes_are_those_of_a_drive_that_answered() {
+    let space = Some(DriveSpace {
+        free: 2 * 1024 * 1024 * 1024,
+        total: 8 * 1024 * 1024 * 1024,
+    });
+    let mut ready = drive("C:", DriveKind::Fixed, DriveState::Ready);
+    assert_eq!(free_bytes(&ready), None, "no space read yet");
+    ready.space = space;
+    assert_eq!(free_bytes(&ready), Some(2 * 1024 * 1024 * 1024));
+    for state in [
+        DriveState::NotReady,
+        DriveState::Waiting,
+        DriveState::Unknown,
+    ] {
+        let mut other = drive("D:", DriveKind::Removable, state);
+        other.space = space;
+        assert_eq!(free_bytes(&other), None, "{state:?} has no free space");
     }
 }
 

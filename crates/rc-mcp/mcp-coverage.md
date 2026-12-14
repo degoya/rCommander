@@ -218,6 +218,8 @@ asks by.
 | `files.read_hex` | read | `files_read_hex` | A capped window of a file as hex rows, as xxd prints them; private keys withheld |
 | `files.read_text` | read | `files_read_text` | A capped window of a file as text in its detected encoding, and whether it was cut |
 | `panel.toggle_quick_view` | read | omitted: purely visual; files_read_text and files_read_hex read what it shows | Show the file under a panel's cursor in the other panel (Quick View), or stop |
+| `view.favorites_fold` | read | `view_favorites_fold` | Fold, unfold or turn over one section of the favorites column in sections, kept for the next start |
+| `view.favorites_move` | read | `view_favorites_move` | Move one section of the favorites column in sections before another, or to the end |
 | `view.open` | read | omitted: purely visual; files_read_text and files_read_hex read what it shows | Open a file in the window's viewer (Lister): text, binary, hex or image |
 | `view.toggle_favorites_column` | read | `view_favorites_column` | Show or hide the column of drives, devices, WSL and servers left of the panels for this session |
 | `view.toggle_preview_column` | read | `view_preview_column` | Show or hide the Quick View column right of the panels, following the active panel, for this session |
@@ -343,7 +345,7 @@ asks by.
 | `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels |
 | `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
 
-332 commands: 218 covered, 114 omitted.
+334 commands: 220 covered, 114 omitted.
 
 ## The server's own tools
 

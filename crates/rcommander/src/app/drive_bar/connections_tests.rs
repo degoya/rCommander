@@ -4,8 +4,10 @@
 
 use rc_engine::{
     Command, ConnectionId, ConnectionKind, Drive, DriveGroup, DriveKind, DriveState, EngineEvent,
-    OpenConnection, PanelId, VfsPath,
+    OpenConnection, PanelId, SessionState, TermId, TerminalInfo, VfsPath,
 };
+
+use super::running_shell;
 
 use crate::app::{
     Effect, Message,
@@ -35,6 +37,7 @@ fn server(id: i64) -> Drive {
         folder: vec!["Work".to_owned()],
         favourite: false,
         folder_buttons: Vec::new(),
+        terminal: false,
         remote: None,
     }
 }
@@ -260,4 +263,111 @@ fn a_session_s_start_and_end_reach_the_drive_bar() {
         connection: ConnectionId(4),
         change: rc_engine::SessionChange::Connected,
     }));
+}
+
+/// The SSH server `server:<id>` whose connection opens as a terminal (RC-120-56).
+fn shell_server(id: i64) -> Drive {
+    Drive {
+        root: Some(VfsPath {
+            backend: rc_vfs::BackendId::Sftp { connection_id: id },
+            path: "/".into(),
+        }),
+        terminal: true,
+        ..server(id)
+    }
+}
+
+/// A server whose connection opens as a terminal starts a shell where another shows its files:
+/// from the bar, the drive menu and the favorites column, which all pick the entry.
+#[tokio::test]
+async fn a_server_that_opens_as_a_terminal_starts_a_shell_when_picked() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut harness = Harness::headless(root.path()).await;
+    harness
+        .send(Message::Drive(DriveMessage::Listed(Ok(vec![
+            server(4),
+            shell_server(6),
+        ]))))
+        .await;
+    let other = harness.app.active.other();
+
+    let pick = |id: &str| Message::Drive(DriveMessage::Pick(other, id.into()));
+    let (panel, commands) = dispatched(harness.app.apply(pick("server:6")));
+    assert_eq!(panel, other);
+    assert_eq!(
+        commands,
+        [
+            Command::SwitchActivePanel { panel: Some(other) },
+            Command::OpenSshTerminal {
+                connection_id: ConnectionId(6),
+                panel: Some(other),
+                cwd: None,
+                size: None,
+            },
+        ]
+    );
+
+    // "Opens as" Files, the default: the files, as before.
+    let (_, commands) = dispatched(harness.app.apply(pick("server:4")));
+    assert_eq!(
+        commands.last(),
+        Some(&Command::ChangeDrive {
+            panel: Some(other),
+            drive: "server:4".into()
+        })
+    );
+
+    // Enter in the drive menu picks as a click does.
+    harness
+        .app
+        .apply(Message::Engine(EngineEvent::DriveMenu { panel: other }));
+    let menu = harness.app.drive_bar.menu.as_mut().expect("the drive menu");
+    menu.cursor = 1;
+    let effects = harness
+        .app
+        .apply(Message::Key("Enter".parse().expect("chord")));
+    let (_, commands) = dispatched(effects);
+    assert!(
+        matches!(
+            commands.last(),
+            Some(Command::OpenSshTerminal { connection_id, .. }) if *connection_id == ConnectionId(6)
+        ),
+        "{commands:?}"
+    );
+}
+
+fn shell(id: u64, connection: Option<i64>, state: SessionState) -> TerminalInfo {
+    TerminalInfo {
+        terminal: TermId(id),
+        panel: PanelId::Left,
+        title: "web".into(),
+        shell: "ssh".into(),
+        cwd: "~".into(),
+        rows: 24,
+        cols: 80,
+        state,
+        connection_id: connection.map(ConnectionId),
+        login_script: None,
+        notice: None,
+        shown: false,
+    }
+}
+
+/// An entry picked again shows the shell that already runs on its server, the newest one; a
+/// shell that ended, a local one and one on another server do not count.
+#[test]
+fn the_newest_running_shell_on_the_server_is_shown_again() {
+    let running = SessionState::Running;
+    let ended = SessionState::Exited { code: Some(0) };
+    let shells = [
+        shell(1, Some(6), running),
+        shell(2, None, running),
+        shell(3, Some(6), running),
+        shell(4, Some(6), ended),
+        shell(5, Some(7), running),
+    ];
+    assert_eq!(running_shell(&shells, ConnectionId(6)), Some(TermId(3)));
+    assert_eq!(running_shell(&shells, ConnectionId(7)), Some(TermId(5)));
+    assert_eq!(running_shell(&shells, ConnectionId(8)), None);
+    assert_eq!(running_shell(&shells[3..4], ConnectionId(6)), None);
 }

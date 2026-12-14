@@ -35,6 +35,7 @@ mod macos;
 mod mcp;
 mod mouse;
 mod panel_lists;
+mod path_bar;
 mod plugins;
 mod quick_search;
 pub(super) mod remote_edit;
@@ -90,6 +91,7 @@ pub use mcp::{
     MCP_HEADLESS_CODE_KEY, MCP_TOKEN_ROTATE_ON_START_KEY,
 };
 pub use mouse::{CLICK_CLEARS_MARKS_KEY, CLICK_RENAMES_KEY, TAB_DRAG_KEY};
+pub use path_bar::PATH_BREADCRUMBS_KEY;
 pub use plugins::{
     ASSOCIATIONS_KEY, COMPARE_LIMIT_KEY, CRASH_LIMIT_KEY, DEFAULT_COMPARE_LIMIT_MIB,
     DEFAULT_RECENT_CALLS_SHOWN, DEVELOPMENT_MODE_KEY, ENABLED_KEY, OUTPUT_LIMIT_KEY,
@@ -242,6 +244,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     tree::PREVIEW_COLUMN,
     drive_line::VOLUME,
     drive_line::BUTTONS,
+    path_bar::BREADCRUMBS,
     thumbnails::SIZE,
     thumbnails::DISK_CACHE,
     thumbnails::CACHE_MB,

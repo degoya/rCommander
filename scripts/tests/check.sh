@@ -92,7 +92,7 @@ git -C "$REPO" add -A
 git -C "$REPO" -c user.name=test -c user.email=test@example.invalid commit -q -m fixture
 
 export PATH="$SCRATCH/bin:$PATH" HOME="$SCRATCH/home" RC_CHECK_LOGS="$SCRATCH/logs" \
-    RC_LOCK_FILE="$SCRATCH/build.lock" RC_LOCK_WAIT=30 RC_MIN_FREE_MB=1 RC_NO_SCCACHE=1 RC_JOBS=2 \
+    RC_LOCK_FILE="$SCRATCH/build.lock" RC_BUILD_SLOTS=1 RC_LOCK_WAIT=30 RC_MIN_FREE_MB=1 RC_NO_SCCACHE=1 RC_JOBS=2 \
     GITLEAKS="$SCRATCH/bin/gitleaks"
 unset RC_LOCK_HELD RC_CHECK_WINDOWS RC_MEMINFO RC_FUZZ_TOOLCHAIN NEXTEST_PROFILE
 CHECK="$REPO/scripts/check.sh"

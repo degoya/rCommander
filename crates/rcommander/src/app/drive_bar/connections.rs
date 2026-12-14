@@ -2,14 +2,17 @@
 //! (`drives.connections`: SSH, FTP, FTPS, a quick connection too) is a button of its own and is
 //! marked in the drive menu, with the setting `drive_bar.show_connections` on (the default). A
 //! click shows the server where a panel last was on it (`panel.change_drive`, which reconnects a
-//! session lost meanwhile as for any saved server); its context menu - a right click on the
+//! session lost meanwhile as for any saved server; a shell on it when its connection opens as a
+//! terminal, RC-120-56); its context menu - a right click on the
 //! button, Shift+F10 on its row of the drive menu - is the connection and "Disconnect"
 //! (`menu::Scope::Connection`), which ends the session (`connections.disconnect`) also when no
 //! panel shows it. The list is read with the drives and again on every session's start and end
 //! ([`rc_engine::EngineEvent::Session`]), so a button comes and goes with its session.
 
 use iced::Task;
-use rc_engine::{Command, ConnectionId, DriveGroup, OpenConnection, Outcome, PanelId};
+use rc_engine::{
+    Command, ConnectionId, DriveGroup, OpenConnection, Outcome, PanelId, TermId, TerminalInfo,
+};
 
 use super::{
     DriveBar, DriveMessage,
@@ -90,20 +93,40 @@ impl App {
 
     /// `panel` shows the drive `id`: the panel becomes active, then changes the drive - one job,
     /// in this order. A server connects on the way (SFTP or FTP); what keeps it from opening is
-    /// the panel's error.
+    /// the panel's error. A server that opens as a terminal (its connection's "Opens as",
+    /// RC-120-56) shows a shell on it instead of its files.
     pub(super) fn pick_drive(&mut self, panel: PanelId, id: &str) -> Vec<Effect> {
-        if !self.drive_bar.drives.iter().any(|drive| drive.id == id) {
+        let Some(drive) = self.drive_bar.drives.iter().find(|drive| drive.id == id) else {
             return Vec::new();
-        }
+        };
+        let shell = drive.terminal.then(|| connection_of(id)).flatten();
         let mut commands = Vec::with_capacity(2);
         if panel != self.active {
             commands.push(Command::SwitchActivePanel { panel: Some(panel) });
         }
-        commands.push(Command::ChangeDrive {
-            panel: Some(panel),
-            drive: id.to_owned(),
+        commands.push(match shell {
+            Some(connection) => self.shell_on(panel, connection),
+            None => Command::ChangeDrive {
+                panel: Some(panel),
+                drive: id.to_owned(),
+            },
         });
         vec![Effect::Dispatch(panel, commands)]
+    }
+
+    /// The shell on `connection` for `panel`: the newest one its tab already runs there is shown
+    /// again (`terminal.show`), so that an entry picked twice does not start a second shell;
+    /// else a new one starts (`terminal.open_ssh`).
+    fn shell_on(&self, panel: PanelId, connection: ConnectionId) -> Command {
+        match running_shell(&self.engine.panel_terminals(panel), connection) {
+            Some(terminal) => Command::ShowTerminal { terminal },
+            None => Command::OpenSshTerminal {
+                connection_id: connection,
+                panel: Some(panel),
+                cwd: None,
+                size: None,
+            },
+        }
     }
 
     /// The context menu of the open connection `id` from `panel`'s bar or drive menu: in the
@@ -135,6 +158,15 @@ impl App {
             vec![Command::DisconnectSession { id: connection }],
         )]
     }
+}
+
+/// The newest of `shells` that still runs on `connection`.
+fn running_shell(shells: &[TerminalInfo], connection: ConnectionId) -> Option<TermId> {
+    shells
+        .iter()
+        .rev()
+        .find(|shell| shell.connection_id == Some(connection) && !shell.state.is_exited())
+        .map(|shell| shell.terminal)
 }
 
 /// The connection of the drive-bar entry `id` (`server:<connection id>`).

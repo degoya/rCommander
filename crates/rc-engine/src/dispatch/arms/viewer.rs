@@ -8,6 +8,12 @@ macro_rules! arms {
             Command::ReadText(request) => $self.read_text(request).await,
             Command::ViewFile { panel, path } => $self.view_file(panel, path.as_deref()).await,
             Command::ToggleQuickView { panel } => Ok($self.toggle_quick_view(panel)),
+            Command::FavoritesFold { section, folded } => {
+                Ok($self.fold_favorites_section(section, folded))
+            }
+            Command::FavoritesMove { section, before } => {
+                Ok($self.move_favorites_section(section, before))
+            }
             Command::ToggleFavoritesColumn { shown } => {
                 Ok($self.toggle_dock_column(crate::DockColumn::Favorites, shown))
             }

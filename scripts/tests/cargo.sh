@@ -39,7 +39,7 @@ if ! command -v flock > /dev/null 2>&1; then
 fi
 
 unset RC_LOCK_HELD RC_NO_LOCK RC_JOBS RC_CLIPPY_JOBS RC_TEST_THREADS CARGO_BUILD_JOBS NEXTEST_TEST_THREADS
-export RC_LOCK_FILE="$SCRATCH/build.lock" RC_MIN_FREE_MB=0 RC_NO_SCCACHE=1 RC_LOCK_WAIT=2
+export RC_LOCK_FILE="$SCRATCH/build.lock" RC_BUILD_SLOTS=1 RC_MIN_FREE_MB=0 RC_NO_SCCACHE=1 RC_LOCK_WAIT=2
 
 mkdir -p "$SCRATCH/bin" "$SCRATCH/work dir"
 cat > "$SCRATCH/bin/cargo" <<'STUB'
@@ -106,7 +106,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 RC_LOCK_WAIT=1 run_status "$CARGO_SH" build
 expect_status "while another run holds the lock: gives up with 199" 199
-expect_output "after waiting for it" "waiting for $RC_LOCK_FILE"
+expect_output "after waiting for it" "waiting for a build slot"
 expect_true "and cargo never started" '! grep -qF "count:" <<< "$output"'
 RC_NO_LOCK=1 run_status "$CARGO_SH" build
 expect_status "RC_NO_LOCK=1 runs beside it" 0

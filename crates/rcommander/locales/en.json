@@ -383,6 +383,8 @@
   "setting.appearance.name_tip_delay.help": "How long the pointer rests on a shortened file or folder name before the whole name shows. 0 shows it at once.",
   "setting.appearance.mark_hidden": "&Mark hidden and system files with !",
   "setting.appearance.mark_hidden.help": "When hidden files are shown, the icon of a hidden or system file or folder is faded with a ! over it.",
+  "setting.appearance.row_spacing": "E&xtra row height (pt)",
+  "setting.appearance.row_spacing.help": "Adds points to the height of every row of the file lists, 0 to 12. 0 leaves the rows as the font makes them.",
   "setting.terminal.font": "&Terminal font",
   "setting.terminal.font.help": "The font of the terminals in the panels. Default is Cascadia Mono.",
   "setting.terminal.font_size": "T&erminal font size",

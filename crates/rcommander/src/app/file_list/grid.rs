@@ -102,7 +102,8 @@ impl App {
             .align_y(Alignment::Center);
         let cursor = at == pane.cursor_row();
         let selected = pane.is_selected(at);
-        let label: Element<'_, Message> = match self.rename_editor(side, at, tokens) {
+        let tile_height = tile_editor_height();
+        let label: Element<'_, Message> = match self.rename_editor(side, at, tile_height, tokens) {
             Some(editor) => editor,
             None => {
                 let full = entry.map_or_else(|| t!("panel.parent").to_owned(), |e| e.name.clone());
@@ -142,4 +143,9 @@ impl App {
             .style(move |_| theme::striped_row(tokens, cursor, active, selected, false));
         clickable(tile.into(), side, at, true)
     }
+}
+
+/// The height of a tile's name editor: one label line, whatever the list's row spacing.
+pub(super) fn tile_editor_height() -> f32 {
+    theme::ROW_HEIGHT
 }

@@ -6,9 +6,9 @@ use rc_engine::{
     Command, Engine, EngineError, Outcome,
     settings::{
         ALTERNATE_ROWS_KEY, DEFAULT_FONT_SIZE, DOS_TIGHT_LINES_KEY, KEYMAP_KEY, LIST_FONT_KEY,
-        LIST_FONT_SIZE_KEY, MARK_HIDDEN_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, TERMINAL_FONT_KEY,
-        TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY, VIEWER_FONT_SIZE_KEY, is_protected,
-        stored_bool, stored_setting,
+        LIST_FONT_SIZE_KEY, MARK_HIDDEN_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, ROW_SPACING_KEY,
+        TERMINAL_FONT_KEY, TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY,
+        VIEWER_FONT_SIZE_KEY, is_protected, stored_bool, stored_setting,
     },
 };
 use rc_mcp::{McpToken, Policy};
@@ -218,6 +218,7 @@ pub async fn fonts(db: Db) -> Fonts {
         terminal: resolve(&terminal, TERMINAL_FONT_SIZE_KEY, Fonts::DEFAULT.terminal),
         viewer,
         names: names(&db).await,
+        row_spacing: row_spacing(&db).await,
         dos_block: dos_block(&db, viewer.font).await,
     }
 }
@@ -246,6 +247,14 @@ async fn names(db: &Db) -> Names {
         tip_delay: delay.map_or(Names::DEFAULT.tip_delay, std::time::Duration::from_millis),
         mark_hidden: stored_bool(db, MARK_HIDDEN_KEY).await,
     }
+}
+
+/// The extra height of a file list row in points, held to the schema's range; 0 when unset.
+async fn row_spacing(db: &Db) -> f32 {
+    let stored = stored_setting(db, ROW_SPACING_KEY).await;
+    let range = fonts::sizes_of(ROW_SPACING_KEY);
+    let points = stored.as_ref().and_then(|value| value.as_i64());
+    points.map_or(0, |points| points.clamp(*range.start(), *range.end())) as f32
 }
 
 /// The stored family (empty for the default) and size of one area.

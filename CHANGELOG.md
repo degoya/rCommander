@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Row spacing in the file lists**: the new setting `appearance.row_spacing` (0 to 12 points,
+  off at 0; Settings, Appearance, Panels and lists) adds that much height to every row of both
+  panels, in the full and the brief view, for an airier list. Paging, the wheel, the scroll bar
+  and the context menu's place follow the taller row; the thumbnail tiles keep their size.
+  A display setting: it has no command of its own and is set like any other setting.
+
 ## [0.41.0] - 2026-12-14
 
 ### Added

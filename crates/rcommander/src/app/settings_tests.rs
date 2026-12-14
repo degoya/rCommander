@@ -199,3 +199,35 @@ async fn escape_while_saving_keeps_the_answer_for_the_window() {
     harness.send(saved(None, true)).await;
     assert!(harness.app.settings.is_some(), "the new dialog stays open");
 }
+
+/// The row spacing reaches the fonts the window draws with, held to the schema's range; a
+/// change of it makes the window read the fonts again.
+#[tokio::test]
+async fn the_stored_row_spacing_is_read_with_the_fonts() {
+    use rc_engine::{Command, settings::ROW_SPACING_KEY};
+    let root = tempfile::tempdir().expect("temp dir");
+    let db = rc_db::Db::open_in_memory().await.expect("db");
+    let harness = Harness::on_db(root.path(), db.clone()).await;
+    assert_eq!(super::save::fonts(db.clone()).await.row_spacing, 0.0);
+    let set = |value| Command::SetSetting {
+        key: ROW_SPACING_KEY.to_owned(),
+        value: serde_json::json!(value),
+    };
+    harness.app.engine().dispatch(set(5)).await.expect("stored");
+    assert_eq!(super::save::fonts(db.clone()).await.row_spacing, 5.0);
+    assert!(
+        harness.app.engine().dispatch(set(13)).await.is_err(),
+        "past the range"
+    );
+    assert_eq!(super::save::fonts(db).await.row_spacing, 5.0, "kept");
+}
+
+#[tokio::test]
+async fn a_changed_row_spacing_reads_the_fonts_again() {
+    let (_root, mut harness) = Harness::temp_with_db().await;
+    harness.app.db = Some(rc_db::Db::open_in_memory().await.expect("db"));
+    let effects = harness
+        .app
+        .setting_changed(rc_engine::settings::ROW_SPACING_KEY);
+    assert_eq!(effects.len(), 1, "one task: the fonts");
+}

@@ -383,6 +383,8 @@
   "setting.appearance.name_tip_delay.help": "Combien de temps le pointeur reste sur un nom de fichier ou de dossier raccourci avant que le nom complet s'affiche. 0 l'affiche immédiatement.",
   "setting.appearance.mark_hidden": "&Marquer les fichiers cachés et système avec !",
   "setting.appearance.mark_hidden.help": "Quand les fichiers cachés sont affichés, l'icône d'un fichier ou dossier caché ou système est estompée avec un ! par-dessus.",
+  "setting.appearance.row_spacing": "Hauteur suppl&émentaire des lignes (pt)",
+  "setting.appearance.row_spacing.help": "Ajoute des points à la hauteur de chaque ligne des listes de fichiers, de 0 à 12. À 0, les lignes gardent la hauteur donnée par la police.",
   "setting.terminal.font": "&Police du terminal",
   "setting.terminal.font.help": "La police des terminaux dans les panneaux. Par défaut, Cascadia Mono.",
   "setting.terminal.font_size": "Ta&ille de police du terminal",

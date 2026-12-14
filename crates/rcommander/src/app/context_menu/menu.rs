@@ -304,7 +304,7 @@ impl ContextMenu {
 /// window: under the row, or above it when there is no room below, inside the list; in the
 /// brief view in the row's column. With no entries the point is the row's lower left corner,
 /// where the Explorer's menu opens for the keyboard. The list's rows are as high as its font
-/// makes them (RC-010-17).
+/// and `appearance.row_spacing` make them.
 pub fn place(entries: usize, pane: &Pane, row: usize, list: Rectangle) -> Point {
     let offset = row.saturating_sub(pane.top());
     let (column, line) = if pane.brief() {
@@ -318,7 +318,7 @@ pub fn place(entries: usize, pane: &Pane, row: usize, list: Rectangle) -> Point 
     } else {
         entries as f32 * theme::ROW_HEIGHT + 2.0 * popup::PADDING
     };
-    let row_height = theme::fonts::list().row_height();
+    let row_height = theme::fonts::list_row_height();
     let below = LIST_TOP + (line + 1) as f32 * row_height;
     let y = if entries == 0 || below + height <= list.height {
         below

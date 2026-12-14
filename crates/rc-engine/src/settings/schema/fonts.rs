@@ -17,6 +17,8 @@ pub const LIST_FONT_SIZE_KEY: &str = "appearance.list_font_size";
 pub const NAME_CUT_KEY: &str = "appearance.name_cut";
 /// How long, in milliseconds, the pointer rests on a shortened file name before its tooltip shows.
 pub const NAME_TIP_DELAY_KEY: &str = "appearance.name_tip_delay";
+/// The extra height in points of every file list row, on top of the font's own; 0 adds none.
+pub const ROW_SPACING_KEY: &str = "appearance.row_spacing";
 /// Whether a hidden or system entry's icon is faded with a `!` over it, as in Total Commander.
 pub const MARK_HIDDEN_KEY: &str = "appearance.mark_hidden";
 /// The terminal's font; empty for Cascadia Mono (the system's monospace off Windows).
@@ -27,6 +29,9 @@ pub const TERMINAL_FONT_SIZE_KEY: &str = "terminal.font_size";
 pub const VIEWER_FONT_KEY: &str = "viewer.font";
 /// The viewer's font size in points, 6 to 72 (`VIEWER_MIN_FONT_SIZE`, `VIEWER_MAX_FONT_SIZE`).
 pub const VIEWER_FONT_SIZE_KEY: &str = "viewer.font_size";
+
+/// The most extra height a file list row takes, in points.
+const MAX_ROW_SPACING: i64 = 12;
 
 /// The smallest and the largest font size of the lists and the terminal, and the default (the
 /// interface's).
@@ -93,6 +98,19 @@ const NAME_CUTS: &[Choice] = &[
     },
 ];
 
+pub(super) const ROW_SPACING: SettingSpec = SettingSpec {
+    key: ROW_SPACING_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Int {
+        min: 0,
+        max: MAX_ROW_SPACING,
+        default: 0,
+    },
+    label: "setting.appearance.row_spacing",
+    help: "setting.appearance.row_spacing.help",
+    protected: false,
+    restart: false,
+};
 pub(super) const NAME_CUT: SettingSpec = SettingSpec {
     key: NAME_CUT_KEY,
     page: SettingPage::Appearance,
@@ -150,3 +168,7 @@ pub(super) const VIEWER_FONT_SIZE: SettingSpec = size_in(
     VIEWER_MIN_FONT_SIZE,
     VIEWER_MAX_FONT_SIZE,
 );
+
+#[cfg(test)]
+#[path = "fonts_tests.rs"]
+mod tests;

@@ -18,7 +18,11 @@ use super::{
     load::{self, Gate, Job, Loaded, disk_for},
 };
 use crate::app::{
-    Message, file_list::GRID_CHROME, file_ops::FileOpsMsg, harness::Harness, panel::Pane,
+    Message,
+    file_list::GRID_CHROME,
+    file_ops::FileOpsMsg,
+    harness::{Harness, Spacing},
+    panel::Pane,
 };
 
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -217,4 +221,35 @@ async fn a_server_is_asked_for_no_tile_unless_switched_on_and_never_kept_on_disk
     assert_eq!(disk_for(disk.clone(), &remote), None);
     let local = ThumbKey::of(&entry, &VfsPath::local(root.path()), 96);
     assert_eq!(disk_for(disk.clone(), &local), disk);
+}
+
+/// The measure of the list and the wheel's step count rows of the height they are drawn at,
+/// the extra spacing included (`appearance.row_spacing`).
+#[tokio::test]
+async fn the_page_and_the_wheel_follow_the_row_spacing() {
+    use crate::theme::ROW_HEIGHT;
+    let root = photos(30);
+    let mut harness = Harness::headless(root.path()).await;
+    let list = Size::new(400.0, 300.0);
+    harness.send(Message::Viewport(PanelId::Left, list)).await;
+    assert_eq!(harness.app.pane(PanelId::Left).page_rows(), 12, "24 high");
+
+    let _spaced = Spacing::of(6.0);
+    harness.send(Message::Viewport(PanelId::Left, list)).await;
+    let pane = harness.app.pane(PanelId::Left);
+    assert_eq!(pane.page_rows(), 10, "30 high");
+    harness.press("PageDown").await;
+    assert_eq!(
+        harness.app.pane(PanelId::Left).cursor(),
+        9,
+        "the engine pages by the same rows"
+    );
+    let before = harness.app.pane(PanelId::Left).top();
+    let touchpad = ScrollDelta::Pixels {
+        x: 0.0,
+        y: -1.7 * (ROW_HEIGHT + 6.0),
+    };
+    harness.send(Message::Scroll(PanelId::Left, touchpad)).await;
+    let after = harness.app.pane(PanelId::Left).top();
+    assert_eq!(after - before, 1, "1.7 rows of 30, not 2.1 of 24");
 }

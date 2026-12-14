@@ -276,6 +276,16 @@ fn the_menu_opens_under_its_row() {
     );
 }
 
+/// A taller row moves the menu's point down with it: it opens under the row as drawn.
+#[test]
+fn the_menu_opens_under_a_spaced_row() {
+    let pane = pane(0, &[], 20);
+    let spacing = crate::app::harness::Spacing::of(6.0);
+    let at = place(3, &pane, 2, list(600.0, 480.0));
+    drop(spacing);
+    assert_eq!(at.y, 50.0 + 2.0 + 3.0 * (ROW_HEIGHT + 6.0));
+}
+
 #[test]
 fn without_room_below_the_menu_opens_above_its_row() {
     let pane = pane(0, &[], 20);

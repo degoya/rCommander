@@ -383,6 +383,8 @@
   "setting.appearance.name_tip_delay.help": "Wie lange der Mauszeiger auf einem gekürzten Datei- oder Verzeichnisnamen ruht, bevor der ganze Name erscheint. 0 zeigt ihn sofort.",
   "setting.appearance.mark_hidden": "&Versteckte und Systemdateien mit ! kennzeichnen",
   "setting.appearance.mark_hidden.help": "Wenn versteckte Dateien angezeigt werden, wird das Symbol einer versteckten oder Systemdatei bzw. eines solchen Verzeichnisses blass mit einem ! darüber dargestellt.",
+  "setting.appearance.row_spacing": "Zusätzliche Zeilenhö&he (pt)",
+  "setting.appearance.row_spacing.help": "Fügt jeder Zeile der Dateilisten Punkte an Höhe hinzu, 0 bis 12. Bei 0 haben die Zeilen die Höhe, die die Schrift ergibt.",
   "setting.terminal.font": "&Terminalschrift",
   "setting.terminal.font.help": "Die Schrift der Terminals in den Fenstern. Standard ist Cascadia Mono.",
   "setting.terminal.font_size": "S&chriftgröße des Terminals",

@@ -19,6 +19,35 @@ use super::{
     viewer::document::{Answer, DocumentSource, Token, TreeNode},
 };
 
+/// Puts the file lists' row spacing in force and takes it out again when dropped.
+pub struct Spacing;
+
+impl Spacing {
+    pub fn of(points: f32) -> Self {
+        Self::with_list_size(points, crate::theme::fonts::Fonts::DEFAULT.list.size)
+    }
+
+    /// The spacing with the list font at `size` points.
+    pub fn with_list_size(points: f32, size: f32) -> Self {
+        use crate::theme::fonts::{AreaFont, Fonts};
+        crate::theme::fonts::set_fonts(Fonts {
+            row_spacing: points,
+            list: AreaFont {
+                size,
+                ..Fonts::DEFAULT.list
+            },
+            ..Fonts::DEFAULT
+        });
+        Self
+    }
+}
+
+impl Drop for Spacing {
+    fn drop(&mut self) {
+        crate::theme::fonts::set_fonts(crate::theme::fonts::Fonts::DEFAULT);
+    }
+}
+
 /// A key as the keymap writes it (`Ctrl+Shift+Tab`): the tests' one way to make a chord
 /// (RC-120-31).
 pub fn chord(keys: &str) -> Chord {

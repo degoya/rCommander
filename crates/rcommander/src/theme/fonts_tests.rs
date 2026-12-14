@@ -130,3 +130,26 @@ fn a_block_height_is_kept_only_when_a_line_could_be_that_tall() {
         "measured only once the settings are read"
     );
 }
+
+#[test]
+fn the_row_spacing_adds_to_the_list_row_and_to_nothing_else() {
+    assert_eq!(Fonts::DEFAULT.row_spacing, 0.0, "off by default");
+    assert_eq!(Fonts::DEFAULT.list_row_height(), ROW_HEIGHT, "as before");
+    let spaced = Fonts {
+        row_spacing: 6.0,
+        ..Fonts::DEFAULT
+    };
+    assert_eq!(spaced.list_row_height(), ROW_HEIGHT + 6.0);
+    assert_eq!(
+        spaced.list.row_height(),
+        ROW_HEIGHT,
+        "the font's own height"
+    );
+    assert_eq!(spaced.viewer.line_height(), 18.0, "the viewer is untouched");
+    let larger = Fonts {
+        list: list_at(16.0),
+        row_spacing: 4.0,
+        ..Fonts::DEFAULT
+    };
+    assert_eq!(larger.list_row_height(), list_at(16.0).row_height() + 4.0);
+}

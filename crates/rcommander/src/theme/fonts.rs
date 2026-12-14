@@ -122,6 +122,8 @@ pub struct Fonts {
     pub terminal: AreaFont,
     pub viewer: AreaFont,
     pub names: Names,
+    /// Points added to every file list row's height (`appearance.row_spacing`); 0 adds none.
+    pub row_spacing: f32,
     /// How tall the viewer font's full block draws, as a share of its size, while
     /// `viewer.dos_tight_lines` is on: DOS text draws its lines that tall ([`block_height`]).
     pub dos_block: Option<f32>,
@@ -147,8 +149,14 @@ impl Fonts {
             mono: true,
         },
         names: Names::DEFAULT,
+        row_spacing: 0.0,
         dos_block: None,
     };
+
+    /// A file list row's height as drawn: the list font's own and the extra spacing.
+    pub fn list_row_height(&self) -> f32 {
+        self.list.row_height() + self.row_spacing
+    }
 }
 
 impl Default for Fonts {
@@ -173,6 +181,11 @@ pub fn fonts() -> Fonts {
 /// The file lists' font in force.
 pub fn list() -> AreaFont {
     fonts().list
+}
+
+/// A file list row's height in force: what the rows are drawn at and the lists are measured by.
+pub fn list_row_height() -> f32 {
+    fonts().list_row_height()
 }
 
 /// The chosen family `name` at `size` points: `default` in that size when the name is empty, the

@@ -383,6 +383,8 @@
   "setting.appearance.name_tip_delay.help": "Cuánto tiempo descansa el puntero sobre un nombre de archivo o carpeta acortado antes de que aparezca el nombre completo. 0 lo muestra al instante.",
   "setting.appearance.mark_hidden": "&Marcar archivos ocultos y de sistema con !",
   "setting.appearance.mark_hidden.help": "Cuando se muestran los archivos ocultos, el icono de un archivo o carpeta oculto o de sistema aparece atenuado con un ! encima.",
+  "setting.appearance.row_spacing": "Espacio &vertical extra de las filas (pt)",
+  "setting.appearance.row_spacing.help": "Suma puntos a la altura de cada fila de las listas de archivos, de 0 a 12. Con 0 las filas quedan como las da la fuente.",
   "setting.terminal.font": "&Fuente del terminal",
   "setting.terminal.font.help": "La fuente de los terminales en los paneles. Predeterminada es Cascadia Mono.",
   "setting.terminal.font_size": "&Tamaño de fuente del terminal",

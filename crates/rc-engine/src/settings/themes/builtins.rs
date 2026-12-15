@@ -1,4 +1,4 @@
-//! The built-in themes (RC-100-50, RC-100-65): their ids, English names and modes, in the order
+//! The built-in themes (RC-100-50, RC-100-65, RC-120-67): their ids, English names and modes, in the order
 //! the window lists them; their colours are the window's (`crates/rcommander/src/theme/builtin/`).
 
 use super::{DEFAULT_DARK, DEFAULT_LIGHT};
@@ -23,7 +23,7 @@ const fn builtin_row(id: &'static str, name: &'static str, dark: bool) -> Builti
 }
 
 /// The built-in themes, light and dark of each, in the order the window lists them.
-pub const BUILTIN_THEMES: [BuiltinTheme; 28] = [
+pub const BUILTIN_THEMES: [BuiltinTheme; 30] = [
     builtin_row(DEFAULT_LIGHT, "Fluent", false),
     builtin_row(DEFAULT_DARK, "Fluent", true),
     BuiltinTheme {
@@ -58,6 +58,8 @@ pub const BUILTIN_THEMES: [BuiltinTheme; 28] = [
     builtin_row("kanagawa-dark", "Kanagawa", true),
     builtin_row("ayu-light", "Ayu", false),
     builtin_row("ayu-dark", "Ayu", true),
+    builtin_row("slate-light", "Slate", false),
+    builtin_row("slate-dark", "Slate", true),
 ];
 
 impl BuiltinTheme {

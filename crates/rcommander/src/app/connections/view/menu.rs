@@ -1,12 +1,12 @@
 //! Drawing the tree's context menu (RC-100-63, `tree_menu.rs`): a card of entries, each with its
 //! key on the right as in a Windows menu, an entry that cannot run greyed out; over the tree's
 //! side, so that a click beside it closes it. The card, the faces and the layer are every drawn
-//! menu's (`app/popup.rs`).
+//! menu's (`app/popup.rs`), the card as wide as its entries (`app/popup/columns.rs`).
 
 use iced::{
-    Alignment, Element, Length,
+    Element,
     mouse::Interaction,
-    widget::{column, mouse_area, pin, row, stack},
+    widget::{column, mouse_area, stack},
 };
 
 use super::wrap;
@@ -16,10 +16,9 @@ use crate::{
         connections::{
             ConnMsg, ConnectionManager,
             tree_edit::{TreeAction, TreeMsg},
-            tree_menu::MENU_WIDTH,
         },
         context_menu::keys,
-        popup,
+        popup::{self, Columns},
     },
     keymap,
     theme::{Tokens, fit::line},
@@ -39,42 +38,50 @@ pub(super) fn over<'a>(
     else {
         return side;
     };
-    let entries = TreeAction::MENU
-        .into_iter()
-        .enumerate()
-        .map(|(index, action)| entry(action, index, index == cursor, manager.can(action), tokens));
-    let card = popup::card(column(entries), MENU_WIDTH, tokens);
-    let close = wrap(ConnMsg::Tree(TreeMsg::MenuClose));
-    let layer = popup::layer(pin(card).x(at.x).y(at.y), close);
+    let columns = Columns::of(TreeAction::MENU.map(|action| (action.label(), key_text(action))));
+    let card = popup::pinned(at, columns.width(), move |width| {
+        let columns = columns.within(width);
+        let entries = TreeAction::MENU
+            .into_iter()
+            .enumerate()
+            .map(|(index, action)| {
+                let face = (index == cursor, manager.can(action));
+                entry(action, index, face, columns, tokens)
+            });
+        popup::card(column(entries), width, tokens).into()
+    });
+    let layer = popup::layer(card, wrap(ConnMsg::Tree(TreeMsg::MenuClose)));
     stack![side, layer].into()
 }
 
-/// One entry: its name, its key (while the menus show keys) on the right; filled while the
-/// keyboard or the pointer is on it, dimmed when it cannot run.
-fn entry<'a>(
-    action: TreeAction,
-    index: usize,
-    cursor: bool,
-    enabled: bool,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let key = if keys::shown() {
+/// The key beside `action`; empty while the menus show none.
+fn key_text(action: TreeAction) -> String {
+    if keys::shown() {
         keymap::label_text(action.keys())
     } else {
         String::new()
-    };
-    let mut name = line(action.label()).width(Length::Fill);
-    if !enabled {
-        name = name.color(tokens.text_secondary);
     }
-    let face = popup::face(
-        row![name, line(key).color(tokens.text_secondary)]
-            .spacing(16)
-            .padding([0, 10])
-            .align_y(Alignment::Center),
-        cursor && enabled,
+}
+
+/// One entry: its name, its key (while the menus show keys) on the right; filled while the
+/// keyboard or the pointer is on it (`cursor`), dimmed when it cannot run (not `enabled`).
+fn entry<'a>(
+    action: TreeAction,
+    index: usize,
+    (cursor, enabled): (bool, bool),
+    columns: Columns,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
+    let color = (!enabled).then_some(tokens.text_secondary);
+    let label = action.label();
+    let words = columns.row(
+        label,
+        line(label).color_maybe(color),
+        &key_text(action),
+        color,
         tokens,
     );
+    let face = popup::face(words, cursor && enabled, tokens);
     // focus-ring: pointer only (an entry of the menu, worked by the menu's own keys)
     let mut area = mouse_area(face)
         .on_enter(wrap(ConnMsg::Tree(TreeMsg::MenuHover(index))))

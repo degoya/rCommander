@@ -100,7 +100,21 @@ pub fn path_line<'a, Message: 'a>(
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let value = value.into();
-    responsive(move |size| fitted(&value, size.width, color, tokens))
+    responsive(move |size| fitted(&value, size.width, TEXT_SIZE, Some(color), tokens))
+        .height(Length::Shrink)
+        .into()
+}
+
+/// [`path_line`] at `size`, in the colour round it without a `color`: a name in a menu's row,
+/// which the cursor's row tints.
+pub fn name_line<'a, Message: 'a>(
+    value: impl Into<String>,
+    size: f32,
+    color: Option<Color>,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
+    let value = value.into();
+    responsive(move |room| fitted(&value, room.width, size, color, tokens))
         .height(Length::Shrink)
         .into()
 }
@@ -114,7 +128,7 @@ pub fn path_cell<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let value = value.into();
     let color = cell_color(secondary, tokens);
-    responsive(move |size| fitted(&value, size.width, color, tokens))
+    responsive(move |size| fitted(&value, size.width, TEXT_SIZE, Some(color), tokens))
         .width(Length::FillPortion(portion))
         .height(Length::Shrink)
         .into()
@@ -249,14 +263,15 @@ fn cell_color(secondary: bool, tokens: &Tokens) -> Color {
 fn fitted<'a, Message: 'a>(
     value: &str,
     width: f32,
-    color: Color,
+    size: f32,
+    color: Option<Color>,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let (shown, full) = match shortened(value, width) {
+    let (shown, full) = match shortened(value, width, size) {
         Some(shown) => (shown, Some(value.to_owned())),
         None => (value.to_owned(), None),
     };
-    let shown = container(line(shown).color(color))
+    let shown = container(line(shown).size(size).color_maybe(color))
         .width(Length::Fill)
         .clip(true);
     match full {
@@ -265,9 +280,9 @@ fn fitted<'a, Message: 'a>(
     }
 }
 
-/// `value` shortened in the middle to `width` at [`TEXT_SIZE`], or `None` when it fits.
-fn shortened(value: &str, width: f32) -> Option<String> {
-    let shown = middle_ellipsis(value, width, TEXT_SIZE);
+/// `value` shortened in the middle to `width` at `size`, or `None` when it fits.
+fn shortened(value: &str, width: f32, size: f32) -> Option<String> {
+    let shown = middle_ellipsis(value, width, size);
     (shown != value).then(|| shown.into_owned())
 }
 

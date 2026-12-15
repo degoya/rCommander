@@ -304,8 +304,8 @@ impl ContextMenu {
 /// window: under the row, or above it when there is no room below, inside the list; in the
 /// brief view in the row's column. With no entries the point is the row's lower left corner,
 /// where the Explorer's menu opens for the keyboard. The list's rows are as high as its font
-/// makes them (RC-010-17).
-pub fn place(entries: usize, pane: &Pane, row: usize, list: Rectangle) -> Point {
+/// and `appearance.row_spacing` make them; the menu is `width` wide (`popup::Columns`).
+pub fn place(entries: usize, width: f32, pane: &Pane, row: usize, list: Rectangle) -> Point {
     let offset = row.saturating_sub(pane.top());
     let (column, line) = if pane.brief() {
         let rows = pane.page_rows().max(1);
@@ -318,7 +318,7 @@ pub fn place(entries: usize, pane: &Pane, row: usize, list: Rectangle) -> Point 
     } else {
         entries as f32 * theme::ROW_HEIGHT + 2.0 * popup::PADDING
     };
-    let row_height = theme::fonts::list().row_height();
+    let row_height = theme::fonts::list_row_height();
     let below = LIST_TOP + (line + 1) as f32 * row_height;
     let y = if entries == 0 || below + height <= list.height {
         below
@@ -329,7 +329,7 @@ pub fn place(entries: usize, pane: &Pane, row: usize, list: Rectangle) -> Point 
     // the narrowest one they are counted by (RC-080-44).
     let column_width = list.width / pane.columns().max(1) as f32;
     let x = (INDENT + column as f32 * column_width)
-        .min(list.width - popup::WIDTH)
+        .min(list.width - width)
         .max(0.0);
     Point::new(list.x + x, list.y + y)
 }

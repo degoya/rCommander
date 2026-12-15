@@ -21,9 +21,9 @@ use windows_sys::{
         UI::{
             Input::KeyboardAndMouse::EnableWindow,
             WindowsAndMessaging::{
-                GWL_EXSTYLE, GWLP_HWNDPARENT, GetWindowLongPtrW, GetWindowRect,
-                MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW,
-                SetWindowPos, WS_EX_APPWINDOW,
+                GW_OWNER, GWL_EXSTYLE, GWLP_HWNDPARENT, GetWindow, GetWindowLongPtrW,
+                GetWindowRect, HWND_TOP, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW,
             },
         },
     },
@@ -35,20 +35,30 @@ use crate::{
     platform::dialog_window::{Rect, clamp},
 };
 
-/// Makes the live `dialog` window, not yet shown, the dialog of the main window `owner`: owned by
-/// it, with its own Alt+Tab and taskbar entry in the program's group, on a monitor, and -
+/// Makes the live `dialog` window the dialog of the window `owner`: owned by it and in front of it, with its own Alt+Tab and taskbar entry in the program's group, on a monitor, and -
 /// `modal` - the main window locked while it is open. Without an owner it only gets its entry
-/// and its place.
+/// and its place. Not shown yet, or a job's question already shown that changes its owner
+/// (RC-120-70): the z-order follows a new owner only when it is asked to.
 pub fn own(dialog: &dyn window::Window, owner: Option<NonZeroIsize>, modal: bool) {
     let Some(dialog) = crate::native_window::hwnd_of(dialog).map(hwnd) else {
         return;
     };
     // SAFETY: `dialog` is the live window `window::run` handed out, on its own thread; the
-    // owner is the live main window, which outlives its dialogs. Changing the owner and the
-    // extended style of a window that is not shown yet is what both calls are for.
+    // owner is a live window of the same thread, and a handle gone stale makes the calls fail.
+    // Changing the owner, the extended style and the z-order of a top-level window is what they
+    // are for.
     unsafe {
         if let Some(owner) = owner {
             SetWindowLongPtrW(dialog, GWLP_HWNDPARENT, owner.get());
+            SetWindowPos(
+                dialog,
+                HWND_TOP,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
         }
         let style = GetWindowLongPtrW(dialog, GWL_EXSTYLE);
         SetWindowLongPtrW(dialog, GWL_EXSTYLE, style | WS_EX_APPWINDOW as isize);
@@ -67,6 +77,40 @@ pub fn release(main: &dyn window::Window) {
     if let Some(main) = crate::native_window::hwnd_of(main) {
         // SAFETY: the live main window `window::run` handed out, on its own thread.
         unsafe { EnableWindow(hwnd(main), TRUE) };
+    }
+}
+
+/// The live `dialog` window lets go of the dialog's window that owns it: that one takes input
+/// again, and the main window, at the root of the owners, owns `dialog` (RC-120-70).
+pub fn to_main(dialog: &dyn window::Window) {
+    let Some(dialog) = crate::native_window::hwnd_of(dialog).map(hwnd) else {
+        return;
+    };
+    // SAFETY: the live window `window::run` handed out, on its own thread, and its owners, which
+    // Windows keeps alive as long as the window they own.
+    unsafe {
+        // Step by step: `GetAncestor` follows the owners of `WS_POPUP` windows only.
+        let owner = GetWindow(dialog, GW_OWNER);
+        if owner.is_null() {
+            return;
+        }
+        let mut main = owner;
+        loop {
+            let next = GetWindow(main, GW_OWNER);
+            if next.is_null() {
+                break;
+            }
+            main = next;
+        }
+        if main == owner {
+            return;
+        }
+        EnableWindow(owner, TRUE);
+        SetWindowLongPtrW(
+            dialog,
+            GWLP_HWNDPARENT,
+            main.expose_provenance().cast_signed(),
+        );
     }
 }
 

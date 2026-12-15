@@ -8,13 +8,13 @@ use crate::theme::{
 
 #[test]
 fn a_path_that_fits_needs_no_tooltip() {
-    assert_eq!(shortened(r"C:\a.txt", 400.0), None);
+    assert_eq!(shortened(r"C:\a.txt", 400.0, TEXT_SIZE), None);
 }
 
 #[test]
 fn a_long_path_is_shortened_in_the_middle_for_its_tooltip() {
     let path = r"G:\--- incoming ---\Melanie C\Reason\03-melanie_c-what_if.mp3";
-    let shown = shortened(path, 160.0).expect("too long for 160 px");
+    let shown = shortened(path, 160.0, TEXT_SIZE).expect("too long for 160 px");
     assert!(shown.starts_with(r"G:\"), "{shown}");
     assert!(shown.ends_with(".mp3"), "{shown}");
     assert!(shown.contains(ELLIPSIS), "{shown}");
@@ -22,7 +22,7 @@ fn a_long_path_is_shortened_in_the_middle_for_its_tooltip() {
 
 #[test]
 fn no_room_at_all_still_counts_as_shortened() {
-    assert_eq!(shortened("abc", 0.0).as_deref(), Some(ELLIPSIS));
+    assert_eq!(shortened("abc", 0.0, TEXT_SIZE).as_deref(), Some(ELLIPSIS));
 }
 
 #[test]

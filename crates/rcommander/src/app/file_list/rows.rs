@@ -4,6 +4,7 @@
 //! after `appearance.name_tip_delay`; the fixed columns keep their widths.
 //! Every other row is striped while `appearance.alternate_rows` is on. The rows are in the
 //! list's chosen font (RC-010-17): its size sets the row's height and the fixed columns' widths.
+//! `appearance.row_spacing` adds to the height.
 //! The widths come in from the list (`columns::split_shown`), worked out once for all its rows;
 //! a column set's columns (RC-100-90) are formatted only for the rows drawn, as the full view's.
 //! A name cell ends in its entry's git mark, an ignored entry is dimmed (`git_marks.rs`).
@@ -38,6 +39,8 @@ pub(super) struct RowState {
     pub alternate: bool,
     /// The list's font.
     pub font: AreaFont,
+    /// The row's height: the font's own and `appearance.row_spacing`.
+    pub height: f32,
     /// How a name too long for its column is shortened.
     pub names: Names,
     /// The panel and the row, for a press on the name (RC-120-03).
@@ -250,7 +253,7 @@ fn framed<'a>(
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     container(content)
-        .height(state.font.row_height())
+        .height(state.height)
         .width(Length::Fill)
         .align_y(Alignment::Center)
         .clip(true)

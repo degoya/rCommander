@@ -108,3 +108,10 @@ fn a_no_to_windows_question_is_no_error() {
     assert_eq!(refused(5), Err(5));
     assert_eq!(refused(-1), Err(0));
 }
+
+/// RC-120-69: only a start as administrator is called one when Windows refuses it.
+#[test]
+fn a_refused_start_is_named_for_what_it_was() {
+    assert_eq!(super::failed(true, 5).code(), "run_as_admin_failed");
+    assert_eq!(super::failed(false, 5).code(), "user_command_failed");
+}

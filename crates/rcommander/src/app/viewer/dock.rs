@@ -9,7 +9,8 @@
 //! session ([`Dock::wanted`]). The preview column reads nothing at the start: it begins to
 //! follow the cursor at the first key or click in the window, or with its command, so a start on
 //! a server's panel asks the server for nothing. A panel showing its terminal or its tree gives
-//! it nothing to show.
+//! it nothing to show. With `panels.preview_inspector` on, the facts the panel lists about the
+//! entry stand under the preview (`inspector.rs`).
 //!
 //! Shift+Tab (`tree_focus`) gives the preview column the keyboard while it shows a file - after
 //! the separate tree, where the panel has one ([`next_keys`]) - and its keys are Quick View's:
@@ -21,17 +22,18 @@
 
 use iced::{
     Element, Length, Size, Task,
-    widget::{Space, container, row, sensor},
+    widget::{Space, column, container, responsive, row, sensor},
 };
 use rc_db::Db;
 use rc_engine::{
     DockColumn, EngineEvent,
-    settings::{FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY, stored_bool},
+    settings::{FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY, PREVIEW_INSPECTOR_KEY, stored_bool},
     tree::SeparateTree,
 };
 
 use super::{
     ViewerMessage,
+    inspector::{self, Folds, Store},
     quick::{Quick, QuickShown},
     wrap,
 };
@@ -53,11 +55,13 @@ const GAP: f32 = DIVIDER_WIDTH;
 /// (`docs/design.md`, Resizing).
 pub const PANELS_MIN: f32 = 2.0 * MIN_PANEL + DIVIDER_WIDTH;
 
-/// The two columns, wanted or standing.
+/// The columns, wanted or standing, and whether the preview column holds the inspector.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Columns {
     pub favorites: bool,
     pub preview: bool,
+    /// `panels.preview_inspector`: the sections under the preview (`inspector.rs`).
+    pub inspector: bool,
 }
 
 impl Columns {
@@ -80,13 +84,17 @@ impl Columns {
 /// The columns of this session.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Dock {
-    /// The columns wanted: the settings' at the start and after either changed, a command's
-    /// since.
+    /// The columns wanted: the settings' at the start and after one changed (the inspector's
+    /// switch alone when that one did), a command's since.
     pub wanted: Columns,
     /// The preview column has the keyboard (Shift+Tab).
     pub keys: bool,
     /// The width of the row of the panels and their columns; 0 until it is measured.
     pub width: f32,
+    /// The inspector's folded sections, as stored (`inspector/store.rs`).
+    pub folds: Folds,
+    /// What is known of the stored folds.
+    pub store: Store,
 }
 
 /// Which of the `wanted` columns stand in a row `width` wide, `beside` of it taken already (the
@@ -130,7 +138,27 @@ pub fn next_keys(at: KeysAt, tree: bool, preview: bool) -> KeysAt {
 
 /// Whether a changed setting is one of the columns' switches.
 pub fn concerns(key: &str) -> bool {
-    key == FAVORITES_COLUMN_KEY || key == PREVIEW_COLUMN_KEY
+    key == FAVORITES_COLUMN_KEY || key == PREVIEW_COLUMN_KEY || key == PREVIEW_INSPECTOR_KEY
+}
+
+/// Which of the switches a read of the settings replaces in `Dock::wanted`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DockRead {
+    /// The start, or a column's switch changed: all of them.
+    All,
+    /// `panels.preview_inspector` changed: that one, so the columns a command showed or hid
+    /// stay as they are.
+    Inspector,
+}
+
+/// The switches read after the setting `key` changed, as the message that applies them.
+pub async fn read_after(db: Db, key: String) -> ViewerMessage {
+    let how = if key == PREVIEW_INSPECTOR_KEY {
+        DockRead::Inspector
+    } else {
+        DockRead::All
+    };
+    ViewerMessage::Dock(load(db).await, how)
 }
 
 /// The stored switches; off where nothing is stored.
@@ -138,16 +166,28 @@ pub async fn load(db: Db) -> Columns {
     Columns {
         favorites: stored_bool(&db, FAVORITES_COLUMN_KEY).await,
         preview: stored_bool(&db, PREVIEW_COLUMN_KEY).await,
+        inspector: stored_bool(&db, PREVIEW_INSPECTOR_KEY).await,
     }
 }
 
 impl App {
-    /// Reads the columns' switches (the start, and after one changed).
+    /// Reads the columns' switches and the inspector's folds (the start).
     pub(in crate::app) fn dock_task(&self) -> Task<Message> {
         let Some(db) = self.db.clone() else {
             return Task::none();
         };
-        Task::perform(load(db), |wanted| wrap(ViewerMessage::Dock(wanted)))
+        let columns = Task::perform(load(db), |read| {
+            wrap(ViewerMessage::Dock(read, DockRead::All))
+        });
+        Task::batch([columns, self.folds_task()])
+    }
+
+    /// Reads the switches after the setting `key` changed: the inspector's alone for its own key.
+    pub(in crate::app) fn dock_setting_task(&self, key: &str) -> Task<Message> {
+        let Some(db) = self.db.clone() else {
+            return Task::none();
+        };
+        Task::perform(read_after(db, key.to_owned()), wrap)
     }
 
     /// The columns standing now.
@@ -167,10 +207,14 @@ impl App {
         }
     }
 
-    /// The switches were read: the columns wanted from now on. The preview column reads nothing
-    /// yet - it waits for a key or a click.
-    pub(super) fn dock_read(&mut self, wanted: Columns) -> Vec<Effect> {
-        self.viewers.dock.wanted = wanted;
+    /// The switches `read` were read: the columns wanted from now on, all or `how` much of them.
+    /// The preview column reads nothing yet - it waits for a key or a click.
+    pub(super) fn dock_read(&mut self, read: Columns, how: DockRead) -> Vec<Effect> {
+        let wanted = &mut self.viewers.dock.wanted;
+        match how {
+            DockRead::All => *wanted = read,
+            DockRead::Inspector => wanted.inspector = read.inspector,
+        }
         self.dock_changed();
         Vec::new()
     }
@@ -182,18 +226,20 @@ impl App {
         Vec::new()
     }
 
-    /// `view.toggle_favorites_column` or `view.toggle_preview_column`: the column shown, hidden
-    /// or turned over (`shown` `None`); a preview column shown so follows the cursor at once.
+    /// `view.toggle_favorites_column`, `view.toggle_preview_column` or
+    /// `view.toggle_preview_inspector`: the column or the inspector shown, hidden or turned over
+    /// (`shown` `None`); a preview column shown so follows the cursor at once.
     pub(super) fn toggle_column(&mut self, column: DockColumn, shown: Option<bool>) -> Vec<Effect> {
         let wanted = &mut self.viewers.dock.wanted;
         let slot = match column {
             DockColumn::Favorites => &mut wanted.favorites,
             DockColumn::Preview => &mut wanted.preview,
+            DockColumn::Inspector => &mut wanted.inspector,
         };
         *slot = shown.unwrap_or(!*slot);
         self.dock_changed();
         match column {
-            DockColumn::Favorites => Vec::new(),
+            DockColumn::Favorites | DockColumn::Inspector => Vec::new(),
             DockColumn::Preview => self.dock_start(),
         }
     }
@@ -291,7 +337,23 @@ impl App {
             return None;
         }
         let keys = self.viewers.dock.keys;
-        let card = container(self.quick_dock_body(tokens))
+        // The structure follows the setting, so the preview keeps its state as the inspector comes.
+        let body = if self.viewers.dock.wanted.inspector {
+            responsive(move |size| {
+                let below = self.inspector(tokens, inspector::cap(size.height));
+                column![
+                    container(self.quick_dock_body(tokens)).height(Length::Fill),
+                    below.unwrap_or_else(nothing)
+                ]
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into()
+            })
+            .into()
+        } else {
+            self.quick_dock_body(tokens)
+        };
+        let card = container(body)
             .padding(1)
             .width(PREVIEW_WIDTH)
             .height(Length::Fill)

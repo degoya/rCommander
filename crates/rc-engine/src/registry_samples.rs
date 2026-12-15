@@ -374,6 +374,7 @@ pub(super) fn one_of_each() -> Vec<Command> {
         // The columns beside the panels (RC-120-39).
         Command::ToggleFavoritesColumn { shown: Some(true) },
         Command::TogglePreviewColumn { shown: None },
+        Command::TogglePreviewInspector { shown: None },
         Command::FavoritesFold {
             section: crate::FavoritesSection::Shares,
             folded: None,
@@ -381,6 +382,10 @@ pub(super) fn one_of_each() -> Vec<Command> {
         Command::FavoritesMove {
             section: crate::FavoritesSection::Shares,
             before: Some(crate::FavoritesSection::Devices),
+        },
+        Command::FoldPreviewInspector {
+            section: Some(crate::InspectorSection::Permissions),
+            folded: None,
         },
     ]
     .into_iter()

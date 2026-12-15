@@ -1,24 +1,30 @@
 //! Drawing the menu bar rCommander draws itself (RC-080-33, `drawn.rs`): the titles in a row at
 //! the window's top, and the open menu on a layer over the whole window - the titles again, so
-//! the pointer moves from one menu to the next, and the menu's card under its title, placed by
-//! invisible copies of the titles before it - so that a click beside it closes it.
+//! the pointer moves from one menu to the next, and the menu's card under its title - so that a
+//! click beside it closes it. The card is as wide as its entries and stays inside the window
+//! (`app/popup/columns.rs`, RC-120-66).
+
+use std::borrow::Cow;
 
 use iced::{
-    Alignment, Color, Element, Length,
+    Alignment, Element, Length, Point,
     mouse::Interaction,
     widget::{Space, column, container, mouse_area, row, stack},
 };
 
 use super::{MenuBarMsg, PaletteMsg};
 use crate::{
-    app::{App, Message, context_menu::keys},
+    app::{
+        App, Message,
+        context_menu::keys,
+        popup::{self, Columns},
+    },
     platform::menu_bar::{BarItem, BarMenu},
-    theme::{self, Tokens, fit::line, layout},
+    theme::{self, Tokens, layout, mnemonic::Label},
 };
 
-/// The card's width, the context menu's.
-const MENU_WIDTH: f32 = 280.0;
-const MENU_PADDING: f32 = 4.0;
+/// The space left and right of a title's words.
+const TITLE_PADDING: f32 = 10.0;
 /// The window's padding round its content (`app/view.rs`), which the layer repeats.
 const WINDOW_PADDING: f32 = 8.0;
 
@@ -60,7 +66,7 @@ fn title<'a>(
 ) -> Element<'a, Message> {
     let color = (!enabled).then_some(tokens.text_secondary);
     container(layout::caption(&menu.title, color))
-        .padding([0, 10])
+        .padding([0.0, TITLE_PADDING])
         .height(theme::ROW_HEIGHT)
         .align_y(Alignment::Center)
         .style(move |_| theme::row(tokens, open, true, false))
@@ -87,21 +93,21 @@ pub(in crate::app) fn with_menu<'a>(
             .interaction(Interaction::Pointer)
             .into()
     });
-    // The titles before the open one, invisible: the card starts where its title does.
-    let before = bar.menus[..open.menu].iter().map(|menu| {
-        container(layout::caption(&menu.title, Some(Color::TRANSPARENT)))
-            .padding([0, 10])
-            .into()
-    });
-    let entries = menu
-        .items
+    // The card starts where its title does, or ends at the window's edge.
+    let before: f32 = bar.menus[..open.menu]
         .iter()
-        .enumerate()
-        .map(|(index, item)| entry(item, index, open.cursor == Some(index), tokens));
-    let card = container(column(entries).padding(MENU_PADDING))
-        .width(MENU_WIDTH)
-        .style(move |_| theme::dialog(tokens));
-    let layer = column![row(titles), row(before).push(card)];
+        .map(|menu| popup::caption_width(&menu.title) + 2.0 * TITLE_PADDING)
+        .sum();
+    let columns = Columns::of(menu.items.iter().filter_map(words));
+    let card = popup::pinned(Point::new(before, 0.0), columns.width(), move |width| {
+        let columns = columns.within(width);
+        let entries =
+            menu.items.iter().enumerate().map(|(index, item)| {
+                entry(item, index, open.cursor == Some(index), columns, tokens)
+            });
+        popup::card(column(entries), width, tokens).into()
+    });
+    let layer = column![row(titles), card];
     let close = message(MenuBarMsg::Close);
     let layer = mouse_area(
         container(layer)
@@ -114,20 +120,43 @@ pub(in crate::app) fn with_menu<'a>(
     stack![base, layer].into()
 }
 
+/// The words of `item` as the menu draws them, none of a separator: the label without its access
+/// key's mark, and the key while the menus show keys.
+fn words(item: &BarItem) -> Option<(Cow<'_, str>, &str)> {
+    let text = match item {
+        BarItem::Entry { text, .. } | BarItem::Submenu { text, .. } => text,
+        BarItem::Separator => return None,
+    };
+    let (label, key) = split(text);
+    Some((Label::parse(label).text, key))
+}
+
+/// An item's label and its key, which stands after a tab; no key while the menus show none.
+fn split(text: &str) -> (&str, &str) {
+    let (label, key) = text.split_once('\t').unwrap_or((text, ""));
+    (label, if keys::shown() { key } else { "" })
+}
+
 /// One entry: its label with its access key, its key on the right while the menus show keys; a
 /// separator a line, a submenu's title a heading.
 fn entry<'a>(
     item: &'a BarItem,
     index: usize,
     cursor: bool,
+    columns: Columns,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
+    // The label's words and key in their columns, in `color` where it has one of its own.
+    let face = |text: &'a str, color| {
+        let (label, key) = split(text);
+        let shown = Label::parse(label).text;
+        columns.row(&shown, layout::caption(label, color), key, color, tokens)
+    };
     let (id, text) = match item {
         BarItem::Entry { id, text } => (id, text),
         // A submenu's title over its entries (`drawn::flatten`, RC-100-86): no choice.
         BarItem::Submenu { text, .. } => {
-            return container(layout::caption(text, Some(tokens.text_secondary)))
-                .padding([0, 10])
+            return container(face(text, Some(tokens.text_secondary)))
                 .height(theme::ROW_HEIGHT)
                 .align_y(Alignment::Center)
                 .into();
@@ -139,23 +168,13 @@ fn entry<'a>(
                 .into();
         }
     };
-    let (label, key) = text.split_once('\t').unwrap_or((text, ""));
-    let key = if keys::shown() { key } else { "" };
-    let face = row![
-        container(layout::caption(label, None)).width(Length::Fill),
-        line(key).color(tokens.text_secondary),
-    ]
-    .spacing(16)
-    .padding([0, 10])
-    .align_y(Alignment::Center);
-    let face = container(face)
-        .height(theme::ROW_HEIGHT)
-        .width(Length::Fill)
-        .align_y(Alignment::Center)
-        .style(move |_| theme::row(tokens, cursor, true, false));
-    mouse_area(face)
+    mouse_area(popup::face(face(text, None), cursor, tokens))
         .on_press(message(MenuBarMsg::Chosen((*id).to_owned())))
         .on_enter(message(MenuBarMsg::HoverEntry(index)))
         .interaction(Interaction::Pointer)
         .into()
 }
+
+#[cfg(test)]
+#[path = "view_tests.rs"]
+mod tests;

@@ -33,7 +33,8 @@
 //! are never behind a dialog's window; "Run command" while it has no window, the login-script
 //! editor while it has none and the unlock prompt a connection asked for alone draw over the
 //! connection manager, wherever it is, else over a modal dialog's window. A file operation's
-//! question has a window of its own on top, which comes to the front for each new question; as
+//! question has a window of its own on top, owned by the progress window or whatever else it would
+//! hide behind (`dialog_windows/job_question.rs`), which comes to the front for each new question; as
 //! a card it draws in the main window, which comes to the front when the question appears while
 //! a modeless dialog's window has the keyboard ([`App::question_to_front`]). The title bar's X
 //! and Alt+F4 do what Escape does in that window (the main window's quit as F10 does,
@@ -46,6 +47,7 @@ mod dialog_window;
 mod file_ops;
 mod fitting;
 mod front;
+mod job_question;
 mod kinds;
 mod own;
 mod placing;
@@ -249,12 +251,19 @@ impl App {
     /// update.
     pub(super) fn sync_dialog_windows(&mut self) -> Task<Message> {
         let made_way = self.question_makes_way();
-        let (opening, closing) = self.dialog_windows.difference(&self.wanted_windows());
-        let mut tasks: Vec<Task<Message>> = closing
-            .into_iter()
-            .map(|id| self.close_dialog_window(id))
-            .collect();
-        tasks.push(made_way);
+        let job_question = self.job_question_in_front();
+        let (opening, mut closing) = self.dialog_windows.difference(&self.wanted_windows());
+        // One after the other, a job's question before the progress window that may own it.
+        closing.sort_by_key(|id| {
+            !self
+                .dialog_windows
+                .kind_of(*id)
+                .is_some_and(|kind| kind.asks())
+        });
+        let closed = closing.into_iter().fold(Task::none(), |task, id| {
+            task.chain(self.close_dialog_window(id))
+        });
+        let mut tasks = vec![closed, made_way, job_question];
         // Before the new windows are booked: a question's window opening now comes to the front
         // as it shows.
         tasks.push(self.question_to_front());
@@ -265,32 +274,6 @@ impl App {
         );
         tasks.push(self.sync_menu_bar());
         Task::batch(tasks)
-    }
-
-    /// A file operation's question (a conflict, an error) in a window of its own comes to the
-    /// front with each new question while its window is shown (one opening shows in front). As
-    /// a card it draws in the main window: when one appears while a modeless dialog's window has
-    /// the keyboard - the queue's, a Lister's, find files' -, the main window comes to the front
-    /// and takes the keyboard, so the question is seen and its keys reach it. A window the main
-    /// window owns stays in front of it.
-    fn question_to_front(&mut self) -> Task<Message> {
-        match self.front_for_question() {
-            Some(id) => window::gain_focus(id),
-            None => Task::none(),
-        }
-    }
-
-    /// The window a new question of the file operations wants in front: its own, or the main
-    /// window.
-    pub(super) fn front_for_question(&mut self) -> Option<window::Id> {
-        let asking = self.file_ops.jobs.asking().map(|job| job.id());
-        match self.question_window() {
-            Some(kind) => {
-                let new = self.dialog_windows.new_question(asking);
-                self.dialog_windows.visible(kind).filter(|_| new)
-            }
-            None => self.dialog_windows.question(asking),
-        }
     }
 
     /// Makes the window of `kind`, invisible, or takes back the one hidden since its dialog
@@ -338,8 +321,8 @@ impl App {
                     return vec![Effect::Task(self.drop_dialog_window(id))];
                 }
                 self.dialog_windows.advance(id, true);
-                if let DialogWindow::Question(question) = kind {
-                    let show = self.show_question_window(id, question, since, reused);
+                if kind.is_question() || kind.asks() {
+                    let show = self.show_question_window(id, kind, since, reused);
                     return vec![Effect::Task(show)];
                 }
                 let main = self.dialog_windows.main().filter(|_| kind.owned());
@@ -408,7 +391,11 @@ impl App {
         if let Some(closed) = self.close_question_first(id) {
             return closed;
         }
+        if let Some(handed) = self.job_question_leaves(id) {
+            return handed.chain(self.close_dialog_window(id));
+        }
         let front = self.dialog_windows.front_after(id);
+        let released = self.job_question_closes(id);
         let closing = self.dialog_windows.closed(id);
         let modal = closing.as_ref().is_none_or(|(kind, _)| kind.modal())
             && !self.dialog_windows.modal_open();
@@ -434,7 +421,7 @@ impl App {
             }
             _ => platform::dialog_window::close(id, main, modal, front),
         };
-        Task::batch([stored, closed])
+        Task::batch([stored, released.chain(closed)])
     }
 
     /// Window `id` asks to close: a dialog's window as Escape would close it, the main window

@@ -14,7 +14,7 @@
 //! `update` learns how many rows and brief columns fit and how wide the name column is
 //! (`columns.rs`, with the widths the person dragged, RC-010-20); the rows are drawn in `rows.rs`,
 //! in the list's chosen font (RC-010-17). A change of its row height measures the list again, so
-//! the paging counts the new rows.
+//! the paging counts the new rows. The height is the font's plus `appearance.row_spacing`.
 
 use iced::{
     Alignment, Element, Length,
@@ -78,13 +78,20 @@ impl App {
         let width = pane.width();
         let fonts = fonts::fonts();
         let font = fonts.list;
+        let height = fonts.list_row_height();
+        // The editor is a row high; with no spacing it keeps the fixed dialog row height.
+        let editor_height = if fonts.row_spacing > 0.0 {
+            height
+        } else {
+            theme::ROW_HEIGHT
+        };
         let sizes = split_shown(width, columns, font.column_scale());
         let layout = Layout {
             columns,
             sizes: &sizes,
         };
         let line = move |row: usize| {
-            if let Some(editor) = self.rename_editor(side, row, tokens) {
+            if let Some(editor) = self.rename_editor(side, row, editor_height, tokens) {
                 return editor;
             }
             let state = RowState {
@@ -94,6 +101,7 @@ impl App {
                 // By the row's place in the listing, so the stripe stays with its entry.
                 alternate: theme::alternate(row),
                 font,
+                height,
                 names: fonts.names,
                 at: (side, row),
             };
@@ -149,7 +157,7 @@ impl App {
         sensor(body)
             .on_show(move |size| Message::Viewport(side, size))
             .on_resize(move |size| Message::Viewport(side, size))
-            .key(font.row_height().to_bits())
+            .key(height.to_bits())
             .into()
     }
 
@@ -301,3 +309,7 @@ pub(super) fn divider(tokens: &'static Tokens) -> Element<'static, Message> {
         .style(move |_| theme::divider(tokens))
         .into()
 }
+
+#[cfg(test)]
+#[path = "file_list_tests.rs"]
+mod tests;

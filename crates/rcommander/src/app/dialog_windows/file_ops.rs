@@ -4,7 +4,8 @@
 //! window (`Progress`), each modal to the main window as in Total Commander. What one card over
 //! the main window showed at a time - a question first, else the dialog, else the progress - is
 //! now a window each: a job's question on top of the dialog or the progress window beside it,
-//! and of another modal dialog's window too - a background job's question does not wait for it.
+//! and of another modal dialog's window too - a background job's question does not wait for it -,
+//! owned by that window (`job_question.rs`).
 //! What each window draws is `file_ops/window.rs`.
 //!
 //! The keys: a file operation's window has them before the other dialogs while no other modal

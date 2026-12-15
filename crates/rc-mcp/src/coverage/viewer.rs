@@ -18,6 +18,10 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Covered("view_favorites_move"),
     ),
     (
+        "view.fold_preview_inspector",
+        Coverage::Covered("view_fold_preview_inspector"),
+    ),
+    (
         "view.open",
         Coverage::Omitted("purely visual; files_read_text and files_read_hex read what it shows"),
     ),
@@ -28,5 +32,9 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
     (
         "view.toggle_preview_column",
         Coverage::Covered("view_preview_column"),
+    ),
+    (
+        "view.toggle_preview_inspector",
+        Coverage::Covered("view_preview_inspector"),
     ),
 ];

@@ -184,9 +184,9 @@ jobs:
           RC_CLIPPY_JOBS: 4
         run: scripts/check.sh --stage wasm32-clippy
       # RC_WASM_TOOLS_VERSION of scripts/lib/tool-versions.sh (scripts/tests/tool-versions.sh).
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
-          tool: wasm-tools@1.261.0
+          tool: wasm-tools@1.264.0
       - name: The plugins, unsigned, with their conformance check
         run: scripts/build-plugins.sh --development
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

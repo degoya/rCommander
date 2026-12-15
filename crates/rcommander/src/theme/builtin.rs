@@ -1,12 +1,12 @@
 //! The built-in themes' colours (RC-100-50, RC-100-65): Fluent (WinUI's light and dark sets,
 //! `light.rs`, `dark.rs`), Mac (macOS only, `mac.rs`, RC-100-49), Classic (Total Commander's white
 //! list with a blue cursor, and Norton Commander's blue panels for the dark mode), High contrast,
-//! Solarized, Nord, Gruvbox, Dracula, Catppuccin, Tokyo Night, Everforest, Rose Pine, Kanagawa and
-//! Ayu - each light and dark, each with its terminal colours. The engine names them
+//! Solarized, Nord, Gruvbox, Dracula, Catppuccin, Tokyo Night, Everforest, Rose Pine, Kanagawa,
+//! Ayu and Slate - each light and dark, each with its terminal colours. The engine names them
 //! (`rc_engine::settings::themes::BUILTIN_THEMES`); `builtin_tests.rs` holds the two lists and
 //! every look to WCAG AA's 4.5:1 for its text.
 //!
-//! The palettes from Solarized on are MIT-licensed, each credited in `NOTICE` and in its file's
+//! The palettes from Solarized to Ayu are MIT-licensed, each credited in `NOTICE` and in its file's
 //! comment: Solarized (Ethan Schoonover, <https://ethanschoonover.com/solarized/>), Nord (Arctic
 //! Ice Studio, <https://www.nordtheme.com/>), Gruvbox (Pavel Pertsev,
 //! <https://github.com/morhetz/gruvbox>), Dracula and its light Alucard
@@ -14,7 +14,8 @@
 //! Night and Tokyo Night Light (Enkia, <https://github.com/tokyo-night/tokyo-night-vscode-theme>),
 //! Everforest, Rose Pine, Kanagawa and Ayu. Their terminal colours are the palettes' own where
 //! they ship them, their syntax colours lightened (on dark) or darkened (on light) where the
-//! original falls below 4.5:1 on the theme's surface.
+//! original falls below 4.5:1 on the theme's surface. Slate (RC-120-67) is rCommander's own palette
+//! and needs no credit.
 
 mod ayu;
 mod catppuccin;
@@ -26,6 +27,7 @@ mod high_contrast;
 mod kanagawa;
 mod nord;
 mod rose_pine;
+mod slate;
 mod solarized;
 mod tokyo_night;
 
@@ -136,6 +138,8 @@ pub fn look(id: &str, accent: Color) -> Option<Tokens> {
         "kanagawa-dark" => kanagawa::DARK.tokens(),
         "ayu-light" => ayu::LIGHT.tokens(),
         "ayu-dark" => ayu::DARK.tokens(),
+        "slate-light" => slate::LIGHT.tokens(),
+        "slate-dark" => slate::DARK.tokens(),
         _ => return None,
     })
 }
@@ -172,6 +176,7 @@ pub fn name(id: &str) -> Option<&'static str> {
         "rose-pine-light" | "rose-pine-dark" => t!("theme.builtin.rose_pine"),
         "kanagawa-light" | "kanagawa-dark" => t!("theme.builtin.kanagawa"),
         "ayu-light" | "ayu-dark" => t!("theme.builtin.ayu"),
+        "slate-light" | "slate-dark" => t!("theme.builtin.slate"),
         _ => return None,
     })
 }

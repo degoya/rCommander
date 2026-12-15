@@ -8,17 +8,17 @@
 #
 #   source "$ROOT/scripts/lib/tool-versions.sh"
 #   echo "$RC_NEXTEST_VERSION"
-#   rc_rust_version "$ROOT"          # 1.100.0
+#   rc_rust_version "$ROOT"          # 1.100.1
 #   rc_user_tools_path               # ~/.local/bin in front of PATH, unless it leads it
 
 # shellcheck disable=SC2034  # read by the scripts that source this file
-RC_NEXTEST_VERSION="0.9.152"
+RC_NEXTEST_VERSION="0.9.154"
 # shellcheck disable=SC2034
-RC_CARGO_XWIN_VERSION="0.23.1"
+RC_CARGO_XWIN_VERSION="0.25.0"
 # shellcheck disable=SC2034
-RC_SHELLCHECK_VERSION="0.11.0"
+RC_SHELLCHECK_VERSION="0.12.0"
 # shellcheck disable=SC2034
-RC_SHELLCHECK_SHA256="8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
+RC_SHELLCHECK_SHA256="28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
 # actionlint: the workflows' check of `check.sh --preflight` (RC-120-35), a release binary in
 # ~/.local/bin. Not downloaded in CI, where the stage is a skip.
 # shellcheck disable=SC2034
@@ -32,7 +32,7 @@ RC_GITLEAKS_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f24
 # wasm-tools: componentising a plugin and checking its imports (RC-100-08; docs/plugins.md, "New
 # dependencies"), rDownloader's pin.
 # shellcheck disable=SC2034
-RC_WASM_TOOLS_VERSION="1.261.0"
+RC_WASM_TOOLS_VERSION="1.264.0"
 # komac: the winget submission of release.yml (scripts/release-channels.sh winget, RC-100-53), the
 # Linux x86_64 archive with its SHA-256. nfpm: the deb and rpm of a release
 # (scripts/release-channels.sh install-nfpm, RC-100-54), likewise. CI downloads only.
@@ -41,9 +41,9 @@ RC_KOMAC_VERSION="2.17.2"
 # shellcheck disable=SC2034
 RC_KOMAC_SHA256="b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966"
 # shellcheck disable=SC2034
-RC_NFPM_VERSION="2.49.0"
+RC_NFPM_VERSION="2.49.2"
 # shellcheck disable=SC2034
-RC_NFPM_SHA256="2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7"
+RC_NFPM_SHA256="494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15"
 # Fuzzing and coverage (RC-080-72; docs/development.md, "Fuzzing and coverage"): cargo-fuzz needs
 # a nightly for libFuzzer's sanitizer flags, pinned by date so a finding reproduces; the main
 # workspace stays on rust-toolchain.toml's stable. cargo-llvm-cov runs on that stable with its
@@ -55,7 +55,7 @@ RC_FUZZ_NIGHTLY="nightly-2026-12-05"
 # shellcheck disable=SC2034
 RC_CARGO_FUZZ_VERSION="0.13.2"
 # shellcheck disable=SC2034
-RC_LLVM_COV_VERSION="0.9.2"
+RC_LLVM_COV_VERSION="0.9.4"
 # cargo-cyclonedx: the CycloneDX SBOMs of a release (scripts/release-assets.sh sbom, RC-110-73);
 # release.yml installs it with `cargo install --locked` at this pin. CI only.
 # shellcheck disable=SC2034

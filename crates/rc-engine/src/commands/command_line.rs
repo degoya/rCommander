@@ -2,13 +2,13 @@
 //! ([`crate::command_line::parse`]); any other line starts in the system's shell in the panel's
 //! folder - `cmd /s /c` on Windows (`/k` with Shift+Enter, so the window stays open), `sh -c`
 //! elsewhere - in a console window of its own, as Total Commander does; nothing waits for it.
+//! On Windows the start goes through the shell (`commands/elevate.rs`, RC-120-69), which hands no
+//! standard handles on: `std::process::Command` passes rCommander's own, and after a self-update
+//! those are `NUL`, where an interactive `cmd` or `powershell` reads the end of its input at once.
 //! Only a local folder runs a command: inside an archive or on a server there is no folder for
 //! the shell (the terminal panel and `ssh_exec` do that). `*` in front runs the line as
 //! administrator through `commands/elevate.rs` (RC-100-86): Windows' question is the
 //! confirmation, and outside Windows nothing starts (`run_as_admin_unsupported`).
-
-#[cfg(windows)]
-mod windows;
 
 use std::path::Path;
 
@@ -41,6 +41,7 @@ impl Engine {
                     return Err(EngineError::CommandLineLocalOnly);
                 }
                 start(command, &folder.path, keep_open)
+                    .await
                     .map_err(|source| EngineError::CommandLineFailed { source })?;
                 Ok(Outcome::Panel(self.snapshot(Some(id))))
             }
@@ -68,10 +69,17 @@ pub(crate) fn cmd_arguments(line: &str, keep_open: bool) -> String {
     format!("/s /{after} \"{line}\"")
 }
 
-/// The shell started for `line`, not yet in any folder.
-#[cfg(windows)]
-fn shell_command(line: &str, keep_open: bool) -> std::process::Command {
-    windows::shell_command(line, keep_open)
+/// The start of `cmd.exe` for `line` in `folder`: the one in the system folder, not one found on
+/// the search path, in a console window of its own and not as administrator.
+#[cfg(any(windows, test))]
+fn console_start(line: &str, folder: &Path, keep_open: bool) -> super::elevate::ShellStart {
+    super::elevate::ShellStart {
+        program: super::elevate::system_cmd(),
+        params: cmd_arguments(line, keep_open),
+        folder: Some(folder.to_path_buf()),
+        show: crate::user_commands::Show::Normal,
+        elevated: false,
+    }
 }
 
 /// The shell started for `line`; a window that stays open needs a terminal of the desktop, which
@@ -83,9 +91,21 @@ fn shell_command(line: &str, _keep_open: bool) -> std::process::Command {
     command
 }
 
+/// Starts `line` in `folder` in a console window of its own and leaves it running.
+#[cfg(all(windows, not(test)))]
+async fn start(line: &str, folder: &Path, keep_open: bool) -> std::io::Result<()> {
+    use crate::UserCommandError;
+    match super::elevate::shell_start(console_start(line, folder, keep_open)).await {
+        Ok(_) => Ok(()),
+        Err(UserCommandError::Failed { source }) => Err(source),
+        Err(error) => Err(std::io::Error::other(error)),
+    }
+}
+
 /// Starts `line` in `folder` and leaves it running; a background task reaps it when it ends.
-#[cfg(not(test))]
-fn start(line: &str, folder: &Path, keep_open: bool) -> std::io::Result<()> {
+#[cfg(all(not(windows), not(test)))]
+#[allow(clippy::unused_async, reason = "the Windows half awaits its start")]
+async fn start(line: &str, folder: &Path, keep_open: bool) -> std::io::Result<()> {
     let mut command = shell_command(line, keep_open);
     command.current_dir(folder);
     let mut child = tokio::process::Command::from(command).spawn()?;
@@ -98,7 +118,8 @@ fn start(line: &str, folder: &Path, keep_open: bool) -> std::io::Result<()> {
 
 /// The tests start nothing: the line, its folder and `keep_open` are recorded.
 #[cfg(test)]
-fn start(line: &str, folder: &Path, keep_open: bool) -> std::io::Result<()> {
+#[allow(clippy::unused_async, reason = "the Windows half awaits its start")]
+async fn start(line: &str, folder: &Path, keep_open: bool) -> std::io::Result<()> {
     tests::STARTED
         .lock_or_recover("command_line.started")
         .push((line.to_owned(), folder.to_path_buf(), keep_open));

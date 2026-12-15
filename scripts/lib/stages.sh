@@ -5,6 +5,7 @@
 #
 #     source "$ROOT/scripts/lib/stages.sh"
 #     stage <name> <command...>        # one stage, its output in $LOGS/<name>.log
+#     advise <name> <command...>       # likewise, but never a failure: a `warn` line
 #     rc_lane_start <lane> <command...>; ...; rc_lane_join <lane>
 #
 # A stage's summary line goes into $LOGS/summary.<LANE> (LANE, default `2-main`); the run's
@@ -57,6 +58,22 @@ stage() {
         [[ -z "${only_stage:-}" ]] || return 0
         echo "     --- last 30 lines of $name.log ---"
         tail -n 30 "$LOGS/$name.log" | sed 's/^/     /'
+    fi
+}
+
+# Runs `<command...>` as an advice: one that ends other than 0 is a `warn` line of the summary
+# with the last line it printed, its output on the console; neither a failure nor a skip.
+advise() {
+    local name="$1"
+    shift
+    rc_selected "$name" || return 0
+    echo "--> $name"
+    if "$@" > "$LOGS/$name.log" 2>&1; then
+        printf '  ok   %s\n' "$name" | tee -a "$LOGS/summary.$LANE"
+    else
+        sed 's/^/     /' "$LOGS/$name.log"
+        printf '  warn %-14s       %s\n' "$name" "$(tail -n 1 "$LOGS/$name.log")" \
+            | tee -a "$LOGS/summary.$LANE"
     fi
 }
 

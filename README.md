@@ -11,8 +11,10 @@ A two-panel file manager written in Rust.
   folder tree, thumbnails, git status, your own column sets, and refresh themselves when a
   folder changes. Beside them, optional columns: your drives and servers on the left (with your
   standard folders and foldable sections on request, a share there with a button that disconnects
-  it; the folders are also in the drive menu), a docked Quick View on the right.
+  it; the folders are also in the drive menu), a docked Quick View on the right (with an inspector
+  of the entry's facts and permissions under it on request).
   An optional breadcrumb path bar shows each folder's item count and free space.
+  Extra spacing between the rows of the lists is a setting.
 - WSL distributions, SSH servers, network drives (Windows and macOS) and phones or cameras on USB
   (MTP, Windows and Linux) in the drive bar, next to the local drives; each open server
   connection has a button there that leads back to it or disconnects it.

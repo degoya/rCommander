@@ -9,7 +9,7 @@ use rc_db::Db;
 use rc_vfs::VfsPath;
 use tempfile::TempDir;
 
-use super::cmd_arguments;
+use super::{cmd_arguments, console_start};
 use crate::test_support;
 use crate::{
     Command, DriveKind, Engine, EngineError, Outcome, PanelId, drives::fake::FakeDrives,
@@ -252,11 +252,34 @@ async fn sh_runs_the_line_in_the_folder() {
     );
 }
 
+/// RC-120-69: every line starts through Windows' shell, which hands no standard handles on - in
+/// the panel's folder, in a normal window, not as administrator; Shift+Enter keeps it open.
+#[test]
+fn a_console_starts_through_the_shell_in_the_panels_folder() {
+    let folder = Path::new("work");
+    for (line, keep_open, params) in [
+        ("cmd", false, "/s /c \"cmd\""),
+        ("powershell", false, "/s /c \"powershell\""),
+        ("pwsh", false, "/s /c \"pwsh\""),
+        ("wsl", false, "/s /c \"wsl\""),
+        ("python", false, "/s /c \"python\""),
+        ("cmd /k dir", false, "/s /c \"cmd /k dir\""),
+        ("ping x", false, "/s /c \"ping x\""),
+        ("ping x", true, "/s /k \"ping x\""),
+    ] {
+        let start = console_start(line, folder, keep_open);
+        assert_eq!(start.params, params, "{line}");
+        assert_eq!(start.folder.as_deref(), Some(folder), "{line}");
+        assert_eq!(start.show, crate::user_commands::Show::Normal, "{line}");
+        assert!(!start.elevated, "{line}");
+        assert!(start.program.ends_with("cmd.exe"), "{:?}", start.program);
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn cmd_comes_from_the_system_folder() {
-    let command = super::shell_command("dir", false);
-    let program = PathBuf::from(command.get_program());
+    let program = console_start("dir", Path::new("work"), false).program;
     assert!(program.ends_with("System32\\cmd.exe"), "{program:?}");
 }
 

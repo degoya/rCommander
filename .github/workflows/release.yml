@@ -69,9 +69,9 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           targets: wasm32-unknown-unknown
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
-          tool: wasm-tools@1.261.0
+          tool: wasm-tools@1.264.0
       # Built without the key: cargo runs the build scripts and proc macros of every dependency
       # here, and none of them may read the signing key from the environment or a file.
       - name: Build the bundled plugins
@@ -264,7 +264,7 @@ jobs:
       # A vX.Y.Z-beta.N tag is a pre-release: GitHub's `latest` stays on the newest plain release,
       # where the stable update manifest is found.
       - name: Publish the GitHub release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: ${{ runner.temp }}/release-notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}

@@ -58,6 +58,8 @@ async fn the_list_offers_the_builtin_themes_with_fluent_chosen() {
         "kanagawa-dark",
         "ayu-light",
         "ayu-dark",
+        "slate-light",
+        "slate-dark",
     ] {
         let row = list.themes.iter().find(|theme| theme.id == id);
         assert!(row.is_some_and(|row| row.builtin), "{id}");
@@ -65,7 +67,7 @@ async fn the_list_offers_the_builtin_themes_with_fluent_chosen() {
     let mac = list.themes.iter().any(|theme| theme.id.starts_with("mac-"));
     assert_eq!(mac, cfg!(target_os = "macos"));
     let builtins = list.themes.iter().filter(|theme| theme.builtin).count();
-    assert_eq!(builtins, if mac { 28 } else { 26 });
+    assert_eq!(builtins, if mac { 30 } else { 28 });
 }
 
 /// `theme.select` over `Engine::dispatch`: the setting changes and is announced; a theme of the

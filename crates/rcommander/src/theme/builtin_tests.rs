@@ -124,6 +124,7 @@ fn the_palette_themes_have_their_terminals() {
         "rose-pine",
         "kanagawa",
         "ayu",
+        "slate",
     ] {
         let light = look(&format!("{family}-light"), DEFAULT_ACCENT.light).expect("a look");
         let dark = look(&format!("{family}-dark"), DEFAULT_ACCENT.dark).expect("a look");
@@ -145,6 +146,46 @@ fn the_palette_themes_have_their_terminals() {
         dracula.terminal.background,
         iced::Color::from_rgb8(0x28, 0x2a, 0x36)
     );
+}
+
+/// RC-120-67: Slate reads at 4.5:1 on every fill of a list row, as the rows are drawn: a row
+/// without a mark in the cursor's or the list's text with its other columns in the secondary one,
+/// a marked row in the marked colour whatever fill it has (`chrome.rs`), and the accent on the
+/// active cursor's fill (the chosen page of a dialog).
+#[test]
+fn slate_reads_on_every_fill_of_a_row() {
+    for id in ["slate-light", "slate-dark"] {
+        let tokens = look(id, DEFAULT_ACCENT.light).expect("a look");
+        let check = |what: &str, text: iced::Color, fill: iced::Color| {
+            let ratio = contrast(text, over(fill, tokens.list_fill));
+            assert!(ratio >= MIN_CONTRAST, "{id} {what}: {ratio:.2}:1");
+        };
+        for (cursor, active, selected, alternate) in [
+            (true, true, false, false),
+            (true, false, false, false),
+            (true, true, true, false),
+            (true, false, true, false),
+            (false, false, true, false),
+            (false, false, false, true),
+            (false, false, false, false),
+        ] {
+            let row = format!("cursor {cursor}, active {active}, selected {selected}");
+            let style =
+                crate::theme::chrome::striped_row(&tokens, cursor, active, selected, alternate);
+            let fill = match style.background {
+                Some(iced::Background::Color(fill)) => fill,
+                _ => tokens.list_fill,
+            };
+            check(&row, style.text_color.expect("a row's text"), fill);
+            if !selected {
+                check(&format!("{row}, columns"), tokens.list_text_secondary, fill);
+            }
+        }
+        check("marked on the list", tokens.marked, tokens.list_fill);
+        check("marked on the stripe", tokens.marked, tokens.stripe_fill);
+        check("accent on the cursor", tokens.accent, tokens.cursor_fill);
+        assert_ne!(tokens.marked, tokens.cursor_text, "{id}");
+    }
 }
 
 /// RC-110-78: every built-in look draws a text field's placeholder at 4.5:1 on the field, where

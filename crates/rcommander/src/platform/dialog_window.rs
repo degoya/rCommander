@@ -125,8 +125,8 @@ pub fn keep_on_screen<T: Send + 'static>(_id: window::Id) -> Task<T> {
     Task::none()
 }
 
-/// Shows the dialog window `id`, opened invisible, over the main window `owner`, which takes no
-/// input while it is open when `modal`.
+/// Shows the dialog window `id`, opened invisible, over the window `owner`, which takes no input
+/// while it is open when `modal`; one already shown comes over its new owner (RC-120-70).
 #[cfg(windows)]
 pub fn show<T: Send + 'static>(id: window::Id, owner: Option<window::Id>, modal: bool) -> Task<T> {
     let owner = match owner {
@@ -220,6 +220,20 @@ pub fn hide<T: Send + 'static>(
     released(owner, modal)
         .chain(window::set_mode(id, Mode::Hidden))
         .chain(focused(front))
+}
+
+/// The question's window `id` lets go of the dialog's window that owns it: that one takes input
+/// again and the main window owns the question's (RC-120-70). Before its owner closes, with which
+/// Windows would destroy it, a hidden one too.
+#[cfg(windows)]
+pub fn to_main<T: Send + 'static>(id: window::Id) -> Task<T> {
+    window::run(id, super::windows::dialog_window::to_main).discard()
+}
+
+/// Elsewhere no window goes with another, and none is locked.
+#[cfg(not(windows))]
+pub fn to_main<T: Send + 'static>(_id: window::Id) -> Task<T> {
+    Task::none()
 }
 
 /// The main window `owner` takes input again, when a `modal` dialog's window goes.

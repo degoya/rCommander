@@ -2,9 +2,9 @@
 //! opened for, on a layer over the whole window so that a click beside it closes it.
 
 use iced::{
-    Alignment, Element, Length,
+    Element,
     mouse::Interaction,
-    widget::{column, mouse_area, pin, row, stack},
+    widget::{column, mouse_area, stack},
 };
 
 use super::{
@@ -12,7 +12,10 @@ use super::{
     menu::{self, Item},
 };
 use crate::{
-    app::{App, Message, popup},
+    app::{
+        App, Message,
+        popup::{self, Columns},
+    },
     theme::{Tokens, fit::line},
 };
 
@@ -29,15 +32,28 @@ pub(in crate::app) fn with_menu<'a>(
         return base;
     };
     let entries = &open.items.entries;
-    let at = menu::place(entries.len(), app.pane(open.panel), open.row, list);
-    let rows = entries
-        .iter()
-        .enumerate()
-        .map(|(index, item)| entry(item, index, index == open.items.cursor, tokens));
-    let card = popup::card(column(rows), popup::WIDTH, tokens);
-    let close = Message::ContextMenu(ContextMessage::Close);
-    let layer = popup::layer(pin(card).x(at.x).y(at.y), close);
+    let columns = Columns::of(
+        entries
+            .iter()
+            .map(|item| (item.label.as_str(), key_text(item))),
+    );
+    let pane = app.pane(open.panel);
+    let at = menu::place(entries.len(), columns.width(), pane, open.row, list);
+    let card = popup::pinned(at, columns.width(), move |width| {
+        let columns = columns.within(width);
+        let rows = entries
+            .iter()
+            .enumerate()
+            .map(|(index, item)| entry(item, index, index == open.items.cursor, columns, tokens));
+        popup::card(column(rows), width, tokens).into()
+    });
+    let layer = popup::layer(card, Message::ContextMenu(ContextMessage::Close));
     stack![base, layer].into()
+}
+
+/// The key beside `item`; empty for none.
+fn key_text(item: &Item) -> String {
+    item.key().and_then(keys::of_chord).unwrap_or_default()
 }
 
 /// One entry: its label, its key (if any) on the right; filled while the keyboard or the pointer
@@ -46,15 +62,11 @@ fn entry<'a>(
     item: &'a Item,
     index: usize,
     cursor: bool,
+    columns: Columns,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let line = row![
-        line(item.label.as_str()).width(Length::Fill),
-        line(item.key().and_then(keys::of_chord).unwrap_or_default()).color(tokens.text_secondary),
-    ]
-    .spacing(16)
-    .padding([0, 10])
-    .align_y(Alignment::Center);
+    let label = item.label.as_str();
+    let line = columns.row(label, line(label), &key_text(item), None, tokens);
     let face = popup::face(line, cursor, tokens);
     // focus-ring: pointer only (an entry of the menu, worked by the menu's own keys)
     mouse_area(face)

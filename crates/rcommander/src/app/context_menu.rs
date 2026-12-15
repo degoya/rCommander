@@ -27,7 +27,12 @@ use rc_engine::{Algorithm, Chord, Command, CursorTarget, PanelId, PanelView, Vfs
 pub use self::menu::ContextMenu;
 use self::menu::{Choice, MenuAction, Target};
 pub(super) use self::view::with_menu;
-use super::{App, Effect, Message, checksum::is_checksum_file, panel::Pane, popup::Menu};
+use super::{
+    App, Effect, Message,
+    checksum::is_checksum_file,
+    panel::Pane,
+    popup::{self, Menu},
+};
 use crate::{
     platform::shell_menu::{self, Anchor, ShellOutcome, ShellRequest},
     theme,
@@ -238,7 +243,7 @@ impl App {
         let pane = self.pane(open.panel);
         let anchor = match open.list {
             Some(list) if open.by_key => {
-                let at = menu::place(0, pane, open.row, list);
+                let at = menu::place(0, popup::WIDTH, pane, open.row, list);
                 Anchor::Window { x: at.x, y: at.y }
             }
             _ => Anchor::Pointer,

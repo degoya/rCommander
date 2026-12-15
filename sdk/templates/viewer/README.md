@@ -54,7 +54,7 @@ rcommander plugin conformance {{PLUGIN_SLUG}}.rcplug \
 
 `cargo test` runs the tests on your own machine, without a WebAssembly toolchain. `cargo build`
 makes a WebAssembly core module that carries the world `src/guest.rs` generates, and
-`wasm-tools component new` (1.261.0, `cargo install wasm-tools --version 1.261.0 --locked`)
+`wasm-tools component new` (1.264.0, `cargo install wasm-tools --version 1.264.0 --locked`)
 turns it into the component - no WASI adapter, the plugin imports nothing but the contract.
 `plugin-signing.key` is yours alone: keep it out of version control. Install the package in
 rCommander from Settings -> Plugins -> "Install...", which shows its key's fingerprint for you to

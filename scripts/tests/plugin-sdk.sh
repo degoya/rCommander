@@ -34,10 +34,10 @@ mkdir -p "$TREE/crates/rc-plugin-api/src" "$TREE/crates/rcommander/src/plugin_cl
     "$TREE/crates/rc-plugin-kit/src"
 cp "$ROOT/crates/rc-plugin-kit/src/types.rs" "$TREE/crates/rc-plugin-kit/src/"
 cp "$ROOT/Cargo.toml" "$TREE/"
-cp -r "$ROOT/crates/rc-plugin-api/wit" "$TREE/crates/rc-plugin-api/"
+cp -R "$ROOT/crates/rc-plugin-api/wit" "$TREE/crates/rc-plugin-api/"
 cp "$ROOT/crates/rc-plugin-api/src/lib.rs" "$TREE/crates/rc-plugin-api/src/"
 cp "$ROOT/crates/rcommander/src/plugin_cli/scaffold.rs" "$TREE/crates/rcommander/src/plugin_cli/"
-cp -r "$ROOT/sdk" "$TREE/"
+cp -R "$ROOT/sdk" "$TREE/"
 TEMPLATE="$TREE/sdk/templates/viewer"
 
 run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"

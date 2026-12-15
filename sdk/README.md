@@ -47,8 +47,8 @@ wasm-tools component new target/wasm32-unknown-unknown/release/my_viewer.wasm \
 `plugin new` carries the scaffolds inside `rcommander.exe`, so it needs no checkout of
 rCommander. The directory name becomes the crate name and the key's name; `--name` sets a
 different one. The scaffold needs the `wasm32-unknown-unknown` target (`rustup target add
-wasm32-unknown-unknown`) and `wasm-tools` 1.261.0 - the version rCommander's own plugins are made
-with, `cargo install wasm-tools --version 1.261.0 --locked`. `cargo build` makes a core module
+wasm32-unknown-unknown`) and `wasm-tools` 1.264.0 - the version rCommander's own plugins are made
+with, `cargo install wasm-tools --version 1.264.0 --locked`. `cargo build` makes a core module
 that carries the world `src/guest.rs` generates; `wasm-tools component new` turns it into the
 component, with no WASI adapter, because a plugin imports nothing but the contract.
 

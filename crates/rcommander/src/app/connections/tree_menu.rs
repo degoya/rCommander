@@ -28,8 +28,6 @@ use crate::{
     theme,
 };
 
-/// The menu's width.
-pub const MENU_WIDTH: f32 = 260.0;
 /// Pixels a level of the tree indents (`view/tree.rs`) and the room of a row's sign.
 const INDENT: f32 = 16.0;
 const SIGN: f32 = 24.0;
@@ -129,8 +127,9 @@ impl ConnectionManager {
 
 /// Where a menu of `entries` opens for the row `row` at `depth` in a list scrolled by
 /// `scrolled` pixels: just under the row, beside its sign, in the tree's side `side`, whose list
-/// is `list` (both in window coordinates). Kept inside the side: moved up when the card would
-/// pass its bottom; at the list's top when the row is scrolled out of sight.
+/// is `list` (both in window coordinates). Moved up when the card would pass the side's bottom; at
+/// the list's top when the row is scrolled out of sight. The card is as wide as its entries, and
+/// drawing it keeps it inside the side's right edge (`popup::pinned`).
 pub fn spot(
     side: Rectangle,
     list: Rectangle,
@@ -146,9 +145,7 @@ pub fn spot(
     } else {
         under
     };
-    let x = (list.x + INDENT * depth as f32 + SIGN)
-        .min(side.x + side.width - MENU_WIDTH)
-        .max(side.x);
+    let x = (list.x + INDENT * depth as f32 + SIGN).max(side.x);
     let y = under.min(side.y + side.height - card).max(side.y);
     Point::new(x - side.x, y - side.y)
 }

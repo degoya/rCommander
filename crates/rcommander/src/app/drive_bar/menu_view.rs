@@ -27,7 +27,7 @@ use super::{
     place::{self, Anchor},
     places::Place,
     sections_view::sectioned,
-    view::{CONNECTED, button_style, display_name, kind_symbol, line_text, small},
+    view::{CONNECTED, SMALL, button_style, display_name, kind_symbol, line_text, small},
 };
 use crate::{
     app::{App, Message, popup, viewer::FAVORITES_WIDTH},
@@ -219,13 +219,19 @@ pub(super) fn heading<'a>(title: &'a str, tokens: &'static Tokens) -> Element<'a
 /// up with the group headings.
 fn folder_header<'a>(folder: &[String], tokens: &'static Tokens) -> Element<'a, Message> {
     let title = format!("\u{1f4c1} {}", folder.join(" / "));
-    container(small(title).color(tokens.text_secondary))
-        .padding([4, 8])
-        .into()
+    container(fit::name_line(
+        title,
+        SMALL,
+        Some(tokens.text_secondary),
+        tokens,
+    ))
+    .padding([4, 8])
+    .into()
 }
 
 /// A drive's line: its symbol and name, and in the menu (`detail`) what it holds or that it is
-/// connected; a server in a folder stands indented under the folder's heading.
+/// connected, which keeps its room - a long name is shortened beside it; a server in a folder
+/// stands indented under the folder's heading.
 fn entry_line<'a>(
     drive: &'a Drive,
     indent: bool,
@@ -240,7 +246,7 @@ fn entry_line<'a>(
     };
     let mut line = row![
         fit::line(symbol).width(22),
-        fit::line(display_name(drive)).width(Length::Fill),
+        fit::name_line(display_name(drive), theme::TEXT_SIZE, None, tokens),
     ];
     if detail {
         let info = if open {
@@ -335,7 +341,7 @@ pub(super) fn place_row<'a>(
         panel,
         place.path.clone(),
     )));
-    dock_button(place_line(place), press, current, tokens)
+    dock_button(place_line(place, tokens), press, current, tokens)
 }
 
 /// A standard folder's row in the drive menu, the cursor's marked.
@@ -345,7 +351,7 @@ fn place_menu_row<'a>(
     cursor: bool,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let face = container(place_line(place))
+    let face = container(place_line(place, tokens))
         .height(theme::ROW_HEIGHT)
         .width(Length::Fill)
         .align_y(Alignment::Center)
@@ -361,10 +367,10 @@ fn place_menu_row<'a>(
 }
 
 /// A standard folder's symbol and name.
-fn place_line<'a>(place: &'a Place) -> Element<'a, Message> {
+fn place_line<'a>(place: &'a Place, tokens: &'static Tokens) -> Element<'a, Message> {
     row![
         fit::line(place.symbol).width(22),
-        fit::line(place.name.as_str()).width(Length::Fill),
+        fit::name_line(place.name.as_str(), theme::TEXT_SIZE, None, tokens),
     ]
     .spacing(6)
     .padding([0, 8])

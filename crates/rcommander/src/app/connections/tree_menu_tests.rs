@@ -1,6 +1,6 @@
 use iced::{Point, Rectangle};
 
-use super::{MENU_WIDTH, spot};
+use super::spot;
 use crate::theme::ROW_HEIGHT;
 
 /// The tree's side at (20, 30), 400 by 600; its list from 120 down, 400 high.
@@ -32,13 +32,11 @@ fn a_scrolled_list_is_taken_into_account() {
     assert_eq!(gone.y, 120.0 - 30.0);
 }
 
-/// Near the side's bottom the menu moves up so it fits; a deep row does not push it out to the
-/// right.
+/// Near the side's bottom the menu moves up so it fits. (`popup::pinned` keeps it inside the
+/// right edge.)
 #[test]
 fn the_menu_stays_inside_the_side() {
     let near_bottom = spot(side(), list(), 0.0, (14, 0), 10);
     let card = 10.0 * ROW_HEIGHT + 10.0;
     assert_eq!(near_bottom.y, 600.0 - card);
-    let deep = spot(side(), list(), 0.0, (0, 30), 10);
-    assert_eq!(deep.x, 400.0 - MENU_WIDTH);
 }

@@ -5,6 +5,73 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-15
+
+### Added
+
+- **Row spacing in the file lists** (RC-120-64, from public PR #47 by jheaton141, public issue
+  #45): the new setting `appearance.row_spacing` (a whole number of points, 0 to 12, default 0;
+  Settings, Appearance, Panels and lists, "Extra row height (pt)") adds that much height to every
+  row of both panels, in the full and the brief view. Paging, the wheel, the scroll bar, the
+  context menu's place and the row's rename editor follow the taller row; the thumbnail tiles,
+  the column header, the tree and the viewer keep their sizes. At 0 the lists draw as before.
+  A display setting: no command, no MCP tool.
+- **Inspector in the preview column** (RC-120-65, from public PR #48 by jheaton141, public issue
+  #46): with the new setting `panels.preview_inspector` (off; Settings, Appearance, Panels and
+  lists) the preview column shows two sections under the preview, General (name, kind, size,
+  location, created, modified, accessed) and Permissions (owner, group, the mode as `rwx` and
+  octal; the attribute flags on Windows), from what the panel already lists and with nothing more
+  read. A click on a heading folds its section, as does `view.fold_preview_inspector` (MCP
+  `view_fold_preview_inspector`, a palette row per section); the folds are kept across restarts in
+  one database value, `dock.preview_inspector`. `view.toggle_preview_inspector` (MCP
+  `view_preview_inspector`, a palette row) shows or hides the inspector for the session. No
+  default keys.
+- **The theme Slate** (RC-120-67, public issue #44): a new built-in theme, light and
+  dark, each with its terminal colours: mid-grey slate lists on a darker window, or white lists on
+  pale grey, with a strong blue cursor and a clear blue selection. The
+  palette is our own. The cursor row's text, a marked name on every fill of a row and the accent on
+  the cursor read at 4.5:1 or more. Fluent stays the default; `theme.list` and `theme.select`
+  (MCP `theme_list`, `theme_select`) know `slate-light` and `slate-dark`.
+
+### Changed
+
+- **Dependencies at their newest versions** (RC-120-68): windows and windows-sys 0.101,
+  sevenz-rust2 0.28, x11rb 0.14, wat, wit-component and wit-parser 0.264, every
+  compatible update, Rust 1.100.1 and the pinned build tools and actions. The release candidates of
+  `ssh-key`, `ssh-cipher` and `ssh-encoding` stay until `russh` takes the final versions, and
+  pulldown-cmark stays at 0.12 with iced, whose Markdown preview draws with it.
+  `scripts/check.sh --full` now warns, without failing, when a direct dependency has a newer major
+  version (`scripts/outdated.sh`).
+
+### Fixed
+
+- **Menus as wide as their content** (RC-120-66): a menu of the menu bar was 280 pixels wide
+  whatever stood in it, so long labels ran into their keys ("Alle Markierungen aufheben" into
+  Ctrl+NumSubtract in German). A menu that shows keys - the menu bar's, the file list's own
+  context menu, the queue's and the connection tree's - now measures its widest label and its
+  widest key in the interface font and is that wide; at the window's right edge it moves left,
+  and only in a window narrower than the menu a label ends in "...", with the whole text in its
+  tooltip. In the drive menu and the tabs' popups a long name is shortened beside the free space,
+  the path or the key instead of running under it, and the menu behind a button bar's `»` moves
+  left at the window's edge instead of being cut there.
+- **A shell started from the command line stays open on Windows** (RC-120-69): `cmd`,
+  `powershell` or any other console program typed into the command line closed at once when
+  rCommander itself had been started by its updater. The updater starts the new version with its
+  standard handles on `NUL`, and the shell inherited them and read the end of its input. The
+  command line now starts its console through Windows' shell, which hands no handles on. Enter
+  still closes the window when the line ends, Shift+Enter keeps it open. Own commands, the button
+  bar, the Start menu and internal associations start their programs the same way, so a button for
+  `powershell` stays open too; a program that needs administrator rights now gets Windows' question
+  instead of an error.
+- **A question during a file operation lies in front of the progress window** (RC-120-70): when a
+  copy asked right at its start, the conflict or error dialog could open behind the progress
+  window, which had the keyboard. Both belonged to the main window only, and the progress window,
+  made anew for each job, came up later. The question now belongs to the progress window, to
+  another modal dialog that is open, or to the main window for a job in the background, and locks
+  it while it is open. The main window leaves the taskbar for it and its taskbar button flashes
+  until someone looks. On Linux and macOS the question keeps the keyboard over the progress
+  window too.
+
 ## [0.41.0] - 2026-12-14
 
 ### Added

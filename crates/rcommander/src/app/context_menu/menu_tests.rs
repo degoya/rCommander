@@ -271,15 +271,25 @@ fn the_menu_opens_under_its_row() {
     let pane = pane(0, &[], 20);
     // Row 2 is the third line: below it is 2 + 3 rows.
     assert_eq!(
-        place(3, &pane, 2, list(600.0, 480.0)),
+        place(3, MENU_WIDTH, &pane, 2, list(600.0, 480.0)),
         Point::new(124.0, 50.0 + 2.0 + 3.0 * ROW_HEIGHT)
     );
+}
+
+/// A taller row moves the menu's point down with it: it opens under the row as drawn.
+#[test]
+fn the_menu_opens_under_a_spaced_row() {
+    let pane = pane(0, &[], 20);
+    let spacing = crate::app::harness::Spacing::of(6.0);
+    let at = place(3, MENU_WIDTH, &pane, 2, list(600.0, 480.0));
+    drop(spacing);
+    assert_eq!(at.y, 50.0 + 2.0 + 3.0 * (ROW_HEIGHT + 6.0));
 }
 
 #[test]
 fn without_room_below_the_menu_opens_above_its_row() {
     let pane = pane(0, &[], 20);
-    let at = place(8, &pane, 4, list(600.0, 6.0 * ROW_HEIGHT));
+    let at = place(8, MENU_WIDTH, &pane, 4, list(600.0, 6.0 * ROW_HEIGHT));
     let height = 8.0 * ROW_HEIGHT + 8.0;
     assert_eq!(at.y, (50.0 + 2.0 + 4.0 * ROW_HEIGHT - height).max(50.0));
 }
@@ -287,9 +297,12 @@ fn without_room_below_the_menu_opens_above_its_row() {
 #[test]
 fn a_narrow_list_keeps_the_menu_inside_and_the_keyboard_point_is_the_row_s_corner() {
     let pane = pane(0, &[], 20);
-    assert_eq!(place(3, &pane, 0, list(MENU_WIDTH + 10.0, 480.0)).x, 110.0);
     assert_eq!(
-        place(0, &pane, 1, list(600.0, 2.0 * ROW_HEIGHT)),
+        place(3, MENU_WIDTH, &pane, 0, list(MENU_WIDTH + 10.0, 480.0)).x,
+        110.0
+    );
+    assert_eq!(
+        place(0, MENU_WIDTH, &pane, 1, list(600.0, 2.0 * ROW_HEIGHT)),
         Point::new(124.0, 50.0 + 2.0 + 2.0 * ROW_HEIGHT),
         "with no entries of its own nothing flips"
     );
@@ -304,7 +317,7 @@ fn in_the_brief_view_the_menu_opens_in_the_row_s_column() {
     pane.set_width(700.0);
     assert_eq!(pane.columns(), 3);
     // Row 2 is the first of the second column.
-    let at = place(3, &pane, 2, list(700.0, 480.0));
+    let at = place(3, MENU_WIDTH, &pane, 2, list(700.0, 480.0));
     assert_eq!(at.x, 100.0 + (24.0 + 700.0 / 3.0));
     assert_eq!(at.y, 50.0 + 2.0 + ROW_HEIGHT);
 }

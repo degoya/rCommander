@@ -113,6 +113,28 @@ fn raw_html_becomes_text_and_code_keeps_its_tags() {
     assert!(!html_as_text("plain *text*").is_some_and(|t| t.contains("&lt;")));
 }
 
+/// RC-120-68: iced draws with its own pulldown-cmark. HTML only that one sees is dropped without
+/// a trace, so ours is the same version: 0.13 took this comment for text, iced's 0.12 for HTML.
+#[test]
+fn html_is_found_by_the_parser_iced_draws_with() {
+    let source = "- [ ] <!-- Note\n";
+    let preview = parse(
+        source.as_bytes(),
+        rc_engine::viewer::detect(source.as_bytes()),
+    )
+    .expect("parses");
+    let mut text = String::new();
+    walk(&preview.items, &mut text, &mut Vec::new());
+    assert!(text.contains("<!-- Note"), "shown as text: {text:?}");
+
+    let lock = include_str!("../../../../../Cargo.lock");
+    assert_eq!(
+        lock.matches("name = \"pulldown-cmark\"").count(),
+        1,
+        "one pulldown-cmark, iced's: move ours together with iced"
+    );
+}
+
 #[test]
 fn a_remote_image_is_its_alt_text_and_nothing_is_fetched() {
     let items = fixture().items;

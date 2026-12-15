@@ -29,7 +29,9 @@
 #                                  # targets of fuzz/ type-checked on their pinned nightly, not
 #                                  # built or run (RC-110-33, RC-120-36; the build and the runs
 #                                  # are scripts/nightly.sh's); a skip, named, on a machine
-#                                  # without that nightly or cargo-fuzz
+#                                  # without that nightly or cargo-fuzz. Also `outdated`
+#                                  # (scripts/outdated.sh, RC-120-68): direct dependencies with
+#                                  # a newer major version, a `warn` line and never a failure
 #   scripts/check.sh --stage <name> # one stage of the modes above by its summary name (clippy,
 #                                  # tests, wasm32-clippy, fmt, actionlint, ...), its output on
 #                                  # the console as well as in its log; the lock only for a
@@ -301,6 +303,8 @@ preflight() {
         read -r -a arguments <<< "$gen_check"
         stage "$gen_name" "$gen_script" "${arguments[@]}"
     done
+    # Asks crates.io, so not under --preflight alone, which needs no network.
+    [[ "$mode" == --preflight ]] || advise outdated scripts/outdated.sh
 }
 
 rust() {
@@ -419,7 +423,7 @@ rc_memory_watch_stop
 echo
 echo "==> summary ($mode${only_stage:+ $only_stage})"
 rc_summary "$started_at"
-if [[ -n "$only_stage" ]] && ! grep -qE "^  (ok|FAIL|skip) +$only_stage( |$)" "$LOGS/summary"; then
+if [[ -n "$only_stage" ]] && ! grep -qE "^  (ok|FAIL|skip|warn) +$only_stage( |$)" "$LOGS/summary"; then
     echo "!! no stage '$only_stage' ran: the names are the summary's of --full (scripts/check.sh --help)"
     echo "REAL EXIT: 2"
     exit 2

@@ -5,9 +5,9 @@ use rmcp::{handler::server::wrapper::Parameters, model::CallToolResult};
 use serde_json::Value;
 
 use super::{
-    ColumnParams, FavoritesFoldParams, FavoritesMoveParams, MaskParams, ModeArg, OpenParams,
-    SectionArg, SelectAction, SelectParams, SetViewParams, ShowHiddenParams, ShowTreeParams,
-    SortKeyArg, SortParams,
+    ColumnParams, FavoritesFoldParams, FavoritesMoveParams, InspectorFoldParams,
+    InspectorSectionArg, MaskParams, ModeArg, OpenParams, SectionArg, SelectAction, SelectParams,
+    SetViewParams, ShowHiddenParams, ShowTreeParams, SortKeyArg, SortParams,
 };
 use crate::test_support::{Fixture, hidden_file};
 use crate::{RcMcpServer, coverage::command_of};
@@ -219,6 +219,11 @@ async fn the_column_tools_announce_their_column_to_the_window() {
         .await
         .expect("answer");
     assert_eq!(announced(), (rc_engine::DockColumn::Preview, None));
+    server
+        .view_preview_inspector(Parameters(ColumnParams { shown: Some(false) }))
+        .await
+        .expect("answer");
+    assert_eq!(announced(), (rc_engine::DockColumn::Inspector, Some(false)));
 }
 
 /// The sections' tools announce the section and what is asked to the window, which keeps the
@@ -284,6 +289,53 @@ fn the_favorites_tools_refuse_a_section_that_is_none_and_arguments_they_do_not_t
     assert!(moved(r#"{"section":"shares","after":"devices"}"#).is_err());
 }
 
+/// The inspector's fold tool announces the section and what is asked, and an omitted section is
+/// every one.
+#[tokio::test]
+async fn the_inspector_tool_announces_its_fold_to_the_window() {
+    let (_root, server, engine) = server().await;
+    let mut events = engine.subscribe();
+    let mut announced = || loop {
+        if let rc_engine::EngineEvent::FoldInspector { section, folded } =
+            events.try_recv().expect("an event")
+        {
+            break (section, folded);
+        }
+    };
+    let answer = server
+        .view_fold_preview_inspector(Parameters(InspectorFoldParams {
+            section: Some(InspectorSectionArg::Permissions),
+            folded: Some(true),
+        }))
+        .await
+        .expect("answer");
+    assert!(
+        body(&answer)["panel"].is_string(),
+        "the active panel's state"
+    );
+    assert_eq!(
+        announced(),
+        (Some(rc_engine::InspectorSection::Permissions), Some(true))
+    );
+    server
+        .view_fold_preview_inspector(Parameters(InspectorFoldParams {
+            section: None,
+            folded: None,
+        }))
+        .await
+        .expect("answer");
+    assert_eq!(announced(), (None, None));
+}
+
+/// A section that does not exist is refused, not read as every section.
+#[test]
+fn the_inspector_tool_refuses_an_unknown_section() {
+    let owner = serde_json::json!({ "section": "owner" });
+    assert!(serde_json::from_value::<InspectorFoldParams>(owner).is_err());
+    let general = serde_json::json!({ "section": "general" });
+    assert!(serde_json::from_value::<InspectorFoldParams>(general).is_ok());
+}
+
 /// A directory only: a file would really be handed to the system here.
 #[tokio::test]
 async fn file_open_enters_a_directory() {
@@ -322,6 +374,8 @@ fn file_open_runs_something_and_the_rest_only_reads() {
         "panel_show_tree",
         "view_favorites_column",
         "view_preview_column",
+        "view_preview_inspector",
+        "view_fold_preview_inspector",
         "view_favorites_fold",
         "view_favorites_move",
     ] {

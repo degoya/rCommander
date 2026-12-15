@@ -3,9 +3,9 @@
 //! (`context_view.rs`, RC-110-15). A click beside a menu closes it. Split from `view.rs`.
 
 use iced::{
-    Alignment, Element, Length,
+    Alignment, Element, Length, Point,
     mouse::Interaction,
-    widget::{Column, Row, Space, column, container, mouse_area, pin, rule, stack},
+    widget::{Column, Row, Space, column, container, mouse_area, rule, stack},
 };
 
 use super::{BbMsg, MenuKind, MenuMsg, OpenMenu, context_view, view, wrap};
@@ -32,16 +32,22 @@ pub fn with_menu<'a>(
     let Some(under) = menu.under else {
         return base;
     };
-    let card = popup::card(menu_rows(app, menu, tokens), MENU_WIDTH, tokens);
-    let x = under.x;
-    let y = under.y + under.height + 2.0;
-    let placed = pin(card).x(x).y(y).width(Length::Fill).height(Length::Fill);
+    // `\u{bb}` stands at the window's right edge: the card moves left to stay inside.
+    let at = Point::new(under.x, under.y + under.height + 2.0);
+    let placed = popup::pinned(at, MENU_WIDTH, move |width| {
+        popup::card(menu_rows(app, menu, width, tokens), width, tokens).into()
+    });
     let layer = popup::layer(placed, wrap(BbMsg::Menu(MenuMsg::Close)));
     stack![base, layer].into()
 }
 
-/// The rows of `menu`: a bar's items with their faces and words.
-fn menu_rows<'a>(app: &'a App, menu: &OpenMenu, tokens: &'static Tokens) -> Element<'a, Message> {
+/// The rows of `menu` in a card `width` wide: a bar's items with their faces and words.
+fn menu_rows<'a>(
+    app: &'a App,
+    menu: &OpenMenu,
+    width: f32,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(1);
     let MenuKind::Items { bar, from } = menu.kind;
     let Some(bar) = app.button_bar.bar(bar) else {
@@ -53,8 +59,7 @@ fn menu_rows<'a>(app: &'a App, menu: &OpenMenu, tokens: &'static Tokens) -> Elem
             continue;
         };
         let words = view::label_of(button, app);
-        let cut =
-            ellipsis::middle_ellipsis(&words, MENU_WIDTH - 60.0, theme::TEXT_SIZE).into_owned();
+        let cut = ellipsis::middle_ellipsis(&words, width - 60.0, theme::TEXT_SIZE).into_owned();
         let line = Row::new()
             .push(
                 container(view::symbol(button, app).unwrap_or_else(|| Space::new().into()))

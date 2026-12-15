@@ -12,6 +12,16 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.42.0
+
+- A new setting adds extra height to the rows of the file lists, for an airier list without a larger font.
+- A new setting adds an inspector under the preview column: name, size, dates, owner and permissions of the file shown, in two sections that fold.
+- A new built-in theme, Slate: grey lists on a dark window or white lists on pale grey, with a strong blue cursor and matching terminal colours.
+- Menus are as wide as their text, so a long entry no longer runs into its shortcut, and a menu at the window's right edge moves left.
+- Long names in the drive menu and in the tab lists end in an ellipsis, with the full name in a tooltip.
+- On Windows, cmd or powershell typed into the command line, or started by an own button or command, stays open, also right after an update.
+- A question during a copy, such as whether to overwrite a file, always opens in front of the progress window and has the keyboard.
+
 ## 0.41.0
 
 - A new setting turns the path bar into breadcrumbs: each folder is a button, and a line below shows the folder's item count and the free space.

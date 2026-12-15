@@ -1,7 +1,8 @@
 //! Starts through Windows' shell (RC-100-86): `ShellExecuteExW`, with the verb `runas` for a
 //! start as administrator (`*` in front of a command line, an own command or a Start menu entry
-//! whose `elevated` is set), and without one for a program that opens minimized or maximized,
-//! which `std::process::Command` cannot ask for. The program is always named by its full path -
+//! whose `elevated` is set), and without one for every other own command and a plain command line:
+//! their console must not get rCommander's own standard handles (RC-120-69), and a program may open
+//! minimized or maximized, which `std::process::Command` cannot ask for. The program is always named by its full path -
 //! the shell searches nothing, so never the panel's folder. Windows' own question (UAC) is the
 //! confirmation: there is no setting to skip it, and "no" there is no error
 //! ([`ShellStarted::Cancelled`], a line in the status bar).
@@ -65,17 +66,30 @@ pub(crate) enum ShellStarted {
 ///
 /// # Errors
 ///
-/// Windows refused the start ([`UserCommandError::RunAsAdminFailed`] with its code).
+/// Windows refused the start ([`failed`]).
 #[cfg(all(windows, not(test)))]
 pub(crate) async fn shell_start(start: ShellStart) -> Result<ShellStarted, UserCommandError> {
     use crate::recover::LogPanic as _;
+    let elevated = start.elevated;
     tokio::task::spawn_blocking(move || windows::shell_execute(&start))
         .await
         .log_panic("engine.shell_start")
         .map_err(|error| UserCommandError::Failed {
             source: std::io::Error::other(error),
         })?
-        .map_err(|code| UserCommandError::RunAsAdminFailed { code })
+        .map_err(|code| failed(elevated, code))
+}
+
+/// The error of a start Windows refused with `code`: as administrator
+/// [`UserCommandError::RunAsAdminFailed`], any other [`UserCommandError::Failed`].
+#[cfg(any(windows, test))]
+fn failed(elevated: bool, code: u32) -> UserCommandError {
+    if elevated {
+        return UserCommandError::RunAsAdminFailed { code };
+    }
+    UserCommandError::Failed {
+        source: std::io::Error::from_raw_os_error(i32::try_from(code).unwrap_or(0)),
+    }
 }
 
 /// Outside Windows there is no shell start: nothing starts.
@@ -180,7 +194,7 @@ pub(crate) fn elevated_cmd_arguments(
 }
 
 /// `cmd.exe` in the system folder (`SystemRoot` only when absolute, RC-080-65).
-fn system_cmd() -> PathBuf {
+pub(crate) fn system_cmd() -> PathBuf {
     rc_vfs::system32_from_env().join("cmd.exe")
 }
 

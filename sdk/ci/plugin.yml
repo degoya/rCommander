@@ -23,7 +23,7 @@ env:
   # The rCommander release whose `plugin package`, `verify` and `conformance` run here: the
   # release this SDK was published with, which accepts the `api_version` its templates declare
   # (`scripts/set-version.sh` writes it). Bump it when you build against a newer contract.
-  RCOMMANDER_VERSION: 0.41.0
+  RCOMMANDER_VERSION: 0.42.0
 
 defaults:
   run:
@@ -50,7 +50,7 @@ jobs:
       # version rCommander's own plugins are made with.
       - uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad # v2.87.26
         with:
-          tool: wasm-tools@1.261.0
+          tool: wasm-tools@1.264.0
 
       - name: Install the rCommander release
         # The executable reads the signing key, so the archive has to be the one the release lists

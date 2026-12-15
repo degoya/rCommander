@@ -72,6 +72,9 @@ pub struct DialogWindows {
     /// The small question's window, once shown, and the window it is owned by and locks
     /// (`question_window.rs`).
     pub question_owner: Option<(window::Id, window::Id)>,
+    /// The window of a job's question, once shown, and the window it is owned by and locks
+    /// (`job_question.rs`).
+    pub job_question_owner: Option<(window::Id, window::Id)>,
     /// The focus handed back to the window on top, not landed yet (RC-080-73).
     handing: HandBack,
 }
@@ -92,6 +95,7 @@ impl DialogWindows {
             asked: None,
             parked: Vec::new(),
             question_owner: None,
+            job_question_owner: None,
             handing: HandBack::default(),
         }
     }
@@ -161,7 +165,8 @@ impl DialogWindows {
     }
 
     /// The dialogs to open a window for and the windows to close, so the open windows are the
-    /// `wanted` dialogs; a window on its way to the screen closes once it is shown.
+    /// `wanted` dialogs; a window on its way to the screen closes once it is shown, and the owner
+    /// of a job's question once that one is.
     pub fn difference(&self, wanted: &[DialogWindow]) -> (Vec<DialogWindow>, Vec<window::Id>) {
         let opening = wanted
             .iter()
@@ -172,6 +177,10 @@ impl DialogWindows {
             .open
             .iter()
             .filter(|open| open.stage == Stage::Shown && !wanted.contains(&open.kind))
+            .filter(|open| {
+                self.job_question_owner
+                    .is_none_or(|(question, owner)| owner != open.id || self.is_shown(question))
+            })
             .map(|open| open.id)
             .collect();
         (opening, closing)
@@ -298,17 +307,41 @@ impl DialogWindows {
         }
     }
 
-    /// The modal dialog's window opened last and on its way to the screen or shown - no
-    /// question's: in front of the other ones, so a question's window is owned by it
-    /// (`question_window.rs`).
+    /// The modal dialog's window in front of the other ones, on its way to the screen or shown,
+    /// so a small question's window is owned by it (`question_window.rs`): a job's question, else
+    /// the one opened last.
     pub fn front_modal(&self) -> Option<window::Id> {
-        self.open
-            .iter()
-            .rev()
-            .find(|open| {
-                open.kind.modal() && !open.kind.is_question() && open.stage != Stage::Opening
-            })
-            .map(|open| open.id)
+        let dialogs: Vec<Up> = self
+            .up()
+            .into_iter()
+            .filter(|up| !up.kind.is_question())
+            .collect();
+        front::top(&dialogs)
+    }
+
+    /// The modal dialog's window a job's question would hide behind (`job_question.rs`): the one
+    /// opened last, on its way to the screen or shown, but `leaving`, which closes now.
+    pub fn under_job_question(&self, leaving: Option<window::Id>) -> Option<window::Id> {
+        let dialogs: Vec<Up> = self
+            .up()
+            .into_iter()
+            .filter(|up| !up.kind.is_question() && !up.kind.asks() && Some(up.id) != leaving)
+            .collect();
+        front::top(&dialogs)
+    }
+
+    /// The window that keeps the keyboard over the others (`front::top`).
+    pub fn top(&self) -> Option<window::Id> {
+        front::top(&self.up())
+    }
+
+    /// Whether window `id` is on the screen: the main window, or a dialog's shown one.
+    pub fn is_shown(&self, id: window::Id) -> bool {
+        Some(id) == self.main
+            || self
+                .open
+                .iter()
+                .any(|open| open.id == id && open.stage == Stage::Shown)
     }
 
     /// Whether a modal dialog's window is open: the main window stays locked while one is. One

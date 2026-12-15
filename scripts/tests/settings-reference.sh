@@ -36,7 +36,7 @@ source "$ROOT/scripts/tests/lib/expect.sh"
 mkdir -p "$TREE/crates/rcommander/locales" "$TREE/$DIALOG" "$WIKI"
 for crate in rc-engine rc-ops rc-vault rc-plugin-host; do
     mkdir -p "$TREE/crates/$crate"
-    cp -r "$ROOT/crates/$crate/src" "$TREE/crates/$crate/"
+    cp -R "$ROOT/crates/$crate/src" "$TREE/crates/$crate/"
 done
 cp "$ROOT/crates/rcommander/locales/en.json" "$CATALOGUE"
 cp "$ROOT/$DIALOG.rs" "$TREE/$DIALOG.rs"

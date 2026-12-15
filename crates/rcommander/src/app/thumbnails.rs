@@ -294,7 +294,7 @@ impl App {
             let room = size.width - super::file_list::GRID_CHROME;
             (size.height / cell.height, (room / cell.width).max(1.0))
         } else {
-            (size.height / theme::fonts::list().row_height(), 1.0)
+            (size.height / theme::fonts::list_row_height(), 1.0)
         };
         let (rows, tiles) = (rows.floor() as usize, tiles.floor() as usize);
         pane.set_width(size.width);
@@ -308,7 +308,7 @@ impl App {
     /// the tiles larger (away from the person) or smaller, as Total Commander does.
     pub(super) fn wheel(&mut self, panel: PanelId, delta: ScrollDelta) -> Vec<Effect> {
         if !self.pane(panel).thumbnails() {
-            let rows = theme::wheel::rows(delta, theme::fonts::list().row_height());
+            let rows = theme::wheel::rows(delta, theme::fonts::list_row_height());
             self.pane_mut(panel).scroll(rows);
             return Vec::new();
         }

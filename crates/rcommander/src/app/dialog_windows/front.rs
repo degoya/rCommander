@@ -33,13 +33,15 @@ pub struct Up {
     pub id: window::Id,
 }
 
-/// The window on top of the others that keeps the keyboard: the question's - one at a time -,
-/// else the modal dialog's opened last; `None` while neither is up.
+/// The window on top of the others that keeps the keyboard: the small question's - one at a time
+/// -, else a job's question, whichever opened first (RC-120-70: its progress window often comes
+/// later), else the modal dialog's opened last; `None` while none is up.
 #[must_use]
 pub fn top(up: &[Up]) -> Option<window::Id> {
     up.iter()
         .rev()
         .find(|window| window.kind.is_question())
+        .or_else(|| up.iter().rev().find(|window| window.kind.asks()))
         .or_else(|| up.iter().rev().find(|window| window.kind.modal()))
         .map(|window| window.id)
 }

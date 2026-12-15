@@ -8702,7 +8702,65 @@
       "type": "object"
     }
   },
+  "view_fold_preview_inspector": {
+    "class": "read",
+    "input_schema": {
+      "$defs": {
+        "InspectorSectionArg": {
+          "oneOf": [
+            {
+              "const": "general",
+              "type": "string"
+            },
+            {
+              "const": "permissions",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "folded": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "section": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InspectorSectionArg"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
   "view_preview_column": {
+    "class": "read",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "shown": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "view_preview_inspector": {
     "class": "read",
     "input_schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",

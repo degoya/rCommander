@@ -228,6 +228,9 @@ the window's columns beside the panels for the session - the drive menu's entrie
 that follows the active panel; they change what the person sees, not what a tool reads.
 `view_favorites_fold` and `view_favorites_move` fold a section of the favorites column and put it in
 another place, where the setting panels.favorites_sections groups the column.
+`view_preview_inspector` shows or hides the inspector under that preview for the session
+(setting panels.preview_inspector at the next start) and `view_fold_preview_inspector` folds a
+section of it, kept for the next start.
 
 `multi_rename_preview` shows what a multi-rename (masks, case, search and replace, counter) would
 do, `multi_rename_apply` carries it out as a job - never with a conflict, never overwriting - and

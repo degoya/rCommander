@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use iced::{Task, window};
 
-use super::{DialogWindow, DialogWindowMsg, questions::Question};
+use super::{DialogWindow, DialogWindowMsg, job_question::attention, questions::Question};
 use crate::{
     app::{App, Message, window_state::Geometry},
     platform,
@@ -43,28 +43,32 @@ impl App {
         self.close_question_window(id)
     }
 
-    /// Shows the window `id` of `question`, made invisible and ready (`App::on_dialog_window`),
-    /// owned by and locking [`App::question_owner`]: the main window out of the taskbar first -
+    /// Shows the window `id` of a question - a small one or a job's, `kind` -, made invisible and
+    /// ready (`App::on_dialog_window`), owned by and locking [`App::question_owner`] or
+    /// [`App::own_job_question`]: these and the main window out of the taskbar first -
     /// an owned window shows only with its owner -, then the question in front with the keyboard
     /// on its first control and its taskbar button flashing until the person looks.
     pub(super) fn show_question_window(
         &mut self,
         id: window::Id,
-        question: Question,
+        kind: DialogWindow,
         since: Instant,
         reused: bool,
     ) -> Task<Message> {
-        let owner = self.question_owner(question);
-        self.dialog_windows.question_owner = owner.map(|owner| (id, owner));
-        let main = self.dialog_windows.main();
-        let restored = main.map_or_else(Task::none, |main| window::minimize(main, false));
-        let focus = self.opening_focus(DialogWindow::Question(question));
-        let attention = window::request_user_attention(id, Some(window::UserAttention::Critical));
+        let owner = if let DialogWindow::Question(question) = kind {
+            let owner = self.question_owner(question);
+            self.dialog_windows.question_owner = owner.map(|owner| (id, owner));
+            owner
+        } else {
+            self.own_job_question(id)
+        };
+        let restored = self.restored(owner);
+        let focus = self.opening_focus(kind);
         let shown = DialogWindowMsg::Shown { id, since, reused };
         restored
             .chain(platform::dialog_window::show(id, owner, true))
             .chain(focus)
-            .chain(attention)
+            .chain(attention(id))
             .chain(Task::done(Message::DialogWindow(shown)))
     }
 

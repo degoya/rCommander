@@ -9,7 +9,7 @@ use rc_engine::Keymap;
 use rc_engine::settings::{
     ALTERNATE_ROWS_KEY, DOS_TIGHT_LINES_KEY, INACTIVE_CURSOR_OUTLINE_KEY, KEYMAP_KEY,
     LIST_FONT_KEY, LIST_FONT_SIZE_KEY, MACOS_CMD_AS_CTRL_KEY, MARK_HIDDEN_KEY, MENU_BAR_KEY,
-    MENU_BAR_STYLE_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, TERMINAL_FONT_KEY,
+    MENU_BAR_STYLE_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, ROW_SPACING_KEY, TERMINAL_FONT_KEY,
     TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY, VIEWER_FONT_SIZE_KEY, stored_bool,
 };
 
@@ -171,14 +171,15 @@ impl App {
 }
 
 /// The settings that choose a font or its size (RC-010-17), how the lists shorten a name, and
-/// whether DOS text's lines are as tall as the viewer font's block.
-const FONT_KEYS: [&str; 10] = [
+/// whether DOS text's lines are as tall as the viewer font's block; the list row spacing too.
+const FONT_KEYS: [&str; 11] = [
     DOS_TIGHT_LINES_KEY,
     LIST_FONT_KEY,
     LIST_FONT_SIZE_KEY,
     MARK_HIDDEN_KEY,
     NAME_CUT_KEY,
     NAME_TIP_DELAY_KEY,
+    ROW_SPACING_KEY,
     TERMINAL_FONT_KEY,
     TERMINAL_FONT_SIZE_KEY,
     VIEWER_FONT_KEY,

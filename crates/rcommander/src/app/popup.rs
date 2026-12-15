@@ -11,7 +11,10 @@
 //! the one entry starting with it or moves to the next of several ([`Menu::letter`],
 //! `menu_letter`). A key the block does not know is [`Key::Pass`]: the menu decides - most
 //! swallow it, as a Win32 menu does. [`card`] and [`layer`] are the card the entries stand on
-//! and the layer under it that closes the menu at a click, left or right, beside it.
+//! and the layer under it that closes the menu at a click, left or right, beside it. A menu that
+//! shows keys is as wide as its content (`popup/columns.rs`, RC-120-66): [`Columns`], [`pinned`].
+
+pub mod columns;
 
 use iced::{
     Alignment, Element, Length,
@@ -19,6 +22,7 @@ use iced::{
 };
 use rc_engine::Chord;
 
+pub use self::columns::{Columns, caption_width, pinned};
 use crate::{
     app::{
         Message,
@@ -27,7 +31,7 @@ use crate::{
     theme::{self, Tokens},
 };
 
-/// The width of the file list's own menu, and of the menus drawn like it.
+/// The width of the menus without keys: a bar's and a theme's. They shorten their own labels.
 pub const WIDTH: f32 = 280.0;
 /// The space between a card's border and its entries.
 pub const PADDING: f32 = 4.0;

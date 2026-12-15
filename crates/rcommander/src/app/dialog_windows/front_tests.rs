@@ -84,6 +84,27 @@ fn the_newest_modal_dialog_is_on_top() {
     assert_eq!(top(&[lister]), None, "a modeless window is never on top");
 }
 
+/// RC-120-70: the progress window is made anew, the question's is taken back at once, so the
+/// question is often up first; it stays the one on top.
+#[test]
+fn a_jobs_question_is_on_top_whichever_window_opened_first() {
+    let main = Some(window::Id::unique());
+    let progress = up(DialogWindow::Progress);
+    for kind in [DialogWindow::Conflict, DialogWindow::JobError] {
+        let question = up(kind);
+        let windows = [question, progress];
+        assert_eq!(top(&windows), Some(question.id), "{kind:?}");
+        assert_eq!(under(&windows, None, main, question.id), None);
+        assert_eq!(
+            under(&windows, None, main, progress.id),
+            Some(question.id),
+            "a focus on the progress window goes to the question"
+        );
+        let small = up(DialogWindow::Question(Question::Mcp));
+        assert_eq!(top(&[small, question, progress]), Some(small.id));
+    }
+}
+
 #[test]
 fn a_focus_on_the_main_window_under_a_modal_dialog_goes_back_to_it() {
     let main = window::Id::unique();

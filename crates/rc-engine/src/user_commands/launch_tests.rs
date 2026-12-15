@@ -152,3 +152,29 @@ fn a_name_resolved_to_a_batch_file_is_checked_as_one() {
         resolve_checked("absent", Some(&search), &extensions, &plain).expect_err("not on the path");
     assert_eq!(missing.code(), "user_command_not_found");
 }
+
+/// RC-120-69: on Windows every own command and button starts through the shell, by the path found
+/// and with its parameters, folder and window as given.
+#[test]
+fn a_start_through_the_shell_keeps_the_launch() {
+    let found = PathBuf::from("bin").join("powershell.exe");
+    for (show, elevated) in [
+        (Show::Normal, false),
+        (Show::Minimized, false),
+        (Show::Normal, true),
+    ] {
+        let launch = Launch {
+            program: "powershell".into(),
+            args: values(&["-NoLogo", "\"a b.txt\""]),
+            folder: Some(PathBuf::from("work")),
+            show,
+            elevated,
+            values: Vec::new(),
+        };
+        let start = through_shell(launch, found.clone());
+        assert_eq!(start.program, found);
+        assert_eq!(start.params, "-NoLogo \"a b.txt\"");
+        assert_eq!(start.folder, Some(PathBuf::from("work")));
+        assert_eq!((start.show, start.elevated), (show, elevated));
+    }
+}

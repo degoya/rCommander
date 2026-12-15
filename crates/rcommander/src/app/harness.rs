@@ -6,6 +6,7 @@
 
 use std::{collections::VecDeque, fs, path::Path};
 
+use iced::advanced::{layout, renderer::Headless, widget::Tree};
 use rc_db::Db;
 use rc_engine::{Chord, Engine, EngineEvent, Entry, EntryKind, Keymap, PanelId, VfsPath};
 use tempfile::TempDir;
@@ -18,6 +19,51 @@ use super::{
     run_job,
     viewer::document::{Answer, DocumentSource, Token, TreeNode},
 };
+
+/// Puts the file lists' row spacing in force and takes it out again when dropped.
+pub struct Spacing;
+
+impl Spacing {
+    pub fn of(points: f32) -> Self {
+        Self::with_list_size(points, crate::theme::fonts::Fonts::DEFAULT.list.size)
+    }
+
+    /// The spacing with the list font at `size` points.
+    pub fn with_list_size(points: f32, size: f32) -> Self {
+        use crate::theme::fonts::{AreaFont, Fonts};
+        crate::theme::fonts::set_fonts(Fonts {
+            row_spacing: points,
+            list: AreaFont {
+                size,
+                ..Fonts::DEFAULT.list
+            },
+            ..Fonts::DEFAULT
+        });
+        Self
+    }
+}
+
+impl Drop for Spacing {
+    fn drop(&mut self) {
+        crate::theme::fonts::set_fonts(crate::theme::fonts::Fonts::DEFAULT);
+    }
+}
+
+/// `element` laid out in `size` by the software renderer, as the window lays it out.
+pub async fn laid_out(mut element: iced::Element<'_, Message>, size: iced::Size) -> layout::Node {
+    let renderer = <iced::Renderer as Headless>::new(
+        iced::Font::DEFAULT,
+        iced::Pixels(13.0),
+        Some("tiny-skia"),
+    )
+    .await
+    .expect("the software renderer");
+    let mut tree = Tree::new(element.as_widget());
+    let limits = layout::Limits::new(iced::Size::ZERO, size);
+    element
+        .as_widget_mut()
+        .layout(&mut tree, &renderer, &limits)
+}
 
 /// A key as the keymap writes it (`Ctrl+Shift+Tab`): the tests' one way to make a chord
 /// (RC-120-31).

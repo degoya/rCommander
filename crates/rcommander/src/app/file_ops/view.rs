@@ -81,11 +81,12 @@ impl App {
         parts.into()
     }
 
-    /// Shift+F6's editor in place of row `row` of `side`, while it renames that entry.
+    /// Shift+F6's editor, `height` high, in place of row `row` of `side` while it renames that entry.
     pub(crate) fn rename_editor(
         &self,
         side: PanelId,
         row: usize,
+        height: f32,
         tokens: &'static Tokens,
     ) -> Option<Element<'_, Message>> {
         let rename = self.file_ops.rename.as_ref()?;
@@ -106,7 +107,7 @@ impl App {
             .padding([1, 4]);
         Some(
             container(field)
-                .height(theme::ROW_HEIGHT)
+                .height(height)
                 .width(Length::Fill)
                 .align_y(Alignment::Center)
                 .padding([0, 6])

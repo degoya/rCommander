@@ -22,13 +22,23 @@ use crate::{
     CompareError, Engine, EngineError, EngineEvent, Outcome,
     compare::{
         self, ApplyBlocksRequest, ByContentRequest, CompareSide, EditSession, FileStamp, Origin,
-        ReadOnly, Side, edit, external, save,
+        ReadOnly, Side, edit, external,
+        preset::{self, Preset},
+        save,
     },
     dispatch::call_token,
     read_guard,
-    settings::{COMPARE_ARGS_KEY, COMPARE_TOOL_KEY, stored_setting},
+    settings::{COMPARE_ARGS_KEY, COMPARE_PRESET_KEY, COMPARE_TOOL_KEY, stored_setting},
     shown_path,
 };
+
+/// The external compare tool the settings choose.
+enum CompareTool {
+    /// `compare.external_tool` with `compare.external_args`.
+    Custom { tool: String, args: String },
+    /// A tool of `compare.external_preset`.
+    Preset(Preset),
+}
 
 impl Engine {
     /// `compare.by_content`: the two files given, else picked as `compare.files` picks them,
@@ -42,8 +52,8 @@ impl Engine {
             _ => self.files_to_compare(None, None)?,
         };
         match self.compare_tool().await {
-            Some((tool, args)) => {
-                let copies = self.start_compare_tool(&tool, &args, &left, &right).await?;
+            Some(tool) => {
+                let copies = self.start_compare_tool(&tool, &left, &right).await?;
                 self.publish(EngineEvent::CompareToolStarted { copies });
             }
             None => self.publish(EngineEvent::CompareFiles { left, right }),
@@ -51,8 +61,9 @@ impl Engine {
         Ok(Outcome::Panel(self.snapshot(None)))
     }
 
-    /// The external compare tool and its arguments; `None` when none is set.
-    async fn compare_tool(&self) -> Option<(String, String)> {
+    /// The external compare tool the settings choose; `None` when none is set. A preset wins over
+    /// the program of `compare.external_tool`; nothing is looked up on disk here.
+    async fn compare_tool(&self) -> Option<CompareTool> {
         let db = self.db().ok()?;
         let text = |value: Option<serde_json::Value>| {
             value
@@ -61,21 +72,32 @@ impl Engine {
                 .map(str::to_owned)
                 .unwrap_or_default()
         };
+        if let Some(chosen) =
+            Preset::from_setting(&text(stored_setting(db, COMPARE_PRESET_KEY).await))
+        {
+            return Some(CompareTool::Preset(chosen));
+        }
         let tool = text(stored_setting(db, COMPARE_TOOL_KEY).await);
         if tool.trim().is_empty() {
             return None;
         }
-        Some((tool, text(stored_setting(db, COMPARE_ARGS_KEY).await)))
+        Some(CompareTool::Custom {
+            tool,
+            args: text(stored_setting(db, COMPARE_ARGS_KEY).await),
+        })
     }
 
     /// Starts `tool` on the two files, without waiting; answers whether either went as a copy.
     async fn start_compare_tool(
         &self,
-        tool: &str,
-        args: &str,
+        tool: &CompareTool,
         left: &VfsPath,
         right: &VfsPath,
     ) -> Result<bool, EngineError> {
+        let (tool, args) = match tool {
+            CompareTool::Custom { tool, args } => (tool.as_str(), args.as_str()),
+            CompareTool::Preset(chosen) => return self.start_preset(*chosen, left, right).await,
+        };
         let program = PathBuf::from(tool);
         let name = program.file_name().map_or_else(
             || tool.to_owned(),
@@ -85,6 +107,28 @@ impl Engine {
         let right_file = self.local_file(right).await?;
         let arguments = external::arguments(args, &left_file, &right_file)
             .map_err(|_| EngineError::OpenFailed { name: name.clone() })?;
+        start(&program, &arguments).map_err(|_| EngineError::OpenFailed { name })?;
+        Ok(left.backend != BackendId::Local || right.backend != BackendId::Local)
+    }
+
+    /// Starts the tool of a preset on the two files; looks for it only now, before any file is
+    /// fetched, and answers `compare_tool_not_found` instead of falling back to another program.
+    async fn start_preset(
+        &self,
+        chosen: Preset,
+        left: &VfsPath,
+        right: &VfsPath,
+    ) -> Result<bool, EngineError> {
+        let program =
+            preset::locate(chosen, preset::home_dir().as_deref(), installed).map_err(|_| {
+                EngineError::Compare(CompareError::CompareToolNotFound {
+                    tool: chosen.name(),
+                })
+            })?;
+        let name = chosen.name().to_owned();
+        let left_file = self.local_file(left).await?;
+        let right_file = self.local_file(right).await?;
+        let arguments = preset::arguments(&left_file, &right_file);
         start(&program, &arguments).map_err(|_| EngineError::OpenFailed { name })?;
         Ok(left.backend != BackendId::Local || right.backend != BackendId::Local)
     }
@@ -241,6 +285,19 @@ fn read_only_reason(reason: ReadOnly) -> &'static str {
     }
 }
 
+/// A program file is there and can run.
+#[cfg(not(test))]
+fn installed(path: &Path) -> bool {
+    preset::is_runnable(path)
+}
+
+/// The tests have no tool installed but the ones they name.
+#[cfg(test)]
+fn installed(path: &Path) -> bool {
+    tests::PROBES.with(|probes| probes.set(probes.get() + 1));
+    tests::INSTALLED.with(|installed| installed.borrow().iter().any(|program| program == path))
+}
+
 /// Starts `program` with `arguments`, each one argument, without waiting and without a console
 /// window; tokio reaps it when it ends.
 #[cfg(not(test))]
@@ -260,10 +317,11 @@ fn start(program: &Path, arguments: &[OsString]) -> std::io::Result<()> {
 /// The tests start nothing: the program and its arguments are recorded.
 #[cfg(test)]
 fn start(program: &Path, arguments: &[OsString]) -> std::io::Result<()> {
-    use crate::recover::LockOrRecover as _;
-    tests::STARTED
-        .lock_or_recover("compare_edit.started")
-        .push((program.to_path_buf(), arguments.to_vec()));
+    tests::STARTED.with(|started| {
+        started
+            .borrow_mut()
+            .push((program.to_path_buf(), arguments.to_vec()));
+    });
     Ok(())
 }
 

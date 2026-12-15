@@ -16,6 +16,13 @@ pub enum CompareError {
     /// A compared file is not edited: binary, too large, or not written back as it was read.
     #[error("{name} cannot be changed here: {reason}")]
     CompareNotEditable { name: String, reason: &'static str },
+    /// The preset tool of `compare.external_preset` is not installed; nothing was started and
+    /// the diff window is not used in its place.
+    #[error(
+        "{tool} was not found: install it, or choose another tool in the setting \
+         compare.external_preset"
+    )]
+    CompareToolNotFound { tool: &'static str },
     /// `compare.apply_blocks` names a block the comparison does not have.
     #[error("the comparison has no block {block}")]
     CompareBlockNotFound { block: usize },

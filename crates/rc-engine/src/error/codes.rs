@@ -105,6 +105,7 @@ codes! {
         EngineError::Compare(CompareError::CompareNeedsFiles) => "compare_needs_files",
         EngineError::Compare(CompareError::CompareChanged { .. }) => "compare_changed",
         EngineError::Compare(CompareError::CompareNotEditable { .. }) => "compare_not_editable",
+        EngineError::Compare(CompareError::CompareToolNotFound { .. }) => "compare_tool_not_found",
         EngineError::Compare(CompareError::CompareBlockNotFound { .. }) =>
             "compare_block_not_found",
         EngineError::Compare(CompareError::SyncDeletesUnconfirmed { .. }) =>

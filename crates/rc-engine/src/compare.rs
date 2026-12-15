@@ -10,10 +10,13 @@
 //! The edit mode (RC-100-94) changes two text files line by line ([`edit`]), reads and writes
 //! them back ([`save`]); the external compare tool's arguments are [`external`]. A compare plugin
 //! compares two files by structure beside the line diff ([`structure`], RC-100-41).
+//!
+//! The external tool's presets are [`preset`].
 
 pub mod binary;
 pub mod edit;
 pub mod external;
+pub mod preset;
 pub mod save;
 pub mod structure;
 pub mod text;

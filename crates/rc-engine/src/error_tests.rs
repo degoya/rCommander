@@ -131,6 +131,9 @@ fn one_of_each_own() -> Vec<EngineError> {
             name: "a.txt".to_owned(),
             reason: "too_large",
         }),
+        EngineError::Compare(CompareError::CompareToolNotFound {
+            tool: "Kaleidoscope",
+        }),
         EngineError::Compare(CompareError::CompareBlockNotFound { block: 3 }),
         EngineError::Compare(CompareError::SyncDeletesUnconfirmed { count: 1 }),
         EngineError::Compare(CompareError::SyncActionInvalid {
@@ -314,6 +317,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::Compare(CompareError::CompareNeedsFiles)
             | EngineError::Compare(CompareError::CompareChanged { .. })
             | EngineError::Compare(CompareError::CompareNotEditable { .. })
+            | EngineError::Compare(CompareError::CompareToolNotFound { .. })
             | EngineError::Compare(CompareError::CompareBlockNotFound { .. })
             | EngineError::Compare(CompareError::SyncDeletesUnconfirmed { .. })
             | EngineError::Compare(CompareError::SyncActionInvalid { .. })

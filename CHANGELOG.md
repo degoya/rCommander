@@ -5,6 +5,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **External compare tool presets** (compare two text or image files in Xcode FileMerge,
+  Kaleidoscope, Beyond Compare or Araxis Merge): the new protected setting `compare.external_preset`
+  (Settings, Programs, Compare tool: `custom`, `file_merge`, `kaleidoscope`, `beyond_compare` or
+  `araxis_merge`) lets Compare by content (Ctrl+Shift+F3), the Compare button of the overwrite
+  question and a row of Synchronize directories start that tool's command line program (`opendiff`,
+  `ksdiff`, `bcomp`, `compare`) with the two files. `custom`, the default, is as before the program
+  `compare.external_tool` with its arguments. The tool is looked for only when a compare starts, at
+  fixed places (`/usr/bin`, `/usr/local/bin`, `/opt/homebrew/bin` and the app bundles in
+  `/Applications` and `~/Applications`), never through `PATH`, and only a regular file with an
+  execute bit counts; a tool elsewhere is `custom`. The presets cover the macOS and Linux locations
+  only (on Windows use `custom`). One that is not installed is the error `compare_tool_not_found`
+  (the engine's message names the tool and the setting, the window's text the setting), never the
+  diff window or another program. The files go as separate arguments and a name that starts with a
+  dash or an at sign as `./name`; files on a server or in an archive go as read-only copies, as with
+  the program setting. Only the settings window changes the preset: `settings_set` refuses it to an
+  agent as it does `compare.external_tool`, and `settings_get` may read it.
+
 ## [0.42.0] - 2026-12-15
 
 ### Added

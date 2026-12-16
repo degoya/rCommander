@@ -66,6 +66,11 @@ are needed:
 - **macOS, Apple Silicon and Intel**: unzip it and move `rCommander.app` to *Applications*. The
   app is not notarised, so open it the first time with a right-click and *Open*.
 
+From a terminal, `rcommander <folder or file>` shows that folder in the active panel, or the file's
+folder with the file selected when it is listed; `rcommander <left> <right>` shows the first path in
+the left panel and the second in the right one (write `./mcp` or `-- mcp` for a path named like a
+subcommand or `help`).
+
 Every release lists its files with their SHA-256 in `SHA256SUMS`, carries a CycloneDX software
 bill of materials (SBOM) for rCommander and for its bundled plugins, and a `.deb` and an `.rpm`
 package for each Linux architecture. An unpacked package updates itself: by default a new

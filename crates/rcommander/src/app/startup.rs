@@ -36,6 +36,7 @@ use crate::{
 
 mod exit;
 mod folder;
+pub mod opened;
 
 pub(super) use exit::{QUIT_LIMIT, leave, within};
 
@@ -66,7 +67,8 @@ struct Setup {
 /// # Errors
 ///
 /// No runtime starts, no start directory can be listed, or the window cannot open.
-pub fn run() -> Result<(), Box<dyn Error>> {
+pub fn run(args: Vec<std::ffi::OsString>) -> Result<(), Box<dyn Error>> {
+    opened::remember(args);
     let runtime = tokio::runtime::Runtime::new()?;
     // The copies of files opened from archives by runs that have ended (RC-030-02).
     runtime.spawn_blocking(rc_engine::unpacked::remove_stale);
@@ -413,8 +415,14 @@ impl App {
             .map(|id| app.apply_workspace_now(id))
             .unwrap_or_default()
             .into_iter()
-            .map(|effect| app.perform(effect));
-        let start = Task::batch(start.collect::<Vec<_>>());
+            .map(|effect| app.perform(effect))
+            .collect::<Vec<_>>();
+        let start = Task::batch(start);
+        // A folder or file the program was started with, shown once the workspace is applied.
+        let start = match opened::start_task(app.engine.clone()) {
+            Some(argument) => start.chain(argument),
+            None => start,
+        };
         // Once the main window is open: the taskbar button's relaunch, so a middle click starts
         // one more rCommander (RC-100-67), and whether the menu bar shows - the bar is attached
         // to the window then (RC-080-18).

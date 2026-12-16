@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Open folders from the command line**: `rcommander <path>` starts the window with that folder
+  in the active panel, or with the file's folder and the cursor on the file when it is listed
+  (hidden files only when shown; selecting is best effort), whatever the panel showed before.
+  `rcommander <left> <right>` shows the first path in the left panel and the second in the right
+  one. A `file://` address works, an empty argument is skipped, a path that does not exist is
+  logged and left alone, and a path named like a subcommand or `help` is written `./mcp` or after
+  `--`. Nothing changes without a path, and no system setting is read or written.
+
 ## [0.42.0] - 2026-12-15
 
 ### Added

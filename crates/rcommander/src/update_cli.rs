@@ -50,7 +50,9 @@ pub fn recover_before_window() -> bool {
         Ok(Recovery::Restart(program)) => {
             // console-window: allow (rcommander is a GUI program and opens no console of its own)
             let started = std::process::Command::new(&program)
-                .args(std::env::args_os().skip(1))
+                .args(rc_update::install::process::switches(
+                    std::env::args_os().skip(1),
+                ))
                 .spawn();
             match started {
                 Ok(_) => true,

@@ -141,6 +141,9 @@ rc-remote = { path = "../rc-remote" }
 # An MCP client for the test that an agent's navigate moves the panel on screen.
 rmcp.workspace = true
 tempfile.workspace = true
+# The icon fonts given to the software renderer for the settings' pictures (layout_tests.rs);
+# already in the tree.
+iced_graphics.workspace = true
 # Reads the bundled icon font in its tests (theme/icon_tests.rs); already in the tree through
 # iced's font stack.
 ttf-parser = "0.25"

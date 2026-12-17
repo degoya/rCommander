@@ -68,7 +68,7 @@ async fn a_server_panel_opens_its_terminal_without_the_shell_picker() {
     let root = root();
     let mut harness = Harness::headless(root.path()).await;
     harness.app.pane_mut(PanelId::Left).state.path = VfsPath {
-        backend: rc_vfs::BackendId::Sftp { connection_id: 4 },
+        backend: rc_vfs::BackendId::sftp(4),
         path: "/home/me".into(),
     };
     harness

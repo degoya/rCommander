@@ -20,7 +20,7 @@ use rc_vfs::{BackendId, VfsError};
 
 use super::{ssh_login::LoginRunCell, terminal::Remote};
 use crate::{
-    ConnectionId, ConnectionKind, Engine, EngineError, LoginScriptId, Outcome, PanelId,
+    Connection, ConnectionId, ConnectionKind, Engine, EngineError, LoginScriptId, Outcome, PanelId,
     SessionChannel, SessionError,
 };
 
@@ -51,16 +51,27 @@ impl Engine {
                 id: connection,
             }));
         }
+        let opened = self.open_shell_on(panel, &record, cwd, size).await;
+        self.forget_typed_password(connection, &opened);
+        opened
+    }
+
+    /// The shell of [`Engine::open_ssh_terminal`], the request checked.
+    async fn open_shell_on(
+        &self,
+        panel: PanelId,
+        record: &Connection,
+        cwd: Option<String>,
+        size: TermSize,
+    ) -> Result<Outcome, EngineError> {
+        let connection = record.id;
         let cwd = cwd
-            .or(record.start_directory)
+            .or_else(|| record.start_directory.clone())
             .filter(|folder| !folder.trim().is_empty());
         // Refused before anything reaches the server.
         let then = cwd.as_deref().map(cd_command).transpose()?;
         let login = match record.login_script_id {
-            Some(script) => Some(
-                self.prepare_login(LoginScriptId(script), connection)
-                    .await?,
-            ),
+            Some(script) => Some(self.prepare_login(LoginScriptId(script), record).await?),
             None => None,
         };
         let SessionChannel { mut channel, lease } = self.ssh_channel(connection).await?;
@@ -83,13 +94,15 @@ impl Engine {
             TermId::next(),
             spawned,
             SessionOptions {
-                title: record.name,
+                title: record.name.clone(),
                 shell: SSH_SHELL.to_owned(),
                 cwd: PathBuf::from(cwd.as_deref().unwrap_or("~")),
                 size,
                 scrollback: DEFAULT_SCROLLBACK,
             },
         ));
+        session.runs_on_server();
+        let name = record.name.clone();
         let cell = LoginRunCell::default();
         match (login, tapped) {
             (Some(login), Some(tapped)) => {
@@ -104,8 +117,13 @@ impl Engine {
         }
         let remote = Remote {
             connection,
+            name,
             login: cell,
         };
+        if let Err(error) = self.tab_beside_shell(panel, connection).await {
+            session.shutdown();
+            return Err(error);
+        }
         Ok(self.adopt(session, panel, None, Some(remote)))
     }
 }
@@ -113,7 +131,7 @@ impl Engine {
 /// The SSH connection whose server a panel on `backend` lists: an SFTP panel's.
 pub(crate) fn ssh_connection_of(backend: &BackendId) -> Option<ConnectionId> {
     match backend {
-        BackendId::Sftp { connection_id } => Some(ConnectionId(*connection_id)),
+        BackendId::Sftp { connection_id, .. } => Some(ConnectionId(*connection_id)),
         _ => None,
     }
 }
@@ -205,3 +223,15 @@ mod fault_tests;
 #[cfg(test)]
 #[path = "ssh_terminal_prompt_tests.rs"]
 mod prompt_tests;
+
+#[cfg(test)]
+#[path = "ssh_terminal_server_tests.rs"]
+mod server_tests;
+
+#[cfg(test)]
+#[path = "ssh_terminal_beside_tests.rs"]
+mod beside_tests;
+
+#[cfg(test)]
+#[path = "ssh_terminal_password_tests.rs"]
+mod password_tests;

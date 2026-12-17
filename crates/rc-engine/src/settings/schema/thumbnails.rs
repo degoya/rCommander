@@ -1,4 +1,4 @@
-//! The thumbnails view (RC-100-89), on the Appearance page's Thumbnails tab, as Total Commander's
+//! The thumbnails view (RC-100-89), on the File lists page's Thumbnails tab, as Total Commander's
 //! Configuration > Thumbnails: the tile size (`ThumbWidthNoCache`, 96 px), the cache on disk
 //! (`ThumbsLocation`, empty for none) and its size, whether files on servers, devices and in
 //! archives get one, and Explorer's thumbnails for the files rCommander does not decode itself
@@ -27,7 +27,7 @@ pub const DEFAULT_THUMBNAIL_SIZE: i64 = 96;
 /// 96 pixels, as Total Commander.
 pub(super) const SIZE: SettingSpec = SettingSpec {
     key: THUMBNAIL_SIZE_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Int {
         min: MIN_THUMBNAIL_SIZE,
         max: MAX_THUMBNAIL_SIZE,
@@ -42,7 +42,7 @@ pub(super) const SIZE: SettingSpec = SettingSpec {
 /// On by default, as Total Commander keeps its thumbnail database.
 pub(super) const DISK_CACHE: SettingSpec = SettingSpec {
     key: THUMBNAIL_DISK_CACHE_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: true },
     label: "setting.thumbnails.disk_cache",
     help: "setting.thumbnails.disk_cache.help",
@@ -53,7 +53,7 @@ pub(super) const DISK_CACHE: SettingSpec = SettingSpec {
 /// 256 MiB; trimmed by age at the start.
 pub(super) const CACHE_MB: SettingSpec = SettingSpec {
     key: THUMBNAIL_CACHE_MB_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Int {
         min: 16,
         max: 4096,
@@ -68,7 +68,7 @@ pub(super) const CACHE_MB: SettingSpec = SettingSpec {
 /// Off by default: a thumbnail reads the whole file, which costs a transfer on a server.
 pub(super) const REMOTE: SettingSpec = SettingSpec {
     key: THUMBNAIL_REMOTE_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.thumbnails.remote",
     help: "setting.thumbnails.remote.help",
@@ -80,7 +80,7 @@ pub(super) const REMOTE: SettingSpec = SettingSpec {
 /// rCommander, on files nobody vouches for.
 pub(super) const EXPLORER: SettingSpec = SettingSpec {
     key: THUMBNAIL_EXPLORER_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.thumbnails.explorer",
     help: "setting.thumbnails.explorer.help",

@@ -54,6 +54,17 @@ impl Engine {
         if sourced {
             return true;
         }
+        // Root's files were allowed on this server, not on another (RC-120-78).
+        let root = match self.db() {
+            Ok(db) => db
+                .root_files(connection.id)
+                .await
+                .map_or(true, |files| files.enabled),
+            Err(_) => true,
+        };
+        if root {
+            return true;
+        }
         match connection.login_script_id {
             Some(id) => self.script_sends_secret(LoginScriptId(id)).await,
             None => false,

@@ -116,9 +116,12 @@ impl App {
 
     /// The shell on `connection` for `panel`: the newest one its tab already runs there is shown
     /// again (`terminal.show`), so that an entry picked twice does not start a second shell;
-    /// else a new one starts (`terminal.open_ssh`).
+    /// over another server's shell also one in another tab of the panel (RC-120-77); else a new
+    /// one starts (`terminal.open_ssh`).
     fn shell_on(&self, panel: PanelId, connection: ConnectionId) -> Command {
-        match running_shell(&self.engine.panel_terminals(panel), connection) {
+        let running = running_shell(&self.engine.panel_terminals(panel), connection)
+            .or_else(|| self.engine.server_shell_beside(panel, connection));
+        match running {
             Some(terminal) => Command::ShowTerminal { terminal },
             None => Command::OpenSshTerminal {
                 connection_id: connection,

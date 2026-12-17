@@ -99,7 +99,7 @@ fn failed(done: &JobSnapshot) -> Vec<(PathBuf, String)> {
 #[tokio::test]
 async fn a_server_deletes_several_files_at_once_and_ends_as_one_at_a_time() {
     let (serial, one) = delete_on(BackendId::Memory(1)).await;
-    let (parallel, many) = delete_on(BackendId::Sftp { connection_id: 1 }).await;
+    let (parallel, many) = delete_on(BackendId::sftp(1)).await;
     assert_eq!(serial.state, JobState::Completed, "{serial:?}");
     assert_eq!(parallel.state, JobState::Completed, "{parallel:?}");
 

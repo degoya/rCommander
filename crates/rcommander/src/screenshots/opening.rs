@@ -12,7 +12,7 @@ use anyhow::{Result, bail};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::app::settings::{Page, Tab, Tabs};
+use crate::app::settings::{Page, Tab, tabs};
 
 /// The dialog an `open` step names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -42,8 +42,10 @@ pub enum Opening {
 }
 
 /// The settings' pages by the name a scene gives them.
-pub const PAGES: [(&str, Page); 14] = [
+pub const PAGES: [(&str, Page); 16] = [
     ("appearance", Page::Appearance),
+    ("file_lists", Page::FileLists),
+    ("viewer", Page::Viewer),
     ("folders", Page::Folders),
     ("keyboard", Page::Keyboard),
     ("terminal", Page::Terminal),
@@ -57,19 +59,6 @@ pub const PAGES: [(&str, Page); 14] = [
     ("import", Page::Import),
     ("updates", Page::Updates),
     ("about", Page::About),
-];
-
-/// The tabs of the settings' pages by the name a scene gives them.
-pub const TABS: [(&str, Tab); 9] = [
-    ("installed", Tab::Installed),
-    ("plugin_settings", Tab::PluginSettings),
-    ("window", Tab::Window),
-    ("fonts", Tab::Fonts),
-    ("lists", Tab::Lists),
-    ("viewer", Tab::Viewer),
-    ("themes", Tab::Themes),
-    ("keys", Tab::Keys),
-    ("shortcuts", Tab::Shortcuts),
 ];
 
 /// `opening` with the step's `page` and `tab`, checked.
@@ -92,7 +81,12 @@ pub fn check(opening: RawOpening, page: Option<&Value>, tab: Option<&Value>) -> 
         return Ok(window);
     }
     let page = page.map(|page| named(page, "page", &PAGES)).transpose()?;
-    let tab = tab.map(|tab| named(tab, "tab", &TABS)).transpose()?;
+    let tabs: Vec<(&str, Tab)> = Page::ALL
+        .into_iter()
+        .flat_map(tabs::of)
+        .map(|tab| (tabs::name(tab), tab))
+        .collect();
+    let tab = tab.map(|tab| named(tab, "tab", &tabs)).transpose()?;
     match (page, tab) {
         (None, Some(_)) => bail!("a tab of the settings needs its page"),
         (Some(page), Some(tab)) if !on_page(page, tab) => {
@@ -115,9 +109,7 @@ fn named<T: Copy>(value: &Value, what: &str, names: &[(&str, T)]) -> Result<T> {
 
 /// Whether `tab` is one of `page`'s tabs.
 fn on_page(page: Page, tab: Tab) -> bool {
-    let mut tabs = Tabs::default();
-    tabs.choose(tab);
-    tabs.chosen(page) == Some(tab)
+    tabs::of(page).contains(&tab)
 }
 
 #[cfg(test)]

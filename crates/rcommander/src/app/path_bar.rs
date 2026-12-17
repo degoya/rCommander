@@ -86,7 +86,7 @@ impl App {
     /// (RC-110-16), its id where several devices share the name; `None` on this machine.
     pub(super) fn remote_prefix(&self, path: &VfsPath) -> Option<String> {
         let (scheme, id, fallback) = match &path.backend {
-            BackendId::Sftp { connection_id } => (
+            BackendId::Sftp { connection_id, .. } => (
                 SFTP_SCHEME,
                 format!("server:{connection_id}"),
                 connection_id.to_string(),

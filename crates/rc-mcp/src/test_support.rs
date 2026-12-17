@@ -261,3 +261,13 @@ pub(crate) fn write_guard_calls(folder: &str, file: &str) -> Vec<(&'static str, 
         ),
     ]
 }
+
+/// `path` as a `file://` location: `/tmp/x` is `file:///tmp/x`, `C:\x` is `file:///C:/x`.
+pub(crate) fn url_of(path: &std::path::Path) -> String {
+    let text = path.display().to_string().replace('\\', "/");
+    if text.starts_with('/') {
+        format!("file://{text}")
+    } else {
+        format!("file:///{text}")
+    }
+}

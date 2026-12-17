@@ -20,6 +20,9 @@
 //! when a file stream finds the channel closed (`stream.rs`), so an interrupted transfer resumes on
 //! a new session (RC-060-07). The server's own error texts never reach a message.
 //!
+//! As root (RC-120-78, `root.rs`) the same protocol runs over two `exec` channels on which `sudo`
+//! started the server's `sftp-server`.
+//!
 //! An upload creates its file owner-only (`0600`) and gives it [`SftpLimits::upload_mode`] only
 //! once it is complete (RC-080-67): while the transfer runs, nobody else on the server reads it,
 //! whatever the server's umask. A file that exists keeps its rights; the copy's `preserve` sets
@@ -31,6 +34,7 @@ mod error;
 mod listing;
 mod owner;
 pub(crate) mod path;
+mod root;
 mod stream;
 mod vfs;
 
@@ -38,6 +42,9 @@ use std::time::Duration;
 
 pub use case::SftpCase;
 pub use error::{SFTP_LISTING_TOO_LARGE, SFTP_PROTOCOL, SFTP_TIMEOUT, SFTP_UNAVAILABLE, SftpError};
+pub use root::{
+    ROOT_PASSWORD_NEEDED, ROOT_WRONG_PASSWORD, RootChannel, RootError, ServerPath, start_as_root,
+};
 pub use vfs::SftpVfs;
 
 /// How long one request may wait for its answer unless the caller says otherwise.

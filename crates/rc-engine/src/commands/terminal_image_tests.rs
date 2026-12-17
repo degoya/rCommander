@@ -25,7 +25,7 @@ fn a_local_shell_reads_the_temp_folder_and_a_server_its_tmp() {
     assert_eq!(local.shown, file.display().to_string());
 
     let server = placement(Place::Server(ConnectionId(4)), temp, name);
-    assert_eq!(server.file.backend, BackendId::Sftp { connection_id: 4 });
+    assert_eq!(server.file.backend, BackendId::sftp(4));
     assert_eq!(
         server.file.path,
         PathBuf::from("/tmp/rcommander-clip-7-3.png")

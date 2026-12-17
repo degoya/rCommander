@@ -90,7 +90,7 @@ fn an_empty_hotlist_still_offers_to_add_the_folder() {
 
 #[test]
 fn a_tab_menu_offers_lock_copy_and_close() {
-    let popup = Popup::tab_menu(PanelId::Left, TabId(4), true, |_| None);
+    let popup = Popup::tab_menu(PanelId::Left, TabId(4), true, None, |_| None);
     let actions: Vec<Option<PopupAction>> = popup
         .rows
         .entries
@@ -110,10 +110,24 @@ fn a_tab_menu_offers_lock_copy_and_close() {
     assert!(popup.rows.entries.iter().all(|row| row.key.is_none()));
 }
 
+/// A tab on an SSH server turns to the other user's files (RC-120-78); another has no such entry.
+#[test]
+fn a_tab_menu_turns_a_servers_files_to_root_and_back() {
+    for (root, label, turn) in [
+        (false, t!("tabs.menu_root"), true),
+        (true, t!("tabs.menu_login"), false),
+    ] {
+        let popup = Popup::tab_menu(PanelId::Left, TabId(4), false, Some(root), |_| None);
+        let last = popup.rows.entries.last().expect("a row");
+        assert_eq!(last.label, label);
+        assert_eq!(last.action, Some(PopupAction::RootFiles(TabId(4), turn)));
+    }
+}
+
 /// Each entry asks for the key of the command it runs; one without a key shows none (RC-010-24).
 #[test]
 fn a_tab_menus_entries_show_their_commands_keys() {
-    let popup = Popup::tab_menu(PanelId::Left, TabId(4), false, |command| {
+    let popup = Popup::tab_menu(PanelId::Left, TabId(4), false, None, |command| {
         (command == "tabs.close").then(|| "Ctrl+W".to_owned())
     });
     let keys: Vec<Option<&str>> = popup

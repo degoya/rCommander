@@ -41,7 +41,7 @@ const fn width(
 ) -> SettingSpec {
     SettingSpec {
         key,
-        page: SettingPage::Appearance,
+        page: SettingPage::FileLists,
         kind: SettingKind::Int {
             min,
             max: MAX_WIDTH,
@@ -99,7 +99,7 @@ pub(super) const OWNER_WIDTH: SettingSpec = width(
 /// Off by default, as Total Commander shows no owner until a column set asks for it.
 pub(super) const OWNER_COLUMN: SettingSpec = SettingSpec {
     key: OWNER_COLUMN_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.columns.owner",
     help: "setting.columns.owner.help",
@@ -108,7 +108,7 @@ pub(super) const OWNER_COLUMN: SettingSpec = SettingSpec {
 };
 pub(super) const PANEL_SPLIT: SettingSpec = SettingSpec {
     key: PANEL_SPLIT_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Int {
         min: 100,
         max: 900,
@@ -162,7 +162,7 @@ pub(super) const MENU_BAR_STYLE: SettingSpec = SettingSpec {
 /// folder a column set's mask matches shows that set (RC-100-90).
 pub(super) const AUTO_SWITCH: SettingSpec = SettingSpec {
     key: AUTO_SWITCH_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: true },
     label: "setting.columns.auto_switch",
     help: "setting.columns.auto_switch.help",
@@ -189,7 +189,7 @@ const AUTO_DEFAULTS: &[Choice] = &[
 /// "unchanged" (RC-100-90).
 pub(super) const AUTO_DEFAULT: SettingSpec = SettingSpec {
     key: AUTO_DEFAULT_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Choice {
         choices: AUTO_DEFAULTS,
         default: "unchanged",

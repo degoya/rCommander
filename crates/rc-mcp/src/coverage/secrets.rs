@@ -12,6 +12,10 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Omitted("GUI only: human decision"),
     ),
     (
+        "secrets.provide_password",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
         "secrets.source_map",
         Coverage::Omitted("GUI only: human decision"),
     ),

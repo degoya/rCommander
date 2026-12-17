@@ -286,7 +286,7 @@ mod ring_questions_tests;
 
 #[cfg(test)]
 #[path = "focus_ring_settings_tests.rs"]
-mod ring_settings_tests;
+pub(super) mod ring_settings_tests;
 
 #[cfg(test)]
 #[path = "focus_ring_windows_tests.rs"]

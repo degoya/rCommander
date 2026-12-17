@@ -323,7 +323,7 @@ pub fn remote_edits() -> Vec<RemoteEditInfo> {
         server: CONNECTIONS[0].0.to_owned(),
         path: VfsPath {
             // The web server is the first connection the run stores.
-            backend: BackendId::Sftp { connection_id: 1 },
+            backend: BackendId::sftp(1),
             path: PathBuf::from(path),
         },
         state,

@@ -97,10 +97,6 @@ async fn a_target_that_refuses_the_write_is_named_as_the_target() {
     let failure = job.failures.first().expect("a failure");
     eprintln!("failure: {failure:?}");
     let target = failure.target.as_deref().expect("the target is named");
-    assert_eq!(
-        target.backend,
-        BackendId::Sftp { connection_id: b.0 },
-        "{failure:?}"
-    );
+    assert_eq!(target.backend, BackendId::sftp(b.0), "{failure:?}");
     assert!(target.path.starts_with("/srv/readonly"), "{failure:?}");
 }

@@ -35,7 +35,7 @@ const RDM_FIXTURE: &str = concat!(
 );
 
 /// The settings window's content, as its window draws it.
-pub(super) fn settings_window(harness: &Harness) -> Element<'_, Message> {
+pub(in crate::app) fn settings_window(harness: &Harness) -> Element<'_, Message> {
     let tokens = theme::tokens(false);
     let dialog = harness.app.settings.as_ref().expect("the settings");
     layout::window_body(dialog.view(harness.app.settings_tabs, tokens), tokens)
@@ -48,7 +48,7 @@ fn manager_layer(harness: &Harness) -> Element<'_, Message> {
 }
 
 /// An engine and the app on one database, the settings open with what it holds.
-pub(super) async fn settings_open() -> (tempfile::TempDir, Harness) {
+pub(in crate::app) async fn settings_open() -> (tempfile::TempDir, Harness) {
     let root = tempfile::tempdir().expect("temp dir");
     let engine = headless_engine(root.path()).await;
     let db = Db::open_in_memory().await.expect("db");
@@ -76,7 +76,11 @@ async fn every_settings_page_walks_its_controls() {
         let name = format!("settings page {page:?}");
         let mut screen = Screen::new(settings_window(&harness)).await;
         let stops = walk_round(&mut screen, &name);
-        assert_eq!(stops[0].kind, Some(Kind::Choice), "{name}: the pages first");
+        assert_eq!(
+            kinds(&stops)[..2],
+            [None, Some(Kind::Choice)],
+            "{name}: the search, then the pages"
+        );
         assert!(stops.len() > 4, "{name}: the page's controls, {stops:?}");
         assert_eq!(screen.loose_buttons(), 0, "{name}: the title bar has the X");
         press_every_stop(&mut screen, &stops, &name);
@@ -88,49 +92,24 @@ async fn every_settings_page_walks_its_controls() {
     }
 }
 
-/// A tab of the settings, as its strip shows it.
 fn tab_title(tab: Tab) -> &'static str {
-    match tab {
-        Tab::Installed => "Installed",
-        Tab::PluginSettings => "Global settings",
-        Tab::Window => "Theme and window",
-        Tab::Fonts => "Fonts",
-        Tab::Lists => "Panels and lists",
-        Tab::Viewer => "Viewer",
-        Tab::Thumbnails => "Thumbnails",
-        Tab::Columns => "Columns",
-        Tab::Themes => "Themes",
-        Tab::Keys => "General",
-        Tab::Shortcuts => "Shortcuts",
-    }
+    settings::tabs::title(tab)
 }
 
 fn is_tab(messages: &[Message], tab: Tab) -> bool {
     matches!(messages, [Message::Settings(SettingsMessage::Tab(chosen))] if *chosen == tab)
 }
 
-/// The Plugins, Appearance and Keyboard pages show their tabs as one stop after the page list (RC-100-20):
+/// A page with tabs shows them as one stop after the page list (RC-100-20):
 /// the arrows choose the tab beside the chosen one, a click the tab clicked, and every tab walks
 /// its controls.
 #[tokio::test]
 async fn the_tabs_of_a_page_are_one_stop_and_take_arrows_and_clicks() {
     let (_root, mut harness) = settings_open().await;
-    let pages = [
-        (Page::Plugins, vec![Tab::Installed, Tab::PluginSettings]),
-        (
-            Page::Appearance,
-            vec![
-                Tab::Window,
-                Tab::Fonts,
-                Tab::Themes,
-                Tab::Lists,
-                Tab::Columns,
-                Tab::Viewer,
-                Tab::Thumbnails,
-            ],
-        ),
-        (Page::Keyboard, vec![Tab::Keys, Tab::Shortcuts]),
-    ];
+    let pages = Page::ALL
+        .into_iter()
+        .map(|page| (page, settings::tabs::of(page)))
+        .filter(|(_, tabs)| !tabs.is_empty());
     for (page, tabs) in pages {
         harness
             .send(Message::Settings(SettingsMessage::Page(page)))
@@ -143,22 +122,25 @@ async fn the_tabs_of_a_page_are_one_stop_and_take_arrows_and_clicks() {
             let mut screen = Screen::new(settings_window(&harness)).await;
             let stops = walk_round(&mut screen, &name);
             assert_eq!(
-                kinds(&stops)[..2],
-                [Some(Kind::Choice), Some(Kind::Choice)],
-                "{name}: the pages, then the tabs"
+                kinds(&stops)[..3],
+                [None, Some(Kind::Choice), Some(Kind::Choice)],
+                "{name}: the search, the pages, then the tabs"
             );
-            assert!(stops[1].text.contains(tab_title(tab)), "{name}: {stops:?}");
+            assert!(stops[2].text.contains(tab_title(tab)), "{name}: {stops:?}");
             assert_eq!(screen.loose_buttons(), 0, "{name}");
             press_every_stop(&mut screen, &stops, &name);
             let (key, beside) = match at.checked_sub(1) {
                 Some(before) => (Named::ArrowLeft, tabs[before]),
                 None => (Named::ArrowRight, tabs[1]),
             };
-            let arrow = press_at(&mut screen, 1, key);
+            let arrow = press_at(&mut screen, 2, key);
             assert!(is_tab(&arrow, beside), "{name}: {key:?} gave {arrow:?}");
             let next = tabs[(at + 1) % tabs.len()];
-            let clicked = screen.click(tab_title(next));
-            assert!(is_tab(&clicked, next), "{name}: a click gave {clicked:?}");
+            // The Programs page has a tab of its own name; a click finds the page list's first.
+            if tab_title(next) != settings::view::page_title(page) {
+                let clicked = screen.click(tab_title(next));
+                assert!(is_tab(&clicked, next), "{name}: a click gave {clicked:?}");
+            }
         }
     }
     harness

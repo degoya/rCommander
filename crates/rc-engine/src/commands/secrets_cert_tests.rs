@@ -59,6 +59,7 @@ fn credentials(engine: &Engine, id: ConnectionId, key_path: Option<String>) -> E
         engine: engine.clone(),
         connection: id,
         key_path,
+        password_login: true,
         announce: true,
     }
 }

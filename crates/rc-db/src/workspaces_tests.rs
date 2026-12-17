@@ -70,8 +70,12 @@ async fn a_workspace_is_created_read_changed_and_deleted() {
     );
     assert_eq!(untouched.theme_dark.as_deref(), Some("nord-dark"));
 
-    assert!(db.delete_workspace(made.id).await.expect("delete"));
-    assert!(!db.delete_workspace(made.id).await.expect("gone already"));
+    assert!(db.delete_workspace(made.id, "start").await.expect("delete"));
+    assert!(
+        !db.delete_workspace(made.id, "start")
+            .await
+            .expect("gone already")
+    );
     assert_eq!(db.workspace(made.id).await.expect("read"), None);
     assert_eq!(
         db.update_workspace(made.id, &patch).await.expect("update"),

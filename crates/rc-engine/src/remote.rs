@@ -43,8 +43,10 @@ const FTPS_SCHEME: &str = "ftps://";
 #[derive(Default)]
 pub(crate) struct Remotes {
     open: Mutex<HashMap<BackendId, Arc<dyn Vfs>>>,
-    /// The SFTP backends among them, by connection id: their home and whether they still live.
-    sftp: Mutex<HashMap<i64, sftp::KeptSftp>>,
+    /// The SFTP backends among them, the login's and root's apart: their home and whether they still live.
+    sftp: Mutex<HashMap<BackendId, sftp::KeptSftp>>,
+    /// Who may see which server's files as root (RC-120-78).
+    pub(crate) root: sftp::RootAccess,
     /// The FTP backends among them, by connection id: their home (RC-070-03).
     ftp: Mutex<HashMap<i64, FtpVfs>>,
     /// Counts the drops of kept FTP sessions, under the `ftp` lock: a session that started
@@ -65,7 +67,7 @@ impl Remotes {
         self.open.lock_or_recover("remote.open")
     }
 
-    pub(crate) fn sftp(&self) -> MutexGuard<'_, HashMap<i64, sftp::KeptSftp>> {
+    pub(crate) fn sftp(&self) -> MutexGuard<'_, HashMap<BackendId, sftp::KeptSftp>> {
         self.sftp.lock_or_recover("remote.sftp")
     }
 
@@ -178,10 +180,8 @@ impl Engine {
         path: &VfsPath,
         announce: bool,
     ) -> Result<Arc<dyn Vfs>, EngineError> {
-        if let BackendId::Sftp { connection_id } = path.backend {
-            let sftp: Arc<dyn Vfs> = self
-                .open_sftp(ConnectionId(connection_id), announce)
-                .await?;
+        if let BackendId::Sftp { .. } = path.backend {
+            let sftp: Arc<dyn Vfs> = self.open_sftp_backend(&path.backend, announce).await?;
             return Ok(sftp);
         }
         let BackendId::Ftp { connection_id } = path.backend else {

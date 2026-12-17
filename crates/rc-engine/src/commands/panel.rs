@@ -63,10 +63,10 @@ impl Engine {
         let id = self.resolve(panel);
         let current = self.state().panel(id).path.clone();
         let target = self.locate(&current, target).await?;
-        match self.show_path(id, target.clone()).await {
+        match self.go_to(id, target.clone()).await {
             Err(error @ EngineError::Vfs(_)) if target.backend == BackendId::Local => {
                 match self.through_archive(&target).await {
-                    Ok(Some(inside)) => self.show_path(id, inside).await,
+                    Ok(Some(inside)) => self.go_to(id, inside).await,
                     _ => Err(error),
                 }
             }

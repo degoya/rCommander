@@ -100,7 +100,7 @@ const NAME_CUTS: &[Choice] = &[
 
 pub(super) const ROW_SPACING: SettingSpec = SettingSpec {
     key: ROW_SPACING_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Int {
         min: 0,
         max: MAX_ROW_SPACING,
@@ -113,7 +113,7 @@ pub(super) const ROW_SPACING: SettingSpec = SettingSpec {
 };
 pub(super) const NAME_CUT: SettingSpec = SettingSpec {
     key: NAME_CUT_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Choice {
         choices: NAME_CUTS,
         default: "end",
@@ -125,7 +125,7 @@ pub(super) const NAME_CUT: SettingSpec = SettingSpec {
 };
 pub(super) const NAME_TIP_DELAY: SettingSpec = SettingSpec {
     key: NAME_TIP_DELAY_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Int {
         min: 0,
         max: 5000,
@@ -138,7 +138,7 @@ pub(super) const NAME_TIP_DELAY: SettingSpec = SettingSpec {
 };
 pub(super) const MARK_HIDDEN: SettingSpec = SettingSpec {
     key: MARK_HIDDEN_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: true },
     label: "setting.appearance.mark_hidden",
     help: "setting.appearance.mark_hidden.help",

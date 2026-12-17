@@ -21,7 +21,7 @@ fn the_local_places_are_the_tabs_of_this_machine_and_every_start_folder() {
     spec.left.tabs = vec![
         tab(VfsPath::local("//attacker/share/x")),
         tab(VfsPath {
-            backend: BackendId::Sftp { connection_id: 4 },
+            backend: BackendId::sftp(4),
             path: "//not/judged".into(),
         }),
     ];
@@ -51,7 +51,7 @@ fn a_panel_is_shown_by_its_tabs_and_the_terminal_it_would_show() {
     spec.left.tabs = vec![
         tab(VfsPath::local("/srv/www")),
         tab(VfsPath {
-            backend: BackendId::Sftp { connection_id: 4 },
+            backend: BackendId::sftp(4),
             path: "/var/www".into(),
         }),
     ];

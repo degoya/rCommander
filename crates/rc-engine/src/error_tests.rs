@@ -63,6 +63,10 @@ fn one_of_each_own() -> Vec<EngineError> {
         EngineError::KeyPassphraseNeeded,
         EngineError::KeyPassphraseWrong,
         EngineError::KeyImportOnly,
+        EngineError::LoginPasswordNeeded {
+            connection: crate::ConnectionId(1),
+            name: "web".to_owned(),
+        },
         EngineError::TotpSeedInvalid {
             reason: "x".to_owned(),
         },
@@ -130,6 +134,9 @@ fn one_of_each_own() -> Vec<EngineError> {
         EngineError::Compare(CompareError::CompareNotEditable {
             name: "a.txt".to_owned(),
             reason: "too_large",
+        }),
+        EngineError::Compare(CompareError::CompareToolNotFound {
+            tool: "Kaleidoscope",
         }),
         EngineError::Compare(CompareError::CompareBlockNotFound { block: 3 }),
         EngineError::Compare(CompareError::SyncDeletesUnconfirmed { count: 1 }),
@@ -223,6 +230,10 @@ fn one_of_each_own() -> Vec<EngineError> {
             connection: "web".to_owned(),
             count: 2,
         }),
+        EngineError::Session(SessionError::RootFilesOff),
+        EngineError::Session(SessionError::RootFilesAsk),
+        EngineError::Session(SessionError::RootFilesNoServer),
+        EngineError::Session(SessionError::RootServerPathInvalid),
         EngineError::SavedQueueNotFound { saved: 3 },
         EngineError::SavedQueueChanged { saved: 3 },
         EngineError::QueueListEmpty,
@@ -302,6 +313,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::KeyPassphraseNeeded
             | EngineError::KeyPassphraseWrong
             | EngineError::KeyImportOnly
+            | EngineError::LoginPasswordNeeded { .. }
             | EngineError::TotpSeedInvalid { .. }
             | EngineError::KeyFileUnreadable { .. }
             | EngineError::KeyPathRefused { .. }
@@ -314,6 +326,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::Compare(CompareError::CompareNeedsFiles)
             | EngineError::Compare(CompareError::CompareChanged { .. })
             | EngineError::Compare(CompareError::CompareNotEditable { .. })
+            | EngineError::Compare(CompareError::CompareToolNotFound { .. })
             | EngineError::Compare(CompareError::CompareBlockNotFound { .. })
             | EngineError::Compare(CompareError::SyncDeletesUnconfirmed { .. })
             | EngineError::Compare(CompareError::SyncActionInvalid { .. })
@@ -342,7 +355,11 @@ fn one_of_each_own() -> Vec<EngineError> {
             EngineError::ArchiveReadOnly | EngineError::NotAnArchive { .. } => {}
             EngineError::PropertyInvalid { .. } | EngineError::CommentNotEncodable { .. } => {}
             EngineError::Session(SessionError::SftpConnectionNotFound { .. })
-            | EngineError::Session(SessionError::SftpConnectionAmbiguous { .. }) => {}
+            | EngineError::Session(SessionError::SftpConnectionAmbiguous { .. })
+            | EngineError::Session(SessionError::RootFilesOff)
+            | EngineError::Session(SessionError::RootFilesAsk)
+            | EngineError::Session(SessionError::RootFilesNoServer)
+            | EngineError::Session(SessionError::RootServerPathInvalid) => {}
             EngineError::SavedQueueNotFound { .. }
             | EngineError::SavedQueueChanged { .. }
             | EngineError::QueueListEmpty => {}

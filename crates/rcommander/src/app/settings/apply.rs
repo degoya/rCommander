@@ -67,6 +67,10 @@ impl App {
         if crate::app::associations::concerns(key) {
             return vec![Effect::Task(self.associations_task())];
         }
+        // The start switch in the workspaces' window shows the same setting (RC-120-79).
+        if key == rc_engine::workspaces::ON_START_KEY {
+            return vec![Effect::Task(self.workspaces_task())];
+        }
         // The thumbnails' size, caches and sources (RC-100-89).
         if crate::app::thumbnails::concerns(key) {
             return vec![Effect::Task(self.thumbnail_settings_task())];

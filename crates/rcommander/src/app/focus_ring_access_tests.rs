@@ -211,7 +211,7 @@ async fn a_settings_rows_letter_toggles_its_switch_and_gives_its_field_the_keybo
     let (_root, mut harness) = settings_open().await;
     for message in [
         SettingsMessage::Page(Page::Plugins),
-        SettingsMessage::Tab(Tab::PluginSettings),
+        SettingsMessage::Tab(Tab::Installed),
     ] {
         harness.send(Message::Settings(message)).await;
     }
@@ -231,10 +231,19 @@ async fn a_settings_rows_letter_toggles_its_switch_and_gives_its_field_the_keybo
     for message in first {
         harness.send(message).await;
     }
+    {
+        let mut screen = Screen::new(settings_window(&harness)).await;
+        let (again, _) = screen.type_letter(run, true);
+        assert_eq!(toggled(&again), Some(!on), "the window took it: {again:?}");
+    }
+
+    harness
+        .send(Message::Settings(SettingsMessage::Tab(
+            Tab::PluginsAdvanced,
+        )))
+        .await;
     let mut screen = Screen::new(settings_window(&harness)).await;
-    let stops = walk_round(&mut screen, "the plugins' settings, toggled");
-    let (again, _) = screen.type_letter(run, true);
-    assert_eq!(toggled(&again), Some(!on), "the window took it: {again:?}");
+    let stops = walk_round(&mut screen, "the plugins' settings");
 
     let limit = row_letter("setting.plugins.crash_limit");
     let field = stops

@@ -92,7 +92,11 @@ impl ConnectionManager {
             return Vec::new();
         };
         let secrets = plan.stores_secrets();
-        self.send_save(secrets, Effect::Connections(ConnJob::Save(Box::new(plan))))
+        let root = self.form.as_ref().and_then(Form::root_change);
+        self.send_save(
+            secrets,
+            Effect::Connections(ConnJob::Save(Box::new(plan), root)),
+        )
     }
 
     /// The plan of the form, the connection's or the credential's: its fields' errors cleared;
@@ -132,11 +136,16 @@ impl ConnectionManager {
         self.busy = false;
         match result {
             Ok(id) => {
+                let unmet = self.unmet_need();
                 if let Some(form) = &mut self.form {
                     form.saved();
                 }
                 self.tree.cursor = Some(TreeItem::Connection(id));
-                self.note = Some((t!("connections.saved").to_owned(), false));
+                self.root = super::root_files::StoredRoot::default();
+                self.note = Some(match unmet {
+                    Some(why) => (why.to_owned(), true),
+                    None => (t!("connections.saved").to_owned(), false),
+                });
                 // The tree's events bring the stored state; read it in any case.
                 vec![run(Then::Tree, Command::ListConnections)]
             }

@@ -13,7 +13,7 @@ use rc_ops::{JobChange, JobId, JobKind, JobOptions, JobSpec, JobState, Queue};
 use rc_vfs::{BackendId, VfsPath};
 
 const SIZE: usize = 64 * 1024;
-const SERVER: BackendId = BackendId::Sftp { connection_id: 1 };
+const SERVER: BackendId = BackendId::sftp(1);
 
 fn on_server(path: &str) -> VfsPath {
     VfsPath {

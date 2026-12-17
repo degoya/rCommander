@@ -50,12 +50,7 @@ fn the_program_is_kept_only_for_a_local_archive() {
         settings.unrar,
         "a local file"
     );
-    assert_eq!(
-        settings
-            .for_outer(&BackendId::Sftp { connection_id: 1 })
-            .unrar,
-        None
-    );
+    assert_eq!(settings.for_outer(&BackendId::sftp(1)).unrar, None);
     let inner = crate::VfsPath::local("/a.zip");
     let nested = BackendId::Archive {
         outer: Box::new(inner),

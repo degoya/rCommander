@@ -14,8 +14,8 @@ use tokio::time::Instant;
 const SIZE: usize = 2 * 1024 * 1024;
 /// How far the copy between the servers may fall behind the slower single way.
 const DISCOUNT: f64 = 0.2;
-const ONE: BackendId = BackendId::Sftp { connection_id: 1 };
-const TWO: BackendId = BackendId::Sftp { connection_id: 2 };
+const ONE: BackendId = BackendId::sftp(1);
+const TWO: BackendId = BackendId::sftp(2);
 
 fn at(backend: &BackendId, path: &str) -> VfsPath {
     VfsPath {

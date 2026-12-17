@@ -32,7 +32,7 @@ const SCOPES: &[Choice] = &[
 
 pub(super) const STATUS: SettingSpec = SettingSpec {
     key: GIT_STATUS_KEY,
-    page: SettingPage::Folders,
+    page: SettingPage::FileLists,
     kind: SettingKind::Choice {
         choices: SCOPES,
         default: "off",
@@ -45,7 +45,7 @@ pub(super) const STATUS: SettingSpec = SettingSpec {
 
 pub(super) const IGNORED: SettingSpec = SettingSpec {
     key: GIT_IGNORED_KEY,
-    page: SettingPage::Folders,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: true },
     label: "setting.panels.git_ignored",
     help: "setting.panels.git_ignored.help",
@@ -55,7 +55,7 @@ pub(super) const IGNORED: SettingSpec = SettingSpec {
 
 pub(super) const BRANCH: SettingSpec = SettingSpec {
     key: GIT_BRANCH_KEY,
-    page: SettingPage::Folders,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: true },
     label: "setting.panels.git_branch",
     help: "setting.panels.git_branch.help",

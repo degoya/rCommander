@@ -252,6 +252,16 @@ pub enum EngineError {
         "no password is stored for connection {connection}; the person stores it in rCommander"
     )]
     PasswordNotStored { connection: ConnectionId },
+    /// The connection's login script sends its password and none is stored: the window asks for
+    /// it before the server is reached (RC-120-76), an MCP call never gets this.
+    #[error(
+        "the login script of \"{name}\" sends the connection's password and none is stored; \
+         the person enters it in rCommander"
+    )]
+    LoginPasswordNeeded {
+        connection: ConnectionId,
+        name: String,
+    },
     /// No MCP question with this id waits (answered, timed out, given up or never asked).
     #[error("no open MCP question {question}")]
     McpQuestionNotFound { question: u64 },

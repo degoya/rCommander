@@ -51,7 +51,7 @@ The menus and the palette show what your layout prints on it.
 
 On macOS **Cmd** does what Ctrl does (Cmd+R refreshes, Cmd+Shift+P opens the palette; Ctrl still
 works), and the menus and the palette write the keys as the Mac does: Ctrl+Shift+F is \u21e7\u2318F.
-**Settings > Keyboard > Cmd works as Ctrl on macOS** turns that off: Cmd is left to the system and
+**Settings > Keyboard > Keys > Cmd works as Ctrl on macOS** turns that off: Cmd is left to the system and
 Ctrl shows as \u2303.
 """
 

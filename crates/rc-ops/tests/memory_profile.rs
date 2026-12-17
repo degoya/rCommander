@@ -248,14 +248,10 @@ async fn copy_4_gib(source: BackendId, server: BackendId) {
 
 #[tokio::test]
 async fn a_4_gib_file_goes_to_a_server_with_constant_memory() {
-    copy_4_gib(BackendId::Memory(1), BackendId::Sftp { connection_id: 1 }).await;
+    copy_4_gib(BackendId::Memory(1), BackendId::sftp(1)).await;
 }
 
 #[tokio::test]
 async fn a_4_gib_file_goes_from_one_server_to_another_with_constant_memory() {
-    copy_4_gib(
-        BackendId::Sftp { connection_id: 1 },
-        BackendId::Sftp { connection_id: 2 },
-    )
-    .await;
+    copy_4_gib(BackendId::sftp(1), BackendId::sftp(2)).await;
 }

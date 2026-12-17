@@ -5,8 +5,8 @@ the authority for which settings exist and in which order; each row is evaluated
 (settings_reference_rust.py), its constants and `const fn` helpers followed into
 schema/<area>.rs and into other crates (rc_ops, rc_vault, rc_plugin_host). The words - label, help,
 choices, page and tab titles - are crates/rcommander/locales/en.json's; the dialog's page order
-and its Appearance tabs are the window's (settings/page.rs `Page::ALL`, settings/view.rs,
-settings/tabs.rs `APPEARANCE`); what is protected beyond a row's flag is lookup.rs's prefixes. The
+and its tabs are the window's (settings/page.rs `Page::ALL`, settings/view.rs, settings/tabs.rs,
+settings/tabs/groups.rs `PAGES`); what is protected beyond a row's flag is lookup.rs's prefixes. The
 Rust tests hold the same data against the compiled program (settings tests, tabs_tests).
 
     python3 scripts/lib/settings_reference.py <repo root> <wiki dir> [--check]
@@ -34,6 +34,7 @@ LOOKUP = "crates/rc-engine/src/settings/schema/lookup.rs"
 DIALOG = "crates/rcommander/src/app/settings/page.rs"
 VIEW = "crates/rcommander/src/app/settings/view.rs"
 TABS = "crates/rcommander/src/app/settings/tabs.rs"
+GROUPS = "crates/rcommander/src/app/settings/tabs/groups.rs"
 CATALOGUE = "crates/rcommander/locales/en.json"
 PAGE = "reference/settings.md"
 
@@ -211,17 +212,17 @@ def dialog(root: Path, pages: list[str]) -> list[tuple[str, str, str]]:
     return result
 
 
-def appearance_tabs(root: Path) -> tuple[list[tuple[str, list[str]]], dict[str, str]]:
-    """The Appearance page's tabs in their order with their keys, and every tab's title key."""
-    text = read(root, TABS)
-    order = re.search(r"const APPEARANCE_TABS: \[Tab; \d+\] = \[(.*?)\];", text, re.S)
-    table = re.search(r"pub const APPEARANCE: &\[\(Tab, &\[&str\]\)\] = &\[(.*?)\n\];", text, re.S)
-    if not order or not table:
-        raise DataError(f"{TABS}: no APPEARANCE_TABS or APPEARANCE")
-    groups = re.findall(r"Tab::(\w+),\s*&\[(.*?)\]", table.group(1), re.S)
-    keys = {tab: re.findall(r'"([^"]+)"', body) for tab, body in groups}
-    titles = dict(re.findall(r'Tab::(\w+) => t!\("([^"]+)"\)', fn_body(text, "title", TABS)))
-    return [(tab, keys.get(tab, [])) for tab in re.findall(r"Tab::(\w+)", order.group(1))], titles
+def page_tabs(root: Path) -> tuple[dict[str, list[tuple[str, list[str]]]], dict[str, str]]:
+    """Each page's tabs in their order with their keys, and every tab's title key."""
+    table = re.search(r"pub const PAGES: .*? = &\[(.*)\n\];", read(root, GROUPS), re.S)
+    if not table:
+        raise DataError(f"{GROUPS}: no PAGES")
+    pages: dict[str, list[tuple[str, list[str]]]] = {}
+    for page, body in re.findall(r"Page::(\w+),(.*?)(?=Page::|\Z)", table.group(1), re.S):
+        groups = re.findall(r"Tab::(\w+),\s*&\[(.*?)\]", body, re.S)
+        pages[page] = [(tab, re.findall(r'"([^"]+)"', keys)) for tab, keys in groups]
+    titles = dict(re.findall(r'Tab::(\w+) => t!\("([^"]+)"\)', fn_body(read(root, TABS), "title", TABS)))
+    return pages, titles
 
 
 def protected_prefixes(root: Path) -> list[str]:
@@ -295,7 +296,7 @@ def render(root: Path) -> str:
         raise DataError(f"{SCHEMA}: SettingKind::{', '.join(unknown)} has no words in settings_reference.py")
     rows = settings(root)
     pages = dialog(root, variants(schema_text, "SettingPage", SCHEMA))
-    tabs, tab_titles = appearance_tabs(root)
+    tabs, tab_titles = page_tabs(root)
     prefixes = protected_prefixes(root)
     for row in rows:
         row["protected"] = row["protected"] or row["key"].startswith(tuple(prefixes))
@@ -305,16 +306,15 @@ def render(root: Path) -> str:
         title = shown(names, title_key, f"page {dialog_page}")
         on_page = [row for row in rows if row["page"] == schema_page]
         page += f"\n## {title}\n"
-        if dialog_page == "Appearance":
-            placed = {key for _, keys in tabs for key in keys}
-            stray = sorted(set(placed) - {row["key"] for row in on_page})
-            if stray:
-                raise DataError(f"{TABS}: APPEARANCE names keys of no Appearance row: {', '.join(stray)}")
-            for at, (tab, keys) in enumerate(tabs):
-                # A row no tab names stands on the first, as `tabs::appearance_tab` places it.
-                tab_rows = [r for r in on_page if r["key"] in keys or (at == 0 and r["key"] not in placed)]
+        if dialog_page in tabs:
+            by_key = {row["key"]: row for row in on_page}
+            placed = [key for _, keys in tabs[dialog_page] for key in keys]
+            if sorted(placed) != sorted(by_key):
+                wrong = ", ".join(sorted(set(placed) ^ set(by_key))) or "a key twice"
+                raise DataError(f"{GROUPS}: {dialog_page} does not hold each of its rows once: {wrong}")
+            for tab, keys in tabs[dialog_page]:
                 tab_title = shown(names, tab_titles.get(tab, f"settings.tab.{tab}"), f"tab {tab}")
-                page += f"\n### {title} > {tab_title}\n\n" + table(tab_rows, names, title)
+                page += f"\n### {title} > {tab_title}\n\n" + table([by_key[k] for k in keys], names, title)
         else:
             page += "\n" + table(on_page, names, title)
         if schema_page == "Plugins":

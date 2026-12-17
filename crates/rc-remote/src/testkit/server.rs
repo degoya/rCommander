@@ -394,7 +394,16 @@ impl server::Handler for Handler {
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        self.channels.remove(&channel);
+        let opened = self.channels.remove(&channel);
+        if let (Some(serve), Some(opened)) = (&self.options.sftp, opened)
+            && let Some(sudo) = serve.sudo.clone()
+            && super::sudo::asks_for_sudo(data)
+        {
+            self.sftp.insert(channel);
+            session.channel_success(channel)?;
+            super::sudo::run(opened, data, serve, sudo);
+            return Ok(());
+        }
         self.exec.start(channel, data, session)
     }
 

@@ -6,8 +6,8 @@
 //! caller's; the strip only sends `on_select`. `docs/design.md`, Tabs.
 
 use iced::{
-    Background, Border, Element, Length,
-    widget::{Row, Space, button, column, container, text},
+    Background, Border, Element, Length, Padding,
+    widget::{Row, Space, button, column, container, stack, text},
 };
 
 use super::{TEXT_SIZE, Tokens, UI_FONT, divider, focus};
@@ -40,12 +40,18 @@ where
                 .on_press(on_select(tab));
             let bar = container(Space::new().width(Length::Fill).height(UNDERLINE))
                 .style(move |_| underline(tokens, on));
-            column![face, bar].into()
+            // A layer over the face, so that it is as wide as the label also in a wrapped row.
+            stack![
+                container(face).padding(Padding::ZERO.bottom(UNDERLINE)),
+                container(bar).align_bottom(Length::Fill),
+            ]
+            .into()
         })
         .collect();
     let options: Vec<T> = tabs.iter().map(|(tab, _)| *tab).collect();
     let row = focus::pick(
-        Row::with_children(entries).spacing(SPACING),
+        // A strip wider than the page goes on in a second line; no label leaves the page.
+        Row::with_children(entries).spacing(SPACING).wrap(),
         name,
         &options,
         Some(&chosen),

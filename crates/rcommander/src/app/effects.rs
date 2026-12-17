@@ -4,11 +4,12 @@
 use std::future::Future;
 
 use iced::Task;
-use rc_engine::{Command, CursorTarget, Engine, PanelId};
+use rc_engine::{Command, CursorTarget, Engine, EngineError, PanelId};
 
 use super::{
     App, Effect, Job, Message,
     cert_trust::{self, Again, CertTrustMsg},
+    connections::{ConnMsg, LoginPasswordMsg},
     database_dialog::DatabaseMsg,
     field_walk, file_ops, queue_window, window_state,
 };
@@ -151,6 +152,25 @@ pub async fn run_job(engine: &Engine, job: Job) -> Message {
                 let retry = std::iter::once(again).chain(commands).collect();
                 return Message::VaultRefused(job.panel, retry);
             }
+            // The window asks for the password a login script sends (RC-120-76).
+            Err(EngineError::LoginPasswordNeeded { connection, name }) => {
+                return Message::Connections(ConnMsg::LoginPassword(LoginPasswordMsg::Needed {
+                    connection,
+                    name,
+                    panel: job.panel,
+                    commands: std::iter::once(again).chain(commands).collect(),
+                }));
+            }
+            // That password is to be stored and there is no vault yet.
+            Err(error)
+                if error.code() == "vault_absent"
+                    && matches!(again, Command::ProvidePassword(_)) =>
+            {
+                let retry = std::iter::once(again).chain(commands).collect();
+                return Message::Connections(ConnMsg::LoginPassword(LoginPasswordMsg::NoVault(
+                    job.panel, retry,
+                )));
+            }
             Err(error) => {
                 if let Some(question) = cert_trust::asked(engine, &error) {
                     let again = std::iter::once(again).chain(commands).collect();
@@ -159,6 +179,11 @@ pub async fn run_job(engine: &Engine, job: Job) -> Message {
                         panel: job.panel,
                         again: Again::Job(again),
                     });
+                }
+                // A folder the login user may not open is offered as root (RC-120-78).
+                if let Some(folder) = super::tabs::refused_folder(&again, &error) {
+                    let refused = super::tabs::RootMsg::Refused(job.panel, folder, error.code());
+                    return Message::Tabs(super::tabs::TabsMessage::Root(refused));
                 }
                 return Message::Done(job.panel, Err(error.code()));
             }

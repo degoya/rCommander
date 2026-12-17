@@ -2,7 +2,7 @@
 #
 # scripts/lib/settings_reference.py against a copy of the settings sources in a temp directory: the
 # page is written into a temp wiki with the rows the schema gives - constants followed into the
-# area modules and into rc_ops, rc_vault and rc_plugin_host, `..base`, the Appearance tabs, the
+# area modules and into rc_ops, rc_vault and rc_plugin_host, `..base`, the tabs of the pages, the
 # protected prefixes, access-key marks (`&`) left out of labels and titles but not help texts -
 # --check passes on it, a changed help text makes --check fail as stale, and
 # what does not read is refused with exit 2: a row with an expression the reader does not know
@@ -41,6 +41,8 @@ done
 cp "$ROOT/crates/rcommander/locales/en.json" "$CATALOGUE"
 cp "$ROOT/$DIALOG.rs" "$TREE/$DIALOG.rs"
 cp "$ROOT/$DIALOG/view.rs" "$ROOT/$DIALOG/tabs.rs" "$ROOT/$DIALOG/page.rs" "$TREE/$DIALOG/"
+mkdir -p "$TREE/$DIALOG/tabs"
+cp "$ROOT/$DIALOG/tabs/groups.rs" "$TREE/$DIALOG/tabs/"
 # Restores one copied file from the repository after a case changed it.
 restore() { cp "$ROOT/${1#"$TREE/"}" "$1"; }
 
@@ -60,12 +62,12 @@ expect_true "..base keeps the helper's fields and overrides one" \
 expect_true "a setting that needs a restart" \
     'grep -qE "^\| [^|]+ \| \`folders.left_start\` \|.*\*\*Restart\.\*\* \|$" "$PAGE"'
 expect_true "a text default" 'grep -qF "| \`viewer.dos_extensions\` | File extensions without dots, separated by spaces | \`nfo diz\` |" "$PAGE"'
-expect_true "the Appearance tabs" 'grep -qF "### Appearance > Fonts" "$PAGE"'
+expect_true "a page's tabs" 'grep -qF "### Appearance > Fonts" "$PAGE"'
 expect_true "the pages in the dialog's order" \
-    '[[ "$(grep -E "^## " "$PAGE" | tr "\n" ",")" == "## Appearance,## Folders,## Keyboard,## Terminal,## Vault,## MCP server,## Programs,## Transfers,## Plugins,## Import/Export,## Updates," ]]'
+    '[[ "$(grep -E "^## " "$PAGE" | tr "\n" ",")" == "## Appearance,## File lists,## Viewer,## Folders,## Keyboard,## Terminal,## Vault,## MCP server,## Programs,## Transfers,## Plugins,## Import/Export,## Updates," ]]'
 expect_true "markup in a help text is escaped" 'grep -qF "csv=\\<plugin id\\>" "$PAGE"'
 expect_true "the plugins' own settings are linked" 'grep -qF "](../using/plugins#the-bundled-viewers)" "$PAGE"'
-expect_true "the count is every row of SETTINGS" 'grep -qE "^[0-9]+ settings on 11 pages: [0-9]+ protected" "$PAGE"'
+expect_true "the count is every row of SETTINGS" 'grep -qE "^[0-9]+ settings on 13 pages: [0-9]+ protected" "$PAGE"'
 run_status python3 -B "$SCRIPT" "$TREE" "$WIKI" --check
 expect_status "--check passes on a current page" 0
 

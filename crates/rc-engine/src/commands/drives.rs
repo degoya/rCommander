@@ -75,7 +75,7 @@ impl Engine {
             root = self.device_start(&drive.id).await?;
         }
         match root.backend {
-            BackendId::Sftp { connection_id } => {
+            BackendId::Sftp { connection_id, .. } => {
                 root = self
                     .sftp_start(ConnectionId(connection_id), announce)
                     .await?;
@@ -106,16 +106,22 @@ impl Engine {
         let followed = self.followed_dir(id, &drive.id, typed).await;
         let remembered = self.state().last_dirs[id.index()].get(&drive.id).cloned();
         let mut tried: Vec<VfsPath> = Vec::with_capacity(3);
-        for dir in followed.into_iter().chain(session_dir).chain(remembered) {
+        for mut dir in followed.into_iter().chain(session_dir).chain(remembered) {
+            // Whose files a server shows is decided with the start, not by the last visit.
+            if dir.backend.connection_id() == root.backend.connection_id()
+                && matches!(dir.backend, BackendId::Sftp { .. })
+            {
+                dir.backend = root.backend.clone();
+            }
             if dir == root || tried.contains(&dir) {
                 continue;
             }
-            if let Ok(outcome) = self.show_path(id, dir.clone()).await {
+            if let Ok(outcome) = self.go_to(id, dir.clone()).await {
                 return Ok(outcome);
             }
             tried.push(dir);
         }
-        self.show_path(id, root).await
+        self.go_to(id, root).await
     }
 
     /// Connects the remembered network drive `id` that did not answer, as Explorer and Total
@@ -275,7 +281,7 @@ fn opens_as_terminal(connection: &Connection) -> bool {
 fn server_backend(connection: &Connection) -> BackendId {
     let connection_id = connection.id.0;
     match connection.kind {
-        ConnectionKind::Ssh => BackendId::Sftp { connection_id },
+        ConnectionKind::Ssh => BackendId::sftp(connection_id),
         ConnectionKind::Ftp | ConnectionKind::Ftps | ConnectionKind::FtpsImplicit => {
             BackendId::Ftp { connection_id }
         }

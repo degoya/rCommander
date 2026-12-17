@@ -61,13 +61,16 @@ pub(crate) async fn guard_endpoint(
 }
 
 /// Whether connection `id` holds a secret a new endpoint would receive: one stored with it, a
-/// shared credential, a secret source, or a login script with a `send_secret` step - or steps
+/// shared credential, a secret source, root's files (RC-120-78: their password, and a person's
+/// yes to this server alone), or a login script with a `send_secret` step - or steps
 /// that are no JSON array, which this cannot read and so counts as sending one.
 async fn holds_secrets(connection: &mut SqliteConnection, id: ConnectionId) -> TreeResult<bool> {
     let holds: Option<bool> = sqlx::query_scalar(
         "SELECT password_enc IS NOT NULL OR key_enc IS NOT NULL OR passphrase_enc IS NOT NULL \
          OR totp_seed_enc IS NOT NULL OR credential_id IS NOT NULL \
          OR EXISTS (SELECT 1 FROM secret_sources WHERE connection_id = c.id) \
+         OR EXISTS (SELECT 1 FROM connection_root_files \
+             WHERE connection_id = c.id AND enabled = 1) \
          OR EXISTS (SELECT 1 FROM login_scripts AS s WHERE s.id = c.login_script_id \
              AND (json_type(s.steps) IS NOT 'array' \
                   OR EXISTS (SELECT 1 FROM json_each(s.steps) AS step \

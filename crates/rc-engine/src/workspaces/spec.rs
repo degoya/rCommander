@@ -363,6 +363,7 @@ fn check_location(location: &VfsPath, context: &SpecContext) -> Result<(), Works
     match &location.backend {
         BackendId::Local if location.path.is_absolute() => Ok(()),
         BackendId::Local => Err(refused("a folder of this machine is an absolute path")),
+        BackendId::Sftp { root: true, .. } => Err(refused("a workspace keeps no files as root")),
         BackendId::Sftp { .. } | BackendId::Ftp { .. } => match connection_of(location) {
             Some(id) if context.connections.contains(&id) => Ok(()),
             Some(id) => Err(WorkspaceError::Connection { id }),

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use rc_db::Db;
 use rc_remote::{
     OfferedKey,
-    testkit::{PASSWORD, PtyRequest, ShellServer, host_key_a},
+    testkit::{PASSWORD, PtyRequest, SftpServe, ShellServer, host_key_a},
     trust,
 };
 
@@ -23,11 +23,17 @@ pub(super) struct Harness {
     pub engine: Engine,
     pub server: ShellServer,
     pub id: ConnectionId,
+    pub db: Db,
 }
 
 /// An engine with an unlocked vault and connection `id` to a shell server whose key is trusted,
 /// its password ([`PASSWORD`], also the server's `sudo` password) in the vault.
 pub(super) async fn harness() -> Harness {
+    harness_serving(None).await
+}
+
+/// [`harness`], its server with the `sftp` subsystem when `sftp` is given.
+pub(super) async fn harness_serving(sftp: Option<SftpServe>) -> Harness {
     let root = tempfile::tempdir().expect("temp dir");
     let db = Db::open_in_memory().await.expect("db");
     let engine = test_support::headless(root.path()).await;
@@ -41,11 +47,28 @@ pub(super) async fn harness() -> Harness {
         })
         .await
         .expect("vault created");
-    let server = ShellServer::start(host_key_a()).await;
+    let server = ShellServer::start_serving(host_key_a(), sftp).await;
+    let id = add_server(&engine, &db, "box", &server).await;
+    Harness {
+        _root: root,
+        engine,
+        server,
+        id,
+        db,
+    }
+}
+
+/// A connection `name` to `server`, its key trusted and its password stored.
+pub(super) async fn add_server(
+    engine: &Engine,
+    db: &Db,
+    name: &str,
+    server: &ShellServer,
+) -> ConnectionId {
     let draft = ConnectionDraft {
         port: Some(i64::from(server.port)),
         username: Some("tester".to_owned()),
-        ..ConnectionDraft::new("box", "127.0.0.1")
+        ..ConnectionDraft::new(name, "127.0.0.1")
     };
     let Ok(Outcome::Connection { connection }) = engine
         .dispatch(Command::CreateConnection {
@@ -65,15 +88,10 @@ pub(super) async fn harness() -> Harness {
         .await
         .expect("password stored");
     let offered = OfferedKey::from_public_key(host_key_a().public_key()).expect("a key");
-    trust::trust(&db, "127.0.0.1", server.port, offered)
+    trust::trust(db, "127.0.0.1", server.port, offered)
         .await
         .expect("trusted");
-    Harness {
-        _root: root,
-        engine,
-        server,
-        id: connection.id,
-    }
+    connection.id
 }
 
 pub(super) fn open_ssh(id: ConnectionId, cwd: Option<&str>) -> Command {

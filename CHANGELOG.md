@@ -5,6 +5,98 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-16
+
+### Added
+
+- **A password for the login script beside a key or the agent** (RC-120-76): an SSH connection that
+  logs in with a key or the agent has the field "Password (script/sudo)" under its login script,
+  shown when the script sends the connection's password or one is stored, else opened by a switch;
+  encrypted in the vault, or taken from a secret source. A script that misses it makes the window
+  ask when the connection opens, with "Store in the vault" or for that shell only
+  (`secrets.provide_password`, `GuiOnly`; error `login_password_needed`). An MCP call asks nobody:
+  its run fails with the new code `login_script_password_missing`.
+- **Presets for an external compare tool** (RC-120-72, from public PR #51 by lightningdocfd, public
+  issue #49): the protected setting `compare.external_preset` (Settings, Programs) starts
+  FileMerge, Kaleidoscope, Beyond Compare or Araxis Merge for Compare by content, the overwrite
+  question's Compare button and a row of Synchronize directories; `custom`, the default, is the
+  program of `compare.external_tool`. The tool is looked for when a compare starts, at fixed places
+  and never through `PATH`; one that is not installed is the new error `compare_tool_not_found`.
+  Added to it: Beyond Compare, Araxis Merge and WinMerge on Windows, under Program Files as the
+  machine's registry names it (WinMerge also where its installer recorded it); each system tries
+  and offers its own tools only, and the program and argument fields are disabled while a tool is
+  chosen.
+- **Open folders from the command line** (RC-120-73, from public PR #52 by lightningdocfd, public
+  issue #50): `rcommander <path>` starts the window with that folder in the active panel, or with the
+  file's folder and the cursor on the file when it is listed (hidden files only when shown;
+  selecting is best effort), whatever the panel showed before.
+  `rcommander <left> <right>` shows the first path in the left panel and the second in the right
+  one. A `file://` address works, an empty argument is skipped, a path that does not exist is
+  logged and left alone, and a path named like a subcommand or `help` is written `./mcp` or after
+  `--`. Nothing changes without a path, and no system setting is read or written. Added to it: the
+  path is shown as typed (a mapped drive stays its letter, a junction or link its own name); the
+  quote Windows leaves behind a last backslash is undone; a share is read on this machine also
+  when the panel came back on a server or in an archive; beside a restored SSH shell the path gets
+  a tab of its own; and a restart after an update or a lost graphics device leaves the paths out,
+  so it brings back the folders as they were.
+- **A server's files as root** (RC-120-78): an SSH connection has the option "Files as root (sudo)",
+  off by default, with the path of `sftp-server` when it is in no usual place. The panel's files then
+  go through `sudo` on a channel of the same session: `sudo -n` first, else the connection's password
+  (the one of RC-120-76, asked for when missing), sent once over standard input after a prompt of our
+  own. An overwritten file keeps its owner, group and mode. Such a tab carries a red shield; its menu
+  and `panel.root_files` (palette) turn it to root and back, and a folder the login may not read
+  offers "Open as root" in the status line, for this run or for the connection. Each failure has its
+  code (`root_files_no_sudo`, `_not_allowed`, `_wrong_password`, `_needs_terminal`,
+  `_no_sftp_server`, ...); the login user's files are never shown instead. MCP reads the option
+  (`connections_root_files`) and can never switch it or a tab. The window asks before an agent reads
+  root's files, once per connection and until rCommander closes or the option goes off, and before
+  each call that writes there, whatever the rules say - also when they are open only in a tab behind
+  another one, in an archive or in a waiting job (`root_files_ask`). Table `connection_root_files` (migration 0035).
+
+- **The settings' pages and tabs in the command palette** (RC-120-79): a row for every tab of a page
+  with tabs ("Settings: Appearance > Bars") and for every page without, made from the dialog's own
+  lists; it opens exactly that place. The rows stand after all others.
+
+### Changed
+
+- **The settings in tabs, with a search** (RC-120-71): the long pages are split into tabs, and File
+  lists and Viewer are pages of their own (they were tabs of Appearance; the git display and the
+  sorting moved there from Folders). Each page comes back on its last tab, also after a restart.
+  *Search settings* (Ctrl+F) finds a setting by its name, help, key or choices, opens its page and
+  tab and frames the row. What opens the settings for something names its tab: column sets, the
+  button bar's symbol size, a key for a workspace or an own command. The two options both labelled
+  "Also network drives and shares" have labels of their own. No key, value or default changed.
+- **A stored password is no longer tried as the login of a key or agent connection** (RC-120-76):
+  it belongs to the login script there. A shared credential's password still logs in.
+- **What a login script misses is named** (RC-120-76): the connection's password, a secret stored
+  with the script, or the one-time code's seed (`login_script_totp_missing`), each with the place to
+  enter it; saving a connection says so as well.
+
+### Fixed
+
+- **Ctrl+Ö in an SSH terminal shows that server's files** (RC-120-75): the panel showed whatever
+  folder the tab had before. Now the files of the shell's own connection, in the folder the shell
+  reported, else the start directory or the home; a folder the login user may not read (after
+  `sudo -i`) gives the nearest one above it and a note in the status line
+  (`TerminalChange::FolderRefused`). An OSC 7 report with the server's own host name counts.
+- **A second server opens beside a running SSH terminal** (RC-120-77): its shell, its files or a
+  quick connection came up unseen behind the terminal or took its place. They open in a new tab of
+  the same panel once the server answered; a tab that shows a server's shell is named after its
+  connection.
+- **"Workspace at the start" offers the workspaces** (RC-120-79): the row in Settings, Folders, Start
+  and tabs (`workspaces.on_start`) listed the terminal's shells and showed an empty value as "The
+  first shell found". It lists "None" and the workspaces by name, and one deleted since says so; the
+  switch in the workspaces' window follows a change made there.
+- **Deleting the start workspace ends it** (RC-120-82): `workspaces.on_start` kept the number of a
+  deleted workspace, and the next new one could get that number and come up at the start. The
+  setting is now emptied with the delete, in one transaction.
+- **The login script editor uses its width** (RC-120-76): a pattern, a text and the choice of a
+  secret have a line of their own, and the "Add a step" buttons wrap.
+
+- **The build cache stays off the system disk**: `scripts/lib/lock.sh` exported sccache's size
+  without its directory, which made sccache ignore the configured one and fill `~/.cache/sccache`;
+  it now exports `SCCACHE_DIR` beside it, where the build machine's shared directory exists.
+
 ## [0.42.0] - 2026-12-15
 
 ### Added

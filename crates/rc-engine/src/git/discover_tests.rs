@@ -90,7 +90,7 @@ fn git_runs_only_on_this_machine_s_folders() {
         Some(Place::Local)
     );
     let server = VfsPath {
-        backend: BackendId::Sftp { connection_id: 1 },
+        backend: BackendId::sftp(1),
         path: "/srv/repo".into(),
     };
     assert_eq!(place(&server, GitScope::LocalNetwork, false), None);

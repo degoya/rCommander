@@ -56,6 +56,16 @@ pub enum WriteMode {
     Append,
 }
 
+/// What a new file is given as it is closed ([`Vfs::open_settled`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Settled<'a> {
+    /// The file it is about to replace, whose owner, group and rights it takes.
+    pub replaces: Option<&'a Path>,
+    /// Its rights where it replaces nothing.
+    pub mode: Option<u32>,
+    pub modified: Option<SystemTime>,
+}
+
 /// One file system. Object safe: the engine holds backends as `Arc<dyn Vfs>`.
 ///
 /// Every path is a path of this backend (the `path` of a [`crate::VfsPath`] whose backend is
@@ -157,6 +167,19 @@ pub trait Vfs: Send + Sync {
     /// overrides it with the file system's own rename that refuses (RC-080-56).
     async fn rename_no_replace(&self, from: &Path, to: &Path) -> Result<()> {
         rename_after_look(self, from, to).await
+    }
+
+    /// Whether a new file gets its owner, rights and time from [`Vfs::open_settled`], on its open
+    /// handle, and never by its name afterwards: a server's files as root (RC-120-78), where a
+    /// name in a folder another user may write could be a link to any file by then.
+    fn settles_new_files(&self) -> bool {
+        false
+    }
+
+    /// Creates `path`, never onto an existing entry, to be written and given what `settled` says
+    /// as it is closed. By default it is [`Vfs::open_write`] and `settled` is left to the caller.
+    async fn open_settled(&self, path: &Path, _settled: Settled<'_>) -> Result<WriteStream> {
+        self.open_write(path, WriteMode::CreateNew).await
     }
 
     /// Renames `from` onto `to` and replaces a file there in the same step, where the backend

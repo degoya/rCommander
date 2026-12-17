@@ -107,6 +107,9 @@ impl ConnectionManager {
     /// else already (the first refused command, a save) - then `retry` fails as before.
     pub(super) fn refused(&mut self, retry: Retry) -> Option<Vec<Effect>> {
         self.vault = Some(VaultStateKind::Locked);
+        if self.login_password.is_some() {
+            return None;
+        }
         if self.prompt.is_none() {
             return Some(self.ask_vault(Ask::Unlock, AfterVault::Retry(retry)));
         }
@@ -126,7 +129,7 @@ impl App {
     pub(super) fn secret_needed(&mut self) -> Vec<Effect> {
         let manager = self.vault_prompt_host();
         manager.vault = Some(VaultStateKind::Locked);
-        if manager.prompt.is_some() {
+        if manager.asks() {
             return Vec::new();
         }
         manager.ask_vault(Ask::Unlock, AfterVault::Nothing)
@@ -158,7 +161,7 @@ impl App {
     }
 
     /// The open manager, or one opened for the prompt alone.
-    fn vault_prompt_host(&mut self) -> &mut ConnectionManager {
+    pub(super) fn vault_prompt_host(&mut self) -> &mut ConnectionManager {
         self.connections.get_or_insert_with(|| ConnectionManager {
             prompt_only: true,
             ..ConnectionManager::default()

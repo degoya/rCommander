@@ -84,8 +84,17 @@ impl Engine {
     /// A panel's tabs, left to right, as `tabs.list` answers them: what the window draws.
     #[must_use]
     pub fn tabs(&self, panel: PanelId) -> Vec<TabView> {
-        let state = self.state();
-        state.tabs.views(panel, state.panel(panel))
+        // Read first: the state and the sessions are never locked together.
+        let (views, shells) = {
+            let state = self.state();
+            let views = state.tabs.views(panel, state.panel(panel));
+            let shells = views
+                .iter()
+                .filter_map(|view| Some((view.id, state.shown_shell(view.id)?)))
+                .collect();
+            (views, shells)
+        };
+        self.name_server_tabs(views, &shells)
     }
 
     /// The folder under the cursor of panel `id`, or the panel's own when the cursor is on a
@@ -212,6 +221,11 @@ impl Engine {
         let Some(target) = target else {
             return Ok(self.tabs_outcome(id));
         };
+        if target.path.backend.connection_id().is_some() {
+            // A server's backend goes when it is idle; its tab logs in again when shown.
+            self.open_vfs(&target.path, self.announces_locked_vault())
+                .await?;
+        }
         let (path, entries, archive) = self
             .list_nearest(&target.path, target.sort, show_hidden)
             .await?;

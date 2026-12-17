@@ -15,6 +15,7 @@
 //! workspaces, one each (RC-100-68, `workspaces.rs`), and the own commands and the Start menu's
 //! entries, one each (RC-100-86, `user_commands.rs`). "Change the master password" is a row
 //! while one is set (RC-080-68).
+//! The settings' pages and tabs have a row each, after all others (`settings_pages.rs`).
 //! The column's sections have a row that folds each and one that moves it (`sections.rs`).
 
 mod column_sets;
@@ -22,6 +23,7 @@ pub mod lists;
 pub mod menu_bar;
 pub mod reach;
 mod sections;
+mod settings_pages;
 pub mod themes;
 pub mod user_commands;
 mod view;
@@ -38,7 +40,7 @@ use super::{
     database_dialog::{DatabaseMsg, DialogMode},
     drive_bar::{DriveMessage, actions::DriveAction},
     resize::{ResizeMsg, Target},
-    settings::{Page, SettingsMessage},
+    settings::{Page, SettingsMessage, Tab},
     vault_password::{self, VaultPasswordMsg},
 };
 use crate::i18n;
@@ -61,6 +63,9 @@ pub enum Surface {
     Exchange(DialogMode),
     /// The settings' About page (RC-010-19).
     About,
+    /// A page of the settings without tabs, or a tab of one with (RC-120-79).
+    SettingsPage(Page),
+    SettingsTab(Tab),
     /// The network drive dialogs (RC-010-16), where the platform maps network drives.
     Network(DriveAction),
     /// Changing the master password, while one is set (RC-080-68).
@@ -353,6 +358,7 @@ impl App {
             entries.push(entry(VAULT_PASSWORD, String::new(), open));
             sort_by_label(&mut entries);
         }
+        settings_pages::add_rows(&mut entries);
         self.palette = Some(Palette::new(entries));
         vec![Effect::Task(operation::focus(Id::new(FIELD_ID)))]
     }
@@ -423,6 +429,12 @@ impl App {
             }
             Action::Open(Surface::About) => {
                 self.apply(Message::Settings(SettingsMessage::OpenPage(Page::About)))
+            }
+            Action::Open(Surface::SettingsPage(page)) => {
+                self.apply(Message::Settings(SettingsMessage::OpenPage(page)))
+            }
+            Action::Open(Surface::SettingsTab(tab)) => {
+                self.apply(Message::Settings(SettingsMessage::OpenTab(tab)))
             }
             Action::Open(Surface::VaultPassword) => {
                 self.apply(Message::VaultPassword(VaultPasswordMsg::Open))

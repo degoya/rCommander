@@ -18,7 +18,7 @@ use crate::{
     app::{
         App, Effect, Message,
         palette::workspaces::key_name,
-        settings::{Page, SettingsMessage, ShortcutsMsg, Tab, WorkspaceKeyMsg},
+        settings::{SettingsMessage, ShortcutsMsg, Tab, WorkspaceKeyMsg},
     },
     i18n::{error_text, t},
     theme::layout,
@@ -345,8 +345,7 @@ impl App {
             return Vec::new();
         };
         self.workspaces = None;
-        let mut effects = self.apply(Message::Settings(SettingsMessage::OpenPage(Page::Keyboard)));
-        effects.extend(self.apply(Message::Settings(SettingsMessage::Tab(Tab::Shortcuts))));
+        let mut effects = self.apply(Message::Settings(SettingsMessage::OpenTab(Tab::Shortcuts)));
         let open = WorkspaceKeyMsg::OpenFor(key_name(id));
         effects.extend(self.apply(Message::Settings(SettingsMessage::Shortcuts(
             ShortcutsMsg::Workspace(open),

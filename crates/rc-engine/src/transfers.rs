@@ -156,7 +156,9 @@ pub(crate) fn locations(kind: &JobKind) -> Vec<&VfsPath> {
 pub(crate) fn plain(location: &VfsPath) -> bool {
     let backend = match location.backend {
         BackendId::Local => true,
-        BackendId::Sftp { connection_id } | BackendId::Ftp { connection_id } => connection_id > 0,
+        BackendId::Sftp { connection_id, .. } | BackendId::Ftp { connection_id } => {
+            connection_id > 0
+        }
         _ => false,
     };
     backend && is_plain(&location.path)

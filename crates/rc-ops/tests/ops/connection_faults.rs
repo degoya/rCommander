@@ -25,7 +25,7 @@ use rc_ops::{
 use rc_remote::{ftp::test_server, sftp::SftpLimits};
 use rc_vfs::{BackendId, VfsPath};
 
-const SFTP: BackendId = BackendId::Sftp { connection_id: 1 };
+const SFTP: BackendId = BackendId::sftp(1);
 const FTP: BackendId = BackendId::Ftp { connection_id: 2 };
 const BIG: usize = 1 << 20;
 

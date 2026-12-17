@@ -140,7 +140,7 @@ impl Db {
     ///
     /// The write fails.
     pub async fn delete_column_set(&self, id: i64) -> Result<bool> {
-        reorder::delete(self, List::ColumnSets, id).await
+        reorder::delete(&mut *self.writer().await, List::ColumnSets, id).await
     }
 }
 

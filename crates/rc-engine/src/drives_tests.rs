@@ -52,7 +52,7 @@ fn a_path_inside_an_archive_lies_on_the_archive_s_drive() {
 #[test]
 fn a_path_over_sftp_lies_on_its_server() {
     let remote = VfsPath {
-        backend: BackendId::Sftp { connection_id: 7 },
+        backend: BackendId::sftp(7),
         path: PathBuf::from("/home/tester"),
     };
     assert_eq!(drive_key(&remote, &roots()).as_deref(), Some("server:7"));

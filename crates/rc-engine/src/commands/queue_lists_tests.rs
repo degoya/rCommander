@@ -177,9 +177,7 @@ async fn a_saved_list_holds_no_secret_and_names_an_entry_whose_connection_went()
 
     let list = create(&engine, "Upload").await;
     let server = VfsPath {
-        backend: BackendId::Sftp {
-            connection_id: web.0,
-        },
+        backend: BackendId::sftp(web.0),
         path: "/srv/www".into(),
     };
     let upload = copy(VfsPath::local(root.join("a.txt")), server);

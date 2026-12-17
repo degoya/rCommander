@@ -7,7 +7,7 @@ use crate::settings::{SETTINGS, SettingPage, is_protected, setting};
 fn the_row_spacing_is_off_by_default_and_held_to_its_range() {
     let spacing = setting(ROW_SPACING_KEY).expect("a setting");
     assert_eq!(spacing.default_value(), json!(0));
-    assert_eq!(spacing.page, SettingPage::Appearance);
+    assert_eq!(spacing.page, SettingPage::FileLists);
     assert!(!is_protected(ROW_SPACING_KEY), "an agent may change it");
     assert_eq!(spacing.check(&json!(0)), Ok(json!(0)));
     assert_eq!(spacing.check(&json!(12)), Ok(json!(12)));

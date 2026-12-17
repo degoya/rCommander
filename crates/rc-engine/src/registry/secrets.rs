@@ -17,6 +17,16 @@ pub struct ImportKeyRequest {
     pub passphrase: Option<SecretParam>,
 }
 
+/// The parameters of `secrets.provide_password`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProvidePasswordRequest {
+    pub connection_id: ConnectionId,
+    pub password: SecretParam,
+    /// Keep it in the vault; else it serves the connection's next shell only.
+    #[serde(default)]
+    pub store: bool,
+}
+
 /// This group's rows, sorted by id.
 pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
@@ -28,6 +38,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         id: "secrets.import_key",
         class: CommandClass::GuiOnly,
         summary: "Take a private key file (OpenSSH, PEM, PKCS#8, PuTTY ppk) and its passphrase into the vault",
+    },
+    CommandSpec {
+        id: "secrets.provide_password",
+        class: CommandClass::GuiOnly,
+        summary: "The connection's password its login script needs, for the next shell or stored in the vault",
     },
     CommandSpec {
         id: "secrets.source_map",
@@ -63,6 +78,8 @@ macro_rules! commands {
                 reason: String,
             },
             "secrets.import_key" => ImportKey(ImportKeyRequest),
+            /// The answer to `login_password_needed` (RC-120-76).
+            "secrets.provide_password" => ProvidePassword(ProvidePasswordRequest),
             "secrets.source_map" => MapSecretSource(SecretSourceRef),
             "secrets.source_search" => SearchSecretSource {
                 /// `plugin:<id>`, as `secrets.sources` names it.

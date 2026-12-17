@@ -36,7 +36,7 @@ impl Engine {
             return read.map_err(|reason| EngineError::LocationInvalid { reason });
         }
         if let Some(rest) = strip_sftp_scheme(target) {
-            return self.locate_sftp(rest).await;
+            return self.locate_sftp(current, rest).await;
         }
         if let Some(rest) = strip_scheme(target, DEVICE_SCHEME) {
             return self.locate_device(rest).await;

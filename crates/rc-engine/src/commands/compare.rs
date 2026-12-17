@@ -10,7 +10,7 @@
 
 use std::collections::HashSet;
 
-use rc_ops::{AT_ONCE, JobKind, JobSnapshot};
+use rc_ops::{AT_ONCE, DEFAULT_LIST, JobKind, JobSnapshot};
 use rc_vfs::{Entry, VfsPath};
 use tokio_util::sync::CancellationToken;
 
@@ -325,11 +325,12 @@ impl Engine {
         if self.tool_list().await == AT_ONCE {
             // At once as one batch, one job after the other, so the plan's order holds: an empty
             // folder before the deletes, the deletes after the copies (RC-010-28).
-            return Ok(self.inner.ops.submit_batch(specs, AT_ONCE)?);
+            return self.submit_jobs(specs, AT_ONCE);
         }
+        self.root_specs_for_call(&specs)?;
         specs
             .into_iter()
-            .map(|spec| self.inner.ops.submit(spec).map_err(EngineError::from))
+            .map(|spec| self.submit_job(spec, None, DEFAULT_LIST))
             .collect()
     }
 

@@ -76,9 +76,7 @@ pub(crate) fn placement(place: Place, temp: &Path, name: &str) -> Placement {
             let path = format!("{SERVER_FOLDER}/{name}");
             Placement {
                 file: VfsPath {
-                    backend: BackendId::Sftp {
-                        connection_id: connection.0,
-                    },
+                    backend: BackendId::sftp(connection.0),
                     path: PathBuf::from(&path),
                 },
                 shown: path,

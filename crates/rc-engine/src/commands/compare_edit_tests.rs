@@ -2,10 +2,10 @@
 //! real files (RC-100-94).
 
 use std::{
+    cell::{Cell, RefCell},
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
 };
 
 use rc_vfs::{BackendId, VfsPath, unix_seconds};
@@ -13,28 +13,69 @@ use tempfile::TempDir;
 
 use crate::{
     Command, Engine, EngineEvent, Outcome, PanelId,
-    compare::{ApplyBlocksRequest, ByContentRequest, Direction, FileComparison, FileStamp},
-    settings::{COMPARE_ARGS_KEY, COMPARE_TOOL_KEY, is_protected},
+    compare::{
+        ApplyBlocksRequest, ByContentRequest, Direction, FileComparison, FileStamp,
+        preset::{Places, Platform},
+    },
+    settings::{COMPARE_ARGS_KEY, COMPARE_PRESET_KEY, COMPARE_TOOL_KEY, is_protected},
     test_support,
 };
 
-/// What `start` was handed, by every test of this module: the program and its arguments.
-pub(super) static STARTED: Mutex<Vec<(PathBuf, Vec<OsString>)>> = Mutex::new(Vec::new());
+thread_local! {
+    /// What `start` was handed in this test: the program and its arguments.
+    pub(super) static STARTED: RefCell<Vec<(PathBuf, Vec<OsString>)>> = const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// The program files the preset lookup finds in this test.
+    pub(super) static INSTALLED: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// How often the preset lookup asked whether a program file is there, in this test.
+    pub(super) static PROBES: Cell<usize> = const { Cell::new(0) };
+}
+
+thread_local! {
+    /// The system the preset lookup looks on in this test.
+    static PLATFORM: Cell<Platform> = const { Cell::new(Platform::MacOs) };
+}
+
+pub(super) fn places() -> Places {
+    Places {
+        platform: PLATFORM.with(Cell::get),
+        home: None,
+        program_files: vec![PathBuf::from("pf")],
+        winmerge: Vec::new(),
+    }
+}
+
+fn install(program: &str) {
+    INSTALLED.with(|installed| installed.borrow_mut().push(PathBuf::from(program)));
+}
+
+async fn set_preset(engine: &Engine, preset: &str) {
+    engine
+        .set_protected_setting(COMPARE_PRESET_KEY, &serde_json::json!(preset))
+        .await
+        .expect("stored");
+}
 
 /// The arguments the program `tool` was last started with.
 fn started_with(tool: &str) -> Option<Vec<String>> {
-    STARTED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .iter()
-        .rev()
-        .find(|(program, _)| program == Path::new(tool))
-        .map(|(_, arguments)| {
-            arguments
-                .iter()
-                .map(|argument| argument.to_string_lossy().into_owned())
-                .collect()
-        })
+    STARTED.with(|started| {
+        started
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(program, _)| program == Path::new(tool))
+            .map(|(_, arguments)| {
+                arguments
+                    .iter()
+                    .map(|argument| argument.to_string_lossy().into_owned())
+                    .collect()
+            })
+    })
 }
 
 /// A program path the setting takes on this platform, unique per test.
@@ -305,3 +346,6 @@ async fn apply_blocks_refuses_a_file_changed_since_and_an_unknown_block() {
         .and_then(unix_seconds);
     assert_eq!(modified, before.right_modified_unix);
 }
+
+#[path = "compare_preset_tests.rs"]
+mod preset;

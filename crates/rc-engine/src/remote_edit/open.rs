@@ -71,6 +71,8 @@ impl Engine {
             Some(listed) if remote == target && listed.owner.is_some() => listed,
             _ => &entry,
         };
+        // As root the new file takes the old one's owner (RC-120-78): only links are asked about.
+        let user = user.filter(|_| !target.backend.is_root());
         let in_place = rules::needs_in_place(owner, &details, user.as_deref());
         let file = self.fetch_copy(&remote, &name).await?;
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -181,7 +183,7 @@ impl Engine {
 
     /// Runs `spec` as a job of the queue at once and waits for its end.
     pub(super) async fn run_job(&self, spec: JobSpec) -> Result<JobSnapshot, EngineError> {
-        let mut jobs = self.inner.ops.submit_batch(vec![spec], AT_ONCE)?;
+        let mut jobs = self.submit_jobs(vec![spec], AT_ONCE)?;
         let Some(job) = jobs.pop() else {
             return Err(rc_ops::OpsError::NoSources.into());
         };

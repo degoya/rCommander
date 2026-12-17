@@ -113,6 +113,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "Select again what was selected before the last file operation, as far as it is still there",
     },
     CommandSpec {
+        id: "panel.root_files",
+        class: CommandClass::GuiOnly,
+        summary: "Show the SSH server's files in a panel as root over sudo, or as the login again",
+    },
+    CommandSpec {
         id: "panel.select_all",
         class: CommandClass::Read,
         summary: "Select every entry of a panel, directories included",
@@ -269,6 +274,18 @@ macro_rules! commands {
             "panel.refresh" => Refresh {
                 #[serde(default)]
                 panel: Option<PanelId>,
+            },
+            /// Root's files of the panel's server or the login's, in `folder` when given;
+            /// without `root` the other one. `remember` sets the connection's option too.
+            "panel.root_files" => PanelRootFiles {
+                #[serde(default)]
+                panel: Option<PanelId>,
+                #[serde(default)]
+                root: Option<bool>,
+                #[serde(default)]
+                folder: Option<String>,
+                #[serde(default)]
+                remember: bool,
             },
             "panel.select_all" => SelectAll {
                 #[serde(default)]

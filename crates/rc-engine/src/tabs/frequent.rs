@@ -128,7 +128,7 @@ impl Engine {
                     len: frequent.len(),
                 })?
         };
-        self.show_path(id, target).await
+        self.go_to(id, target).await
     }
 }
 

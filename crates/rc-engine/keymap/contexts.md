@@ -167,7 +167,7 @@ menu, beside the rows or on `..` the folder's menu.
 In a file list a click puts the cursor on the row, Ctrl+click selects or deselects it,
 Shift+click selects the rows from the last clicked one to it in place of the selection,
 Ctrl+Shift+click adds them; `..` is never selected. A plain click keeps the selection, unless
-*A click clears the selection* is on (Settings, page *Folders*).
+*A click clears the selection* is on (Settings, page *Folders*, tab *Selection and mouse*).
 
 ### Planned keys
 

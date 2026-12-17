@@ -16,7 +16,7 @@ use rc_vfs::{BackendId, MemoryFs, VfsPath};
 
 const SIZE: usize = 2 * 1024 * 1024;
 const HALF: u64 = 1024 * 1024 + 123;
-const FROM: BackendId = BackendId::Sftp { connection_id: 1 };
+const FROM: BackendId = BackendId::sftp(1);
 const TO: BackendId = BackendId::Ftp { connection_id: 2 };
 
 fn at(backend: &BackendId, path: &str) -> VfsPath {

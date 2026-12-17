@@ -4,6 +4,10 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SettingPage {
     Appearance,
+    /// The file lists: rows, columns, the panels' layout, thumbnails (RC-120-71).
+    FileLists,
+    /// The built-in viewer (RC-120-71).
+    Viewer,
     Folders,
     Terminal,
     Vault,

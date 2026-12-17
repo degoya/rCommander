@@ -45,6 +45,8 @@ pub enum PopupAction {
     OpenFrequent(usize),
     /// Ask for a tab's own name (RC-100-92).
     RenameTab(TabId),
+    /// Show a tab's server files as root, or as the login user again (RC-120-78).
+    RootFiles(TabId, bool),
     /// Close every tab of the panel but the shown one (RC-100-92), asking first.
     CloseAllTabs,
     /// Close them now, the locked ones too with `true`.
@@ -170,11 +172,13 @@ impl Popup {
     }
 
     /// The menu of tab `tab` of `panel`, each entry with the key `key_of` gives its registry
-    /// command (RC-010-24).
+    /// command (RC-010-24). `root` is whether a tab on an SSH server shows its files as root
+    /// (RC-120-78); `None` for every other tab.
     pub fn tab_menu(
         panel: PanelId,
         tab: TabId,
         locked: bool,
+        root: Option<bool>,
         key_of: impl Fn(&str) -> Option<String>,
     ) -> Self {
         let lock = if locked {
@@ -206,8 +210,21 @@ impl Popup {
                 PopupAction::CloseAllTabs,
             ),
         ];
+        let turn = root.map(|root| {
+            let label = if root {
+                t!("tabs.menu_login")
+            } else {
+                t!("tabs.menu_root")
+            };
+            (
+                label,
+                "panel.root_files",
+                PopupAction::RootFiles(tab, !root),
+            )
+        });
         let rows = entries
             .into_iter()
+            .chain(turn)
             .map(|(label, command, action)| PopupRow {
                 key: key_of(command),
                 ..row(label.to_owned(), 0, Some(action))
@@ -252,8 +269,9 @@ impl Popup {
                 } else {
                     tab.title.clone()
                 };
+                let path = shown_path(&tab.path).display().to_string();
                 PopupRow {
-                    detail: shown_path(&tab.path).display().to_string(),
+                    detail: super::root::tip(tab, Some(path)).unwrap_or_default(),
                     current: tab.active,
                     ..row(label, 0, Some(PopupAction::SelectTab(tab.id)))
                 }

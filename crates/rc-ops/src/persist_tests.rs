@@ -18,7 +18,7 @@ fn entry(size: u64, secs: u64) -> Entry {
 
 fn server(path: &str) -> VfsPath {
     VfsPath {
-        backend: BackendId::Sftp { connection_id: 7 },
+        backend: BackendId::sftp(7),
         path: path.into(),
     }
 }

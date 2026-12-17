@@ -18,7 +18,7 @@ fn file(name: &str, size: u64, seconds: u64) -> Entry {
 
 fn sftp() -> VfsPath {
     VfsPath {
-        backend: BackendId::Sftp { connection_id: 7 },
+        backend: BackendId::sftp(7),
         path: "/srv/photos".into(),
     }
 }

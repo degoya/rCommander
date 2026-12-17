@@ -13,7 +13,6 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
-    time::{Duration, SystemTime},
 };
 
 use russh::{Channel, server::Msg};
@@ -22,7 +21,7 @@ use russh_sftp::protocol::{
     StatusCode, Version,
 };
 
-use super::SftpRequests;
+use super::{SftpRequests, sftp_files as files};
 
 /// The rename that replaces its target; version "1".
 const POSIX_RENAME: &str = "posix-rename@openssh.com";
@@ -57,6 +56,8 @@ pub struct SftpServe {
     pub posix_rename: bool,
     /// Every request but the data (`READ`, `WRITE`, `READDIR`), as it arrives.
     pub requests: SftpRequests,
+    /// `sudo` on the same server, for its files as root (RC-120-78); none when `None`.
+    pub sudo: Option<super::Sudo>,
 }
 
 impl SftpServe {
@@ -71,6 +72,7 @@ impl SftpServe {
             fold_case: false,
             posix_rename: false,
             requests: SftpRequests::default(),
+            sudo: None,
         }
     }
 }
@@ -401,21 +403,19 @@ impl russh_sftp::server::Handler for Served {
         attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
         self.options.requests.note("setstat", &path);
-        let local = self.local(&path);
-        let changed = set_permissions(&local, attrs.permissions).and_then(|()| {
-            let Some(mtime) = attrs.mtime else {
-                return Ok(());
-            };
-            let at = |secs: u32| SystemTime::UNIX_EPOCH + Duration::from_secs(u64::from(secs));
-            // Not through a `File::open` handle: Windows sets times only on a handle opened
-            // for writing attributes, and opens no directory without backup semantics -
-            // `fs::set_times` opens it so.
-            let times = fs::FileTimes::new()
-                .set_accessed(at(attrs.atime.unwrap_or(mtime)))
-                .set_modified(at(mtime));
-            fs::set_times(&local, times)
-        });
+        let changed = files::change(&self.local(&path), &attrs);
         done(id, changed)
+    }
+
+    async fn fsetstat(
+        &mut self,
+        id: u32,
+        handle: SftpHandle,
+        attrs: FileAttributes,
+    ) -> Result<Status, Self::Error> {
+        let owner = files::owner(&attrs);
+        self.options.requests.note("fsetstat", &owner);
+        done(id, files::change_open(self.file(&handle)?, &attrs))
     }
 
     async fn readlink(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
@@ -433,7 +433,7 @@ impl russh_sftp::server::Handler for Served {
         linkpath: String,
         targetpath: String,
     ) -> Result<Status, Self::Error> {
-        done(id, make_link(&targetpath, &self.local(&linkpath)))
+        done(id, files::make_link(&targetpath, &self.local(&linkpath)))
     }
 }
 
@@ -454,33 +454,4 @@ fn folded(dir: &Path, name: &OsStr) -> Option<OsString> {
                 .to_str()
                 .is_some_and(|found| found.eq_ignore_ascii_case(wanted))
         })
-}
-
-#[cfg(unix)]
-fn set_permissions(path: &Path, mode: Option<u32>) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    match mode {
-        Some(mode) => fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o7777)),
-        None => Ok(()),
-    }
-}
-
-#[cfg(not(unix))]
-fn set_permissions(path: &Path, mode: Option<u32>) -> io::Result<()> {
-    let Some(mode) = mode else {
-        return Ok(());
-    };
-    let mut permissions = fs::metadata(path)?.permissions();
-    permissions.set_readonly(mode & 0o222 == 0);
-    fs::set_permissions(path, permissions)
-}
-
-#[cfg(unix)]
-fn make_link(target: &str, link: &Path) -> io::Result<()> {
-    std::os::unix::fs::symlink(target, link)
-}
-
-#[cfg(not(unix))]
-fn make_link(_target: &str, _link: &Path) -> io::Result<()> {
-    Err(io::Error::from(io::ErrorKind::Unsupported))
 }

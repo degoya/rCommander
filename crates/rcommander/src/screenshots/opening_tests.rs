@@ -63,12 +63,13 @@ fn every_page_and_tab_has_one_name() {
         let names = PAGES.iter().filter(|(_, known)| *known == page).count();
         assert_eq!(names, 1, "{page:?}");
     }
-    for (name, tab) in TABS {
-        assert!(
-            PAGES.iter().any(|(_, page)| on_page(*page, tab)),
-            "{name} is on no page"
-        );
-        assert_eq!(TABS.iter().filter(|(_, known)| *known == tab).count(), 1);
+    let tabs: Vec<_> = Page::ALL.into_iter().flat_map(tabs::of).collect();
+    for tab in &tabs {
+        let same = tabs
+            .iter()
+            .filter(|one| tabs::name(**one) == tabs::name(*tab));
+        assert_eq!(same.count(), 1, "{tab:?}");
+        assert!(on_page(tabs::page_of(*tab), *tab), "{tab:?}");
     }
 }
 

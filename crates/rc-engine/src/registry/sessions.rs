@@ -15,9 +15,19 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "Close the SSH or FTP session of a connection, or cancel its setup; panels showing the server go back to a local folder",
     },
     CommandSpec {
+        id: "connections.root_files",
+        class: CommandClass::Read,
+        summary: "Whether an SSH connection shows its server's files as root, and where its sftp-server is",
+    },
+    CommandSpec {
         id: "connections.session_prefs",
         class: CommandClass::Read,
         summary: "A connection's SSH session settings: auth order, agent key, keepalive, idle close",
+    },
+    CommandSpec {
+        id: "connections.set_root_files",
+        class: CommandClass::GuiOnly,
+        summary: "Show an SSH connection's files as root over sudo, or as its login again",
     },
     CommandSpec {
         id: "connections.set_session_prefs",
@@ -39,6 +49,8 @@ macro_rules! commands {
             "connections.connect" => ConnectSession { id: ConnectionId },
             "connections.disconnect" => DisconnectSession { id: ConnectionId },
             "connections.test" => TestConnection { id: ConnectionId },
+            "connections.root_files" => GetRootFiles { id: ConnectionId },
+            "connections.set_root_files" => SetRootFiles { id: ConnectionId, files: crate::RootFiles },
             "connections.session_prefs" => GetSessionPrefs { id: ConnectionId },
             "connections.set_session_prefs" => SetSessionPrefs {
                 id: ConnectionId,

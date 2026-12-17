@@ -16,7 +16,12 @@ pub(super) fn field_label(shown: Field) -> &'static str {
         Field::Credential => t!("connections.field.credential"),
         Field::Password => t!("connections.field.password"),
         Field::KeyPath => t!("connections.field.key_path"),
-        Field::ImportKey | Field::Favourite | Field::Forget(_) => "",
+        Field::ImportKey
+        | Field::Favourite
+        | Field::ScriptPassword
+        | Field::RootFiles
+        | Field::Forget(_) => "",
+        Field::RootServer => t!("connections.field.root_server"),
         Field::Passphrase => t!("connections.field.passphrase"),
         Field::Script => t!("connections.field.script"),
         Field::View => t!("connections.field.view"),

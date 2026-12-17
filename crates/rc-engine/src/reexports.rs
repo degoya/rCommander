@@ -8,7 +8,7 @@ pub use rc_checksum::{
 };
 pub use rc_db::{
     BackupError, BackupInfo, BackupReport, ErrorLogEntry, KnownHost, LogLevel, RestoreReport,
-    RetentionLimits, RetentionStatus,
+    RetentionLimits, RetentionStatus, RootFiles,
 };
 pub use rc_ops::{AT_ONCE, DEFAULT_LIST, QueueEntry, QueueList, QueueListId, Reorder};
 pub use rc_ops::{

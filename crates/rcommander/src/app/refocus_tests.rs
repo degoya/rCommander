@@ -175,7 +175,7 @@ fn servers_and_archives_are_never_read_again() {
         network: true,
     };
     for backend in [
-        BackendId::Sftp { connection_id: 1 },
+        BackendId::sftp(1),
         BackendId::Ftp { connection_id: 2 },
         BackendId::Archive {
             outer: Box::new(VfsPath::local("/home/me/a.zip")),

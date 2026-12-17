@@ -13,7 +13,7 @@ use rc_engine::{
 use super::{Resize, ResizeMsg, wrap};
 use crate::app::{
     App, Effect, Message,
-    settings::{Page, SettingsMessage, Tab},
+    settings::{SettingsMessage, Tab},
     tabs::popup::Popup,
 };
 
@@ -97,11 +97,9 @@ impl App {
         Vec::new()
     }
 
-    /// The settings on the Appearance page's Columns tab ("Configure..." of the views' menu).
+    /// The settings on the File lists page's Columns tab ("Configure..." of the views' menu).
     pub(in crate::app) fn configure_columns(&mut self) -> Vec<Effect> {
-        let effects = self.settings_message(SettingsMessage::OpenPage(Page::Appearance));
-        self.settings_tabs.choose(Tab::Columns);
-        effects
+        self.settings_message(SettingsMessage::OpenTab(Tab::Columns))
     }
 }
 

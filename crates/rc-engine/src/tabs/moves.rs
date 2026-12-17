@@ -155,7 +155,7 @@ impl Engine {
             }
             None => self.cursor_dir(source),
         };
-        self.show_path(request.side, path).await
+        self.go_to(request.side, path).await
     }
 }
 

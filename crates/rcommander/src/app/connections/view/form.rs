@@ -45,6 +45,9 @@ pub(super) fn side<'a>(
     if let Some(prompt) = &manager.prompt {
         return vault_prompt(prompt, tokens);
     }
+    if let Some(asked) = &manager.login_password {
+        return super::login_password::pane(asked, tokens);
+    }
     let Some(form) = &manager.form else {
         if let Some(rc_engine::TreeItem::Folder(id)) = manager.tree.current() {
             return super::toolbar::folder_pane(manager, id, tokens);
@@ -69,7 +72,7 @@ pub(super) fn side<'a>(
             tokens,
         ));
     }
-    if form.uses_password() || form.uses_key() || form.uses_totp() {
+    if form.uses_password() || form.uses_script_password() || form.uses_key() || form.uses_totp() {
         rows = rows.push(layout::check(
             t!("connections.reveal"),
             form.reveal,
@@ -128,7 +131,7 @@ pub(super) fn side<'a>(
 /// card's row of buttons; none while no form shows or the master-password prompt stands in its
 /// place.
 pub(super) fn actions<'a>(manager: &ConnectionManager) -> Actions<'a> {
-    let Some(form) = manager.form.as_ref().filter(|_| manager.prompt.is_none()) else {
+    let Some(form) = manager.form.as_ref().filter(|_| !manager.asks()) else {
         return Actions::default();
     };
     // A test: of the connection as stored, so not while the form has edits or a test runs.
@@ -295,13 +298,22 @@ fn field_row<'a>(
         Field::ThemeLight => theme_choice(form, false, ConnMsg::ThemeLight, shown),
         Field::ThemeDark => theme_choice(form, true, ConnMsg::ThemeDark, shown),
         Field::ImportKey => switch(form.import_key, t!("connections.import_key"), shown),
+        Field::ScriptPassword => switch(false, t!("connections.script_password_open"), shown),
+        Field::RootFiles => switch(form.root.enabled, t!("connections.root_files"), shown),
+        Field::RootServer => text(&form.root.server, shown, Edit::RootServer),
         Field::Favourite => switch(form.favourite, t!("connections.favourite"), shown),
         Field::Forget(kind) => switch(form.forget.contains(&kind), forget_label(kind), shown),
     };
     let marker = if current { "\u{25B8} " } else { "" };
+    let for_script = shown == Field::Password && form.uses_script_password();
+    let name = if for_script {
+        t!("connections.field.script_password")
+    } else {
+        field_label(shown)
+    };
     let mut column = column![layout::label_row(
         LABEL_WIDTH,
-        label(format!("{marker}{}", field_label(shown))),
+        label(format!("{marker}{name}")),
         container(control).width(Length::Fill),
     )]
     .spacing(2);
@@ -314,6 +326,21 @@ fn field_row<'a>(
     {
         let via = t!("connections.jump_chain", chain = chain);
         column = column.push(indented(hint(via, tokens).into()));
+    }
+    let note = match shown {
+        Field::Script if form.kind == ConnectionKind::Ssh => {
+            Some(t!("connections.script_terminal_only"))
+        }
+        Field::RootFiles => Some(t!("connections.root_files_note")),
+        Field::RootServer => Some(t!("connections.root_server_note")),
+        _ => None,
+    };
+    if let Some(note) = note {
+        column = column.push(indented(hint(note, tokens).into()));
+    }
+    if for_script {
+        let note = t!("connections.script_password_note");
+        column = column.push(indented(hint(note, tokens).into()));
     }
     if matches!(shown, Field::Password | Field::Passphrase | Field::TotpSeed) {
         let note = if locked {

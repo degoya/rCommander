@@ -15,6 +15,7 @@ directories.workspace = true
 # a listing a few at a time.
 futures-util.workspace = true
 hmac.workspace = true
+rand.workspace = true
 rc-db = { path = "../rc-db" }
 rc-recover = { path = "../rc-recover" }
 rc-vfs = { path = "../rc-vfs" }

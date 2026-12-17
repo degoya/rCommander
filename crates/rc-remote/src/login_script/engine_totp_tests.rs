@@ -118,7 +118,7 @@ async fn a_missing_seed_names_its_step_and_a_locked_vault_sends_nothing() {
     .await
     .expect_err("refused");
     assert!(
-        matches!(error, ScriptError::SecretMissing { step: 1 }),
+        matches!(error, ScriptError::TotpMissing { step: 1 }),
         "{error:?}"
     );
     let error = run_script(

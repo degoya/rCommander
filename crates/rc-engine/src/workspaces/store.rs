@@ -184,9 +184,10 @@ impl Engine {
         Ok(answer(WorkspacesOutcome::Done {}))
     }
 
-    /// `workspaces.delete`: the active one deleted leaves no workspace active.
+    /// `workspaces.delete`: the active one deleted leaves no workspace active, the one for the
+    /// start none for the start.
     pub(crate) async fn delete_workspace(&self, id: WorkspaceId) -> Result<Outcome, EngineError> {
-        if !self.db()?.delete_workspace(id).await? {
+        if !self.db()?.delete_workspace(id, super::ON_START_KEY).await? {
             return Err(WorkspaceError::Unknown { id }.into());
         }
         if self.active_workspace() == Some(id) {

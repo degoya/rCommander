@@ -111,7 +111,7 @@ pub fn ssh_servers(drives: &[Drive]) -> Vec<(ConnectionId, String)> {
         .iter()
         .filter_map(
             |drive| match drive.root.as_ref().map(|root| &root.backend) {
-                Some(BackendId::Sftp { connection_id }) => {
+                Some(BackendId::Sftp { connection_id, .. }) => {
                     Some((ConnectionId(*connection_id), drive.label.clone()))
                 }
                 _ => None,

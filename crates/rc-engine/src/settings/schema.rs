@@ -66,7 +66,7 @@ pub use colours::{
     COLOUR_KEYS, COLOUR_RULES_KEY, COLOUR_TOKENS, ColourRule, MAX_COLOUR_RULES, colour_key,
     colour_value, parse_colour_rules, write_colour_rules,
 };
-pub use compare::{COMPARE_ARGS_KEY, COMPARE_TOOL_KEY};
+pub use compare::{COMPARE_ARGS_KEY, COMPARE_PRESET_KEY, COMPARE_TOOL_KEY};
 pub use delete::PERMANENT_WITHOUT_TRASH_KEY;
 pub use drive_line::{DRIVE_LINE_BUTTONS_KEY, DRIVE_LINE_VOLUME_KEY};
 pub use exchange::{
@@ -185,7 +185,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     button_bar::STATUS_BAR,
     SettingSpec {
         key: ALTERNATE_ROWS_KEY,
-        page: SettingPage::Appearance,
+        page: SettingPage::FileLists,
         kind: SettingKind::Bool { default: true },
         label: "setting.appearance.alternate_rows",
         help: "setting.appearance.alternate_rows.help",
@@ -194,7 +194,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     },
     SettingSpec {
         key: INACTIVE_CURSOR_OUTLINE_KEY,
-        page: SettingPage::Appearance,
+        page: SettingPage::FileLists,
         kind: SettingKind::Bool { default: false },
         label: "setting.appearance.inactive_cursor_outline",
         help: "setting.appearance.inactive_cursor_outline.help",
@@ -385,7 +385,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     },
     SettingSpec {
         key: FILE_ICONS_KEY,
-        page: SettingPage::Appearance,
+        page: SettingPage::FileLists,
         kind: SettingKind::Choice {
             choices: choices::FILE_ICONS,
             default: "native",
@@ -486,6 +486,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     update::AUTO_INSTALL,
     update::IDLE_MINUTES,
     update::RETENTION_DAYS,
+    compare::PRESET,
     compare::TOOL,
     compare::ARGS,
 ];

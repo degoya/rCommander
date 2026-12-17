@@ -170,6 +170,7 @@ impl SecretSource for ScriptSecrets {
                         kind: SecretKind::Password,
                     })
                     .await
+                    .map(|stored| stored.or_else(|| self.engine.typed_password(connection)))
             }
             ScriptSecretRef::Stored { id } => {
                 self.engine.resolve_script_secret(self.script, id).await

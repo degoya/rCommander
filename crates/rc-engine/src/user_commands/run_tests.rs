@@ -354,7 +354,7 @@ async fn a_remote_panels_names_are_refused() {
     {
         let mut state = engine.state();
         let right = state.panel_mut(PanelId::Right);
-        right.path.backend = rc_vfs::BackendId::Sftp { connection_id: 1 };
+        right.path.backend = rc_vfs::BackendId::sftp(1);
         right.selection.insert("a.txt".to_owned());
     }
     for (name, params) in [("em_m", "%M"), ("em_r", "%R"), ("em_t", "%T")] {

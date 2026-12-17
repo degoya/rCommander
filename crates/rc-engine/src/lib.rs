@@ -210,6 +210,8 @@ struct Inner {
     read_judge: OnceLock<ReadJudge>,
     /// Taken while a multi-rename apply or undo starts its job (`multi_rename.rs`).
     rename_claim: std::sync::atomic::AtomicBool,
+    /// The passwords typed for one shell (`secrets.provide_password`, RC-120-76).
+    typed_passwords: commands::login_password::TypedPasswords,
     /// The SSH sessions, one per connection.
     sessions: sessions::SessionPool,
     /// The open sessions of remote connections (FTP), by backend.
@@ -333,6 +335,7 @@ impl Engine {
                 drives,
                 read_judge: OnceLock::new(),
                 rename_claim: std::sync::atomic::AtomicBool::new(false),
+                typed_passwords: commands::login_password::TypedPasswords::default(),
                 sessions: sessions::SessionPool::default(),
                 remotes: remote::Remotes::default(),
                 mcp_questions: mcp_questions::McpDesk::default(),
@@ -405,15 +408,13 @@ impl Engine {
             // A remote backend once it is open (`Engine::open_vfs` opens one); a quick
             // connection's never for an MCP call.
             _ => {
-                if let BackendId::Sftp { connection_id } = path.backend {
+                if let BackendId::Sftp { connection_id, .. } = path.backend {
                     self.quick_for_call(ConnectionId(connection_id))?;
                 }
-                self.inner
-                    .remotes
-                    .open()
-                    .get(&path.backend)
-                    .cloned()
-                    .ok_or(EngineError::BackendUnavailable)
+                let open = self.inner.remotes.open().get(&path.backend).cloned();
+                let open = open.ok_or(EngineError::BackendUnavailable)?;
+                self.root_for_call(&path.backend)?;
+                Ok(open)
             }
         }
     }

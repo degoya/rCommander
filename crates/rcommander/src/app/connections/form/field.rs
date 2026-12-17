@@ -21,6 +21,8 @@ pub enum Field {
     /// Remove the stored secret of this kind when saving.
     Forget(SecretKind),
     Script,
+    /// Opens the password field for the login script beside a key or the agent (RC-120-76).
+    ScriptPassword,
     View,
     StartDirectory,
     Notes,
@@ -32,6 +34,9 @@ pub enum Field {
     TotpSeed,
     /// The saved SSH connection it connects through (RC-110-03).
     Jump,
+    /// Its files as root, and where the server's `sftp-server` is (RC-120-78).
+    RootFiles,
+    RootServer,
 }
 
 impl Field {
@@ -57,12 +62,15 @@ impl Field {
             Self::Forget(SecretKind::Passphrase) => "rcommander.connections.forget_passphrase",
             Self::Forget(SecretKind::TotpSeed) => "rcommander.connections.forget_totp_seed",
             Self::Script => "rcommander.connections.script",
+            Self::ScriptPassword => "rcommander.connections.script_password",
             Self::View => "rcommander.connections.view",
             Self::ThemeLight => "rcommander.connections.theme_light",
             Self::ThemeDark => "rcommander.connections.theme_dark",
             Self::Favourite => "rcommander.connections.favourite",
             Self::TotpSeed => "rcommander.connections.totp_seed",
             Self::Jump => "rcommander.connections.jump",
+            Self::RootFiles => "rcommander.connections.root_files",
+            Self::RootServer => "rcommander.connections.root_server",
         }
     }
 
@@ -82,6 +90,7 @@ impl Field {
             "key_format_unknown" | "key_file_unreadable" | "key_path_refused" => Self::KeyPath,
             "key_passphrase_needed" | "key_passphrase_wrong" => Self::Passphrase,
             "totp_seed_invalid" => Self::TotpSeed,
+            "root_server_path_invalid" => Self::RootServer,
             "jump_cycle" | "jump_chain_too_long" | "jump_needs_ssh" => Self::Jump,
             _ => return None,
         })

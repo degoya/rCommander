@@ -8,7 +8,7 @@ pub const PATH_BREADCRUMBS_KEY: &str = "panels.path_breadcrumbs";
 
 pub(super) const BREADCRUMBS: SettingSpec = SettingSpec {
     key: PATH_BREADCRUMBS_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.path_breadcrumbs",
     help: "setting.panels.path_breadcrumbs.help",

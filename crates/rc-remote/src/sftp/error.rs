@@ -14,6 +14,7 @@ use std::{io, path::Path};
 use rc_vfs::VfsError;
 use russh_sftp::{client::error::Error, protocol::StatusCode};
 
+use super::RootError;
 use crate::ssh::CONNECTION_LOST;
 
 /// The SSH server refused the `sftp` subsystem.
@@ -38,10 +39,14 @@ pub enum SftpError {
     Protocol { reason: &'static str },
     #[error("the directory lists more than {limit} entries")]
     ListingTooLarge { limit: usize },
+    /// The server's files as root are not to be had (RC-120-78).
+    #[error(transparent)]
+    Root(#[from] RootError),
 }
 
 impl SftpError {
-    /// Every code, in declaration order; `connection_lost` is the SSH session's code too.
+    /// Every code but those of [`RootError::ALL_CODES`], in declaration order; `connection_lost` is
+    /// the SSH session's code too.
     pub const ALL_CODES: &[&str] = &[
         SFTP_UNAVAILABLE,
         SFTP_TIMEOUT,
@@ -59,6 +64,7 @@ impl SftpError {
             Self::ConnectionLost => CONNECTION_LOST,
             Self::Protocol { .. } => SFTP_PROTOCOL,
             Self::ListingTooLarge { .. } => SFTP_LISTING_TOO_LARGE,
+            Self::Root(error) => error.code(),
         }
     }
 
@@ -73,9 +79,10 @@ impl SftpError {
         let kind = match self {
             Self::Timeout { .. } => io::ErrorKind::TimedOut,
             Self::ConnectionLost => io::ErrorKind::ConnectionAborted,
-            Self::Unavailable | Self::Protocol { .. } | Self::ListingTooLarge { .. } => {
-                io::ErrorKind::Other
-            }
+            Self::Unavailable
+            | Self::Protocol { .. }
+            | Self::ListingTooLarge { .. }
+            | Self::Root(_) => io::ErrorKind::Other,
         };
         VfsError::Io {
             path: path.to_path_buf(),

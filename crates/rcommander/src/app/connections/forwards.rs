@@ -115,10 +115,12 @@ fn list(id: ConnectionId) -> Effect {
 }
 
 impl ConnectionManager {
-    /// The secret-source panel and this one follow the form.
+    /// What the chosen login script sends, the secret-source panel and this one follow the form.
     pub(super) fn panels_follow(&mut self) -> Vec<Effect> {
+        self.needs_follow();
         let mut effects = self.sources_follow();
         effects.extend(self.forwards_follow());
+        effects.extend(self.root_follow());
         effects
     }
 

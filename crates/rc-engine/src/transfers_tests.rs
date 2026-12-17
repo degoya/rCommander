@@ -10,7 +10,7 @@ use crate::{Command, Engine, Outcome};
 
 fn server(connection_id: i64, path: &str) -> VfsPath {
     VfsPath {
-        backend: BackendId::Sftp { connection_id },
+        backend: BackendId::sftp(connection_id),
         path: path.into(),
     }
 }

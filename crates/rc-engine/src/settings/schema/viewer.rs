@@ -61,10 +61,10 @@ pub const QUICK_VIEW_PAUSE_KEY: &str = "viewer.quick_view_pause_ms";
 pub const QUICK_VIEW_PAUSE_DEFAULT_MS: i64 = 300;
 pub const QUICK_VIEW_PAUSE_MAX_MS: i64 = 2000;
 
-/// On the Appearance page beside the viewer's font: the dialog has no page of the viewer's own.
+/// On the Viewer page; the viewer's font is with the other fonts on the Appearance page.
 pub(super) const MARKDOWN_PREVIEW: SettingSpec = SettingSpec {
     key: MARKDOWN_PREVIEW_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.markdown_preview",
     help: "setting.viewer.markdown_preview.help",
@@ -74,7 +74,7 @@ pub(super) const MARKDOWN_PREVIEW: SettingSpec = SettingSpec {
 
 pub(super) const MARKDOWN_SELECT: SettingSpec = SettingSpec {
     key: MARKDOWN_SELECT_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.markdown_select",
     help: "setting.viewer.markdown_select.help",
@@ -84,7 +84,7 @@ pub(super) const MARKDOWN_SELECT: SettingSpec = SettingSpec {
 
 pub(super) const MARKDOWN_HIGHLIGHT: SettingSpec = SettingSpec {
     key: MARKDOWN_HIGHLIGHT_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.markdown_code_highlight",
     help: "setting.viewer.markdown_code_highlight.help",
@@ -94,7 +94,7 @@ pub(super) const MARKDOWN_HIGHLIGHT: SettingSpec = SettingSpec {
 
 pub(super) const PICTURE_MEGAPIXELS: SettingSpec = SettingSpec {
     key: PICTURE_MEGAPIXELS_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Int {
         min: 4,
         max: 256,
@@ -108,7 +108,7 @@ pub(super) const PICTURE_MEGAPIXELS: SettingSpec = SettingSpec {
 
 pub(super) const DOS_EXTENSIONS: SettingSpec = SettingSpec {
     key: DOS_EXTENSIONS_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Extensions {
         default: DOS_EXTENSIONS_DEFAULT,
     },
@@ -120,7 +120,7 @@ pub(super) const DOS_EXTENSIONS: SettingSpec = SettingSpec {
 
 pub(super) const DOS_TIGHT_LINES: SettingSpec = SettingSpec {
     key: DOS_TIGHT_LINES_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.dos_tight_lines",
     help: "setting.viewer.dos_tight_lines.help",
@@ -130,7 +130,7 @@ pub(super) const DOS_TIGHT_LINES: SettingSpec = SettingSpec {
 
 pub(super) const TEXT_ZOOM: SettingSpec = SettingSpec {
     key: TEXT_ZOOM_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.text_zoom",
     help: "setting.viewer.text_zoom.help",
@@ -151,7 +151,7 @@ const TEXT_ZOOM_KEEPS: &[Choice] = &[
 
 pub(super) const TEXT_ZOOM_KEEP: SettingSpec = SettingSpec {
     key: TEXT_ZOOM_KEEP_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Choice {
         choices: TEXT_ZOOM_KEEPS,
         default: "window",
@@ -164,7 +164,7 @@ pub(super) const TEXT_ZOOM_KEEP: SettingSpec = SettingSpec {
 
 pub(super) const EXIF: SettingSpec = SettingSpec {
     key: EXIF_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.exif",
     help: "setting.viewer.exif.help",
@@ -175,7 +175,7 @@ pub(super) const EXIF: SettingSpec = SettingSpec {
 /// Not protected: it only chooses which files N and P show.
 pub(super) const STEP_THROUGH_SELECTION: SettingSpec = SettingSpec {
     key: STEP_THROUGH_SELECTION_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.step_through_selection",
     help: "setting.viewer.step_through_selection.help",
@@ -185,7 +185,7 @@ pub(super) const STEP_THROUGH_SELECTION: SettingSpec = SettingSpec {
 
 pub(super) const CERTIFICATES: SettingSpec = SettingSpec {
     key: CERTIFICATES_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.certificates",
     help: "setting.viewer.certificates.help",
@@ -195,7 +195,7 @@ pub(super) const CERTIFICATES: SettingSpec = SettingSpec {
 
 pub(super) const CERT_EXPIRY_WARNING_DAYS: SettingSpec = SettingSpec {
     key: CERT_EXPIRY_WARNING_DAYS_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Int {
         min: 0,
         max: 365,
@@ -209,7 +209,7 @@ pub(super) const CERT_EXPIRY_WARNING_DAYS: SettingSpec = SettingSpec {
 
 pub(super) const QUICK_VIEW_PAUSE: SettingSpec = SettingSpec {
     key: QUICK_VIEW_PAUSE_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::Viewer,
     kind: SettingKind::Int {
         min: 0,
         max: QUICK_VIEW_PAUSE_MAX_MS,

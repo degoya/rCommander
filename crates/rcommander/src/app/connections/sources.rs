@@ -87,7 +87,7 @@ impl SourcePanel {
     /// one-time code of an SSH connection only while a source makes codes (RC-060-08).
     pub fn kinds(&self, form: &Form) -> Vec<SecretKind> {
         let mut kinds = Vec::new();
-        if form.uses_password() {
+        if form.uses_password() || form.uses_script_password() {
             kinds.push(SecretKind::Password);
         }
         if form.uses_key() {

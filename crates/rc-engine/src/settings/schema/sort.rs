@@ -27,7 +27,7 @@ const ORDERS: &[Choice] = &[
 
 pub(super) const SORT_NAMES: SettingSpec = SettingSpec {
     key: SORT_NAMES_KEY,
-    page: SettingPage::Folders,
+    page: SettingPage::FileLists,
     kind: SettingKind::Choice {
         choices: ORDERS,
         default: "windows",
@@ -40,7 +40,7 @@ pub(super) const SORT_NAMES: SettingSpec = SettingSpec {
 
 pub(super) const SORT_NUMBERS: SettingSpec = SettingSpec {
     key: SORT_NUMBERS_KEY,
-    page: SettingPage::Folders,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: true },
     label: "setting.sort.numbers_by_value",
     help: "setting.sort.numbers_by_value.help",

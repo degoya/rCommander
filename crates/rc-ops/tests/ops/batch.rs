@@ -160,7 +160,7 @@ async fn cancelling_one_job_of_a_batch_stops_only_that_one() {
     assert_eq!(read(&to, "/out/b.txt").await, b"new");
 }
 
-const SERVER: BackendId = BackendId::Sftp { connection_id: 7 };
+const SERVER: BackendId = BackendId::sftp(7);
 
 /// A store that numbers its records and keeps each job with its batch.
 #[derive(Default)]

@@ -135,7 +135,7 @@ async fn an_ssh_server_changes_the_drive_like_any_drive() {
     let mut ssh = entry("server:4", DriveGroup::Servers, None);
     ssh.kind = DriveKind::Server;
     ssh.root = Some(VfsPath {
-        backend: rc_vfs::BackendId::Sftp { connection_id: 4 },
+        backend: rc_vfs::BackendId::sftp(4),
         path: "/".into(),
     });
     harness.app.drive_bar.drives.push(ssh);

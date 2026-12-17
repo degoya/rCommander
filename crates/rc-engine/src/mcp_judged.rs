@@ -23,6 +23,13 @@ pub struct McpJudged {
     /// The saved queue list a `queue.load` was judged on: its id and its entries, `None` for a
     /// list that was not there.
     pub(crate) queue: Option<(i64, Option<Vec<String>>)>,
+    /// A writing call was judged while no panel showed files as root (RC-120-78).
+    pub(crate) no_root: bool,
+}
+
+/// Whether the running MCP call was judged as one that writes no file as root.
+pub(crate) fn judged_without_root() -> bool {
+    JUDGED.try_with(|judged| judged.no_root).unwrap_or(false)
 }
 
 /// Runs `future`, one MCP tool call, with what its class was judged on held.

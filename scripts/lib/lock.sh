@@ -59,6 +59,8 @@
 #   SCCACHE_CACHE_SIZE  the cache's ceiling (default 40G), read only by an sccache server this
 #                   run starts; a server already running keeps its size. The size that always
 #                   holds is `[cache.disk] size` in ~/.config/sccache/config
+#   SCCACHE_DIR     where that server keeps the cache. Unset, it becomes the build machine's
+#                   shared directory where that exists, else it stays unset
 
 # Resolved while this file is sourced, which is before the caller does its `cd "$ROOT"`; after
 # that a relative "$0" would no longer name the script.
@@ -113,6 +115,12 @@ rc_use_sccache() {
     export RUSTC_WRAPPER="$sccache"
     export CARGO_INCREMENTAL=0
     export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-40G}"
+    # With the size in the environment sccache ignores the config file's [cache.disk], its `dir`
+    # too, and falls back to ~/.cache/sccache on the system disk; so the directory goes with it.
+    local shared=/srv/samba/internal256/claude-build/sccache
+    if [[ -n "${SCCACHE_DIR:-}" || -d "$shared" ]]; then
+        export SCCACHE_DIR="${SCCACHE_DIR:-$shared}"
+    fi
     # One cache entry for a crate in every checkout: without a base directory sccache hashes the
     # checkout's path with each of the workspace's own crates, and a second worktree compiles
     # them all again. A crate that reads CARGO_MANIFEST_DIR with env! keeps the path it was

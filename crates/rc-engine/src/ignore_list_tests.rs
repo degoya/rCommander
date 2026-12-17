@@ -35,7 +35,7 @@ fn a_name_entry_hides_everywhere() {
         assert!(!list.hides(&dir, &entry("old.bak.txt", false)));
     }
     let server = VfsPath {
-        backend: BackendId::Sftp { connection_id: 1 },
+        backend: BackendId::sftp(1),
         path: PathBuf::from("/srv"),
     };
     assert!(
@@ -59,7 +59,7 @@ fn a_path_entry_hides_only_that_folder() {
     assert!(list.hides(&local(inside), &entry("appdata", true)));
     assert!(!list.hides(&local(beside), &entry("AppData", true)));
     let server = VfsPath {
-        backend: BackendId::Sftp { connection_id: 1 },
+        backend: BackendId::sftp(1),
         path: PathBuf::from(inside),
     };
     assert!(

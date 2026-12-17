@@ -136,7 +136,7 @@ impl rc_vfs::testing::Forward for Server {
 
 fn on_server(path: &str) -> VfsPath {
     VfsPath {
-        backend: BackendId::Sftp { connection_id: 7 },
+        backend: BackendId::sftp(7),
         path: PathBuf::from(path),
     }
 }

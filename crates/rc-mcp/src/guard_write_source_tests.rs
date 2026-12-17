@@ -205,7 +205,7 @@ async fn an_entry_of_a_protected_place_and_a_folder_holding_one_are_not_taken() 
     // A folder on a server is judged by its own name, never by the local folder of the same
     // path (RC-110-70: judging every place as local survived).
     let server = VfsPath {
-        backend: BackendId::Sftp { connection_id: 1 },
+        backend: BackendId::sftp(1),
         path: at("home/bob"),
     };
     assert!(guard.refuse_taking(&server).await.is_none());

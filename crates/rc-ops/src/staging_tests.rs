@@ -20,7 +20,7 @@ fn a_part_file_sits_beside_its_target() {
 
 #[test]
 fn only_servers_are_remote() {
-    assert!(is_remote(&BackendId::Sftp { connection_id: 3 }));
+    assert!(is_remote(&BackendId::sftp(3)));
     assert!(is_remote(&BackendId::Ftp { connection_id: 3 }));
     assert!(!is_remote(&BackendId::Local));
     assert!(!is_remote(&BackendId::Memory(1)));
@@ -34,7 +34,7 @@ fn staged_and_resumable_are_apart() {
         outer: Box::new(rc_vfs::VfsPath::local("/a.zip")),
         format: rc_vfs::ArchiveFormat::Zip,
     };
-    let server = BackendId::Sftp { connection_id: 3 };
+    let server = BackendId::sftp(3);
     assert!(is_staged(&BackendId::Local));
     assert!(is_staged(&server));
     assert!(!is_staged(&BackendId::Memory(1)));
@@ -55,10 +55,7 @@ fn a_foreign_source_keeps_no_special_bits_and_no_write_for_everyone() {
     assert_eq!(foreign_mode_under(0o1777, 0), 0o775);
     assert_eq!(foreign_mode_under(0o666, 0), 0o664);
     assert_eq!(foreign_mode_under(0o600, 0), 0o600);
-    for src in [
-        BackendId::Sftp { connection_id: 1 },
-        BackendId::Ftp { connection_id: 1 },
-    ] {
+    for src in [BackendId::sftp(1), BackendId::Ftp { connection_id: 1 }] {
         assert_eq!(kept_mode(0o4755, &src), foreign_mode(0o4755), "{src:?}");
     }
 }

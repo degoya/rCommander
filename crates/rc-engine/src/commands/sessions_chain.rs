@@ -118,6 +118,7 @@ impl Engine {
             engine: self.clone(),
             connection: connection.id,
             key_path: connection.key_path.clone(),
+            password_login: Self::password_logs_in(connection),
             announce,
         };
         let session = match via {

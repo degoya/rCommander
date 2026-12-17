@@ -1,4 +1,4 @@
-//! The Columns tab of the Appearance page (RC-100-90): the column sets on the left - New, Copy,
+//! The Columns tab of the File lists page (RC-100-90): the column sets on the left - New, Copy,
 //! Up, Down and Delete - and the marked set's editor on the right: its name, a table of its
 //! columns (field, title, width, alignment, each row moved up or down or removed), its folder
 //! masks and Save. The rows `columns.auto_switch` and `columns.auto_default` stand below.

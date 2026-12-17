@@ -60,7 +60,7 @@ async fn an_unsaved_quick_connection_shows_the_home_and_writes_nothing() {
         panic!("a panel");
     };
     assert_eq!(panel.path.path, Path::new("/home/tester"));
-    let BackendId::Sftp { connection_id } = panel.path.backend else {
+    let BackendId::Sftp { connection_id, .. } = panel.path.backend else {
         panic!("an SFTP location");
     };
     assert!(
@@ -254,7 +254,7 @@ async fn quick_id(harness: &Harness) -> ConnectionId {
     else {
         panic!("connected");
     };
-    let BackendId::Sftp { connection_id } = panel.path.backend else {
+    let BackendId::Sftp { connection_id, .. } = panel.path.backend else {
         panic!("an SFTP location");
     };
     ConnectionId(connection_id)

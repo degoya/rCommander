@@ -8,13 +8,13 @@ use iced::{
     Alignment, Background, Border, Color, Element, Length,
     widget::{Column, Space, button, column, container, row, scrollable, text_input},
 };
-use rc_engine::{SETTINGS, settings::SettingPage};
+use rc_engine::settings::SettingPage;
 
 use self::setting_row::setting_row;
 use super::{
     Page, SettingsDialog, SettingsMessage, columns_page,
     draft::{Draft, Limit},
-    host_keys_view, mcp_log_view, mcp_page, plugins_view, shortcuts_view,
+    find, host_keys_view, mcp_log_view, mcp_page, plugins_view, shortcuts_view,
     tabs::{self, Tab, Tabs},
     themes_page, wrap,
 };
@@ -74,8 +74,13 @@ impl SettingsDialog {
             Some(&self.page),
             |page| wrap(SettingsMessage::Page(page)),
         );
+        let pages = column![find::field(&self.find), pages]
+            .spacing(10)
+            .width(170);
         let tab = shown.chosen(self.page);
+        let found = self.find.found();
         let body: Element<'_, Message> = match &self.draft {
+            _ if self.find.searching() => find::hits_view(&self.find, tokens),
             _ if self.page == Page::About => super::about::view(&self.about, tokens),
             _ if self.page == Page::HostKeys => host_keys_view::view(&self.host_keys, tokens),
             Some(draft) if tab == Some(Tab::Shortcuts) => {
@@ -98,30 +103,36 @@ impl SettingsDialog {
             Some(draft) if tab == Some(Tab::Columns) => form(
                 column![
                     columns_page::view(&self.columns, tokens),
-                    page_view(self.page, tab, draft, tokens),
+                    page_view(self.page, tab, found, draft, tokens),
                 ]
                 .spacing(16)
                 .padding([0, 12]),
             ),
-            Some(_) if tab == Some(Tab::Installed) => {
-                scrollable(plugins_view::view(&self.plugins, tokens).padding([0, 12]))
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .into()
-            }
+            // The switch over them all, then the plugins.
+            Some(draft) if tab == Some(Tab::Installed) => scrollable(
+                column![
+                    page_view(self.page, tab, found, draft, tokens),
+                    plugins_view::view(&self.plugins, tokens),
+                ]
+                .spacing(16)
+                .padding([0, 12]),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into(),
             // The thumbnails' rows, then their disk cache and its button (RC-100-89).
             Some(draft) if tab == Some(Tab::Thumbnails) => form(
                 column![
-                    page_view(self.page, tab, draft, tokens),
+                    page_view(self.page, tab, found, draft, tokens),
                     super::thumbnails_page::cache(self.thumbnail_cache, tokens),
                 ]
                 .spacing(16)
                 .padding([0, 12]),
             ),
-            // The rights and the token, then the agents' calls (RC-080-66).
-            Some(draft) if self.page == Page::Mcp => scrollable(
+            // The log's switch, then the agents' calls (RC-080-66).
+            Some(draft) if tab == Some(Tab::McpLog) => scrollable(
                 column![
-                    page_view(self.page, tab, draft, tokens),
+                    page_view(self.page, tab, found, draft, tokens),
                     mcp_log_view::view(&self.mcp_log, tokens),
                 ]
                 .spacing(16)
@@ -134,21 +145,23 @@ impl SettingsDialog {
             Some(draft) if self.page == Page::Updates => form(
                 column![
                     crate::app::update_ui::page(self.updates.as_deref(), tokens),
-                    page_view(self.page, tab, draft, tokens),
+                    page_view(self.page, tab, found, draft, tokens),
                 ]
                 .spacing(16)
                 .padding([0, 12]),
             ),
-            Some(draft) => form(page_view(self.page, tab, draft, tokens).padding([0, 12])),
+            Some(draft) => form(page_view(self.page, tab, found, draft, tokens).padding([0, 12])),
             None => label(t!("settings.loading")).into(),
         };
         // The tabs stand over the page and stay while it scrolls.
         let body: Element<'_, Message> = match tab {
-            Some(chosen) => column![tabs::strip(self.page, chosen, tokens), body]
-                .spacing(12)
-                .height(Length::Fill)
-                .into(),
-            None => body,
+            Some(chosen) if !self.find.searching() => {
+                column![tabs::strip(self.page, chosen, tokens), body]
+                    .spacing(12)
+                    .height(Length::Fill)
+                    .into()
+            }
+            _ => body,
         };
         // The last note stands at the left of the row and wraps.
         let note = self.note.as_ref().map(|(note, error)| {
@@ -192,9 +205,11 @@ impl SettingsDialog {
 }
 
 /// The text of a page's entry in the list.
-fn page_title(page: Page) -> &'static str {
+pub(in crate::app) fn page_title(page: Page) -> &'static str {
     match page {
         Page::Appearance => t!("settings.page.appearance"),
+        Page::FileLists => t!("settings.page.file_lists"),
+        Page::Viewer => t!("settings.page.viewer"),
         Page::Folders => t!("settings.page.folders"),
         Page::Keyboard => t!("settings.page.keyboard"),
         Page::Terminal => t!("settings.page.terminal"),
@@ -212,9 +227,11 @@ fn page_title(page: Page) -> &'static str {
 }
 
 /// The schema page a dialog page draws; none for retention.
-fn schema_page(page: Page) -> Option<SettingPage> {
+pub(super) fn schema_page(page: Page) -> Option<SettingPage> {
     match page {
         Page::Appearance => Some(SettingPage::Appearance),
+        Page::FileLists => Some(SettingPage::FileLists),
+        Page::Viewer => Some(SettingPage::Viewer),
         Page::Folders => Some(SettingPage::Folders),
         Page::Keyboard => Some(SettingPage::Keyboard),
         Page::Terminal => Some(SettingPage::Terminal),
@@ -235,6 +252,8 @@ fn schema_page(page: Page) -> Option<SettingPage> {
 pub(super) fn dialog_page(page: SettingPage) -> Page {
     match page {
         SettingPage::Appearance => Page::Appearance,
+        SettingPage::FileLists => Page::FileLists,
+        SettingPage::Viewer => Page::Viewer,
         SettingPage::Folders => Page::Folders,
         SettingPage::Keyboard => Page::Keyboard,
         SettingPage::Terminal => Page::Terminal,
@@ -248,25 +267,34 @@ pub(super) fn dialog_page(page: SettingPage) -> Page {
     }
 }
 
-/// The rows of `page` under its tab `tab` (`None`: a page without tabs, every row).
+/// The rows of `page` under its tab `tab` (`None`: a page without tabs, every row), the row the
+/// search went to (`found`) framed.
 pub(super) fn page_view<'a>(
     page: Page,
     tab: Option<Tab>,
+    found: Option<&str>,
     draft: &'a Draft,
     tokens: &'static Tokens,
 ) -> Column<'a, Message> {
     let mut rows = Column::new().spacing(16);
-    if let Some(schema) = schema_page(page) {
-        for spec in SETTINGS
-            .iter()
-            .filter(|spec| spec.page == schema && tabs::shows(tab, spec) && tabs::here(spec.key))
-        {
-            rows = rows.push(setting_row(spec, draft, tokens));
+    for spec in tabs::rows(page, tab) {
+        if !tabs::here(spec.key) {
+            continue;
         }
+        let row = setting_row(spec, draft, tokens);
+        rows = rows.push(if found == Some(spec.key) {
+            find::framed(row, tokens)
+        } else {
+            row
+        });
+    }
+    match tab {
+        Some(Tab::McpServer) => rows = rows.push(mcp_page::token(tokens)),
+        Some(Tab::McpApprovals) => rows = rows.push(mcp_page::rules(draft, tokens)),
+        _ => {}
     }
     match page {
         Page::Retention => rows = rows.push(retention(draft, tokens)),
-        Page::Mcp => rows = rows.push(mcp_page::view(draft, tokens)),
         Page::Import => rows = rows.push(import(draft, tokens)),
         Page::Vault => rows = rows.push(vault_password::settings_row(draft.has_vault(), tokens)),
         _ => {}

@@ -36,6 +36,7 @@ impl Form {
                 }
             },
         };
+        invalid.extend(self.root_error());
         if !invalid.is_empty() {
             return Err(invalid);
         }
@@ -100,7 +101,7 @@ impl Form {
                     let value = secret.expose_secret();
                     !value.is_empty() && value.trim().is_empty()
                 };
-                if self.uses_password() && blank(&self.password) {
+                if (self.uses_password() || self.uses_script_password()) && blank(&self.password) {
                     Some(Field::Password)
                 } else {
                     Some(Field::Passphrase)
@@ -179,7 +180,7 @@ impl Form {
             let value = secret.expose_secret();
             (!value.is_empty()).then(|| SecretParam::new(value.to_owned()))
         };
-        if self.uses_password()
+        if (self.uses_password() || self.uses_script_password())
             && let Some(password) = typed(&self.password)
         {
             changes.push(SecretChange::Set {

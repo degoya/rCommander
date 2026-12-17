@@ -13,10 +13,10 @@ use std::{
 
 use async_trait::async_trait;
 use rc_vfs::{
-    Capabilities, Entry, ReadStream, Result, SeekStream, SetAttributes, Vfs, VfsError, WriteMode,
-    WriteStream,
+    Capabilities, Entry, ReadStream, Result, SeekStream, SetAttributes, Settled, Vfs, VfsError,
+    WriteMode, WriteStream,
 };
-use russh::ChannelMsg;
+use russh::{ChannelMsg, ChannelStream, client::Msg};
 use russh_sftp::{
     client::{Config, RawSftpSession, SftpSession, error::Error, fs::File},
     protocol::FileAttributes,
@@ -28,7 +28,7 @@ use tokio::{
 };
 
 use super::{
-    SftpCase, SftpLimits, case,
+    RootChannel, SftpCase, SftpLimits, case,
     change::POSIX_RENAME,
     error::{SftpError, into_vfs},
     path::wire_path,
@@ -55,6 +55,8 @@ pub struct SftpVfs {
     pub(super) limits: SftpLimits,
     /// Whether names that differ only in case are different names (`case.rs`).
     case_sensitive: bool,
+    /// Whether these are root's files (`root.rs`).
+    pub(super) root: bool,
     /// Whether the server offers `posix-rename@openssh.com`, a rename that replaces (`change.rs`).
     pub(super) posix_rename: bool,
     /// Set once a call or a file stream found the session gone.
@@ -107,14 +109,39 @@ impl SftpVfs {
         limits: SftpLimits,
         case: SftpCase,
     ) -> Result<Self, SftpError> {
+        let names = subsystem(names, &limits).await?;
+        let files = subsystem(files, &limits).await?;
+        Self::over(names, files, limits, case, false).await
+    }
+
+    /// As [`SftpVfs::connect_as`] on two channels that serve root's files already
+    /// ([`super::start_as_root`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`SftpVfs::connect_as`].
+    pub async fn connect_root(
+        names: RootChannel,
+        files: RootChannel,
+        limits: SftpLimits,
+        case: SftpCase,
+    ) -> Result<Self, SftpError> {
+        Self::over(names.0, files.0, limits, case, true).await
+    }
+
+    async fn over(
+        names: ChannelStream<Msg>,
+        files: ChannelStream<Msg>,
+        limits: SftpLimits,
+        case: SftpCase,
+        root: bool,
+    ) -> Result<Self, SftpError> {
         let config = Config {
             request_timeout_secs: limits.request_secs(),
             max_concurrent_reads: CONCURRENT_READS,
             max_concurrent_writes: CONCURRENT_WRITES,
             ..Config::default()
         };
-        let names = subsystem(names, &limits).await?;
-        let files = subsystem(files, &limits).await?;
         let raw = RawSftpSession::new_with_config(names, config.clone());
         let secs = limits.request_secs();
         let version = raw
@@ -140,13 +167,20 @@ impl SftpVfs {
             (SftpCase::Detect, Ok(wire)) => case::detect(&raw, &wire).await,
             (SftpCase::Detect, Err(_)) => true,
         };
-        tracing::debug!(case_sensitive, ?case, posix_rename, "SFTP backend opened");
+        tracing::debug!(
+            case_sensitive,
+            ?case,
+            posix_rename,
+            root,
+            "SFTP backend opened"
+        );
         Ok(Self {
             raw: Arc::new(raw),
             files,
             home,
             limits,
             case_sensitive,
+            root,
             posix_rename,
             lost: Arc::new(AtomicBool::new(false)),
             gone: None,
@@ -291,7 +325,7 @@ impl SftpVfs {
 async fn subsystem(
     mut channel: SshChannel,
     limits: &SftpLimits,
-) -> Result<russh::ChannelStream<russh::client::Msg>, SftpError> {
+) -> Result<ChannelStream<Msg>, SftpError> {
     let seconds = limits.request_secs();
     let answer = timeout(limits.request_timeout, async {
         channel
@@ -369,6 +403,9 @@ impl Vfs for SftpVfs {
     }
 
     async fn open_write(&self, path: &Path, mode: WriteMode) -> Result<WriteStream> {
+        if self.root && mode == WriteMode::CreateNew {
+            return self.open_as_root(path, Settled::default()).await;
+        }
         self.open_upload(path, mode).await
     }
 
@@ -387,6 +424,14 @@ impl Vfs for SftpVfs {
     /// With `posix-rename@openssh.com` where the server offers it (RC-110-25).
     async fn rename_replacing(&self, from: &Path, to: &Path) -> Result<()> {
         self.rename_onto(from, to).await
+    }
+
+    fn settles_new_files(&self) -> bool {
+        self.root
+    }
+
+    async fn open_settled(&self, path: &Path, settled: Settled<'_>) -> Result<WriteStream> {
+        self.open_as_root(path, settled).await
     }
 
     async fn remove_file(&self, path: &Path) -> Result<()> {

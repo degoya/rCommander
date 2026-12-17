@@ -2,7 +2,7 @@
 //! row out of the list, puts it at the place asked for and numbers the list 0, 1, 2, ... again,
 //! in one transaction; a delete removes one row and leaves the gap, which the next move closes.
 
-use sqlx::Connection as _;
+use sqlx::{Connection as _, SqliteConnection};
 
 use crate::{Db, Result};
 
@@ -67,16 +67,15 @@ pub(crate) async fn reorder(db: &Db, list: List, id: i64, position: usize) -> Re
     Ok(true)
 }
 
-/// Removes the row `id` of `list`; whether there was one.
+/// Removes the row `id` of `list` on `connection`; whether there was one.
 ///
 /// # Errors
 ///
 /// The write fails.
-pub(crate) async fn delete(db: &Db, list: List, id: i64) -> Result<bool> {
-    let mut writer = db.writer().await;
+pub(crate) async fn delete(connection: &mut SqliteConnection, list: List, id: i64) -> Result<bool> {
     let deleted = sqlx::query(list.delete())
         .bind(id)
-        .execute(&mut *writer)
+        .execute(connection)
         .await?
         .rows_affected();
     Ok(deleted > 0)

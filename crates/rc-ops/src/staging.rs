@@ -24,7 +24,9 @@
 
 use std::{path::Path, time::Duration};
 
-use rc_vfs::{BackendId, Entry, SetAttributes, Vfs, VfsError, VfsPath, WriteMode, WriteStream};
+use rc_vfs::{
+    BackendId, Entry, SetAttributes, Settled, Vfs, VfsError, VfsPath, WriteMode, WriteStream,
+};
 
 use crate::{
     Failure, OpsError,
@@ -50,7 +52,11 @@ pub(crate) fn is_staged(dst: &BackendId) -> bool {
 /// or from a server, and from disk to disk on this machine (RC-080-04). Out of an archive it
 /// starts over.
 pub(crate) fn is_resumable(src: &BackendId, dst: &BackendId) -> bool {
-    is_remote(src) || is_remote(dst) || (*src == BackendId::Local && *dst == BackendId::Local)
+    // A part that root continues could be a link another user put there meanwhile (RC-120-78).
+    !dst.is_root()
+        && (is_remote(src)
+            || is_remote(dst)
+            || (*src == BackendId::Local && *dst == BackendId::Local))
 }
 
 /// Removes what a file that did not complete left at `path`: its part, or the file written in
@@ -117,11 +123,15 @@ pub(crate) enum Resolved {
 /// Opens the part file `part` to be written from its start: created anew, never truncated - a
 /// part left over is removed first, so a link a server put under its name is removed, not
 /// written through (RC-080-12).
-pub(crate) async fn open_part(vfs: &dyn Vfs, part: &Path) -> Result<WriteStream, VfsError> {
-    match vfs.open_write(part, WriteMode::CreateNew).await {
+pub(crate) async fn open_part(
+    vfs: &dyn Vfs,
+    part: &Path,
+    settled: Settled<'_>,
+) -> Result<WriteStream, VfsError> {
+    match vfs.open_settled(part, settled).await {
         Err(VfsError::AlreadyExists { .. }) => {
             vfs.remove_file(part).await?;
-            vfs.open_write(part, WriteMode::CreateNew).await
+            vfs.open_settled(part, settled).await
         }
         opened => opened,
     }
@@ -276,12 +286,26 @@ impl Runner {
         })
     }
 
+    /// What the part of `item` for `dest` is given as it is closed, on a target that does it so
+    /// ([`Vfs::settles_new_files`]): the owner and rights of the file it replaces, else the
+    /// source's rights as [`Runner::preserve`] keeps them, and its time.
+    pub(crate) fn settled<'a>(&self, item: &Item, dest: &'a Path, mode: WriteMode) -> Settled<'a> {
+        let keep = self.options.keep_attributes;
+        let bits = item.entry.attributes.mode.filter(|_| keep);
+        Settled {
+            replaces: (mode == WriteMode::Truncate).then_some(dest),
+            mode: bits.map(|bits| kept_mode(bits, &self.src_id)),
+            modified: item.entry.modified.filter(|_| keep),
+        }
+    }
+
     /// Carries the modification time and the attributes of `item` over to `dest`, where the
     /// target can hold them and the job keeps them - in one call, which a server answers in one
     /// request (RC-120-27). A refusal costs nothing but the attribute: the job lists the first
     /// ([`Runner::attributes_not_kept`]).
     pub(crate) async fn preserve(&mut self, item: &Item, dest: &Path) {
-        if !self.options.keep_attributes {
+        // A part that is settled had them on its handle already ([`Runner::settled`]).
+        if !self.options.keep_attributes || self.dst.settles_new_files() {
             return;
         }
         let entry = &item.entry;

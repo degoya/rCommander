@@ -77,6 +77,11 @@ pub const DURABLE_TABLES: &[(&str, &str)] = &[
          (RC-110-03); deleted with the connection",
     ),
     (
+        "connection_root_files",
+        "at most one row per SSH connection whose files a person shows as root (RC-120-78); \
+         deleted with the connection",
+    ),
+    (
         "connection_session_prefs",
         "at most one row per connection: its SSH session settings, replaced when changed and \
          deleted with the connection",

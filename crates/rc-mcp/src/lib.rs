@@ -43,6 +43,7 @@ mod policy;
 mod recover;
 mod redact;
 mod remote_ask;
+mod root_ask;
 mod roots;
 mod server;
 mod stdio;

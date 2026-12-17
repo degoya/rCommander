@@ -10,7 +10,7 @@ use crate::support::{Harness, servers::Sftp};
 use rc_ops::{Backend, JobKind, JobOptions, JobSpec, JobState, OpsError, PackSettings};
 use rc_vfs::{BackendId, Vfs, VfsPath};
 
-const SERVER: BackendId = BackendId::Sftp { connection_id: 1 };
+const SERVER: BackendId = BackendId::sftp(1);
 
 fn on_server(path: &str) -> VfsPath {
     VfsPath {

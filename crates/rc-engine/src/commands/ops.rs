@@ -123,7 +123,7 @@ impl Engine {
         } else {
             vec![spec]
         };
-        let mut jobs = self.inner.ops.submit_batch(specs, list)?;
+        let mut jobs = self.submit_jobs(specs, list)?;
         Ok(if jobs.len() == 1 {
             Outcome::job(jobs.remove(0))
         } else {
@@ -275,9 +275,7 @@ impl Engine {
             kind: JobKind::Mkdir { path },
             options: JobOptions::default(),
         };
-        Ok(Outcome::job(
-            self.inner.ops.submit_into(spec, None, AT_ONCE)?,
-        ))
+        Ok(Outcome::job(self.submit_job(spec, None, AT_ONCE)?))
     }
 
     /// `ops.list`: one job, or all.

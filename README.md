@@ -66,6 +66,11 @@ are needed:
 - **macOS, Apple Silicon and Intel**: unzip it and move `rCommander.app` to *Applications*. The
   app is not notarised, so open it the first time with a right-click and *Open*.
 
+From a terminal, `rcommander <folder or file>` shows that folder in the active panel, or the file's
+folder with the file selected when it is listed; `rcommander <left> <right>` shows the first path in
+the left panel and the second in the right one (write `./mcp` or `-- mcp` for a path named like a
+subcommand or `help`).
+
 Every release lists its files with their SHA-256 in `SHA256SUMS`, carries a CycloneDX software
 bill of materials (SBOM) for rCommander and for its bundled plugins, and a `.deb` and an `.rpm`
 package for each Linux architecture. An unpacked package updates itself: by default a new
@@ -144,6 +149,12 @@ connections, keys and credentials stay in its database on your computer, the sec
 Total Commander, Double Commander, Windows and macOS are trademarks or names of their respective
 owners, used here only to describe rCommander. rCommander is an independent project, not
 affiliated with, endorsed or sponsored by any of them.
+
+## Disclaimer
+
+This software is provided "as is", without warranty of any kind, express or implied. To the extent permitted by applicable law, the author accepts no liability for any damage or loss, including loss of data, arising from the use of or the inability to use this software. You use it at your own risk.
+
+**Haftungsausschluss:** Die Software wird ohne jede Gewähr bereitgestellt. Soweit gesetzlich zulässig, übernimmt der Autor keine Haftung für Schäden oder Verluste, einschließlich Datenverlust, die durch die Nutzung oder die Nichtnutzbarkeit der Software entstehen. Die Nutzung erfolgt auf eigenes Risiko.
 
 ## Licence
 

@@ -113,13 +113,14 @@ pub(crate) async fn effective_class(
     arguments: Option<&Map<String, Value>>,
     class: CommandClass,
 ) -> (CommandClass, McpJudged) {
-    match command_of(tool, arguments) {
+    let (class, judged) = match command_of(tool, arguments) {
         Some(command) => {
             let (judged_class, judged) = engine.judge_class(&command).await;
             (class.stricter(judged_class), judged)
         }
         None => (class, McpJudged::default()),
-    }
+    };
+    engine.judge_root(class, judged)
 }
 
 /// [`effective_class`] from the parameters alone, without what is stored: for the tool groups'

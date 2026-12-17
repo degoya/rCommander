@@ -5,7 +5,9 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, column, container, mouse_area, pick_list, row, scrollable, text_input},
+    widget::{
+        Column, column, container, mouse_area, pick_list, responsive, row, scrollable, text_input,
+    },
 };
 use rc_engine::{KeyContext, KeymapRow};
 
@@ -39,9 +41,31 @@ const PORTIONS: [u16; 4] = [6, 3, 2, 2];
 /// The own commands and the Start menu's rows the window knows (RC-100-86).
 type Lists = (Vec<rc_engine::UserCommand>, Vec<rc_engine::StartItem>);
 
+/// Below this height the tab scrolls as a whole and the table takes [`LOW_TABLE`]: the buttons
+/// wrap to several lines in a narrow window and would leave the table no room (RC-120-71).
+const LOW: f32 = 460.0;
+const LOW_TABLE: f32 = 200.0;
+
 pub fn view<'a>(
     page: &'a ShortcutsPage,
+    draft: &'a Draft,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
+    responsive(move |room| {
+        if room.height < LOW {
+            scrollable(tab(page, draft, Length::Fixed(LOW_TABLE), tokens)).into()
+        } else {
+            tab(page, draft, Length::Fill, tokens)
+        }
+    })
+    .into()
+}
+
+/// The tab with its table `height` high.
+fn tab<'a>(
+    page: &'a ShortcutsPage,
     draft: &Draft,
+    height: Length,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let keymap = keymap_of(draft);
@@ -97,10 +121,9 @@ pub fn view<'a>(
         container(header)
             .padding([0, 6])
             .style(move |_| theme::header(tokens)),
-        container(table).height(Length::Fill),
+        container(table).height(height),
     ]
-    .spacing(8)
-    .height(Length::Fill);
+    .spacing(8);
     // By the selected name: a new theme key has no row before its first key (RC-100-55).
     let name = page
         .selected
@@ -339,63 +362,56 @@ fn buttons<'a>(
     let free = row_of_action.filter(|row| row.locked.is_none());
     let on = |row: Option<&KeymapRow>, message: ShortcutsMsg| row.map(|_| page_message(message));
     let with_key = free.filter(|row| !row.keys.is_empty());
-    column![
-        row![
-            layout::secondary_icon_button(
-                Icon::Shortcut,
-                t!("settings.shortcuts.change"),
-                on(free, ShortcutsMsg::Record(Recording::Change)),
-            ),
-            layout::secondary_icon_button(
-                Icon::Shortcut,
-                t!("settings.shortcuts.add"),
-                on(row_of_action, ShortcutsMsg::Record(Recording::Add)),
-            ),
-            layout::secondary_icon_button(
-                Icon::Delete,
-                t!("settings.shortcuts.remove"),
-                on(with_key, ShortcutsMsg::Remove),
-            ),
-        ]
-        .spacing(layout::BUTTON_SPACING),
-        row![
-            layout::secondary_icon_button(
-                Icon::Reset,
-                t!("settings.shortcuts.reset"),
-                on(row_of_action, ShortcutsMsg::Reset),
-            ),
-            layout::secondary_icon_button(
-                Icon::Shortcut,
-                t!("settings.shortcuts.add_theme"),
-                (idle && any_theme).then(|| page_message(ShortcutsMsg::Theme(ThemeKeyMsg::Open))),
-            ),
-            layout::secondary_icon_button(
-                Icon::Shortcut,
-                t!("settings.shortcuts.add_workspace"),
-                (idle && any_workspace)
-                    .then(|| { page_message(ShortcutsMsg::Workspace(WorkspaceKeyMsg::Open)) }),
-            ),
-            layout::secondary_icon_button(
-                Icon::Reset,
-                t!("settings.shortcuts.reset_all"),
-                idle.then(|| page_message(ShortcutsMsg::ResetAll)),
-            ),
-        ]
-        .spacing(layout::BUTTON_SPACING),
-        row![
-            layout::secondary_icon_button(
-                Icon::Shortcut,
-                t!("settings.shortcuts.add_user_command"),
-                add_command(any_command, CommandKeyKind::Own),
-            ),
-            layout::secondary_icon_button(
-                Icon::Shortcut,
-                t!("settings.shortcuts.add_start_item"),
-                add_command(any_entry, CommandKeyKind::Start),
-            ),
-        ]
-        .spacing(layout::BUTTON_SPACING),
+    row![
+        layout::secondary_icon_button(
+            Icon::Shortcut,
+            t!("settings.shortcuts.change"),
+            on(free, ShortcutsMsg::Record(Recording::Change)),
+        ),
+        layout::secondary_icon_button(
+            Icon::Shortcut,
+            t!("settings.shortcuts.add"),
+            on(row_of_action, ShortcutsMsg::Record(Recording::Add)),
+        ),
+        layout::secondary_icon_button(
+            Icon::Delete,
+            t!("settings.shortcuts.remove"),
+            on(with_key, ShortcutsMsg::Remove),
+        ),
+        layout::secondary_icon_button(
+            Icon::Reset,
+            t!("settings.shortcuts.reset"),
+            on(row_of_action, ShortcutsMsg::Reset),
+        ),
+        layout::secondary_icon_button(
+            Icon::Shortcut,
+            t!("settings.shortcuts.add_theme"),
+            (idle && any_theme).then(|| page_message(ShortcutsMsg::Theme(ThemeKeyMsg::Open))),
+        ),
+        layout::secondary_icon_button(
+            Icon::Shortcut,
+            t!("settings.shortcuts.add_workspace"),
+            (idle && any_workspace)
+                .then(|| { page_message(ShortcutsMsg::Workspace(WorkspaceKeyMsg::Open)) }),
+        ),
+        layout::secondary_icon_button(
+            Icon::Reset,
+            t!("settings.shortcuts.reset_all"),
+            idle.then(|| page_message(ShortcutsMsg::ResetAll)),
+        ),
+        layout::secondary_icon_button(
+            Icon::Shortcut,
+            t!("settings.shortcuts.add_user_command"),
+            add_command(any_command, CommandKeyKind::Own),
+        ),
+        layout::secondary_icon_button(
+            Icon::Shortcut,
+            t!("settings.shortcuts.add_start_item"),
+            add_command(any_entry, CommandKeyKind::Start),
+        ),
     ]
-    .spacing(6)
+    .spacing(layout::BUTTON_SPACING)
+    .wrap()
+    .vertical_spacing(6)
     .into()
 }

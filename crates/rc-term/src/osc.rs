@@ -240,6 +240,18 @@ pub enum OscEvent {
 /// empty host and `localhost`), compared ignoring ASCII case.
 #[must_use]
 pub fn parse_osc(payload: &[u8], hosts: &[String]) -> Option<OscEvent> {
+    parse(payload, Some(hosts))
+}
+
+/// [`parse_osc`] for the shell of an SSH server (RC-120-75): an OSC 7 URL names the server as
+/// the server calls itself, which is not known here, so any host is taken. The folder is only
+/// ever looked up on that server.
+#[must_use]
+pub fn parse_server_osc(payload: &[u8]) -> Option<OscEvent> {
+    parse(payload, None)
+}
+
+fn parse(payload: &[u8], hosts: Option<&[String]>) -> Option<OscEvent> {
     let text = std::str::from_utf8(payload).ok()?;
     if let Some(url) = text.strip_prefix("7;") {
         return file_url_path(url, hosts).map(OscEvent::Folder);
@@ -263,8 +275,9 @@ pub fn parse_osc(payload: &[u8], hosts: &[String]) -> Option<OscEvent> {
     Some(OscEvent::Prompt(mark))
 }
 
-/// The path of a `file://<host>/<path>` URL of this machine, percent-decoded.
-fn file_url_path(url: &str, hosts: &[String]) -> Option<String> {
+/// The path of a `file://<host>/<path>` URL of this machine - of any with `hosts` `None` -,
+/// percent-decoded.
+fn file_url_path(url: &str, hosts: Option<&[String]>) -> Option<String> {
     let scheme = url.get(..7)?;
     if !scheme.eq_ignore_ascii_case("file://") {
         return None;
@@ -272,9 +285,11 @@ fn file_url_path(url: &str, hosts: &[String]) -> Option<String> {
     let rest = &url[7..];
     let slash = rest.find('/')?;
     let (host, path) = rest.split_at(slash);
-    let local = host.is_empty()
-        || host.eq_ignore_ascii_case("localhost")
-        || hosts.iter().any(|name| name.eq_ignore_ascii_case(host));
+    let local = hosts.is_none_or(|hosts| {
+        host.is_empty()
+            || host.eq_ignore_ascii_case("localhost")
+            || hosts.iter().any(|name| name.eq_ignore_ascii_case(host))
+    });
     if !local {
         return None;
     }

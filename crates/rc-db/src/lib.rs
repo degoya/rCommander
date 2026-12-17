@@ -60,6 +60,7 @@ mod reorder;
 mod restore;
 mod retention;
 mod revoked_host_keys;
+mod root_files;
 mod saved_queues;
 mod secret_slot;
 mod secret_sources;
@@ -131,6 +132,7 @@ pub use retention::{
     RetentionError, RetentionLimits, RetentionSettings, RetentionStatus, retained_table,
 };
 pub use revoked_host_keys::{NewRevokedHostKey, RevokedHostKey};
+pub use root_files::RootFiles;
 pub use saved_queues::SavedQueue;
 pub use secret_sources::{MAX_SOURCE_ENTRY_ID_CHARS, MAX_SOURCE_LABEL_CHARS, SecretSourceRef};
 pub use secrets::{

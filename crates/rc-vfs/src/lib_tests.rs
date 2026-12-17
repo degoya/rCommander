@@ -59,7 +59,7 @@ fn a_backend_is_usable_as_a_trait_object() {
 
 #[test]
 fn a_server_is_sftp_or_ftp_and_names_its_connection() {
-    let sftp = BackendId::Sftp { connection_id: 3 };
+    let sftp = BackendId::sftp(3);
     let ftp = BackendId::Ftp { connection_id: -4 };
     assert!(sftp.is_server() && ftp.is_server());
     assert_eq!(sftp.connection_id(), Some(3));

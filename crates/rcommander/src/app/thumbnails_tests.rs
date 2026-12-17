@@ -186,7 +186,7 @@ async fn a_tile_loads_through_the_engine_and_shows_and_one_off_screen_is_skipped
 fn on_server(harness: &mut Harness, local: &Path) {
     let mut state: PanelState = harness.app.engine().panel(PanelId::Left);
     state.path = VfsPath {
-        backend: BackendId::Sftp { connection_id: 3 },
+        backend: BackendId::sftp(3),
         path: local.to_path_buf(),
     };
     state.mode = ListMode::Thumbnails;

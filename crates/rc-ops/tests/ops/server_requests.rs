@@ -15,7 +15,7 @@ use rc_ops::{
 };
 use rc_vfs::{BackendId, Vfs, VfsPath};
 
-const SERVER: BackendId = BackendId::Sftp { connection_id: 1 };
+const SERVER: BackendId = BackendId::sftp(1);
 
 /// A server registered with the queue as [`SERVER`], beside this machine.
 async fn server(harness: &Harness) -> Sftp {

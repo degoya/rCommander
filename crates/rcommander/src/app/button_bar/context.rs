@@ -30,7 +30,7 @@ use crate::{
     app::{
         Message,
         popup::{self, Key, Menu},
-        settings::{Page, SettingsMessage, Tab},
+        settings::{SettingsMessage, Tab},
     },
     i18n::t,
 };
@@ -425,11 +425,7 @@ impl App {
                 vec![set(ICON_SIZE_KEY, Value::from(size))],
             )],
             (Entry::OtherSize, _) => {
-                let mut effects = self.apply(Message::Settings(SettingsMessage::OpenPage(
-                    Page::Appearance,
-                )));
-                effects.extend(self.apply(Message::Settings(SettingsMessage::Tab(Tab::Window))));
-                effects
+                self.apply(Message::Settings(SettingsMessage::OpenTab(Tab::Bars)))
             }
             (Entry::Hide, _) => {
                 let kind = match place {

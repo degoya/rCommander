@@ -52,6 +52,13 @@ pub(crate) struct QuickConnection {
     passphrase: Option<SecretString>,
 }
 
+impl QuickConnection {
+    /// The password typed to log in with, for `sudo` on the same server (RC-120-78).
+    pub(super) fn typed_password(&self) -> Option<SecretString> {
+        self.password.clone()
+    }
+}
+
 /// The quick connections of this run, by their negative ids.
 #[derive(Default)]
 pub(crate) struct QuickConnections {
@@ -181,7 +188,7 @@ impl Engine {
             }
         };
         self.publish(crate::EngineEvent::Drives);
-        self.show_path(panel, start).await
+        self.go_to(panel, start).await
     }
 
     /// Creates the connection of `draft` and stores its secrets; the vault is asked first, so a
@@ -229,6 +236,12 @@ impl Engine {
         let id = ConnectionId(quick.last.fetch_sub(1, Ordering::SeqCst) - 1);
         quick.open().insert(id, Arc::new(connection));
         id
+    }
+
+    /// Whether `id` is a quick connection, which nothing stores.
+    #[must_use]
+    pub fn is_quick(&self, id: ConnectionId) -> bool {
+        self.quick_connection(id).is_some()
     }
 
     /// The quick connection `id`, if it is one.

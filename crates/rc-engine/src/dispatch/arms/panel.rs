@@ -15,6 +15,16 @@ macro_rules! arms {
             Command::OpenEntry { panel } => $self.open_entry(panel).await,
             Command::ToggleCursorSelection { panel } => Ok($self.toggle_cursor_selection(panel)),
             Command::ToggleTerminal { panel } => $self.toggle_terminal(panel).await,
+            Command::PanelRootFiles {
+                panel,
+                root,
+                folder,
+                remember,
+            } => {
+                $self
+                    .panel_root_files(panel, root, folder.as_deref(), remember)
+                    .await
+            }
             Command::Refresh { panel } => $self.refresh_command(panel).await,
             Command::SelectAll { panel } => Ok($self.select_all(panel)),
             Command::DeselectAll { panel } => Ok($self.deselect_all(panel)),
@@ -41,7 +51,7 @@ macro_rules! arms {
             Command::CancelIo { panel } => Ok($self.cancel_io(panel)),
             Command::ChangeDrive { panel, drive } => $self.change_drive(panel, &drive).await,
             Command::DriveMenu { panel } => Ok($self.drive_menu(panel)),
-            Command::ShowFiles { panel } => Ok($self.show_files(panel).await),
+            Command::ShowFiles { panel } => $self.show_files(panel).await,
             Command::OpenTerminalHere { panel, other } => {
                 $self.open_terminal_here(panel, other).await
             }

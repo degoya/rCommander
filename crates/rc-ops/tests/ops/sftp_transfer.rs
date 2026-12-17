@@ -22,7 +22,7 @@ use rc_remote::{
 use rc_vfs::{BackendId, VfsPath};
 use tokio_util::sync::CancellationToken;
 
-const SERVER: BackendId = BackendId::Sftp { connection_id: 1 };
+const SERVER: BackendId = BackendId::sftp(1);
 const BIG: usize = 1 << 20;
 
 /// The server, the directory it serves as `/`, the session the backend runs on, a local

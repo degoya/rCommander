@@ -27,4 +27,20 @@ pub enum SessionError {
     /// An `sftp://` location's name fits SSH connections in several folders.
     #[error("{count} SSH connections are named {connection:?}; rename one to reach it by name")]
     SftpConnectionAmbiguous { connection: String, count: usize },
+    /// Nobody allowed this server's files as root; an MCP call cannot (RC-120-78).
+    #[error(
+        "files as root are not switched on for this connection; only a person can, in the window"
+    )]
+    RootFilesOff,
+    /// An MCP call reached a server's files as root before a person was asked (RC-120-78).
+    #[error(
+        "files as root need a person's yes: rCommander asks for it when the tool is called directly"
+    )]
+    RootFilesAsk,
+    /// The panel shows no SSH server's files.
+    #[error("the panel shows no SSH server")]
+    RootFilesNoServer,
+    /// The path given for the server's `sftp-server` is none.
+    #[error("the path of the server's sftp-server is not an absolute path of plain letters")]
+    RootServerPathInvalid,
 }

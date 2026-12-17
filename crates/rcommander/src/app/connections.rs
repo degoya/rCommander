@@ -25,10 +25,12 @@ mod import;
 pub(super) mod inventory;
 mod jobs;
 mod keys;
+mod login_password;
 mod open;
 mod preview;
 mod rdm_import;
 mod remote;
+mod root_files;
 mod save;
 mod session;
 mod sources;
@@ -42,6 +44,8 @@ mod tree_fixture;
 mod tree_menu;
 mod vault;
 mod view;
+
+use std::collections::HashMap;
 
 use rc_engine::{
     AuthMethod, Command, ConnectionId, ConnectionKind, DefaultView, DriveGroup, EngineEvent,
@@ -57,6 +61,7 @@ pub(super) use self::view::TREE_STOP_ID;
 pub(super) use self::{
     form::Edit,
     import::ImportMsg,
+    login_password::LoginPasswordMsg,
     rdm_import::RdmImportMsg,
     sources::SourceMsg,
     tc_import::TcImportMsg,
@@ -122,10 +127,14 @@ pub struct ConnectionManager {
     pub forwards: forwards::ForwardPanel,
     /// The login scripts by id and name.
     pub scripts: Vec<(i64, String)>,
+    /// The secrets each login script sends, by its id (RC-120-76).
+    pub script_needs: HashMap<i64, form::ScriptNeeds>,
     /// The SSH sessions up or being set up (`Engine::ssh_sessions`).
     pub sessions: Vec<rc_engine::SessionStatus>,
     pub vault: Option<VaultStateKind>,
     pub prompt: Option<VaultPrompt>,
+    /// The question for the password a login script sends (RC-120-76).
+    pub login_password: Option<login_password::LoginPassword>,
     /// The last outcome: a text, and whether it is an error.
     pub note: Option<(String, bool)>,
     /// A save runs.
@@ -140,6 +149,8 @@ pub struct ConnectionManager {
     pub rdm_import: Option<RdmImportDialog>,
     /// The page of the server inventories (RC-100-39), while it is shown.
     pub inventory: Option<inventory::InventoryPage>,
+    /// The shown connection's files as root, as stored (RC-120-78).
+    root: root_files::StoredRoot,
     /// Opened by the settings for that import alone: leaving its page closes the manager.
     pub import_only: bool,
     /// A key or Escape asked to close the dialog.
@@ -148,8 +159,8 @@ pub struct ConnectionManager {
     pub start: Option<TreeItem>,
     /// The first tree has put the cursor on its starting row.
     pub started: bool,
-    /// Opened only for the master password a connection needs: the prompt alone, closed with
-    /// it.
+    /// Opened only for the master or the login password a connection needs: the question alone,
+    /// closed with it.
     pub prompt_only: bool,
 }
 
@@ -201,6 +212,8 @@ pub enum ConnMsg {
     VaultInput(bool, SecretString),
     VaultSubmit,
     VaultCancel,
+    /// The question for a login script's password (RC-120-76).
+    LoginPassword(login_password::LoginPasswordMsg),
     Import(ImportMsg),
     /// The page of the import from Total Commander (RC-050-09).
     TcImport(TcImportMsg),
@@ -255,6 +268,9 @@ impl App {
                 manager.open_import(wsl)
             }
             ConnMsg::TcImport(TcImportMsg::Open) => self.open_tc_import(),
+            ConnMsg::LoginPassword(
+                message @ (LoginPasswordMsg::Needed { .. } | LoginPasswordMsg::NoVault(..)),
+            ) => self.login_password_needed(message),
             message => {
                 let Some(manager) = self.connections.as_mut() else {
                     return Vec::new();
@@ -384,6 +400,7 @@ impl ConnectionManager {
             ConnMsg::TcImport(message) => self.on_tc_import(message),
             ConnMsg::RdmImport(message) => self.on_rdm_import(message),
             ConnMsg::Inventory(message) => self.on_inventory(message),
+            ConnMsg::LoginPassword(message) => self.on_login_password(message),
             message => self.form_message(message),
         }
     }
@@ -409,6 +426,10 @@ impl ConnectionManager {
             }
             (Then::Vault, Ok(Outcome::Vault(status))) => self.vault = Some(status.state),
             (Then::Scripts, Ok(Outcome::LoginScripts { scripts })) => {
+                self.script_needs = scripts
+                    .iter()
+                    .map(|script| (script.id.0, form::ScriptNeeds::of(script)))
+                    .collect();
                 self.scripts = scripts
                     .into_iter()
                     .map(|script| (script.id.0, script.name))
@@ -448,6 +469,7 @@ impl ConnectionManager {
             ) => {
                 return self.source_answer(then, result);
             }
+            (Then::RootFiles(id), result) => return self.root_answer(id, result),
             (Then::Forwards | Then::ForwardDone | Then::ForwardsLan, result) => {
                 return self.forward_answer(then, result);
             }

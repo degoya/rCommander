@@ -23,7 +23,7 @@
 use std::{io, path::Path, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use rc_vfs::{BackendId, Vfs, VfsError, WriteMode};
+use rc_vfs::{BackendId, Settled, Vfs, VfsError, WriteMode};
 use tokio::io::AsyncReadExt;
 
 use crate::{
@@ -220,7 +220,7 @@ impl Runner {
             Some(streams) => streams,
             None => {
                 let reader = self.src.open_read(&item.path).await?;
-                let writer = open_part(self.dst.as_ref(), part)
+                let writer = open_part(self.dst.as_ref(), part, Settled::default())
                     .await
                     .map_err(|error| self.target_refused(error, part))?;
                 (reader, writer)

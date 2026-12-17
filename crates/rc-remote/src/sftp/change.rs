@@ -5,7 +5,7 @@
 
 use std::{io::SeekFrom, path::Path, sync::Arc, time::SystemTime};
 
-use rc_vfs::{Entry, Result, SetAttributes, VfsError, WriteMode, WriteStream};
+use rc_vfs::{Entry, Result, SetAttributes, Settled, VfsError, WriteMode, WriteStream};
 use russh_sftp::{
     client::error::Error,
     protocol::{FileAttributes, OpenFlags, Packet, StatusCode},
@@ -87,6 +87,42 @@ impl SftpVfs {
         Ok(Box::new(
             self.transfer_file(file, path).settling_with(settle),
         ))
+    }
+
+    /// As [`SftpVfs::open_upload`] of a new file as root, which gets its owner, rights and time
+    /// over its handle before it is closed ([`TransferFile::closing_with`]).
+    pub(super) async fn open_as_root(
+        &self,
+        path: &Path,
+        settled: Settled<'_>,
+    ) -> Result<WriteStream> {
+        let replaced = match settled.replaces {
+            Some(old) => self.probe(old).await?,
+            None => None,
+        };
+        let mtime = settled
+            .modified
+            .and_then(|time| unix_seconds(path, time).ok());
+        let mode = replaced
+            .as_ref()
+            .and_then(|old| old.permissions)
+            // A copied set-user-id bit would make the file root's own.
+            .or(settled.mode.map(|mode| mode & 0o777))
+            .unwrap_or(self.limits.upload_mode);
+        let owner = replaced.and_then(|old| Some((old.uid?, old.gid?)));
+        let last = FileAttributes {
+            uid: owner.map(|(uid, _)| uid),
+            gid: owner.map(|(_, gid)| gid),
+            permissions: Some(mode & 0o7777),
+            atime: mtime,
+            mtime,
+            ..FileAttributes::empty()
+        };
+        let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE;
+        match self.open_for_writing(wire_path(path)?, flags).await {
+            Ok(file) => Ok(Box::new(self.transfer_file(file, path).closing_with(last))),
+            Err(error) => Err(self.explain_create(path, error, true).await),
+        }
     }
 
     pub(super) async fn mkdir_one(&self, path: &Path) -> Result<()> {

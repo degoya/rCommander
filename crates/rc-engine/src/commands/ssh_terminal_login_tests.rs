@@ -44,7 +44,7 @@ impl Captured {
 }
 
 /// `steps` as a script that connection `id` runs.
-async fn assign(engine: &Engine, id: ConnectionId, steps: Vec<Step>) {
+pub(super) async fn assign(engine: &Engine, id: ConnectionId, steps: Vec<Step>) {
     let Ok(Outcome::LoginScript { script }) = engine
         .dispatch(Command::CreateLoginScript {
             script: LoginScriptDraft {
@@ -67,7 +67,7 @@ async fn assign(engine: &Engine, id: ConnectionId, steps: Vec<Step>) {
         .expect("assigned");
 }
 
-fn sudo_i() -> Vec<Step> {
+pub(super) fn sudo_i() -> Vec<Step> {
     TEMPLATES
         .iter()
         .find(|template| template.id == "sudo_i")
@@ -84,7 +84,7 @@ fn wait_in_vain(timeout_ms: u64) -> Vec<Step> {
 }
 
 /// The run of `terminal` once it is over.
-async fn finished(engine: &Engine, terminal: TermId) -> LoginScriptRun {
+pub(super) async fn finished(engine: &Engine, terminal: TermId) -> LoginScriptRun {
     let started = std::time::Instant::now();
     loop {
         let Ok(Outcome::Terminals { terminals, .. }) =

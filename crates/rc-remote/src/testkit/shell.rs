@@ -12,6 +12,7 @@
 //! unplugged server does (RC-080-04).
 
 use std::{
+    collections::{HashMap, HashSet},
     mem,
     sync::{
         Arc, Mutex, PoisonError,
@@ -27,7 +28,7 @@ use russh::{
 };
 use tokio::{net::TcpListener, task::JoinHandle};
 
-use super::{PASSWORD, server::link::Link};
+use super::{PASSWORD, SftpServe, server::link::Link};
 
 /// What `sudo -i` prints before it waits for the password.
 pub const SUDO_PROMPT: &str = "[sudo] password for tester: ";
@@ -67,6 +68,16 @@ impl ShellServer {
     ///
     /// No port can be bound.
     pub async fn start(host_key: PrivateKey) -> Self {
+        Self::start_serving(host_key, None).await
+    }
+
+    /// [`Self::start`], the `sftp` subsystem beside the shell when `sftp` is given: what the
+    /// shell's login user may read (RC-120-75).
+    ///
+    /// # Panics
+    ///
+    /// No port can be bound.
+    pub async fn start_serving(host_key: PrivateKey, sftp: Option<SftpServe>) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
         let port = listener.local_addr().expect("address").port();
         let config = Arc::new(server::Config {
@@ -91,6 +102,9 @@ impl ShellServer {
                     line: Vec::new(),
                     asking: false,
                     root: false,
+                    sftp: sftp.clone(),
+                    opened: HashMap::new(),
+                    served: HashSet::new(),
                 };
                 let config = Arc::clone(&config);
                 tokio::spawn(async move {
@@ -159,6 +173,11 @@ struct Shell {
     /// `sudo` waits for the password.
     asking: bool,
     root: bool,
+    sftp: Option<SftpServe>,
+    /// The session channels not yet used, kept only when one may become `sftp`.
+    opened: HashMap<ChannelId, Channel<Msg>>,
+    /// The channels that speak `sftp`: their data is no typing.
+    served: HashSet<ChannelId>,
 }
 
 impl Shell {
@@ -229,12 +248,50 @@ impl server::Handler for Shell {
 
     async fn channel_open_session(
         &mut self,
-        _channel: Channel<Msg>,
+        channel: Channel<Msg>,
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if self.sftp.is_some() {
+            self.opened.insert(channel.id(), channel);
+        }
         reply.accept().await;
         Ok(())
+    }
+
+    async fn exec_request(
+        &mut self,
+        channel: ChannelId,
+        data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let sudo = self.sftp.as_ref().and_then(|serve| serve.sudo.clone());
+        match (&self.sftp, sudo, self.opened.remove(&channel)) {
+            (Some(serve), Some(sudo), Some(opened)) if super::sudo::asks_for_sudo(data) => {
+                self.served.insert(channel);
+                session.channel_success(channel)?;
+                super::sudo::run(opened, data, serve, sudo);
+                Ok(())
+            }
+            _ => session.channel_failure(channel),
+        }
+    }
+
+    async fn subsystem_request(
+        &mut self,
+        channel: ChannelId,
+        name: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        match (name, &self.sftp, self.opened.remove(&channel)) {
+            ("sftp", Some(serve), Some(opened)) => {
+                self.served.insert(channel);
+                session.channel_success(channel)?;
+                super::sftp::serve(opened, serve.clone());
+                Ok(())
+            }
+            _ => session.channel_failure(channel),
+        }
     }
 
     async fn pty_request(
@@ -248,6 +305,7 @@ impl server::Handler for Shell {
         _modes: &[(russh::Pty, u32)],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        self.opened.remove(&channel);
         lock(&self.seen.ptys).push(PtyRequest {
             term: term.to_owned(),
             cols,
@@ -285,6 +343,9 @@ impl server::Handler for Shell {
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if self.served.contains(&channel) {
+            return Ok(());
+        }
         for &byte in data {
             match byte {
                 b'\r' | b'\n' => {

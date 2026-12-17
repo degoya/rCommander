@@ -27,8 +27,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::recover::LockOrRecover as _;
 use crate::{
-    ConnectionId, Engine, EngineError, EngineEvent, LoginScriptId, LoginScriptInfo,
-    ScriptSecretRef, SecretError, SecretSource, TerminalChange,
+    Connection, Engine, EngineError, EngineEvent, LoginScriptId, LoginScriptInfo, ScriptSecretRef,
+    SecretError, SecretSource, TerminalChange, read_guard::from_mcp,
 };
 
 /// Ctrl+C, typed while the script runs: it cancels the script.
@@ -125,21 +125,32 @@ impl Engine {
     ///
     /// The script is gone or breaks a bound; [`EngineError::VaultLocked`] when a secret it sends
     /// needs the locked vault (announced to the window for the connection's password, never for
-    /// an MCP call). A secret that is not stored is the run's failure, not this one.
+    /// an MCP call); [`EngineError::LoginPasswordNeeded`] when it sends the connection's password
+    /// and none is stored, for the window to ask (RC-120-76) - for an MCP call that is the run's
+    /// failure, as any other secret that is not stored.
     pub(crate) async fn prepare_login(
         &self,
         script: LoginScriptId,
-        connection: ConnectionId,
+        connection: &Connection,
     ) -> Result<PreparedLogin, EngineError> {
         let info = LoginScriptInfo::from_record(self.db()?.login_script(script).await?)?;
         let model = info.script();
         model.validate()?;
-        let source = self.login_script_secrets(script, Some(connection));
+        let source = self.login_script_secrets(script, Some(connection.id));
         let mut secrets = Vec::new();
         for reference in model.secret_refs() {
             let value = source.secret(reference).await;
             if matches!(value, Err(SecretError::Locked)) {
                 return Err(EngineError::VaultLocked);
+            }
+            if reference == ScriptSecretRef::ConnectionPassword
+                && matches!(value, Err(SecretError::Missing))
+                && !from_mcp()
+            {
+                return Err(EngineError::LoginPasswordNeeded {
+                    connection: connection.id,
+                    name: connection.name.clone(),
+                });
             }
             secrets.push((reference, value));
         }

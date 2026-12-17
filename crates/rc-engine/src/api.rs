@@ -59,14 +59,19 @@ pub use crate::registry::{
     BackupToRequest, COMMANDS, ChecksumDialog, ChecksumFilesRequest, ChecksumJob, ChecksumRequest,
     CombineRequest, Command, CommandClass, CommandSpec, ConfigExportRequest, ConfigImportRequest,
     CursorStep, CursorTarget, DeleteRequest, DuplicatesRequest, ErrorLogRequest, ImportKeyRequest,
-    MaskRequest, MoveConnectionRequest, MoveFolderRequest, QuickConnectRequest, RdmImportRequest,
-    RetentionRequest, SaveConnectionRequest, SaveFields, SearchRequest, SecretChange, SplitRequest,
-    SshConfigImportRequest, SshExecRequest, TcImportRequest, TcPasswordsRequest, TransferRequest,
-    ZoomStep, spec,
+    MaskRequest, MoveConnectionRequest, MoveFolderRequest, ProvidePasswordRequest,
+    QuickConnectRequest, RdmImportRequest, RetentionRequest, SaveConnectionRequest, SaveFields,
+    SearchRequest, SecretChange, SplitRequest, SshConfigImportRequest, SshExecRequest,
+    TcImportRequest, TcPasswordsRequest, TransferRequest, ZoomStep, spec,
 };
 pub use crate::remote::{
     FTP_SCHEME, ftp_location,
-    sftp::{SFTP_SCHEME, sftp_location},
+    sftp::{
+        SFTP_SCHEME,
+        root::root_server_path_valid,
+        root_agents::{McpRootWants, with_mcp_root_watch},
+        sftp_location,
+    },
 };
 pub use crate::settings::{SETTINGS, SettingValue};
 pub use crate::sort::{SortKey, SortOrder, extension, natural_cmp};

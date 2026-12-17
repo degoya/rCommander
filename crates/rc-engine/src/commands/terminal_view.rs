@@ -12,7 +12,7 @@
 use rc_term::{TermError, TermId};
 use rc_vfs::{BackendId, VfsPath};
 
-use super::terminal::Terminal;
+use super::{ssh_terminal::ssh_connection_of, terminal::Terminal};
 use crate::{
     Engine, EngineError, EngineEvent, Outcome, PanelChange, PanelId, PanelView, TabId, TerminalInfo,
 };
@@ -43,7 +43,7 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
         if self.state().panel(id).view == PanelView::Terminal {
-            return Ok(self.show_files(Some(id)).await);
+            return self.show_files(Some(id)).await;
         }
         let folder = self.state().panel(id).path.clone();
         let tab = self.active_tab_of(id);
@@ -76,15 +76,24 @@ impl Engine {
     }
 
     /// `panel.show_files`: the panel shows its files - in the folder its shell last reported,
-    /// when it follows the terminal; its terminal keeps running.
-    pub(crate) async fn show_files(&self, panel: Option<PanelId>) -> Outcome {
+    /// when it follows the terminal; its terminal keeps running. Behind a shell on an SSH server
+    /// they are that server's files (`terminal_server.rs`, RC-120-75).
+    ///
+    /// # Errors
+    ///
+    /// The shell's server shows no files; the panel keeps its terminal.
+    pub(crate) async fn show_files(&self, panel: Option<PanelId>) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
+        if let Some(shell) = self.server_shell(id) {
+            self.show_server_files(id, &shell).await?;
+            return Ok(Outcome::Panel(self.snapshot(Some(id))));
+        }
         let was_terminal = self.state().panel(id).view == PanelView::Terminal;
         self.set_view(id, PanelView::Files, None);
         if was_terminal {
             self.panel_follows_terminal(id).await;
         }
-        Outcome::Panel(self.snapshot(Some(id)))
+        Ok(Outcome::Panel(self.snapshot(Some(id))))
     }
 
     /// `terminal.show`: the panel the session belongs to shows it, in the tab it belongs to -
@@ -115,7 +124,7 @@ impl Engine {
     }
 
     /// `panel` shows `view`, and `terminal` in its terminal view when one is given.
-    pub(super) fn set_view(
+    pub(crate) fn set_view(
         &self,
         id: PanelId,
         view: PanelView,
@@ -224,8 +233,12 @@ impl Engine {
 /// Whether the toggle may show `entry` for the panel folder `folder`: a local or WSL shell only
 /// in a folder of its own system (or the one it is in), so a PowerShell tab is not reused in a
 /// WSL share nor a WSL shell on a Windows folder - a fitting shell opens beside it. An SSH shell
-/// and a panel on a server keep the old rule: any running session.
+/// and a panel on a server keep the old rule, any running session - but never the shell of
+/// another server than the panel's, whose files the way back would show (RC-120-75).
 fn fits(entry: &Terminal, folder: &VfsPath) -> bool {
+    if let (Some(remote), Some(server)) = (&entry.remote, ssh_connection_of(&folder.backend)) {
+        return remote.connection == server;
+    }
     folder.backend != BackendId::Local
         || entry.remote.is_some()
         || entry.session.fits_folder(&folder.path)

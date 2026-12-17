@@ -204,7 +204,7 @@ impl RcMcpServer {
 
     /// The session a question belongs to: the transport's MCP session id over HTTP (one key
     /// for every stateless HTTP request, which share the one token), this instance otherwise.
-    fn session(&self, context: &RequestContext<RoleServer>) -> String {
+    pub(crate) fn session(&self, context: &RequestContext<RoleServer>) -> String {
         match context.extensions.get::<axum::http::request::Parts>() {
             Some(parts) => parts
                 .headers
@@ -212,6 +212,23 @@ impl RcMcpServer {
                 .and_then(|value| value.to_str().ok())
                 .map_or_else(|| "http".to_owned(), |id| format!("http:{id}")),
             None => self.instance.clone(),
+        }
+    }
+
+    /// Runs the tool of `call` once, on what its class was judged on, or not at all (RC-080-66).
+    /// The client's cancel of the call reaches the engine command (RC-080-50).
+    pub(crate) async fn run_tool(
+        &self,
+        call: crate::root_ask::Call,
+    ) -> Result<CallToolResponse, rmcp::ErrorData> {
+        let cancel = call.context.ct.clone();
+        let context = ToolCallContext::new(self, call.request, call.context);
+        let run = with_call_cancel(cancel, self.tool_router.call(context));
+        match call.pins {
+            None => rc_engine::with_mcp_judged(call.judged, run).await,
+            Some(pins) => {
+                rc_engine::with_mcp_judged(call.judged, rc_engine::with_mcp_pins(pins, run)).await
+            }
         }
     }
 
@@ -230,8 +247,6 @@ impl RcMcpServer {
         // the tool gets them back below - copied only for a call that runs and is logged, as the
         // log is written after the answer (RC-120-28).
         audit.arguments = request.arguments.take();
-        // The client's cancel of this call reaches the engine command (RC-080-50).
-        let cancel = context.ct.clone();
         let mut frozen = None;
         let mut judged = rc_engine::McpJudged::default();
         if self.tool_router.has_route(&tool) {
@@ -383,15 +398,13 @@ impl RcMcpServer {
         if let Some(arguments) = request.arguments.as_mut() {
             arguments.remove(CODE_ARGUMENT);
         }
-        // The call runs on what its class was judged on, or not at all (RC-080-66).
-        let call = ToolCallContext::new(self, request, context);
-        let run = with_call_cancel(cancel, self.tool_router.call(call));
-        let answer = match pins {
-            None => rc_engine::with_mcp_judged(judged, run).await,
-            Some(pins) => {
-                rc_engine::with_mcp_judged(judged, rc_engine::with_mcp_pins(pins, run)).await
-            }
+        let call = crate::root_ask::Call {
+            request,
+            context,
+            pins,
+            judged,
         };
+        let answer = Box::pin(crate::root_ask::run(self, call, audit)).await;
         crate::arguments::as_invalid_params(answer)
     }
 }

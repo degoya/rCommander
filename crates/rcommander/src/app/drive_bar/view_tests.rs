@@ -94,7 +94,7 @@ fn the_tooltip_tells_the_volume_and_the_free_space_or_why_there_is_none() {
     let mut server = drive("web", DriveKind::Server, DriveState::Unknown);
     server.group = DriveGroup::Servers;
     for backend in [
-        rc_vfs::BackendId::Sftp { connection_id: 1 },
+        rc_vfs::BackendId::sftp(1),
         rc_vfs::BackendId::Ftp { connection_id: 1 },
     ] {
         server.root = Some(VfsPath {

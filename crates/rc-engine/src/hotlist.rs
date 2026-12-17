@@ -225,9 +225,9 @@ impl Engine {
         }
         let entry = HotlistEntry::from_item(item);
         let path = entry.path.ok_or(TabsError::HotlistBadPath)?;
-        let shown = self.show_path(id, path).await?;
+        let shown = self.go_to(id, path).await?;
         if let Some(target) = entry.target {
-            self.show_path(id.other(), target).await?;
+            self.go_to(id.other(), target).await?;
         }
         Ok(shown)
     }

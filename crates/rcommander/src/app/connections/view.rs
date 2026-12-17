@@ -11,6 +11,7 @@ mod form_labels;
 mod forwards;
 mod import;
 mod inventory;
+mod login_password;
 mod menu;
 mod rdm_import;
 mod remote;
@@ -64,16 +65,11 @@ struct Actions<'a> {
 /// The manager over the window: a large dialog, or the small unlock prompt a connection asked
 /// for on its own.
 pub fn layer<'a>(manager: &'a ConnectionManager, tokens: &'static Tokens) -> Element<'a, Message> {
-    if manager.prompt_only
-        && let Some(prompt) = &manager.prompt
+    if let Some(title) = prompt_title(manager)
+        && let Some(fields) = prompt_body(manager, tokens)
     {
-        let head = Message::dialog_head(label(prompt_words(prompt).0).font(theme::UI_FONT_STRONG));
-        return layout::dialog_card(
-            head,
-            form::vault_fields(prompt, tokens),
-            layout::SMALL_DIALOG_WIDTH,
-            tokens,
-        );
+        let head = Message::dialog_head(label(title).font(theme::UI_FONT_STRONG));
+        return layout::dialog_card(head, fields, layout::SMALL_DIALOG_WIDTH, tokens);
     }
     theme::large_dialog(
         Message::dialog_head(label(title(manager)).size(18)),
@@ -88,14 +84,25 @@ pub fn prompt_body<'a>(
     manager: &'a ConnectionManager,
     tokens: &'static Tokens,
 ) -> Option<Element<'a, Message>> {
-    let prompt = manager.prompt.as_ref().filter(|_| manager.prompt_only)?;
+    if !manager.prompt_only {
+        return None;
+    }
+    if let Some(asked) = &manager.login_password {
+        return Some(login_password::fields(asked, tokens));
+    }
+    let prompt = manager.prompt.as_ref()?;
     Some(form::vault_fields(prompt, tokens))
 }
 
 /// The title of the prompt a connection asked for alone, for its window's title bar.
 pub fn prompt_title(manager: &ConnectionManager) -> Option<&'static str> {
-    let prompt = manager.prompt.as_ref().filter(|_| manager.prompt_only)?;
-    Some(prompt_words(prompt).0)
+    if !manager.prompt_only {
+        return None;
+    }
+    if manager.login_password.is_some() {
+        return Some(t!("connections.login_password.title"));
+    }
+    Some(prompt_words(manager.prompt.as_ref()?).0)
 }
 
 /// The manager's title: the settings open the Total Commander import, which takes more than

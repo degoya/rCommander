@@ -195,7 +195,7 @@ impl App {
             Question::Unlock => self
                 .connections
                 .as_ref()
-                .is_some_and(|manager| manager.prompt_only && manager.prompt.is_some()),
+                .is_some_and(|manager| manager.prompt_only && manager.asks()),
             Question::ArchivePassword => matches!(self.archive, Some(ArchiveDialog::Password(_))),
             Question::LargeFetch => self.drag.asking(),
             Question::SyncConfirm => self

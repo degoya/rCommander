@@ -33,7 +33,12 @@ struct PanelNow {
 /// archive file inside an archive; `None` for any other backend.
 fn plain_location(location: &VfsPath) -> Option<VfsPath> {
     match &location.backend {
-        BackendId::Local | BackendId::Sftp { .. } | BackendId::Ftp { .. } => Some(location.clone()),
+        BackendId::Local | BackendId::Ftp { .. } => Some(location.clone()),
+        // Never root's: a workspace would open them without a person's word (RC-120-78).
+        BackendId::Sftp { connection_id, .. } => Some(VfsPath {
+            backend: BackendId::sftp(*connection_id),
+            path: location.path.clone(),
+        }),
         BackendId::Archive { outer, .. } => {
             outer.parent().and_then(|folder| plain_location(&folder))
         }

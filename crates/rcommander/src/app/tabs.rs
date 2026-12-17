@@ -24,6 +24,7 @@ mod overflow;
 pub(super) mod popup;
 mod popup_views;
 mod reorder;
+mod root;
 mod view;
 
 use iced::{
@@ -39,6 +40,8 @@ use rc_engine::{
 pub use self::editor::FolderChoice;
 pub use self::reorder::DragMsg;
 pub(super) use self::reorder::pointer_events;
+pub use self::root::RootMsg;
+pub(super) use self::root::{offer as root_offer, refused_folder};
 pub(super) use self::view::{editor_body as hotlist_body, tab_bar, with_tabs_overlay};
 use self::{
     editor::HotlistEditor,
@@ -68,6 +71,8 @@ pub struct TabsUi {
     menu_for: Option<PanelId>,
     /// A tab pressed, and dragged once the pointer went far enough (RC-010-24).
     drag: Option<reorder::TabDrag>,
+    /// A refused folder offered as root (RC-120-78).
+    root_offer: Option<root::RootOffer>,
     /// `tabs.drag_reorder` is off: a press on a tab only shows it.
     no_drag: bool,
 }
@@ -94,6 +99,8 @@ pub enum TabsMessage {
     List(PanelId),
     /// A tab pressed, dragged, dropped (RC-010-24).
     Drag(DragMsg),
+    /// A server's files as root (RC-120-78).
+    Root(RootMsg),
     /// `tabs.drag_reorder` and `keys.context_menu_shortcuts`, read.
     Settings {
         drag: bool,
@@ -277,15 +284,7 @@ impl App {
                 vec![Effect::Dispatch(panel, commands)]
             }
             TabsMessage::Close(panel, tab) => self.popup_action(panel, PopupAction::CloseTab(tab)),
-            TabsMessage::Menu(panel, tab) => {
-                let locked = self.tabs.strips[panel.index()]
-                    .iter()
-                    .any(|view| view.id == tab && view.locked);
-                let keymap = &self.keymap;
-                let key_of = |id: &str| super::context_menu::keys::of_command(keymap, id);
-                self.tabs.popup = Some(Popup::tab_menu(panel, tab, locked, key_of));
-                Vec::new()
-            }
+            TabsMessage::Menu(panel, tab) => self.open_tab_menu(panel, tab),
             TabsMessage::List(panel) => {
                 self.tabs.popup = Some(Popup::tabs(panel, &self.tabs.strips[panel.index()]));
                 self.popup_in_view()
@@ -312,6 +311,7 @@ impl App {
             },
             TabsMessage::HotlistRead(read) => self.hotlist_read(read),
             TabsMessage::Drag(message) => self.on_tab_drag(message),
+            TabsMessage::Root(message) => self.on_root(message),
             TabsMessage::Settings { drag, keys } => {
                 self.tabs_settings(drag, keys);
                 Vec::new()
@@ -416,6 +416,7 @@ impl App {
             PopupAction::RenameTab(tab) => {
                 return self.open_prompt(panel, super::keys::PromptKind::TabTitle(tab));
             }
+            PopupAction::RootFiles(tab, root) => return self.turn_tab(panel, tab, root),
             PopupAction::CloseAllTabs => return self.close_all_tabs(panel),
             PopupAction::CloseAllNow(include_locked) => Command::CloseAllTabs {
                 panel: Some(panel),

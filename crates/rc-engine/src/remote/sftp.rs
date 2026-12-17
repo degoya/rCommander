@@ -12,6 +12,8 @@
 //! completed upload gets the rights `sftp.upload_rights` names (RC-080-67).
 
 mod kept;
+pub(crate) mod root;
+pub(crate) mod root_agents;
 
 use std::{path::Path, sync::Arc};
 
@@ -23,7 +25,8 @@ use rc_remote::{
 use rc_vfs::{BackendId, Vfs, VfsPath};
 
 pub(crate) use self::kept::KeptSftp;
-use self::kept::{Leases, Use};
+use self::kept::Opened;
+pub(crate) use self::root::{RootAccess, root_backend};
 use crate::{
     ConnectionId, ConnectionKind, Engine, EngineError, SessionError,
     remote::{fold, location, strip_scheme},
@@ -66,9 +69,7 @@ fn case_rule(value: Option<&str>) -> SftpCase {
 
 /// The backend of connection `id`.
 pub(crate) fn backend(id: ConnectionId) -> BackendId {
-    BackendId::Sftp {
-        connection_id: id.0,
-    }
+    BackendId::sftp(id.0)
 }
 
 impl Engine {
@@ -87,7 +88,7 @@ impl Engine {
     ) -> Result<Arc<SftpVfs>, EngineError> {
         // A quick connection's open backend is the person's alone: never an MCP call's.
         self.quick_for_call(id)?;
-        if let Some(open) = self.kept_sftp(id) {
+        if let Some(open) = self.kept_sftp(&backend(id)) {
             return Ok(open);
         }
         let names = self.sftp_channel(id, announce).await?;
@@ -97,8 +98,16 @@ impl Engine {
         // keepalive, a server that ends the connection) is not answered once more.
         let gone = names.lease.session().closed_signal();
         let idle = names.lease.idle_close();
-        let used = Use::new();
-        let leases = Leases::new(vec![names.lease, files.lease], Arc::clone(&used));
+        let (limits, case) = self.sftp_rules().await;
+        let opened = SftpVfs::connect_as(names.channel, files.channel, limits, case)
+            .await?
+            .ending_with(gone);
+        let opened = Opened::new(opened, vec![names.lease, files.lease], idle);
+        Ok(self.keep_sftp(backend(id), opened))
+    }
+
+    /// What the settings say about a backend's uploads and the case of its names.
+    async fn sftp_rules(&self) -> (SftpLimits, SftpCase) {
         let (case, rights) = match self.db() {
             Ok(db) => (
                 stored_setting(db, SFTP_CASE_KEY).await,
@@ -106,31 +115,32 @@ impl Engine {
             ),
             Err(_) => (None, None),
         };
-        let case = case_rule(case.as_ref().and_then(serde_json::Value::as_str));
         let limits = SftpLimits {
             upload_mode: upload_mode(rights.as_ref().and_then(serde_json::Value::as_str)),
             ..SftpLimits::default()
         };
-        let opened = SftpVfs::connect_as(names.channel, files.channel, limits, case)
-            .await?
-            .ending_with(gone)
-            .holding(Box::new(leases));
-        let opened = Arc::new(opened);
-        // Another call may have opened one meanwhile; a live one stays, this one closes.
+        let case = case_rule(case.as_ref().and_then(serde_json::Value::as_str));
+        (limits, case)
+    }
+
+    /// Keeps `opened` as `key` and registers it with the operations queue; another one a call
+    /// opened meanwhile stays while it lives, and `opened` closes.
+    fn keep_sftp(&self, key: BackendId, opened: Opened) -> Arc<SftpVfs> {
+        let Opened { vfs, used, idle } = opened;
         let (kept, ours) = {
             let mut open = self.inner.remotes.sftp();
-            match open.get(&id.0) {
+            match open.get(&key) {
                 Some(other) if !other.vfs.is_closed() => {
                     other.used.touch();
                     (Arc::clone(&other.vfs), false)
                 }
                 _ => {
                     let entry = KeptSftp {
-                        vfs: Arc::clone(&opened),
+                        vfs: Arc::clone(&vfs),
                         used: Arc::clone(&used),
                     };
-                    open.insert(id.0, entry);
-                    (opened, true)
+                    open.insert(key.clone(), entry);
+                    (vfs, true)
                 }
             }
         };
@@ -138,30 +148,31 @@ impl Engine {
         self.inner
             .remotes
             .open()
-            .insert(backend(id), Arc::clone(&as_vfs));
-        self.inner.ops.register(backend(id), Backend::new(as_vfs));
+            .insert(key.clone(), Arc::clone(&as_vfs));
+        self.inner.ops.register(key.clone(), Backend::new(as_vfs));
         if let Some(idle) = idle.filter(|_| ours) {
             tokio::spawn(kept::release_when_unused(
                 Arc::downgrade(&self.inner),
-                id,
+                key,
                 Arc::downgrade(&kept),
                 used,
                 idle,
             ));
         }
-        Ok(kept)
+        kept
     }
 
-    /// The kept backend of connection `id` while its session lives, its use noted.
-    fn kept_sftp(&self, id: ConnectionId) -> Option<Arc<SftpVfs>> {
+    /// The kept backend `key` while its session lives, its use noted.
+    fn kept_sftp(&self, key: &BackendId) -> Option<Arc<SftpVfs>> {
         let open = self.inner.remotes.sftp();
-        let kept = open.get(&id.0).filter(|open| !open.vfs.is_closed())?;
+        let kept = open.get(key).filter(|open| !open.vfs.is_closed())?;
         kept.used.touch();
         Some(Arc::clone(&kept.vfs))
     }
 
     /// Where a panel starts on connection `id`: its start directory, else the server's home (a
-    /// quick connection has none).
+    /// quick connection has none); as root where a person allowed it (RC-120-78), which opens
+    /// first, so its failure is the answer and is not met once per folder tried.
     ///
     /// # Errors
     ///
@@ -175,25 +186,36 @@ impl Engine {
             Some(_) => None,
             None => self.db()?.connection(id).await?.start_directory,
         };
-        let path = match start.as_deref() {
-            Some(start) if start.starts_with('/') => fold(start),
-            _ => self.open_sftp(id, announce).await?.home().to_path_buf(),
+        let backend = self.chosen_backend(id).await?;
+        let open = if backend.is_root() {
+            Some(self.open_sftp_backend(&backend, announce).await?)
+        } else {
+            None
         };
-        Ok(VfsPath {
-            backend: backend(id),
-            path,
-        })
+        let path = match (start.as_deref(), open) {
+            (Some(start), _) if start.starts_with('/') => fold(start),
+            (_, Some(open)) => open.home().to_path_buf(),
+            (_, None) => self.open_sftp(id, announce).await?.home().to_path_buf(),
+        };
+        Ok(VfsPath { backend, path })
     }
 
     /// `sftp://<name>/<path>` (the part after the scheme) as a location; `<name>` alone is the
     /// connection's start directory. A name no saved connection has may be a quick connection's
     /// (`user@host`), as the F5 dialog writes one.
     ///
+    /// Read in a folder as root (`current`), the same connection's locations are root's too: the
+    /// path bar and the F5 dialog write one, and neither may change whose files are meant.
+    ///
     /// # Errors
     ///
     /// No SSH or quick connection has the name (`sftp_connection_not_found`), several have it
     /// (`sftp_connection_ambiguous`), or the start directory cannot be had.
-    pub(crate) async fn locate_sftp(&self, rest: &str) -> Result<VfsPath, EngineError> {
+    pub(crate) async fn locate_sftp(
+        &self,
+        current: &VfsPath,
+        rest: &str,
+    ) -> Result<VfsPath, EngineError> {
         let (name, path) = super::split_location(rest);
         let mut found = self.db()?.connections_named(name).await?;
         found.retain(|connection| connection.kind == ConnectionKind::Ssh);
@@ -215,7 +237,13 @@ impl Engine {
         };
         match path {
             Some(path) => Ok(VfsPath {
-                backend: backend(id),
+                backend: if current.backend.is_root()
+                    && current.backend.connection_id() == Some(id.0)
+                {
+                    root_backend(id)
+                } else {
+                    backend(id)
+                },
                 path,
             }),
             None => self.sftp_start(id, self.announces_locked_vault()).await,
@@ -245,24 +273,30 @@ impl Engine {
         }
     }
 
-    /// Drops the kept SFTP backend of `id` and takes it from the operations queue.
+    /// Drops the kept SFTP backends of `id`, the login's and root's.
     pub(crate) fn forget_sftp(&self, id: ConnectionId) {
-        self.inner.remotes.sftp().remove(&id.0);
-        self.inner.remotes.open().remove(&backend(id));
-        self.inner.ops.unregister(&backend(id));
+        self.forget_backend(&backend(id));
+        self.forget_backend(&root_backend(id));
+    }
+
+    /// Drops the kept SFTP backend `key` and takes it from the operations queue.
+    fn forget_backend(&self, key: &BackendId) {
+        self.inner.remotes.sftp().remove(key);
+        self.inner.remotes.open().remove(key);
+        self.inner.ops.unregister(key);
     }
 
     /// Drops every kept SFTP backend.
     pub(crate) fn forget_all_sftp(&self) {
-        let ids: Vec<i64> = self
+        let keys: Vec<BackendId> = self
             .inner
             .remotes
             .sftp()
             .drain()
-            .map(|(id, _)| id)
+            .map(|(key, _)| key)
             .collect();
-        for id in ids {
-            self.inner.ops.unregister(&backend(ConnectionId(id)));
+        for key in keys {
+            self.inner.ops.unregister(&key);
         }
     }
 }

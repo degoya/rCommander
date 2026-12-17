@@ -269,7 +269,7 @@ fn a_session_s_start_and_end_reach_the_drive_bar() {
 fn shell_server(id: i64) -> Drive {
     Drive {
         root: Some(VfsPath {
-            backend: rc_vfs::BackendId::Sftp { connection_id: id },
+            backend: rc_vfs::BackendId::sftp(id),
             path: "/".into(),
         }),
         terminal: true,

@@ -244,6 +244,10 @@ impl Engine {
         if places.is_empty() || !places.iter().all(|place| plain(place)) {
             return Ok(Err("invalid_entry"));
         }
+        // Root's files are a person's to write (RC-120-78).
+        if read_guard::from_mcp() && places.iter().any(|place| place.backend.is_root()) {
+            return Ok(Err("root_files_off"));
+        }
         let db = self.db()?;
         for place in places {
             if let Some(connection_id) = place.backend.connection_id() {

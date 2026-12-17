@@ -87,12 +87,7 @@ async fn files_read_text_reads_a_file_at_a_server_s_location() {
     let Outcome::FileText(window) = read else {
         panic!("a text window, got {read:?}");
     };
-    assert_eq!(
-        window.path.backend,
-        BackendId::Sftp {
-            connection_id: harness.id.0
-        }
-    );
+    assert_eq!(window.path.backend, BackendId::sftp(harness.id.0));
     assert_eq!(window.path.path, Path::new("/home/tester/readme.txt"));
     assert_eq!(window.text, "hello");
 }
@@ -129,11 +124,6 @@ async fn view_open_announces_a_file_at_a_server_s_location() {
             Err(error) => panic!("no view event: {error}"),
         }
     };
-    assert_eq!(
-        viewed.backend,
-        BackendId::Sftp {
-            connection_id: harness.id.0
-        }
-    );
+    assert_eq!(viewed.backend, BackendId::sftp(harness.id.0));
     assert_eq!(viewed.path, Path::new("/home/tester/readme.txt"));
 }

@@ -243,7 +243,7 @@ impl Engine {
             }
         };
         let options = JobOptions::default();
-        Ok(Outcome::job(self.inner.ops.submit_into(
+        Ok(Outcome::job(self.submit_job(
             JobSpec { kind, options },
             None,
             list,

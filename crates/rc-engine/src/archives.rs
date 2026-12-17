@@ -173,6 +173,7 @@ impl Engine {
         let BackendId::Archive { outer, format } = backend else {
             return Err(EngineError::BackendUnavailable);
         };
+        self.root_for_call(backend)?;
         {
             let mut open = self.inner.archives.lock();
             if let Some(at) = open.iter().position(|(id, _)| id == backend)

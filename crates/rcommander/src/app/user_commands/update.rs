@@ -17,7 +17,7 @@ use super::{
 use crate::{
     app::{
         App, Effect, Message,
-        settings::{CommandKeyMsg, Page, SettingsMessage, ShortcutsMsg, Tab as SettingsTab},
+        settings::{CommandKeyMsg, SettingsMessage, ShortcutsMsg, Tab as SettingsTab},
         symbol_picker::{self, Outcome as Picked, PickerMsg},
     },
     i18n::{error_text, t},
@@ -317,8 +317,7 @@ impl App {
         };
         self.user_commands.window = None;
         let settings = Message::Settings;
-        let mut effects = self.apply(settings(SettingsMessage::OpenPage(Page::Keyboard)));
-        effects.extend(self.apply(settings(SettingsMessage::Tab(SettingsTab::Shortcuts))));
+        let mut effects = self.apply(settings(SettingsMessage::OpenTab(SettingsTab::Shortcuts)));
         let open = ShortcutsMsg::Command(CommandKeyMsg::OpenFor(name));
         effects.extend(self.apply(settings(SettingsMessage::Shortcuts(open))));
         effects

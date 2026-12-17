@@ -225,3 +225,19 @@ fn every_builtin_draws_a_readable_placeholder() {
         );
     }
 }
+
+/// The shield of a tab with files as root (RC-120-78) reads on the tab as it is, shown and under the pointer, in every built-in theme: at
+/// least 3 to 1, what WCAG asks of a symbol.
+#[test]
+fn the_shield_reads_on_a_tab_in_every_theme() {
+    for theme in BUILTIN_THEMES.iter().filter(|theme| theme.available()) {
+        for accent in [DEFAULT_ACCENT.light, DEFAULT_ACCENT.dark] {
+            let tokens = look(theme.id, accent).expect("a look");
+            let hovered = over(tokens.cursor_fill_inactive, tokens.window);
+            for back in [tokens.window, tokens.surface, hovered] {
+                let ratio = contrast(tokens.status.danger, back);
+                assert!(ratio >= 3.0, "{}: {ratio} on {back:?}", theme.id);
+            }
+        }
+    }
+}

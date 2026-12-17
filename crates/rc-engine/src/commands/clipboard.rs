@@ -111,7 +111,7 @@ impl Engine {
     pub(crate) async fn connection_writer(&self, folder: &VfsPath) -> Option<(String, Written)> {
         let (id, written): (i64, Written) = match folder.backend {
             BackendId::Ftp { connection_id } => (connection_id, ftp_location),
-            BackendId::Sftp { connection_id } => (connection_id, sftp_location),
+            BackendId::Sftp { connection_id, .. } => (connection_id, sftp_location),
             _ => return None,
         };
         let connection = self.db().ok()?.connection(ConnectionId(id)).await.ok()?;

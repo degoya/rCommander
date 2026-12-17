@@ -419,4 +419,7 @@ pub enum TerminalChange {
     Follow,
     /// Its login script began a step or ended (RC-060-03); `terminal.list` has the run.
     LoginScript,
+    /// Its panel turned to the server's files, but the folder the shell is in is closed to the
+    /// login user - after `sudo -i`, say - and the nearest one that opens is shown (RC-120-75).
+    FolderRefused,
 }

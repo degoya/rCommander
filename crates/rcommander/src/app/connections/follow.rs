@@ -1,7 +1,7 @@
 //! The form follows the tree: the connection or shared credential under the cursor, as stored
 //! now, unless the form has edits.
 
-use rc_engine::TreeItem;
+use rc_engine::{SecretKind, TreeItem};
 
 use super::{ConnectionManager, form::Form};
 
@@ -48,6 +48,36 @@ impl ConnectionManager {
             self.form = None;
         }
         self.refresh_form();
+    }
+
+    /// The form knows which secrets its login script sends (RC-120-76).
+    pub(super) fn needs_follow(&mut self) {
+        if let Some(form) = &mut self.form {
+            form.needs = form
+                .script
+                .and_then(|script| self.script_needs.get(&script).copied())
+                .unwrap_or_default();
+        }
+    }
+
+    /// Why the form's login script will stop on the connection as saved now, if it will: a
+    /// secret it sends is stored neither with the connection, its shared credential nor the
+    /// script, and no secret source has it.
+    pub(super) fn unmet_need(&self) -> Option<&'static str> {
+        let form = self.form.as_ref()?;
+        let mut stored = form.stored_after_save();
+        if let Some(shared) = form.shared {
+            stored.has_password = self
+                .tree
+                .credential(shared)
+                .is_some_and(|credential| credential.secrets.has_password);
+        } else if form.id().is_some() && self.sources.connection == form.id() {
+            stored.has_password |= self.sources.mapping(SecretKind::Password).is_some();
+        }
+        if form.id().is_some() && self.sources.connection == form.id() {
+            stored.has_totp_seed |= self.sources.mapping(SecretKind::TotpSeed).is_some();
+        }
+        form.needs.unmet(stored)
     }
 
     /// A form with edits measured against what is stored now.

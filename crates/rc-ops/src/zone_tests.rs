@@ -73,7 +73,7 @@ fn a_url_with_a_line_break_never_adds_a_line() {
 #[test]
 fn each_backend_has_its_origin() {
     assert_eq!(origin(&BackendId::Local), Origin::OwnStream);
-    let sftp = BackendId::Sftp { connection_id: 7 };
+    let sftp = BackendId::sftp(7);
     assert_eq!(origin(&sftp), Origin::Server(sftp.clone()));
     let ftp = BackendId::Ftp { connection_id: 8 };
     assert_eq!(origin(&ftp), Origin::Server(ftp.clone()));
@@ -96,7 +96,7 @@ fn an_archive_takes_its_origin_from_where_its_file_lies() {
         Origin::Archive("C:/Downloads/tool.zip".into()),
         "the outermost archive's stream"
     );
-    let sftp = BackendId::Sftp { connection_id: 7 };
+    let sftp = BackendId::sftp(7);
     assert_eq!(
         origin(&archive_on(sftp.clone(), "/srv/tool.zip")),
         Origin::Server(sftp)
@@ -106,7 +106,7 @@ fn an_archive_takes_its_origin_from_where_its_file_lies() {
 #[test]
 fn a_server_gives_the_internet_zone_with_its_host() {
     let carried = carry_with(
-        &Origin::Server(BackendId::Sftp { connection_id: 7 }),
+        &Origin::Server(BackendId::sftp(7)),
         Some("sftp://files.example.org:22/"),
         no_archive_read,
     );

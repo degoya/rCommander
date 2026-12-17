@@ -44,6 +44,7 @@ fn loaded() -> Loaded {
         fonts: Vec::new(),
         unrar: None,
         vault: false,
+        tabs: None,
     }
 }
 

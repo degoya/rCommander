@@ -36,7 +36,7 @@ fn builtins() -> ThemesState {
 
 fn server(connection_id: i64) -> VfsPath {
     VfsPath {
-        backend: BackendId::Sftp { connection_id },
+        backend: BackendId::sftp(connection_id),
         path: PathBuf::from("/srv"),
     }
 }

@@ -6,15 +6,19 @@
 
 use rc_engine::{
     SETTINGS,
-    settings::{SettingKind, SettingPage, SettingSpec},
+    compare::preset::Platform,
+    settings::{COMPARE_ARGS_KEY, COMPARE_PRESET_KEY, COMPARE_TOOL_KEY, SettingKind, SettingSpec},
 };
 
-use super::takes_key;
+use super::{applies, offered, shell_choices, start_choices, takes_key};
 use crate::{
-    app::settings::{
-        Page,
-        tabs::{self, Tab},
-        view::schema_page,
+    app::{
+        palette::workspaces::WorkspaceRow,
+        settings::{
+            Page,
+            tabs::{self, Tab},
+            view::schema_page,
+        },
     },
     i18n::fill_in,
     locale::Lang,
@@ -30,7 +34,9 @@ const WINDOW: &[&str] = &["settings.apply"];
 fn own_buttons(page: Page, tab: Option<Tab>) -> &'static [&'static str] {
     match (page, tab) {
         (Page::Appearance, Some(Tab::Fonts)) => &["settings.fonts.mono_only"],
-        (Page::Mcp, _) => &["settings.mcp.copy_token", "settings.mcp.rotate_token"],
+        (Page::Mcp, Some(Tab::McpServer)) => {
+            &["settings.mcp.copy_token", "settings.mcp.rotate_token"]
+        }
         (Page::Import, _) => &[
             "tc_import.open",
             "settings.import.export",
@@ -57,9 +63,9 @@ fn screens() -> Vec<(Page, Option<Tab>)> {
             screens.push((page, None));
         }
         for tab in tabs {
-            // The table of plugins, the table of keys and the themes draw no row by row.
-            if !matches!(tab, Tab::Installed | Tab::Shortcuts | Tab::Themes) {
-                screens.push((page, Some(*tab)));
+            // The table of keys and the themes draw no row by row.
+            if !matches!(tab, Tab::Shortcuts | Tab::Themes) {
+                screens.push((page, Some(tab)));
             }
         }
     }
@@ -68,11 +74,7 @@ fn screens() -> Vec<(Page, Option<Tab>)> {
 
 /// The rows `page` draws under `tab` on any system (`tabs::here` left out: Windows shows more).
 fn rows(page: Page, tab: Option<Tab>) -> Vec<&'static SettingSpec> {
-    let schema = schema_page(page).expect("a schema page");
-    SETTINGS
-        .iter()
-        .filter(|spec| spec.page == schema && tabs::shows(tab, spec))
-        .collect()
+    tabs::rows(page, tab)
 }
 
 #[test]
@@ -115,8 +117,7 @@ fn no_access_key_repeats_on_a_settings_page_in_any_language() {
 fn a_label_that_takes_no_key_carries_no_mark() {
     for lang in LANGS {
         for spec in SETTINGS.iter() {
-            let themes = spec.page == SettingPage::Appearance
-                && tabs::appearance_tab(spec.key) == Tab::Themes;
+            let themes = tabs::place(spec.key) == Some((Page::Appearance, Some(Tab::Themes)));
             if themes || !takes_key(&spec.kind) {
                 assert_eq!(letter(lang, spec.label), None, "{lang:?}: {}", spec.label);
             }
@@ -145,4 +146,94 @@ fn the_plugins_rows_answer_to_their_letters() {
             spec.label
         );
     }
+}
+
+#[test]
+fn each_system_offers_its_own_compare_tools() {
+    let spec = SETTINGS
+        .iter()
+        .find(|spec| spec.key == COMPARE_PRESET_KEY)
+        .expect("the setting");
+    let SettingKind::Choice { choices, .. } = spec.kind else {
+        panic!("a choice");
+    };
+    let on = |platform| -> Vec<&str> {
+        offered(spec.key, choices, platform)
+            .iter()
+            .map(|choice| choice.value)
+            .collect()
+    };
+    assert_eq!(
+        on(Platform::Windows),
+        ["custom", "beyond_compare", "araxis_merge", "winmerge"]
+    );
+    assert_eq!(
+        on(Platform::MacOs),
+        [
+            "custom",
+            "file_merge",
+            "kaleidoscope",
+            "beyond_compare",
+            "araxis_merge"
+        ]
+    );
+    assert_eq!(on(Platform::Linux), ["custom", "beyond_compare"]);
+}
+
+#[test]
+fn the_compare_program_counts_only_while_no_tool_is_named() {
+    for key in [COMPARE_TOOL_KEY, COMPARE_ARGS_KEY] {
+        assert!(applies(key, "custom"));
+        assert!(applies(key, ""));
+        assert!(!applies(key, "winmerge"), "{key}");
+    }
+    assert!(applies(COMPARE_PRESET_KEY, "winmerge"));
+}
+
+/// What a list offers: each value with the text it shows.
+fn shown(options: &[crate::theme::layout::Labeled<String>]) -> Vec<(&str, String)> {
+    options
+        .iter()
+        .map(|option| (option.0.as_str(), option.to_string()))
+        .collect()
+}
+
+/// RC-120-79: the start workspace is chosen by name, none is "None" and not a shell, and a
+/// deleted one is shown as what it is.
+#[test]
+fn the_start_workspace_is_chosen_by_name() {
+    let row = |id, name: &str| WorkspaceRow {
+        id,
+        name: name.to_owned(),
+        active: false,
+    };
+    let rows = [row(4, "Servers"), row(2, "Web")];
+    let all = [
+        ("", "None".to_owned()),
+        ("4", "Servers".to_owned()),
+        ("2", "Web".to_owned()),
+    ];
+    assert_eq!(shown(&start_choices(&rows, "")), all);
+    assert_eq!(shown(&start_choices(&rows, "2")), all);
+    let gone = start_choices(&rows, "7");
+    assert_eq!(
+        shown(&gone).last(),
+        Some(&("7", "No longer exists (no. 7)".to_owned()))
+    );
+    let long = start_choices(&[row(1, &"long name ".repeat(12))], "");
+    assert!(long[1].to_string().chars().count() < 80, "cut to the list");
+}
+
+/// The terminal's shell keeps its list, a stored shell that is not installed included.
+#[test]
+fn the_shell_list_keeps_a_shell_that_is_gone() {
+    let shells = ["bash".to_owned(), "zsh".to_owned()];
+    let values = |stored| {
+        shell_choices(&shells, stored)
+            .into_iter()
+            .map(|option| option.0)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(values(""), ["", "bash", "zsh"]);
+    assert_eq!(values("fish"), ["", "bash", "zsh", "fish"]);
 }

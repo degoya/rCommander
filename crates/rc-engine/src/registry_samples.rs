@@ -223,6 +223,11 @@ pub(super) fn one_of_each() -> Vec<Command> {
         Command::InvertSelection { panel: None },
         Command::ListAgentIdentities,
         // A secret parameter serializes as the placeholder, so only the placeholder round-trips.
+        Command::ProvidePassword(crate::ProvidePasswordRequest {
+            connection_id: ConnectionId(1),
+            password: crate::SecretParam::from(crate::REDACTED),
+            store: true,
+        }),
         Command::ImportKey(crate::ImportKeyRequest {
             connection_id: ConnectionId(1),
             path: "C:\\keys\\id_ed25519".into(),
@@ -395,6 +400,7 @@ pub(super) fn one_of_each() -> Vec<Command> {
     .chain(super::samples_panel_lists::panel_lists())
     .chain(super::samples_duplicates::duplicates())
     .chain(super::samples_plugins::plugins())
+    .chain(super::samples_root::root())
     .chain(crate::tabs::one_of_each())
     .chain(crate::workspaces::one_of_each())
     .chain(crate::user_commands::one_of_each())

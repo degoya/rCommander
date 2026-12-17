@@ -121,9 +121,7 @@ async fn a_full_path_on_a_connection_is_written_with_its_name() {
         "ftp://nas/pub/a.txt"
     );
     let on_sftp = VfsPath {
-        backend: BackendId::Sftp {
-            connection_id: id.0,
-        },
+        backend: BackendId::sftp(id.0),
         path: "/srv".into(),
     };
     let (name, written) = engine.connection_writer(&on_sftp).await.expect("a writer");

@@ -16,7 +16,7 @@ use async_trait::async_trait;
 use rc_ops::{Backend, ConflictChoice, ErrorPolicy, JobKind, JobOptions, JobSpec, JobState};
 use rc_vfs::{BackendId, MemoryFs, Vfs, VfsError, VfsPath};
 
-const SERVER: BackendId = BackendId::Sftp { connection_id: 1 };
+const SERVER: BackendId = BackendId::sftp(1);
 
 /// A server whose plain rename never replaces. `full` refuses a rename onto a free name, as a
 /// quota reached after the old file went would; `posix` gives it the rename that replaces.

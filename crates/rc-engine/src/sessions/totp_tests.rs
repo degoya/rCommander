@@ -44,6 +44,7 @@ fn credentials(engine: &Engine, connection: ConnectionId) -> EngineCredentials {
         engine: engine.clone(),
         connection,
         key_path: None,
+        password_login: true,
         announce: false,
     }
 }

@@ -12,7 +12,7 @@ use rc_ops::{
 };
 use rc_vfs::{BackendId, MemoryFs, Vfs, VfsPath};
 
-const SERVER: BackendId = BackendId::Sftp { connection_id: 1 };
+const SERVER: BackendId = BackendId::sftp(1);
 const SIZE: usize = 48 * 1024;
 /// 16 KiB a second: a file of [`SIZE`] takes three seconds to read, long enough to watch it run.
 const RATE: u64 = 16 * 1024;

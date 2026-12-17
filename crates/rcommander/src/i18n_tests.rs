@@ -122,6 +122,7 @@ fn every_error_code_has_a_message() {
         .chain(rc_db::inventory::InventoryError::ALL_CODES)
         .chain(rc_remote::SshError::ALL_CODES)
         .chain(rc_remote::SftpError::ALL_CODES)
+        .chain(rc_remote::sftp::RootError::ALL_CODES)
         .chain(rc_engine::viewer::PatternError::ALL_CODES)
         .chain(rc_engine::LoginScriptError::ALL_CODES)
         .chain(rc_engine::ScriptInvalid::ALL_CODES)

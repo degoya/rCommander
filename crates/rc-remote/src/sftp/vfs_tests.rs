@@ -23,6 +23,11 @@ use crate::{
 pub(crate) struct Fixture {
     server: TestServer,
     pub(crate) root: tempfile::TempDir,
+    #[cfg_attr(
+        not(unix),
+        expect(dead_code, reason = "only the Unix tests look at it")
+    )]
+    requests: crate::testkit::SftpRequests,
 }
 
 impl Fixture {
@@ -30,12 +35,23 @@ impl Fixture {
         let root = tempfile::tempdir().expect("served directory");
         let mut serve = SftpServe::new(root.path());
         adjust(&mut serve);
+        let requests = serve.requests.clone();
         let server = TestServer::start(ServerOptions {
             sftp: Some(serve),
             ..ServerOptions::new(host_key_a())
         })
         .await;
-        Self { server, root }
+        Self {
+            server,
+            root,
+            requests,
+        }
+    }
+
+    /// What the server was asked.
+    #[cfg(unix)]
+    pub(crate) fn requests(&self) -> &crate::testkit::SftpRequests {
+        &self.requests
     }
 
     pub(crate) fn local(&self, name: &str) -> std::path::PathBuf {
@@ -421,6 +437,7 @@ async fn a_server_without_sftp_is_unavailable() {
     let fixture = Fixture {
         server,
         root: tempfile::tempdir().expect("dir"),
+        requests: crate::testkit::SftpRequests::default(),
     };
     let session = fixture.session().await;
     let names = session.open_channel().await.expect("channel");

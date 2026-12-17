@@ -131,6 +131,9 @@ pub enum ShellPaths {
     Native(Platform),
     /// A shell in a WSL distribution, by its name; `None` when the name is not known.
     Wsl(Option<String>),
+    /// A shell on an SSH server: absolute `/` paths of that server, whatever runs here
+    /// (RC-120-75).
+    Server,
 }
 
 /// The panel folder of `reported`, a folder as the shell names it (OSC 7 path or OSC 9;9);
@@ -144,7 +147,7 @@ pub enum ShellPaths {
 #[must_use]
 pub fn shell_to_panel_path(reported: &str, paths: &ShellPaths) -> Option<PathBuf> {
     match paths {
-        ShellPaths::Native(Platform::Unix) => {
+        ShellPaths::Native(Platform::Unix) | ShellPaths::Server => {
             reported.starts_with('/').then(|| PathBuf::from(reported))
         }
         ShellPaths::Native(Platform::Windows) => {
@@ -217,7 +220,7 @@ fn drive_folder<'a>(letter: char, parts: impl Iterator<Item = &'a str>) -> PathB
 #[must_use]
 pub fn panel_to_shell_path(folder: &Path, paths: &ShellPaths) -> Option<String> {
     match paths {
-        ShellPaths::Native(_) => folder.to_str().map(str::to_owned),
+        ShellPaths::Native(_) | ShellPaths::Server => folder.to_str().map(str::to_owned),
         ShellPaths::Wsl(distro) => match windows_to_wsl_path(folder, distro.as_deref()) {
             WslCwd::Path(path) => Some(path),
             WslCwd::Home(_) => None,
@@ -232,7 +235,7 @@ pub fn panel_to_shell_path(folder: &Path, paths: &ShellPaths) -> Option<String> 
 pub fn shell_fits(paths: &ShellPaths, folder: &Path) -> bool {
     let share = parse_wsl_unc(folder);
     match paths {
-        ShellPaths::Native(_) => share.is_none(),
+        ShellPaths::Native(_) | ShellPaths::Server => share.is_none(),
         ShellPaths::Wsl(distro) => share.is_some_and(|inside| {
             distro
                 .as_deref()

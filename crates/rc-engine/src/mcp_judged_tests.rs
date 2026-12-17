@@ -6,6 +6,7 @@ fn judged(saved: i64, entries: Option<&[&str]>) -> McpJudged {
             saved,
             entries.map(|entries| entries.iter().map(|&entry| entry.to_owned()).collect()),
         )),
+        ..McpJudged::default()
     }
 }
 

@@ -57,10 +57,7 @@ fn a_root_without_a_drive_stays_on_the_drive_or_share() {
 #[test]
 fn a_drive_or_share_typed_on_a_server_panel_is_local() {
     use rc_vfs::BackendId;
-    for backend in [
-        BackendId::Ftp { connection_id: 7 },
-        BackendId::Sftp { connection_id: 7 },
-    ] {
+    for backend in [BackendId::Ftp { connection_id: 7 }, BackendId::sftp(7)] {
         let server = VfsPath {
             backend: backend.clone(),
             path: PathBuf::from("/home/tester"),

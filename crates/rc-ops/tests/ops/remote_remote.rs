@@ -20,8 +20,8 @@ use crate::support::{
 use rc_ops::{Backend, JobKind, JobOptions, JobSpec, JobState};
 use rc_vfs::{BackendId, VfsPath};
 
-const ONE: BackendId = BackendId::Sftp { connection_id: 1 };
-const TWO: BackendId = BackendId::Sftp { connection_id: 2 };
+const ONE: BackendId = BackendId::sftp(1);
+const TWO: BackendId = BackendId::sftp(2);
 const FTP: BackendId = BackendId::Ftp { connection_id: 3 };
 const BIG: usize = 1 << 20;
 

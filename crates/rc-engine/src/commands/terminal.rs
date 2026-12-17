@@ -47,6 +47,8 @@ pub(crate) struct Terminal {
 /// An SSH terminal's connection and its login script's run.
 pub(crate) struct Remote {
     pub(super) connection: ConnectionId,
+    /// The connection's name when the shell started: its tab's title (RC-120-77).
+    pub(super) name: String,
     pub(super) login: LoginRunCell,
 }
 

@@ -11,7 +11,9 @@ use iced::{
 };
 use rc_engine::{PanelId, TabView, shown_path};
 
-use super::{DragMsg, TabsMessage, editor::HotlistEditor, overflow, popup::Popup, reorder::gap_at};
+use super::{
+    DragMsg, TabsMessage, editor::HotlistEditor, overflow, popup::Popup, reorder::gap_at, root,
+};
 use crate::{
     app::{App, Message, dialog_windows::DialogWindow, popup},
     i18n::t,
@@ -39,7 +41,7 @@ fn wrap(message: TabsMessage) -> Message {
     Message::Tabs(message)
 }
 
-/// `panel`'s tab row, when it has two tabs or more: as many tabs as fit the panel's width, the
+/// `panel`'s tab row, when it has two tabs or more or one that shows files as root: as many tabs as fit the panel's width, the
 /// active one always among them, then `»` listing them all when some are left out (RC-010-21).
 /// While one of its tabs is dragged, a bar marks where it would go, and the pointer leaving the
 /// row cancels the drag (RC-010-24).
@@ -49,7 +51,8 @@ pub(in crate::app) fn tab_bar<'a>(
     tokens: &'static Tokens,
 ) -> Option<Element<'a, Message>> {
     let strip = &app.tabs.strips[panel.index()];
-    if strip.len() < 2 {
+    // A tab of its own only for its shield (RC-120-78).
+    if strip.len() < 2 && !strip.iter().any(root::is_root) {
         return None;
     }
     let font = tab_font();
@@ -61,7 +64,10 @@ pub(in crate::app) fn tab_bar<'a>(
         let titles: Vec<(String, bool)> = strip.iter().map(|tab| title(tab, font)).collect();
         let widths: Vec<f32> = titles
             .iter()
-            .map(|(title, _)| overflow::tab_width(title, font))
+            .zip(strip)
+            .map(|((title, _), tab)| {
+                overflow::tab_width(title, font) + root::shield_width(tab, font)
+            })
             .collect();
         let active = strip.iter().position(|tab| tab.active).unwrap_or(0);
         let more = overflow::tab_width(MORE, font);
@@ -187,17 +193,20 @@ fn tab_button<'a>(
     // release, a press that moves far enough drags it (`reorder.rs`, RC-010-24).
     let drag = |message| wrap(TabsMessage::Drag(message));
     // focus-ring: pointer only (a tab of the tab bar, which Ctrl+Tab moves through)
-    let mut label = mouse_area(container(small(title, font)).padding([5.0, overflow::PADDING]))
-        .on_press(drag(DragMsg::Press(panel, tab.id)))
-        // A click quicker than the pointer's subscription still ends here.
-        .on_release(drag(DragMsg::Released))
-        .on_middle_press(wrap(TabsMessage::Close(panel, tab.id)))
-        .on_right_press(wrap(TabsMessage::Menu(panel, tab.id)))
-        .interaction(if dragging {
-            Interaction::Grabbing
-        } else {
-            Interaction::Pointer
-        });
+    let mut label = mouse_area(
+        container(root::marked(small(title, font), tab, font, tokens))
+            .padding([5.0, overflow::PADDING]),
+    )
+    .on_press(drag(DragMsg::Press(panel, tab.id)))
+    // A click quicker than the pointer's subscription still ends here.
+    .on_release(drag(DragMsg::Released))
+    .on_middle_press(wrap(TabsMessage::Close(panel, tab.id)))
+    .on_right_press(wrap(TabsMessage::Menu(panel, tab.id)))
+    .interaction(if dragging {
+        Interaction::Grabbing
+    } else {
+        Interaction::Pointer
+    });
     if dragging {
         label = label.on_move(move |at| drag(DragMsg::Over(panel, gap_at(index, at.x, width))));
     }
@@ -208,10 +217,10 @@ fn tab_button<'a>(
         .style(move |_, status| theme::tab(tokens, active, status))
         .on_press(wrap(TabsMessage::Select(panel, tab.id)));
     // The whole path only for a shortened title (owner, 2026-10-18).
-    if shortened {
-        fit::tip(face, shown_path(&tab.path).display().to_string(), tokens)
-    } else {
-        face.into()
+    let path = shortened.then(|| shown_path(&tab.path).display().to_string());
+    match root::tip(tab, path) {
+        Some(tip) => fit::tip(face, tip, tokens),
+        None => face.into(),
     }
 }
 

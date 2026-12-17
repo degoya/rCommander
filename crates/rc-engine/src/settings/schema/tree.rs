@@ -1,6 +1,6 @@
-//! The folder trees (RC-100-88): the separate tree beside the panels and its width on the
-//! Appearance page, as Total Commander's `SeparateTree` and `SeparateTreeWidth`, and when a panel
-//! follows a tree's cursor on the Folders page, as its "Tree: Press ENTER to open Dir in other
+//! The folder trees (RC-100-88): the separate tree beside the panels and its width,
+//! as Total Commander's `SeparateTree` and `SeparateTreeWidth`, and when a panel follows a tree's
+//! cursor, all on the File lists page, as its "Tree: Press ENTER to open Dir in other
 //! window". None is protected: `panel.cycle_separate_tree` writes the first. Beside them the
 //! columns of RC-120-39: the drive menu's entries left of the panels and Quick View right of
 //! them, each shown at the start while its switch is on. The favorites column can also list the
@@ -48,7 +48,7 @@ const SEPARATE_TREES: &[Choice] = &[
 /// Off by default, as in Total Commander.
 pub(super) const SEPARATE_TREE: SettingSpec = SettingSpec {
     key: SEPARATE_TREE_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Choice {
         choices: SEPARATE_TREES,
         default: "off",
@@ -62,7 +62,7 @@ pub(super) const SEPARATE_TREE: SettingSpec = SettingSpec {
 /// Dragged at the tree's edge as the divider is (RC-010-20).
 pub(super) const TREE_WIDTH: SettingSpec = SettingSpec {
     key: TREE_WIDTH_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Int {
         min: 120,
         max: 800,
@@ -77,7 +77,7 @@ pub(super) const TREE_WIDTH: SettingSpec = SettingSpec {
 /// Off by default, as Total Commander's option: the panel follows the cursor after a pause.
 pub(super) const OPEN_ON_ENTER: SettingSpec = SettingSpec {
     key: TREE_OPEN_ON_ENTER_KEY,
-    page: SettingPage::Folders,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.tree.open_on_enter",
     help: "setting.tree.open_on_enter.help",
@@ -88,7 +88,7 @@ pub(super) const OPEN_ON_ENTER: SettingSpec = SettingSpec {
 /// Off by default: the panels fill the window as before.
 pub(super) const FAVORITES_COLUMN: SettingSpec = SettingSpec {
     key: FAVORITES_COLUMN_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.favorites_column",
     help: "setting.panels.favorites_column.help",
@@ -99,7 +99,7 @@ pub(super) const FAVORITES_COLUMN: SettingSpec = SettingSpec {
 /// Off by default; Ctrl+Q keeps showing Quick View in the other panel either way.
 pub(super) const PREVIEW_COLUMN: SettingSpec = SettingSpec {
     key: PREVIEW_COLUMN_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.preview_column",
     help: "setting.panels.preview_column.help",
@@ -110,7 +110,7 @@ pub(super) const PREVIEW_COLUMN: SettingSpec = SettingSpec {
 /// Off by default: the preview column shows the preview alone.
 pub(super) const PREVIEW_INSPECTOR: SettingSpec = SettingSpec {
     key: PREVIEW_INSPECTOR_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.preview_inspector",
     help: "setting.panels.preview_inspector.help",
@@ -121,7 +121,7 @@ pub(super) const PREVIEW_INSPECTOR: SettingSpec = SettingSpec {
 /// Off by default: the favorites column and the drive menu list the drives only.
 pub(super) const FAVORITES_PLACES: SettingSpec = SettingSpec {
     key: FAVORITES_PLACES_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.favorites_places",
     help: "setting.panels.favorites_places.help",
@@ -132,7 +132,7 @@ pub(super) const FAVORITES_PLACES: SettingSpec = SettingSpec {
 /// Off by default: the favorites column lists the drive menu's groups.
 pub(super) const FAVORITES_SECTIONS: SettingSpec = SettingSpec {
     key: FAVORITES_SECTIONS_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: false },
     label: "setting.panels.favorites_sections",
     help: "setting.panels.favorites_sections.help",

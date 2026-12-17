@@ -63,7 +63,7 @@ fn a_terminal_a_flat_view_an_archive_a_server_and_a_device_are_not_watched() {
             outer: Box::new(VfsPath::local("/home/me/a.zip")),
             format: rc_vfs::ArchiveFormat::Zip,
         },
-        BackendId::Sftp { connection_id: 1 },
+        BackendId::sftp(1),
         BackendId::Ftp { connection_id: 1 },
         BackendId::Device {
             device: "phone".into(),

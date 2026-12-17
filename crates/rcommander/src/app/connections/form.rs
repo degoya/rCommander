@@ -14,11 +14,15 @@
 mod field;
 mod jump;
 mod plan;
+mod root;
+mod script_password;
 mod themes;
 mod totp;
 
 pub use field::{Field, NO_FIELD};
 pub use jump::{chain_text, jump_choices};
+pub use root::RootChoice;
+pub use script_password::ScriptNeeds;
 pub use themes::theme_choices;
 pub use totp::{secret_field, totp_hint};
 
@@ -38,6 +42,7 @@ pub enum Edit {
     KeyPath(String),
     StartDirectory(String),
     Notes(String),
+    RootServer(String),
 }
 
 /// What a form edits.
@@ -71,8 +76,14 @@ pub struct Form {
     pub totp_seed: SecretString,
     /// Typed secrets shown in clear (only while the vault is not locked).
     pub reveal: bool,
+    /// What the chosen login script sends, kept by the manager (RC-120-76).
+    pub needs: ScriptNeeds,
+    /// The password field for the login script was opened by its switch.
+    pub script_password_open: bool,
     pub forget: Vec<SecretKind>,
     pub script: Option<i64>,
+    /// Its files as root (RC-120-78).
+    pub root: RootChoice,
     pub view: DefaultView,
     pub start_directory: String,
     pub notes: String,
@@ -117,8 +128,11 @@ impl Form {
             passphrase: SecretString::from(""),
             totp_seed: SecretString::from(""),
             reveal: false,
+            needs: ScriptNeeds::default(),
+            script_password_open: false,
             forget: Vec::new(),
             script: None,
+            root: RootChoice::default(),
             view: DefaultView::default(),
             start_directory: String::new(),
             notes: String::new(),
@@ -220,6 +234,7 @@ impl Form {
                 ((&mut self.start_directory, text), Field::StartDirectory)
             }
             Edit::Notes(text) => ((&mut self.notes, text), Field::Notes),
+            Edit::RootServer(text) => (self.root.server_slot(text), Field::RootServer),
         };
         *slot.0 = slot.1;
         self.touched(field);
@@ -279,7 +294,13 @@ impl Form {
     pub fn toggle(&mut self, field: Field) {
         match field {
             Field::ImportKey => self.import_key = !self.import_key,
+            Field::ScriptPassword => {
+                // Opens a field, changes nothing yet.
+                self.script_password_open = true;
+                return;
+            }
             Field::Favourite => self.favourite = !self.favourite,
+            Field::RootFiles => self.root.toggle(),
             Field::Forget(kind) => {
                 if let Some(at) = self.forget.iter().position(|forget| *forget == kind) {
                     self.forget.remove(at);
@@ -349,8 +370,10 @@ impl Form {
         if self.shared.is_none() {
             fields.extend(self.forget_fields());
         }
+        fields.push(Field::Script);
+        fields.extend(self.root_fields());
+        fields.extend(self.script_password_field());
         fields.extend([
-            Field::Script,
             Field::View,
             Field::StartDirectory,
             Field::Notes,
@@ -401,6 +424,7 @@ impl Form {
         self.passphrase = SecretString::from("");
         self.totp_seed = SecretString::from("");
         self.import_key = false;
+        self.root.saved();
         self.forget.clear();
         self.dirty = false;
     }

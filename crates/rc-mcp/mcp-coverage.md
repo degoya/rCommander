@@ -136,6 +136,7 @@ asks by.
 | `panel.open_terminal_here` | exec | omitted: terminal_open takes the panel and a cwd: a shell in any panel's folder, shown by any panel | Start a shell of the default profile in a panel's folder, shown by that panel or the other one |
 | `panel.refresh` | read | omitted: navigate to the panel's own path reads it again | Read a panel's directory again, keeping cursor and selection where they can stay; a flat view (branch view, find results) returns to its folder |
 | `panel.restore_selection` | read | `panel_select` | Select again what was selected before the last file operation, as far as it is still there |
+| `panel.root_files` | gui_only | omitted: GUI only: human decision | Show the SSH server's files in a panel as root over sudo, or as the login again |
 | `panel.select_all` | read | `panel_select` | Select every entry of a panel, directories included |
 | `panel.select_by_mask` | read | `panel_select_by_mask` | Select the files matching a mask such as *.txt;*.md (directories with a trailing backslash) |
 | `panel.select_extension` | read | `panel_select` | Select or deselect every file with the extension of the entry under the cursor |
@@ -186,13 +187,16 @@ asks by.
 | `panel.select_duplicates` | read | `panel_select_duplicates` | Select files of a duplicate search result in a panel by mask, date, size or folder, leaving one per group if asked |
 | `secrets.checkout_reason` | gui_only | omitted: GUI only: human decision | The reason a PAM system is given when the connection's next login checks out its secret |
 | `secrets.import_key` | gui_only | omitted: GUI only: human decision | Take a private key file (OpenSSH, PEM, PKCS#8, PuTTY ppk) and its passphrase into the vault |
+| `secrets.provide_password` | gui_only | omitted: GUI only: human decision | The connection's password its login script needs, for the next shell or stored in the vault |
 | `secrets.source_map` | gui_only | omitted: GUI only: human decision | Take a connection's password, key, passphrase or one-time code from an entry of a secret source instead of the vault |
 | `secrets.source_search` | read | `credential_sources_search` | Search a secret source: entry ids, titles, users and addresses, never a value |
 | `secrets.source_unmap` | gui_only | omitted: GUI only: human decision | Take a connection's secret from the vault again instead of a secret source |
 | `secrets.sources` | read | `credential_sources_list` | The installed secret sources and whether each answers; with a connection, its references |
 | `connections.connect` | write | `connections_connect` | Open the SSH session of a connection: host key checked, login by agent, key or password from the vault |
 | `connections.disconnect` | write | `connections_disconnect` | Close the SSH or FTP session of a connection, or cancel its setup; panels showing the server go back to a local folder |
+| `connections.root_files` | read | omitted: only says what connections.set_root_files, a human decision, set | Whether an SSH connection shows its server's files as root, and where its sftp-server is |
 | `connections.session_prefs` | read | `connections_session_prefs` | A connection's SSH session settings: auth order, agent key, keepalive, idle close |
+| `connections.set_root_files` | gui_only | omitted: GUI only: human decision | Show an SSH connection's files as root over sudo, or as its login again |
 | `connections.set_session_prefs` | write | `connections_set_session_prefs` | Change a connection's SSH session settings, used by its next session |
 | `connections.test` | write | `connections_test` | Test a connection: connect, check the host key, log in, disconnect; answers the method and the time |
 | `keymap.list` | read | `keymap_list` | The keys in force: every row of the keymap with its key, command, context, whether the person changed it and whether the window keeps it |
@@ -347,7 +351,7 @@ asks by.
 | `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels |
 | `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
 
-336 commands: 222 covered, 114 omitted.
+340 commands: 222 covered, 118 omitted.
 
 ## The server's own tools
 

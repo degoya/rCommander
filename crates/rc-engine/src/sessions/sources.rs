@@ -66,6 +66,8 @@ pub(crate) struct EngineCredentials {
     pub connection: ConnectionId,
     /// The key file to use when no key is stored in the vault.
     pub key_path: Option<String>,
+    /// Whether the connection's password is one to log in with ([`Engine::password_logs_in`]).
+    pub password_login: bool,
     /// Whether a locked vault is announced (`SecretNeeded`) for the GUI to ask; off for MCP.
     pub announce: bool,
 }
@@ -88,7 +90,11 @@ impl EngineCredentials {
 #[async_trait]
 impl Credentials for EngineCredentials {
     async fn password(&self) -> Result<Option<SecretString>, CredentialError> {
-        self.secret(SecretKind::Password).await
+        if !self.password_login {
+            return Ok(None);
+        }
+        let stored = self.secret(SecretKind::Password).await?;
+        Ok(stored.or_else(|| self.engine.typed_password(self.connection)))
     }
 
     async fn private_key(&self) -> Result<Option<KeyMaterial>, CredentialError> {

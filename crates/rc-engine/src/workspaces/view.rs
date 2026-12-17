@@ -22,11 +22,12 @@ impl Engine {
             (PanelView::Terminal, Some(terminal)) => {
                 if let Err(error) = self.show_workspace_terminal(panel, terminal).await {
                     skipped.push(note(error.code(), terminal.describe()));
-                    self.show_files(Some(panel)).await;
+                    self.set_view(panel, PanelView::Files, None);
                 }
             }
             _ => {
-                self.show_files(Some(panel)).await;
+                // Its folder is the workspace's, not the one a shell stood in.
+                self.set_view(panel, PanelView::Files, None);
             }
         }
     }
@@ -103,7 +104,7 @@ impl Engine {
 }
 
 /// The person's home folder; the root when the system names none.
-fn home_folder() -> std::path::PathBuf {
+pub(crate) fn home_folder() -> std::path::PathBuf {
     directories::BaseDirs::new()
         .map(|dirs| dirs.home_dir().to_path_buf())
         .unwrap_or_else(|| std::path::PathBuf::from(std::path::MAIN_SEPARATOR_STR))

@@ -14,8 +14,10 @@ pub mod cert_agent;
 pub mod exec;
 pub mod server;
 mod sftp;
+mod sftp_files;
 mod sftp_log;
 pub mod shell;
+mod sudo;
 
 use std::sync::{
     Mutex, PoisonError,
@@ -31,6 +33,7 @@ pub use server::{SecondFactor, ServerOptions, TestServer, echo_server, silent_se
 pub use sftp::SftpServe;
 pub use sftp_log::SftpRequests;
 pub use shell::{PtyRequest, SUDO_PROMPT, ShellServer, shell_word};
+pub use sudo::{Sudo, SudoRule, SudoSeen};
 
 use crate::{
     OfferedKey,

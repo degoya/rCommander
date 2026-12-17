@@ -263,6 +263,19 @@ impl App {
                 self.follow_notice(terminal);
                 Vec::new()
             }
+            TerminalChange::FolderRefused => {
+                self.info = Some(t!("terminal.folder_refused").to_owned());
+                let folder = self
+                    .engine
+                    .terminal_session(terminal)
+                    .and_then(|session| session.reported_folder());
+                if let Some(info) = self.engine.terminal_info(terminal)
+                    && let Some(folder) = folder
+                {
+                    self.offer_root(info.panel, folder.to_string_lossy().replace('\\', "/"));
+                }
+                Vec::new()
+            }
             TerminalChange::LoginScript => {
                 self.login_script_changed(terminal);
                 Vec::new()

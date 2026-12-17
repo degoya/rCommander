@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use rc_ops::{ErrorPolicy, JobKind, JobOptions, JobSpec};
+use rc_ops::{DEFAULT_LIST, ErrorPolicy, JobKind, JobOptions, JobSpec};
 use rc_vfs::{ArchiveItem, BackendId, Entry, VfsError, VfsPath};
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
@@ -151,7 +151,7 @@ impl Engine {
                     ..JobOptions::default()
                 },
             };
-            jobs.push(self.inner.ops.submit(spec)?);
+            jobs.push(self.submit_job(spec, None, DEFAULT_LIST)?);
         }
         Ok(Outcome::Jobs { jobs })
     }

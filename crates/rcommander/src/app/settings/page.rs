@@ -4,6 +4,10 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Appearance,
+    /// The file lists: rows, columns, the panels' layout, thumbnails (RC-120-71).
+    FileLists,
+    /// The built-in viewer (RC-120-71).
+    Viewer,
     Folders,
     /// What F10 does (RC-080-17).
     Keyboard,
@@ -28,8 +32,10 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Appearance,
+        Self::FileLists,
+        Self::Viewer,
         Self::Folders,
         Self::Keyboard,
         Self::Terminal,

@@ -50,6 +50,7 @@ const PINNED_GUI_ONLY: &[&str] = &[
     "plugins.revoke_digest",
     "plugins.revoke_key",
     "secrets.import_key",
+    "secrets.provide_password",
     "vault.change_password",
     "vault.create",
     "vault.remove",

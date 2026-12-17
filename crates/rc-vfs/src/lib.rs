@@ -78,7 +78,7 @@ pub use timeout::{
     DEFAULT_LISTING_TIMEOUT, DEFAULT_REQUEST_TIMEOUT, IoCancel, TimeoutFs, Timeouts,
 };
 pub use times::{dos_time, file_time, local_civil_time};
-pub use vfs::{ReadSeek, ReadStream, SeekStream, Vfs, WriteMode, WriteStream};
+pub use vfs::{ReadSeek, ReadStream, SeekStream, Settled, Vfs, WriteMode, WriteStream};
 pub use wsl::{WslCatalog, WslDistro, windows_build};
 
 /// Which file system a [`VfsPath`] lives on.
@@ -112,6 +112,9 @@ pub enum BackendId {
     Sftp {
         /// The connection's id in `rcommander.db`.
         connection_id: i64,
+        /// The same server's files as root, over `sudo` (RC-120-78): a backend of its own.
+        #[serde(default, skip_serializing_if = "is_login")]
+        root: bool,
     },
     /// A portable device (MTP) through Windows Portable Devices: `/` is the device, its storages
     /// the top folders ([`DeviceFs`], RC-100-61).
@@ -121,7 +124,35 @@ pub enum BackendId {
     },
 }
 
+/// The login's own files, which a stored location does not mention.
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes the field by reference"
+)]
+fn is_login(root: &bool) -> bool {
+    !root
+}
+
 impl BackendId {
+    /// The files of the SSH connection `connection_id` as its login sees them.
+    #[must_use]
+    pub const fn sftp(connection_id: i64) -> Self {
+        Self::Sftp {
+            connection_id,
+            root: false,
+        }
+    }
+
+    /// Whether this is a server's file system as root, or an archive on one.
+    #[must_use]
+    pub fn is_root(&self) -> bool {
+        match self {
+            Self::Sftp { root, .. } => *root,
+            Self::Archive { outer, .. } => outer.backend.is_root(),
+            _ => false,
+        }
+    }
+
     /// Whether this is a server's file system, over SFTP or FTP.
     #[must_use]
     pub fn is_server(&self) -> bool {
@@ -133,7 +164,7 @@ impl BackendId {
     #[must_use]
     pub fn connection_id(&self) -> Option<i64> {
         match self {
-            Self::Sftp { connection_id } | Self::Ftp { connection_id } => Some(*connection_id),
+            Self::Sftp { connection_id, .. } | Self::Ftp { connection_id } => Some(*connection_id),
             _ => None,
         }
     }

@@ -68,8 +68,7 @@ pub struct PanelState {
     /// `entries` are then files from below `path`, each named by its path relative to it.
     /// Gone with the next directory the panel shows.
     pub flat: Option<FlatView>,
-    /// Inside an archive, what it says about each entry (packed size, encrypted, unsafe name);
-    /// `None` elsewhere.
+    /// Inside an archive, what it says about each entry (packed size, encrypted, unsafe name).
     pub archive: Option<Arc<ArchiveInfo>>,
     /// Folders whose size was counted, or is being counted, by name (Space, Alt+Shift+Enter);
     /// empty again with every new listing. Shared like `entries`: a copy of the state costs no
@@ -373,6 +372,8 @@ pub enum Outcome {
         connection_id: ConnectionId,
         prefs: SessionPrefs,
     },
+    /// Whether a connection shows its files as root.
+    RootFiles(crate::remote::sftp::root::RootFilesOf),
     /// What `ssh.exec` left: the streams, the exit code or signal, whether it ran out of time.
     SshExec(ExecOutput),
     /// An FTP connection that connected and logged in (`connections.test`).

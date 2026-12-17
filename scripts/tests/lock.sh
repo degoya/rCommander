@@ -75,6 +75,7 @@ echo "args: \$# [\${1:-}]"
 echo "slot: \${RC_LOCK_SLOT:-none}"
 echo run >> "$SCRATCH/runs"
 bash -c 'echo "wrapper: [\${RUSTC_WRAPPER-unset}]"'
+echo "cache dir: [\${SCCACHE_DIR-unset}]"
 echo "basedirs: [\${SCCACHE_BASEDIRS-unset}] verbatim: [\${SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS-unset}]"
 case "\${1:-}" in
     chain) "\$0" inner ;;
@@ -188,6 +189,13 @@ expect_output "sccache is put in front of rustc" "wrapper: [$SCRATCH/bin/sccache
 expect_output "its base directory is the checkout, the manifest directory verbatim" \
     "basedirs: [$repo] verbatim: [CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH]"
 expect_output "and the run names it" "base directory $repo)"
+# The cache's directory goes with its size: the shared one where this machine has it.
+shared=/srv/samba/internal256/claude-build/sccache
+[[ -d "$shared" ]] || shared="unset"
+PATH="$SCRATCH/bin:$PATH" run_status env -u SCCACHE_DIR "$IN_REPO"
+expect_output "the cache directory is the machine's shared one, or left alone" "cache dir: [$shared]"
+PATH="$SCRATCH/bin:$PATH" SCCACHE_DIR=/elsewhere run_status "$IN_REPO"
+expect_output "a caller's cache directory is theirs" "cache dir: [/elsewhere]"
 PATH="$SCRATCH/bin:$PATH" run_status "$LOCKED"
 expect_output "a script outside a checkout gets no base directory" "basedirs: [unset] verbatim: [unset]"
 PATH="$SCRATCH/bin:$PATH" SCCACHE_BASEDIRS=/elsewhere run_status "$IN_REPO"

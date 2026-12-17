@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.43.0
+
+- Ctrl+Ö in an SSH terminal shows the files of that server, in the folder the shell is in, and goes back to the same running shell.
+- Show and change a server's files as root through sudo: an option per SSH connection, off by default, with a red shield on the tab.
+- A second server opened over a running SSH terminal comes up in a new tab, and the first session keeps running.
+- A connection that logs in with a key or an agent can keep a password for its login script or sudo, and rCommander asks for it when it is missing.
+- The settings are split into tabs that stay where you left them, and a search finds any setting and shows it. The start workspace is picked by name.
+- The login script editor shows patterns and secrets in full width, and its buttons wrap in a narrow window.
+- Choose WinMerge, Beyond Compare, Araxis Merge, FileMerge or Kaleidoscope as the compare program from a list, without typing a path.
+- Start rCommander with one or two folders or files, from a terminal, a shortcut or the Send to menu, and it shows them.
+
 ## 0.42.0
 
 - A new setting adds extra height to the rows of the file lists, for an airier list without a larger font.

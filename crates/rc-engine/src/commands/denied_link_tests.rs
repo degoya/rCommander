@@ -51,7 +51,7 @@ fn every_other_case_keeps_its_error() {
     assert_eq!(follow_target(&link, &gone, target()), None);
     // Not on this machine.
     let server = VfsPath {
-        backend: BackendId::Sftp { connection_id: 1 },
+        backend: BackendId::sftp(1),
         path: PathBuf::from("/home/me/link"),
     };
     assert_eq!(

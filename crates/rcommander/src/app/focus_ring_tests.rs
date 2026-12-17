@@ -61,7 +61,8 @@ async fn the_settings_window_walks_its_pages_and_buttons() {
     ))
     .await;
     let stops = walk_round(&mut screen, "settings");
-    assert_eq!(stops[0].kind, Some(Kind::Choice), "the page list first");
+    assert_eq!(stops[0].kind, None, "the search first");
+    assert_eq!(stops[1].kind, Some(Kind::Choice), "then the page list");
     assert!(stops.iter().any(|seen| seen.text.contains("Cancel")));
     assert_eq!(
         screen.loose_buttons(),

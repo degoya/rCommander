@@ -39,6 +39,7 @@ fn credentials(engine: &Engine, connection: ConnectionId) -> EngineCredentials {
         engine: engine.clone(),
         connection,
         key_path: Some(SHARE.to_owned()),
+        password_login: true,
         announce: false,
     }
 }

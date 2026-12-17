@@ -276,6 +276,37 @@ async fn on_start_names_a_workspace_there_is() {
     assert_eq!(engine.start_workspace().await, None);
 }
 
+/// RC-120-82: a deleted start workspace is no start workspace any more, so that a new one that gets
+/// its number is not called up; deleting another one leaves the setting alone.
+#[tokio::test]
+async fn a_deleted_start_workspace_hands_its_place_to_no_other() {
+    let (_root, engine) = test_support::engine_with_db(&[]).await;
+    let other = created(&engine, "Other").await;
+    let spare = created(&engine, "Spare").await;
+    engine
+        .dispatch(Command::SetSetting {
+            key: super::super::ON_START_KEY.into(),
+            value: json!(other.to_string()),
+        })
+        .await
+        .expect("set");
+    outcome(
+        engine
+            .dispatch(Command::DeleteWorkspace { id: spare })
+            .await,
+    );
+    assert_eq!(engine.start_workspace().await, Some(other), "another one");
+
+    outcome(
+        engine
+            .dispatch(Command::DeleteWorkspace { id: other })
+            .await,
+    );
+    let new = created(&engine, "New").await;
+    assert_eq!(new, other, "SQLite gives the number again");
+    assert_eq!(engine.start_workspace().await, None);
+}
+
 #[tokio::test]
 async fn a_row_that_no_longer_reads_is_left_out_of_the_list() {
     let (_root, engine) = test_support::engine_with_db(&[]).await;

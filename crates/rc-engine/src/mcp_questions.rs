@@ -42,6 +42,7 @@ pub use pins::{McpFrozenPanel, McpPin, with_mcp_pins};
 #[path = "mcp_judged.rs"]
 mod judged;
 pub(crate) use judged::check_judged_queue;
+pub(crate) use judged::judged_without_root;
 pub use judged::{McpJudged, with_mcp_judged};
 
 /// How many questions wait at most; another one is refused at once ([`McpVerdict::Busy`]).

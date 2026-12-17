@@ -78,6 +78,14 @@ pub fn body<'a>(
         label_or_glyph(t!("mcp_confirm.note")).color(tokens.text_secondary),
     ]
     .spacing(10);
+    // Reading as root is asked once per connection (RC-120-78): the person reads what a yes holds.
+    let root = question
+        .arguments
+        .iter()
+        .any(|shown| shown.name == "root_files");
+    if root && question.class == CommandClass::Read {
+        body = body.push(text(t!("mcp_confirm.note_root")).size(theme::TEXT_SIZE));
+    }
     if questions.len() > 1 {
         body = body.push(label_or_glyph(t!(
             "mcp_confirm.more_waiting",
@@ -151,6 +159,7 @@ fn argument_label<'a>(tool: &str, name: &'a str) -> &'a str {
         ("workspaces_apply", "right_tabs") => t!("mcp_confirm.shown.right_tabs"),
         ("workspaces_apply", "left_terminal") => t!("mcp_confirm.shown.left_terminal"),
         ("workspaces_apply", "right_terminal") => t!("mcp_confirm.shown.right_terminal"),
+        (_, "root_files") => t!("mcp_confirm.shown.root_files"),
         (_, "remote_host") => t!("mcp_confirm.shown.remote_host"),
         ("ops_copy" | "ops_move" | "archives_extract" | "archives_pack", "entries") => {
             t!("mcp_confirm.shown.entries")

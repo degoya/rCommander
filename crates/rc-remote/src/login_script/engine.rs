@@ -120,9 +120,15 @@ pub enum ScriptError {
     /// A step sends a stored secret and the vault is locked.
     #[error("the vault is locked; a login script's secret needs it unlocked")]
     VaultLocked,
-    /// The secret `step` sends is not stored.
-    #[error("step {step} sends a secret that is not stored")]
+    /// The secret stored with the script that `step` sends is not there.
+    #[error("step {step} sends a secret that is not stored with the script")]
     SecretMissing { step: usize },
+    /// `step` sends the connection's password and none is stored (RC-120-76).
+    #[error("step {step} sends the connection's password, which is not stored")]
+    PasswordMissing { step: usize },
+    /// `step` sends a one-time code and the connection has no seed for it.
+    #[error("step {step} sends a one-time code and no seed for it is stored")]
+    TotpMissing { step: usize },
     /// A secret could not be read, by its code.
     #[error("a login script's secret cannot be read ({code})")]
     SecretFailed { code: &'static str },
@@ -134,7 +140,12 @@ pub enum ScriptError {
 impl ScriptError {
     /// The codes of this type's own variants; `SecretFailed` keeps its source's, `Invalid` one
     /// of [`ScriptInvalid::ALL_CODES`].
-    pub const ALL_CODES: &[&str] = &["vault_locked", "login_script_secret_missing"];
+    pub const ALL_CODES: &[&str] = &[
+        "vault_locked",
+        "login_script_secret_missing",
+        "login_script_password_missing",
+        "login_script_totp_missing",
+    ];
 
     /// The stable code.
     #[must_use]
@@ -142,6 +153,8 @@ impl ScriptError {
         match self {
             Self::VaultLocked => "vault_locked",
             Self::SecretMissing { .. } => "login_script_secret_missing",
+            Self::PasswordMissing { .. } => "login_script_password_missing",
+            Self::TotpMissing { .. } => "login_script_totp_missing",
             Self::SecretFailed { code } => code,
             Self::Invalid(invalid) => invalid.code(),
         }
@@ -319,7 +332,10 @@ async fn resolve(
                         |step| matches!(step, Step::SendSecret { source: s, .. } if *s == source),
                     )
                     .unwrap_or_default();
-                return Err(ScriptError::SecretMissing { step });
+                return Err(match source {
+                    SecretRef::ConnectionPassword => ScriptError::PasswordMissing { step },
+                    SecretRef::Stored { .. } => ScriptError::SecretMissing { step },
+                });
             }
             Err(SecretError::Failed { code }) => return Err(ScriptError::SecretFailed { code }),
         }
@@ -335,7 +351,7 @@ async fn resolve(
                     .iter()
                     .position(|step| matches!(step, Step::SendTotp { .. }))
                     .unwrap_or_default();
-                return Err(ScriptError::SecretMissing { step });
+                return Err(ScriptError::TotpMissing { step });
             }
             Err(SecretError::Failed { code }) => return Err(ScriptError::SecretFailed { code }),
         }

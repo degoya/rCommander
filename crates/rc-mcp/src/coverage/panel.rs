@@ -58,6 +58,10 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Omitted("navigate to the panel's own path reads it again"),
     ),
     ("panel.restore_selection", Coverage::Covered("panel_select")),
+    (
+        "panel.root_files",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
     ("panel.select_all", Coverage::Covered("panel_select")),
     (
         "panel.select_by_mask",

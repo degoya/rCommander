@@ -83,6 +83,7 @@ codes! {
         EngineError::KeyPassphraseNeeded => "key_passphrase_needed",
         EngineError::KeyPassphraseWrong => "key_passphrase_wrong",
         EngineError::KeyImportOnly => "key_import_only",
+        EngineError::LoginPasswordNeeded { .. } => "login_password_needed",
         EngineError::TotpSeedInvalid { .. } => "totp_seed_invalid",
         EngineError::KeyFileUnreadable { .. } => "key_file_unreadable",
         EngineError::KeyPathRefused { .. } => "key_path_refused",
@@ -105,6 +106,7 @@ codes! {
         EngineError::Compare(CompareError::CompareNeedsFiles) => "compare_needs_files",
         EngineError::Compare(CompareError::CompareChanged { .. }) => "compare_changed",
         EngineError::Compare(CompareError::CompareNotEditable { .. }) => "compare_not_editable",
+        EngineError::Compare(CompareError::CompareToolNotFound { .. }) => "compare_tool_not_found",
         EngineError::Compare(CompareError::CompareBlockNotFound { .. }) =>
             "compare_block_not_found",
         EngineError::Compare(CompareError::SyncDeletesUnconfirmed { .. }) =>
@@ -149,6 +151,10 @@ codes! {
             "sftp_connection_not_found",
         EngineError::Session(SessionError::SftpConnectionAmbiguous { .. }) =>
             "sftp_connection_ambiguous",
+        EngineError::Session(SessionError::RootFilesOff) => "root_files_off",
+        EngineError::Session(SessionError::RootFilesAsk) => "root_files_ask",
+        EngineError::Session(SessionError::RootFilesNoServer) => "root_files_no_server",
+        EngineError::Session(SessionError::RootServerPathInvalid) => "root_server_path_invalid",
         EngineError::SavedQueueNotFound { .. } => "saved_queue_not_found",
         EngineError::SavedQueueChanged { .. } => "queue_changed",
         EngineError::QueueListEmpty => "queue_list_empty",

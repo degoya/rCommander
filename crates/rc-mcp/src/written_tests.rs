@@ -15,19 +15,9 @@ use super::{LOCATED, locates};
 use crate::{
     RcMcpServer,
     remote_ask::{Remote, remote},
-    test_support::{Built, Fixture, call},
+    test_support::{Built, Fixture, call, url_of},
     unc::PATH_ARGUMENTS,
 };
-
-/// `path` as a `file://` location: `/tmp/x` is `file:///tmp/x`, `C:\x` is `file:///C:/x`.
-fn url_of(path: &Path) -> String {
-    let text = path.display().to_string().replace('\\', "/");
-    if text.starts_with('/') {
-        format!("file://{text}")
-    } else {
-        format!("file:///{text}")
-    }
-}
 
 /// [`url_of`] for `name` in `folder`, every byte of the name escaped.
 fn url_escaped(folder: &Path, name: &str) -> String {

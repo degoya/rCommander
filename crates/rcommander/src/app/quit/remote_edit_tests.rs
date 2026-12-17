@@ -21,7 +21,7 @@ fn edit(
         name: name.into(),
         server: "web".into(),
         path: VfsPath {
-            backend: BackendId::Sftp { connection_id: 3 },
+            backend: BackendId::sftp(3),
             path: format!("/etc/{name}").into(),
         },
         state,

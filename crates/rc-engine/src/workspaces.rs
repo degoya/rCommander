@@ -20,6 +20,8 @@ mod spec;
 mod store;
 mod view;
 
+pub(crate) use view::home_folder;
+
 use std::sync::Mutex;
 
 pub use error::WorkspaceError;

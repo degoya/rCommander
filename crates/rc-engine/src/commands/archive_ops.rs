@@ -96,7 +96,7 @@ impl Engine {
             target,
             settings,
         };
-        Ok(Outcome::job(self.inner.ops.submit_into(
+        Ok(Outcome::job(self.submit_job(
             JobSpec { kind, options },
             None,
             list,
@@ -131,7 +131,7 @@ impl Engine {
             target,
             settings,
         };
-        Ok(Outcome::job(self.inner.ops.submit_into(
+        Ok(Outcome::job(self.submit_job(
             JobSpec { kind, options },
             None,
             list,
@@ -161,7 +161,7 @@ impl Engine {
             remove: Vec::new(),
             settings,
         };
-        Ok(Outcome::job(self.inner.ops.submit_into(
+        Ok(Outcome::job(self.submit_job(
             JobSpec { kind, options },
             None,
             list,
@@ -214,7 +214,7 @@ impl Engine {
             remove,
             settings,
         };
-        Ok(Outcome::job(self.inner.ops.submit_into(
+        Ok(Outcome::job(self.submit_job(
             JobSpec { kind, options },
             None,
             list,

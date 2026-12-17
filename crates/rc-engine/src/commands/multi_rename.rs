@@ -386,7 +386,7 @@ impl Engine {
         };
         let journal: Arc<dyn StepJournal> = Arc::new(journal);
         let list = self.tool_list().await;
-        let job = self.inner.ops.submit_into(spec, Some(journal), list)?;
+        let job = self.submit_job(spec, Some(journal), list)?;
         Ok(Outcome::RenameRun {
             run,
             dir,

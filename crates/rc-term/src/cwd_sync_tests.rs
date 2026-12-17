@@ -289,3 +289,21 @@ fn a_prompt_after_an_entered_line_is_a_return() {
     assert_eq!(outcome, FollowOutcome::Sent);
     assert!(!mark(&mut sync, PROMPT).returned, "the app's cd");
 }
+
+/// A server names itself in OSC 7, and its folders are `/` paths on every system (RC-120-75).
+#[test]
+fn a_servers_shell_reports_folders_of_the_server() {
+    let mut sync = CwdSync::new(PathBuf::from("~"), vec!["here".into()]);
+    let mut changes = Changes::default();
+    sync.on_payload(b"7;file://web01/srv/my%20site", &mut changes);
+    assert_eq!(sync.reported(), None, "another host than this machine");
+    sync.configure(None, ShellPaths::Server);
+    sync.on_payload(b"7;file://web01/srv/my%20site", &mut changes);
+    assert_eq!(sync.reported(), Some(PathBuf::from("/srv/my site")));
+    sync.on_payload(b"7;file://web01//attacker/share", &mut changes);
+    assert_eq!(
+        sync.reported(),
+        Some(PathBuf::from("/srv/my site")),
+        "a share is never taken"
+    );
+}

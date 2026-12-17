@@ -228,7 +228,7 @@ fn linux_order_is_byte_order_with_numbers_by_value_on_request() {
 fn by_target_takes_the_order_of_the_system_the_panel_shows() {
     set_names(NameOrder::ByTarget, true);
     let server = VfsPath {
-        backend: BackendId::Sftp { connection_id: 1 },
+        backend: BackendId::sftp(1),
         path: "/home".into(),
     };
     assert!(names_for(&server).linux);

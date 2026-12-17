@@ -6,7 +6,8 @@
 //! next prompt otherwise ([`rc_term::TermSession::follow`]). Panel follows terminal (setting
 //! `terminal.panel_follows`, on by default): when a panel turns back to its files, it shows the
 //! folder the shell last reported - only a shell of this machine (PTY, WSL): what a server prints
-//! never moves a local panel (RC-080-10). Each attempt is announced as
+//! never moves a local panel (RC-080-10), a shell on a server shows that server's files instead
+//! (`terminal_server.rs`, RC-120-75). Each attempt is announced as
 //! [`TerminalChange::Follow`]; the window reads [`rc_term::TermSession::follow_status`] for the
 //! status line.
 
@@ -66,15 +67,13 @@ impl Engine {
 
     /// `panel` shows the folder its terminal last reported, when that is another one and the
     /// setting says so. A folder that cannot be shown leaves the panel where it is. A shell on an
-    /// SSH server is never followed: its output is the server's, and a folder it names - a share
-    /// of the attacker's among them - is no folder of this machine (RC-080-10).
+    /// SSH server never gets here: its output is the server's, and a folder it names - a share
+    /// of the attacker's among them - is no folder of this machine (RC-080-10); its panel shows
+    /// the server's files (`terminal_server.rs`).
     pub(super) async fn panel_follows_terminal(&self, panel: PanelId) {
         let Some((terminal, session)) = self.shown_session(panel) else {
             return;
         };
-        if self.is_remote_terminal(terminal) {
-            return;
-        }
         let Some(reported) = session.reported_folder() else {
             return;
         };
@@ -130,13 +129,6 @@ impl Engine {
         let terminal = self.shown_terminal(panel)?;
         let (session, _) = self.terminal(terminal).ok()?;
         Some((terminal, session))
-    }
-
-    /// Whether `terminal` is a shell on an SSH server (`terminal.open_ssh`).
-    fn is_remote_terminal(&self, terminal: TermId) -> bool {
-        self.terminals()
-            .get(&terminal)
-            .is_some_and(|entry| entry.remote.is_some())
     }
 }
 

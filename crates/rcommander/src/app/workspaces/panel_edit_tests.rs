@@ -29,7 +29,7 @@ fn drive(
 
 fn sftp(connection_id: i64) -> VfsPath {
     VfsPath {
-        backend: BackendId::Sftp { connection_id },
+        backend: BackendId::sftp(connection_id),
         path: PathBuf::from("/"),
     }
 }
@@ -154,7 +154,7 @@ fn a_tab_is_edited_in_place() {
     assert_eq!(
         spec.tabs[0].location,
         VfsPath {
-            backend: BackendId::Sftp { connection_id: 4 },
+            backend: BackendId::sftp(4),
             path: PathBuf::from("/srv/www"),
         }
     );

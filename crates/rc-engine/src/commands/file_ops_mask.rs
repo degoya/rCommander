@@ -127,7 +127,7 @@ impl Engine {
             .collect();
         self.refuse_in_transfer(specs.iter().map(|spec| &spec.kind))
             .await?;
-        let mut jobs = self.inner.ops.submit_batch(specs, list)?;
+        let mut jobs = self.submit_jobs(specs, list)?;
         Ok(if jobs.len() == 1 {
             Outcome::job(jobs.remove(0))
         } else {

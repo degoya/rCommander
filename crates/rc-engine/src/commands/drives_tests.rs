@@ -370,9 +370,7 @@ async fn an_unknown_drive_is_refused_an_ssh_server_opens_over_sftp_an_ftp_one_ov
     assert_eq!(
         web.root,
         Some(VfsPath {
-            backend: BackendId::Sftp {
-                connection_id: ssh.id.0,
-            },
+            backend: BackendId::sftp(ssh.id.0),
             path: "/".into(),
         })
     );

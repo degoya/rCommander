@@ -54,6 +54,18 @@ impl State {
         })
     }
 
+    /// The session `tab` shows in its terminal view now; `None` while it shows its files.
+    pub(crate) fn shown_shell(&self, tab: TabId) -> Option<TermId> {
+        let owner = self.owner(tab)?;
+        let view = if owner.active {
+            self.panel(owner.panel).view
+        } else {
+            let set = self.tabs.set(owner.panel);
+            set.tabs()[set.index_of(tab)?].view
+        };
+        owner.shown.filter(|_| view == PanelView::Terminal)
+    }
+
     /// Every tab of both panels as an owner.
     pub(crate) fn owners(&self) -> BTreeMap<TabId, Owner> {
         PanelId::BOTH

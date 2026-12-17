@@ -6,9 +6,12 @@
 //! more, and the engine checks what it reads back like any other input. The table is durable
 //! ([`crate::DURABLE_TABLES`]): a person makes and removes workspaces.
 
+use sqlx::Connection as _;
+
 use crate::{
     Db, Result,
     reorder::{self, List},
+    settings::{read_setting, write_setting},
 };
 
 /// One workspace as stored.
@@ -174,13 +177,27 @@ impl Db {
         reorder::reorder(self, List::Workspaces, id, position).await
     }
 
-    /// Removes the workspace `id`; whether there was one.
+    /// Removes a workspace; whether there was one. The setting `start_key`, which names the
+    /// workspace for the start by its id, is emptied with it when it names this one: SQLite gives
+    /// the number of the last row again, and a new workspace must not inherit the start
+    /// (RC-120-82).
     ///
     /// # Errors
     ///
-    /// The write fails.
-    pub async fn delete_workspace(&self, id: i64) -> Result<bool> {
-        reorder::delete(self, List::Workspaces, id).await
+    /// A read or write fails; the workspace and the setting stay as they were.
+    pub async fn delete_workspace(&self, id: i64, start_key: &str) -> Result<bool> {
+        let mut writer = self.writer().await;
+        let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
+        let deleted = reorder::delete(&mut tx, List::Workspaces, id).await?;
+        let start = read_setting(&mut tx, start_key)
+            .await?
+            .and_then(|text| serde_json::from_str::<String>(&text).ok())
+            .and_then(|text| text.trim().parse::<i64>().ok());
+        if deleted && start == Some(id) {
+            write_setting(&mut tx, start_key, "\"\"").await?;
+        }
+        tx.commit().await?;
+        Ok(deleted)
     }
 }
 

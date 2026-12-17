@@ -20,7 +20,7 @@ use rc_vfs::{BackendId, MemoryFs, VfsPath};
 
 const SIZE: usize = 2 * 1024 * 1024;
 const HALF: u64 = 1024 * 1024 + 123;
-const SERVER: BackendId = BackendId::Sftp { connection_id: 1 };
+const SERVER: BackendId = BackendId::sftp(1);
 
 fn on_server(path: &str) -> VfsPath {
     VfsPath {

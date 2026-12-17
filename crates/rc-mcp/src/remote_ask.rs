@@ -29,6 +29,9 @@ use crate::server::McpContext;
 /// The argument the question shows the server under.
 pub(crate) const HOST_ARGUMENT: &str = "remote_host";
 
+/// The argument a question about files as root shows their server under.
+pub(crate) const ROOT_ARGUMENT: &str = "root_files";
+
 /// The argument the question shows the number of entries under.
 pub(crate) const ENTRIES_ARGUMENT: &str = "entries";
 
@@ -40,6 +43,8 @@ const SCHEMES: [&str; 4] = ["sftp://", "ftp://", "ftps://", "device://"];
 pub(crate) struct Remote {
     /// As the question shows it: the location's connection and its address, or the device.
     pub(crate) host: String,
+    /// The server the call writes to as root (RC-120-78, `root_ask.rs`).
+    pub(crate) root: Option<String>,
 }
 
 impl Remote {
@@ -86,7 +91,7 @@ pub(crate) async fn remote(
 ) -> Option<Remote> {
     if tool == crate::tools::SAVE_TOOL {
         let host = crate::tools::new_host(&context.db, arguments).await?;
-        return Some(Remote { host });
+        return Some(Remote { host, root: None });
     }
     let destinations = destinations(tool);
     if destinations.is_empty() {
@@ -115,7 +120,7 @@ pub(crate) async fn remote(
             continue;
         }
         if let Some(host) = server_of(engine, &context.db, read_against, written).await {
-            return Some(Remote { host });
+            return Some(Remote { host, root: None });
         }
     }
     None
@@ -186,7 +191,7 @@ async fn backend_server(db: &Db, backend: &BackendId) -> Option<String> {
     }
     match backend {
         BackendId::Local => None,
-        BackendId::Sftp { connection_id } | BackendId::Ftp { connection_id } => {
+        BackendId::Sftp { connection_id, .. } | BackendId::Ftp { connection_id } => {
             Some(stored_server(db, *connection_id).await)
         }
         BackendId::Device { device } => Some(format!("device://{device}")),
@@ -196,7 +201,7 @@ async fn backend_server(db: &Db, backend: &BackendId) -> Option<String> {
 }
 
 /// A stored connection as the question names it.
-async fn stored_server(db: &Db, id: i64) -> String {
+pub(crate) async fn stored_server(db: &Db, id: i64) -> String {
     match db.connection(ConnectionId(id)).await {
         Ok(connection) => {
             let scheme = if connection.kind.is_ftp() {
@@ -236,7 +241,12 @@ pub(crate) fn shown(
         return Vec::new();
     };
     let mut shown = Map::new();
-    shown.insert(HOST_ARGUMENT.to_owned(), Value::from(remote.host.clone()));
+    if let Some(root) = &remote.root {
+        shown.insert(ROOT_ARGUMENT.to_owned(), Value::from(root.clone()));
+    }
+    if remote.root.as_ref() != Some(&remote.host) {
+        shown.insert(HOST_ARGUMENT.to_owned(), Value::from(remote.host.clone()));
+    }
     if let Some(count) = names_argument(tool)
         .and_then(|names| run?.get(names))
         .and_then(Value::as_array)

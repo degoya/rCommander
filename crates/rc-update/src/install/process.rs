@@ -6,7 +6,7 @@
 //! Copied and adapted from rDownloader's `crates/rd-update/src/install/process.rs` at commit
 //! 26c8592a6: no service, no MSI, no process ending by name.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -105,6 +105,16 @@ pub fn launch_updater(journal: &Journal) -> Result<()> {
     Ok(())
 }
 
+/// The window's own switches among `args`, for a restart after an update or a lost graphics
+/// device: without the paths, which would cover the folders the restart brings back. A switch
+/// with a value is written `--name=value` to be kept.
+#[must_use]
+pub fn switches(args: impl Iterator<Item = OsString>) -> Vec<OsString> {
+    args.take_while(|arg| arg != "--")
+        .filter(|arg| arg.as_encoded_bytes().starts_with(b"-"))
+        .collect()
+}
+
 /// Starts the program of the journal's folder with the window's arguments, the program folder as
 /// its working folder.
 ///
@@ -119,3 +129,7 @@ pub fn start_program(journal: &Journal) -> Result<Child> {
         None,
     )
 }
+
+#[cfg(test)]
+#[path = "process_tests.rs"]
+mod tests;

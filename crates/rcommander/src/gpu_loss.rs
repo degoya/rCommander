@@ -57,7 +57,7 @@ pub fn want_restart() {
     RESTART.store(true, Ordering::Relaxed);
 }
 
-/// Starts the program again with its arguments when the window closed for a restart.
+/// Starts the program again with its switches, not its paths, when the window closed for a restart.
 pub fn relaunch_if_wanted() {
     if !RESTART.load(Ordering::Relaxed) {
         return;
@@ -67,7 +67,9 @@ pub fn relaunch_if_wanted() {
     };
     // console-window: allow (rcommander is a GUI program and opens no console of its own)
     let started = std::process::Command::new(program)
-        .args(std::env::args_os().skip(1))
+        .args(rc_update::install::process::switches(
+            std::env::args_os().skip(1),
+        ))
         .spawn();
     if let Err(error) = started {
         tracing::warn!(%error, "the restart after a lost graphics device failed");

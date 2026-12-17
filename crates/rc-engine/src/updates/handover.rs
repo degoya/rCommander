@@ -269,7 +269,10 @@ impl Engine {
             database,
             database_copy: Some(copy),
             database_copy_blake3: Some(blake3),
-            args: std::env::args().skip(1).collect(),
+            args: rc_update::install::process::switches(std::env::args_os().skip(1))
+                .into_iter()
+                .filter_map(|switch| switch.into_string().ok())
+                .collect(),
             start_new,
             confirm_timeout_secs: DEFAULT_CONFIRM_TIMEOUT_SECS,
         };

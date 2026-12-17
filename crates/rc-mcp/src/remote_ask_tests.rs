@@ -211,6 +211,7 @@ async fn a_grant_for_the_session_holds_for_its_server_only() {
     let settings = GateSettings::load(&built.db).await.expect("settings");
     let server = Remote {
         host: "ftp://srv (files.example:21)".to_owned(),
+        root: None,
     };
 
     // Allowed for the session without a server, as a local copy is: no grant for this one.
@@ -225,6 +226,7 @@ async fn a_grant_for_the_session_holds_for_its_server_only() {
     assert!(matches!(granted, Gate::Run(Some(_))), "{granted:?}");
     let other = Remote {
         host: "ftp://other (files.example:2121)".to_owned(),
+        root: None,
     };
     let asked = copy_onto(&built, &settings, &other).await;
     assert!(matches!(asked, Gate::Answer(_)), "{asked:?}");
@@ -239,7 +241,7 @@ async fn a_server_is_named_by_its_connection_and_address() {
         Some("ftp://srv (files.example:21)".to_owned())
     );
     assert_eq!(
-        backend_server(db, &BackendId::Sftp { connection_id: 999 }).await,
+        backend_server(db, &BackendId::sftp(999)).await,
         Some("connection 999".to_owned())
     );
     assert_eq!(

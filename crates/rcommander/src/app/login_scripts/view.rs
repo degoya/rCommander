@@ -23,6 +23,7 @@ use crate::{
     i18n::{error_text, t},
     theme::{
         self, Tokens,
+        ellipsis::middle_ellipsis,
         fit::{help_line, label, prose},
         focus,
         icon::Icon,
@@ -38,6 +39,8 @@ const BADGE: f32 = 26.0;
 const BADGE_TOP: f32 = 10.0;
 /// The column that names a step's kind, so the fields of all steps start in one line.
 const KIND_WIDTH: f32 = 96.0;
+/// The room a secret's label has in the pick list of the narrowest window.
+const SOURCE_WIDTH: f32 = 280.0;
 
 impl Editor {
     pub(crate) fn view(&self, tokens: &'static Tokens) -> Element<'_, Message> {
@@ -120,10 +123,12 @@ impl Editor {
                 tokens
             ),
             self.steps(tokens),
+            // The buttons wrap in a window too narrow for one line of them (RC-120-76).
             row![label(t!("login_scripts.add_step")).color(tokens.text_secondary)]
                 .extend(add)
                 .spacing(4)
-                .align_y(Alignment::Center),
+                .align_y(Alignment::Center)
+                .wrap(),
             self.secrets(tokens),
             section(
                 t!("login_scripts.test_run"),
@@ -185,33 +190,40 @@ impl Editor {
         ]
         .spacing(GAP)
         .align_y(Alignment::Center);
+        // A pattern, a text and the choice of a secret get the card's whole width, on a line of
+        // their own under the step's kind (RC-120-76).
+        let field: Option<Element<'_, Message>> = match step.kind {
+            StepKind::WaitFor => Some(
+                // field-label: the step's kind over it (Wait for); the placeholder is a hint
+                text_input(t!("login_scripts.pattern"), &step.text)
+                    .style(theme::text_field)
+                    .on_input(move |value| Message::Text(at, value))
+                    .width(Length::Fill)
+                    .into(),
+            ),
+            StepKind::SendText => Some(
+                // field-label: the step's kind over it (Send text); the placeholder is a hint
+                text_input(t!("login_scripts.text"), &step.text)
+                    .style(theme::text_field)
+                    .on_input(move |value| Message::Text(at, value))
+                    .width(Length::Fill)
+                    .into(),
+            ),
+            StepKind::SendSecret => Some(self.source(at, step.source)),
+            _ => None,
+        };
         line = match step.kind {
             StepKind::WaitFor => line
-                .push(
-                    // field-label: the step's kind before it (Wait for); the placeholder is a hint
-                    text_input(t!("login_scripts.pattern"), &step.text)
-                        .style(theme::text_field)
-                        .on_input(move |value| Message::Text(at, value))
-                        .width(Length::Fill),
-                )
                 .push(layout::captioned_beside(
                     t!("login_scripts.timeout_hint"),
                     text_input("", &step.timeout)
                         .on_input(move |value| Message::Timeout(at, value))
                         .width(90),
-                )),
-            StepKind::SendText => line
-                .push(
-                    // field-label: the step's kind before it (Send text); the placeholder is a hint
-                    text_input(t!("login_scripts.text"), &step.text)
-                        .style(theme::text_field)
-                        .on_input(move |value| Message::Text(at, value))
-                        .width(Length::Fill),
-                )
-                .push(enter_after(at, step.newline)),
-            StepKind::SendSecret => line
-                .push(self.source(at, step.source))
-                .push(enter_after(at, step.newline)),
+                ))
+                .push(Space::new().width(Length::Fill)),
+            StepKind::SendText | StepKind::SendSecret => line
+                .push(enter_after(at, step.newline))
+                .push(Space::new().width(Length::Fill)),
             StepKind::SendLine => line.push(
                 label(t!("login_scripts.send_line_note"))
                     .color(tokens.text_secondary)
@@ -251,7 +263,7 @@ impl Editor {
                 t!("login_scripts.remove"),
                 Some(Message::Remove(at)),
             ));
-        let mut card = column![line].spacing(4);
+        let mut card = column![line].push(field).spacing(4);
 
         if let Some(code) = step.error {
             card = card.push(note(error_text(code), tokens.status.danger));
@@ -311,7 +323,8 @@ impl Editor {
         })
         .chain(self.draft.secrets.iter().map(|secret| Source {
             choice: SourceChoice::Stored(secret.id),
-            name: secret.label.clone(),
+            // The list draws its text as it is: a long label is cut in its middle.
+            name: middle_ellipsis(&secret.label, SOURCE_WIDTH, theme::TEXT_SIZE).into_owned(),
         }))
         .collect();
         let selected = options

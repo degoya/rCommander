@@ -1,4 +1,5 @@
-//! The MCP page below its schema rows: the rule of each tool class and the access token.
+//! What the MCP page draws below its schema rows: the access token on the tab Server, the rule of
+//! each tool class on the tab Approvals.
 //!
 //! The token is never shown: it is copied to the clipboard or replaced, and a new one is in
 //! force at once (the server restarts with it). Nothing on this page can be changed over MCP.
@@ -42,7 +43,8 @@ fn token_button<'a>(
     layout::keyed(focus::Stop::button(face, title, Some(wrap(message))), title)
 }
 
-pub(super) fn view<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a, Message> {
+/// The rule of each tool class.
+pub(super) fn rules<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a, Message> {
     let mut rules = Column::new()
         .spacing(8)
         .push(label(t!("settings.mcp.rights")))
@@ -71,7 +73,14 @@ pub(super) fn view<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a,
                 .align_y(Alignment::Center),
         );
     }
-    let token = Column::new()
+    rules
+        .push(hint(t!("settings.mcp.protected_note"), tokens))
+        .into()
+}
+
+/// The access token: copied or replaced, never shown.
+pub(super) fn token<'a>(tokens: &'static Tokens) -> Element<'a, Message> {
+    Column::new()
         .spacing(8)
         .push(label(t!("settings.mcp.token")))
         .push(hint(t!("settings.mcp.token.help"), tokens))
@@ -89,11 +98,7 @@ pub(super) fn view<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a,
                 ),
             ]
             .spacing(8),
-        );
-    Column::new()
-        .spacing(16)
-        .push(rules)
-        .push(token)
+        )
         .push(hint(t!("settings.mcp.protected_note"), tokens))
         .into()
 }

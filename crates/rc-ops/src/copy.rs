@@ -439,7 +439,9 @@ impl Runner {
         let size = self.size_first(item).await;
         let reader = self.src.open_read(&item.path).await?;
         let opened = match (&part, size) {
-            (Some(part), _) => open_part(self.dst.as_ref(), part).await,
+            (Some(part), _) => {
+                open_part(self.dst.as_ref(), part, self.settled(item, dest, mode)).await
+            }
             (None, Some(size)) => self.dst.open_write_sized(written, mode, size).await,
             (None, None) => self.dst.open_write(written, mode).await,
         };

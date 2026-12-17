@@ -13,10 +13,10 @@ use std::{
 };
 
 use rc_remote::SftpVfs;
+use rc_vfs::BackendId;
 
-use super::backend;
 use crate::recover::LockOrRecover as _;
-use crate::{ConnectionId, Engine, Inner, sessions::ChannelLease};
+use crate::{Engine, Inner, sessions::ChannelLease};
 
 /// The references the engine itself holds to a kept backend: the SFTP map, the open backends
 /// and the operations queue's registry. Any more means a call or a job has it.
@@ -57,6 +57,27 @@ pub(crate) struct KeptSftp {
     pub used: Arc<Use>,
 }
 
+/// A backend just opened, not kept yet.
+pub(crate) struct Opened {
+    pub vfs: Arc<SftpVfs>,
+    pub used: Arc<Use>,
+    /// The session's idle time, if it has one.
+    pub idle: Option<Duration>,
+}
+
+impl Opened {
+    /// `vfs` holding the `leases` of its channels.
+    pub(crate) fn new(vfs: SftpVfs, leases: Vec<ChannelLease>, idle: Option<Duration>) -> Self {
+        let used = Use::new();
+        let leases = Leases::new(leases, Arc::clone(&used));
+        Self {
+            vfs: Arc::new(vfs.holding(Box::new(leases))),
+            used,
+            idle,
+        }
+    }
+}
+
 /// The leases of a backend's two channels; they end as unused since the last use when the
 /// backend was released for that, else as any lease does.
 pub(crate) struct Leases {
@@ -81,11 +102,11 @@ impl Drop for Leases {
     }
 }
 
-/// Watches the kept backend `vfs` of connection `id` until it is gone or released: released once
+/// Watches the kept backend `vfs`, kept as `key`, until it is gone or released: released once
 /// nobody but the engine holds it and the engine has not handed it out for `idle`.
 pub(crate) async fn release_when_unused(
     engine: Weak<Inner>,
-    id: ConnectionId,
+    key: BackendId,
     vfs: Weak<SftpVfs>,
     used: Arc<Use>,
     idle: Duration,
@@ -107,20 +128,20 @@ pub(crate) async fn release_when_unused(
         let Some(inner) = engine.upgrade() else {
             return;
         };
-        if (Engine { inner }).release_sftp(id, &vfs, &used) {
+        if (Engine { inner }).release_sftp(&key, &vfs, &used) {
             return;
         }
     }
 }
 
 impl Engine {
-    /// Drops the kept backend `vfs` of `id` as unused; `false` when a caller took it meanwhile
+    /// Drops the kept backend `vfs` of `key` as unused; `false` when a caller took it meanwhile
     /// (it stays), `true` when it is released or no longer the kept one.
-    fn release_sftp(&self, id: ConnectionId, vfs: &Weak<SftpVfs>, used: &Use) -> bool {
+    fn release_sftp(&self, key: &BackendId, vfs: &Weak<SftpVfs>, used: &Use) -> bool {
         {
             // Handed out only under this lock: a count of the engine's own means nobody has it.
             let mut kept = self.inner.remotes.sftp();
-            match kept.get(&id.0) {
+            match kept.get(key) {
                 Some(current) if std::ptr::eq(Arc::as_ptr(&current.vfs), vfs.as_ptr()) => {}
                 _ => return true,
             }
@@ -128,11 +149,11 @@ impl Engine {
                 return false;
             }
             used.released.store(true, Ordering::SeqCst);
-            kept.remove(&id.0);
+            kept.remove(key);
         }
-        tracing::debug!(connection = %id, "SFTP unused for the idle time; its channels close");
-        self.inner.remotes.open().remove(&backend(id));
-        self.inner.ops.unregister(&backend(id));
+        tracing::debug!(connection = ?key.connection_id(), root = key.is_root(), "SFTP unused for the idle time; its channels close");
+        self.inner.remotes.open().remove(key);
+        self.inner.ops.unregister(key);
         true
     }
 }

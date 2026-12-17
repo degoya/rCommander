@@ -27,6 +27,8 @@ pub struct Loaded {
     pub unrar: Option<String>,
     /// A master password is set: the Vault page offers to change it (RC-080-68).
     pub vault: bool,
+    /// The tab each page showed last (RC-120-71).
+    pub tabs: Option<super::tabs::Stored>,
 }
 
 /// One setting as edited.

@@ -11,7 +11,7 @@ pub const DRIVE_LINE_VOLUME_KEY: &str = "panels.drive_line_volume";
 
 pub(super) const BUTTONS: SettingSpec = SettingSpec {
     key: DRIVE_LINE_BUTTONS_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: true },
     label: "setting.panels.drive_line_buttons",
     help: "setting.panels.drive_line_buttons.help",
@@ -21,7 +21,7 @@ pub(super) const BUTTONS: SettingSpec = SettingSpec {
 
 pub(super) const VOLUME: SettingSpec = SettingSpec {
     key: DRIVE_LINE_VOLUME_KEY,
-    page: SettingPage::Appearance,
+    page: SettingPage::FileLists,
     kind: SettingKind::Bool { default: true },
     label: "setting.panels.drive_line_volume",
     help: "setting.panels.drive_line_volume.help",

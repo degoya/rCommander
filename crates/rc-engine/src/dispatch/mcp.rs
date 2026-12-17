@@ -5,6 +5,8 @@
 //! it judged with the class ([`Engine::judge_class`]) and runs the call with it held
 //! ([`crate::with_mcp_judged`], `mcp_judged.rs`).
 
+use std::pin::Pin;
+
 use rc_ops::JobSpec;
 
 use crate::{
@@ -26,6 +28,7 @@ impl Engine {
     /// # Errors
     ///
     /// [`EngineError::GuiOnly`], [`EngineError::SensitivePath`], [`EngineError::PanelChanged`],
+    /// `root_files_ask` for files as root no person was asked about (`root_agents.rs`),
     /// or the command's own failure.
     pub async fn dispatch_mcp(&self, command: Command) -> Result<Outcome, EngineError> {
         if command.spec().class == CommandClass::GuiOnly {
@@ -35,8 +38,15 @@ impl Engine {
         }
         self.refuse_mcp_secret_steps(&command).await?;
         self.check_mcp_pins()?;
+        self.root_command_for_call(&command)?;
         let judge = self.inner.read_judge.get().copied();
-        self.dispatch_judged(command, judge).await
+        // On the heap and without its type: the registry's `match` leaves little of a debug
+        // build's stack, and the futures of the MCP server around it nest deep for the compiler.
+        let run: Pin<Box<dyn Future<Output = _> + Send + '_>> =
+            Box::pin(self.dispatch_judged(command, judge));
+        let outcome = run.await?;
+        self.root_in_answer(&outcome)?;
+        Ok(outcome)
     }
 
     /// The class an MCP call of `command` is gated as (RC-080-42): [`Command::effective_class`]
@@ -77,6 +87,25 @@ impl Engine {
             Some(row) if stored => class.stricter(row.class),
             _ => class,
         };
+        (class, judged)
+    }
+
+    /// `class` with what the panels show: on files as root every call that writes is gated as a
+    /// destructive one - asked about each time, never allowed for the session (RC-120-78); a call
+    /// that reaches root's files elsewhere is refused there and asked then. For every tool, also one whose command cannot be read from its arguments.
+    #[must_use]
+    pub fn judge_root(
+        &self,
+        class: CommandClass,
+        mut judged: McpJudged,
+    ) -> (CommandClass, McpJudged) {
+        if class != CommandClass::Write {
+            return (class, judged);
+        }
+        if self.shows_root() {
+            return (CommandClass::Destructive, judged);
+        }
+        judged.no_root = true;
         (class, judged)
     }
 

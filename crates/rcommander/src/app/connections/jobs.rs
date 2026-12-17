@@ -3,7 +3,9 @@
 //! taken into the vault after an import. Every step is a command of the registry; the manager
 //! keeps no data of its own.
 
-use rc_engine::{Command, ConnectionId, Engine, Outcome, SaveConnectionRequest, SecretParam};
+use rc_engine::{
+    Command, ConnectionId, Engine, Outcome, RootFiles, SaveConnectionRequest, SecretParam,
+};
 
 use super::ConnMsg;
 
@@ -63,6 +65,8 @@ pub enum Then {
     /// `connections.duplicate` of this connection: the copy, renamed next; a locked vault's
     /// refusal runs it again after the unlock (RC-050-15).
     Duplicated(ConnectionId),
+    /// `connections.root_files` of the shown connection (RC-120-78).
+    RootFiles(ConnectionId),
     /// `forwards.list` of the shown connection (RC-110-03).
     Forwards,
     /// `forwards.save`, `.start`, `.stop` or `.delete` from the panel.
@@ -84,7 +88,8 @@ pub struct KeyToTake {
 /// One piece of work.
 pub enum ConnJob {
     Run(Then, Box<Command>),
-    Save(Box<SaveConnectionRequest>),
+    /// The form, and its files as root when that changed (RC-120-78).
+    Save(Box<SaveConnectionRequest>, Option<RootFiles>),
     TakeKeys(Vec<KeyToTake>),
     /// A command of the inventories page (RC-100-39), answered to the page.
     Inventory(Box<Command>),
@@ -103,7 +108,7 @@ impl ConnJob {
                         .map_err(|error| error.code()),
                 ),
             ),
-            Self::Save(request) => ConnMsg::Saved(save(&engine, *request).await),
+            Self::Save(request, root) => ConnMsg::Saved(save(&engine, *request, root).await),
             Self::TakeKeys(keys) => {
                 let mut taken = Vec::with_capacity(keys.len());
                 for key in keys {
@@ -129,14 +134,23 @@ impl ConnJob {
     }
 }
 
-/// The whole form in one command: stored all of it, or refused with nothing stored.
+/// The whole form in one command: stored all of it, or refused with nothing stored. Its files as
+/// root follow in a command of their own, which only a person's window may send.
 async fn save(
     engine: &Engine,
     request: SaveConnectionRequest,
+    root: Option<RootFiles>,
 ) -> Result<ConnectionId, &'static str> {
-    match engine.dispatch(Command::SaveConnection(request)).await {
-        Ok(Outcome::Connection { connection }) => Ok(connection.id),
-        Ok(_) => Err("database_error"),
-        Err(error) => Err(error.code()),
+    let id = match engine.dispatch(Command::SaveConnection(request)).await {
+        Ok(Outcome::Connection { connection }) => connection.id,
+        Ok(_) => return Err("database_error"),
+        Err(error) => return Err(error.code()),
+    };
+    if let Some(files) = root {
+        engine
+            .dispatch(Command::SetRootFiles { id, files })
+            .await
+            .map_err(|error| error.code())?;
     }
+    Ok(id)
 }

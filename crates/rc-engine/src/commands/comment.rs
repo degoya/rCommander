@@ -18,7 +18,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use rc_vfs::{BackendId, Entry, EntryKind, PropertyChange, Vfs, VfsError, VfsPath, WriteMode};
+use rc_vfs::{
+    BackendId, Entry, EntryKind, PropertyChange, Settled, Vfs, VfsError, VfsPath, WriteMode,
+    WriteStream,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::panel::resolve_path;
@@ -76,7 +79,16 @@ async fn store(vfs: &dyn Vfs, file: &VfsPath, bytes: &[u8]) -> Result<(), VfsErr
         return write(vfs, &file.path, bytes, WriteMode::Truncate).await;
     }
     let temp = rc_ops::temp_name::save_path(&file.path, nanos());
-    let placed = match fill(vfs, &temp, bytes, now.as_ref()).await {
+    let filled = if vfs.settles_new_files() {
+        let settled = Settled {
+            replaces: now.as_ref().map(|_| file.path.as_path()),
+            ..Settled::default()
+        };
+        write_out(vfs.open_settled(&temp, settled).await, &temp, bytes).await
+    } else {
+        fill(vfs, &temp, bytes, now.as_ref()).await
+    };
+    let placed = match filled {
         // The local rename replaces in one step.
         Ok(()) if local => vfs.rename(&temp, &file.path).await,
         Ok(()) => match rc_ops::replace_by_rename(vfs, &temp, &file.path).await {
@@ -139,7 +151,15 @@ fn left_as(temp: &Path, cause: &VfsError) -> VfsError {
 }
 
 async fn write(vfs: &dyn Vfs, path: &Path, bytes: &[u8], mode: WriteMode) -> Result<(), VfsError> {
-    let mut stream = vfs.open_write(path, mode).await?;
+    write_out(vfs.open_write(path, mode).await, path, bytes).await
+}
+
+async fn write_out(
+    opened: Result<WriteStream, VfsError>,
+    path: &Path,
+    bytes: &[u8],
+) -> Result<(), VfsError> {
+    let mut stream = opened?;
     let io = |error| VfsError::from_io(error, path);
     stream.write_all(bytes).await.map_err(io)?;
     stream.shutdown().await.map_err(io)

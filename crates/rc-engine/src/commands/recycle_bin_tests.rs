@@ -153,7 +153,7 @@ async fn on_an_ops_delete_into_a_missing_bin_is_still_refused() {
 async fn servers_and_shares_have_no_bin() {
     let (_root, engine) = engine(true).await;
     let server = VfsPath {
-        backend: BackendId::Sftp { connection_id: 1 },
+        backend: BackendId::sftp(1),
         path: "/home".into(),
     };
     assert!(!engine.has_recycle_bin(&server));

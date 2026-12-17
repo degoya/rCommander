@@ -15,9 +15,10 @@ use super::{
     BackupToRequest, ChecksumDialog, ChecksumFilesRequest, ChecksumJob, ChecksumRequest,
     CombineRequest, ConfigExportRequest, ConfigImportRequest, CursorStep, CursorTarget,
     DeleteRequest, DuplicatesRequest, ErrorLogRequest, ImportKeyRequest, MaskRequest,
-    MoveConnectionRequest, MoveFolderRequest, QuickConnectRequest, RdmImportRequest,
-    RetentionRequest, SaveConnectionRequest, SaveCredentialRequest, SearchRequest, SplitRequest,
-    SshConfigImportRequest, SshExecRequest, TcImportRequest, TcPasswordsRequest, TransferRequest,
+    MoveConnectionRequest, MoveFolderRequest, ProvidePasswordRequest, QuickConnectRequest,
+    RdmImportRequest, RetentionRequest, SaveConnectionRequest, SaveCredentialRequest,
+    SearchRequest, SplitRequest, SshConfigImportRequest, SshExecRequest, TcImportRequest,
+    TcPasswordsRequest, TransferRequest,
 };
 use crate::{
     ConnectionDraft, ConnectionId, ConnectionPatch, CredentialId, FolderId, HostKeyAnswer,

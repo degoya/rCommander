@@ -125,7 +125,7 @@ async fn ask(harness: &mut Harness, question: Question) -> Option<JoinHandle<Mcp
                 name: "app.conf".to_owned(),
                 server: "web".to_owned(),
                 path: rc_engine::VfsPath {
-                    backend: rc_engine::BackendId::Sftp { connection_id: 1 },
+                    backend: rc_engine::BackendId::sftp(1),
                     path: "/etc/app.conf".into(),
                 },
                 state: rc_engine::RemoteEditState::Changed,

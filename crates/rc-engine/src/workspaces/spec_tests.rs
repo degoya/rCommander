@@ -17,7 +17,7 @@ fn code(result: Result<(), WorkspaceError>) -> &'static str {
 fn on_server(connection_id: i64, path: &str) -> TabSpec {
     TabSpec {
         location: VfsPath {
-            backend: BackendId::Sftp { connection_id },
+            backend: BackendId::sftp(connection_id),
             path: path.into(),
         },
         sort: None,

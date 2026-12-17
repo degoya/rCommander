@@ -30,6 +30,11 @@ pub(crate) struct Harness {
 /// An engine with an unlocked vault and the SSH connection `box` to a server that serves
 /// `served` over SFTP, with `/home/tester` as home; its key is trusted, its password stored.
 pub(crate) async fn harness() -> Harness {
+    harness_with(|_| {}).await
+}
+
+/// [`harness`] with what it serves adjusted.
+pub(crate) async fn harness_with(adjust: impl FnOnce(&mut SftpServe)) -> Harness {
     let local = tempfile::tempdir().expect("temp dir");
     let served = tempfile::tempdir().expect("served");
     std::fs::create_dir_all(served.path().join("home/tester/docs")).expect("home");
@@ -53,6 +58,7 @@ pub(crate) async fn harness() -> Harness {
         .expect("no plaintext question");
     let mut serve = SftpServe::new(served.path());
     serve.home = "/home/tester".to_owned();
+    adjust(&mut serve);
     let server = TestServer::start(ServerOptions {
         sftp: Some(serve),
         ..ServerOptions::new(host_key_a())
@@ -129,9 +135,7 @@ async fn list_dir_and_stat_read_an_sftp_location_like_a_local_one() {
     assert_eq!(
         path,
         &VfsPath {
-            backend: BackendId::Sftp {
-                connection_id: harness.id.0,
-            },
+            backend: BackendId::sftp(harness.id.0),
             path: "/home/tester".into(),
         }
     );

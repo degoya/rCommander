@@ -91,7 +91,7 @@ pub use ops::{DeleteRequest, TransferRequest};
 pub use panel::{MaskRequest, ZoomStep};
 pub use remote::QuickConnectRequest;
 pub use search::{DuplicatesRequest, SearchRequest};
-pub use secrets::ImportKeyRequest;
+pub use secrets::{ImportKeyRequest, ProvidePasswordRequest};
 pub use ssh_exec::SshExecRequest;
 pub use vocabulary::{CommandClass, CommandSpec, CursorStep, CursorTarget};
 pub use workspaces::{CreateWorkspaceRequest, UpdateWorkspaceRequest};
@@ -245,3 +245,7 @@ mod samples_panel_lists;
 #[cfg(test)]
 #[path = "registry_samples_plugins.rs"]
 mod samples_plugins;
+
+#[cfg(test)]
+#[path = "registry_samples_root.rs"]
+mod samples_root;

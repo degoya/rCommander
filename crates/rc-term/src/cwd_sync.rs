@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Platform, ShellPaths, ShellSyntax, TermError, TermSession, cd_line,
-    osc::{OscEvent, PromptMark, parse_osc},
+    osc::{OscEvent, PromptMark, parse_osc, parse_server_osc},
     panel_to_shell_path, shell_fits, shell_to_panel_path,
 };
 
@@ -150,7 +150,7 @@ impl CwdSync {
     pub fn wsl_distro(&self) -> Option<&str> {
         match &self.paths {
             ShellPaths::Wsl(distro) => distro.as_deref(),
-            ShellPaths::Native(_) => None,
+            ShellPaths::Native(_) | ShellPaths::Server => None,
         }
     }
 
@@ -169,8 +169,15 @@ impl CwdSync {
     /// Whether the shell belongs in the panel folder `target`: it is there already, or it is a
     /// shell of the folder's system ([`shell_fits`]).
     pub fn fits(&self, target: &Path) -> bool {
-        let windows = !matches!(self.paths, ShellPaths::Native(Platform::Unix));
-        same_folder(&self.current(), target, windows) || shell_fits(&self.paths, target)
+        same_folder(&self.current(), target, self.folds_case()) || shell_fits(&self.paths, target)
+    }
+
+    /// Whether two of its folders that differ only in ASCII case are the same.
+    fn folds_case(&self) -> bool {
+        !matches!(
+            self.paths,
+            ShellPaths::Native(Platform::Unix) | ShellPaths::Server
+        )
     }
 
     /// Records the folder without telling the shell.
@@ -192,7 +199,11 @@ impl CwdSync {
         let Some(payload) = self.vouched(payload) else {
             return;
         };
-        match parse_osc(payload, &self.hosts) {
+        let event = match self.paths {
+            ShellPaths::Server => parse_server_osc(payload),
+            ShellPaths::Native(_) | ShellPaths::Wsl(_) => parse_osc(payload, &self.hosts),
+        };
+        match event {
             Some(OscEvent::Folder(folder)) => {
                 if self.reported.as_deref() != Some(folder.as_str()) {
                     self.reported = Some(folder);
@@ -243,8 +254,7 @@ impl CwdSync {
     }
 
     fn attempt(&mut self, target: PathBuf) -> (FollowOutcome, Option<Vec<u8>>) {
-        let windows = !matches!(self.paths, ShellPaths::Native(Platform::Unix));
-        if same_folder(&self.current(), &target, windows) {
+        if same_folder(&self.current(), &target, self.folds_case()) {
             self.status = None;
             return (FollowOutcome::Already, None);
         }
@@ -311,6 +321,12 @@ fn same_folder(a: &Path, b: &Path, windows: bool) -> bool {
 }
 
 impl TermSession {
+    /// The session's shell runs on an SSH server: the folders it reports are the server's
+    /// (RC-120-75). Nothing is ever typed into it for a folder.
+    pub fn runs_on_server(&self) {
+        self.sync().configure(None, ShellPaths::Server);
+    }
+
     /// The shell should go to the panel folder `folder`: the `cd` is typed now when the shell
     /// waits at an empty prompt, kept for its next prompt when it does not, and never typed
     /// into a shell that does not mark its prompt.

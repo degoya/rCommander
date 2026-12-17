@@ -1,0 +1,51 @@
+name: CodeQL
+
+# GitHub's code scanning with a configuration of its own (RC-120-84): the languages, the query
+# suite and the build mode of the default setup, without the test code, which
+# .github/codeql/codeql-config.yml names. It needs the repository's default setup switched off
+# (Settings, Advanced Security, CodeQL analysis): GitHub refuses this workflow's upload while that
+# is on.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Tuesdays 04:41 UTC: the queries move on without a commit here. Off the full hour, when
+    # GitHub's scheduler is busiest.
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+# Nothing by default; the one job reads the tree and writes its findings. No step sees a secret.
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python, rust]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    # Rust took 28 minutes in the default setup; a hang is cut off.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          # The default setup's category, so its findings and their dismissals carry over.
+          category: "/language:${{ matrix.language }}"

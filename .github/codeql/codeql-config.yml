@@ -1,0 +1,20 @@
+# What CodeQL leaves out (RC-120-84), read by .github/workflows/codeql.yml: test code only. Its
+# made-up passwords and salts, and assertions that print a value when they fail, are findings in
+# no shipped program. Each entry is compiled only under `cfg(test)`, as an integration test, or
+# behind a feature that only dev-dependencies switch on; no shipped file may take such a name.
+# Only a directory or file that never ships belongs here: a finding elsewhere is looked at, not
+# hidden. `**` stands alone between slashes; `?`, `[` and `!` are no wildcards here.
+name: rCommander
+
+paths-ignore:
+  # Unit tests, in the sibling file of the code they test.
+  - "**/*_tests.rs"
+  - "**/test_support.rs"
+  # Integration tests, and the scripts' own.
+  - "crates/*/tests/**"
+  - "scripts/tests/**"
+  # The in-process SSH and FTP servers (rc-remote's feature `testkit`).
+  - "crates/rc-remote/src/testkit.rs"
+  - "crates/rc-remote/src/testkit/**"
+  - "crates/rc-remote/src/ftp/test_server.rs"
+  - "crates/rc-remote/src/ftp/test_server/**"

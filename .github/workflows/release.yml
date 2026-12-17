@@ -7,7 +7,7 @@ name: Release
 # (RC-110-73), then SHA256SUMS over them, its keyless Sigstore signature, the signed update
 # manifests and the GitHub release, whose text is the version's section of RELEASE-NOTES.md. The deb and rpm packages are built from the two Linux tarballs (RC-100-54).
 # After the release the package channels follow it (RC-100-52 ... RC-100-54): the Homebrew tap,
-# the Scoop bucket and winget in one job's matrix, the apt and dnf repository in a job of its own.
+# the Scoop bucket, winget and the apt and dnf repository, each in a job of its own.
 # The only workflow that reads a secret. No checkout keeps its token in .git/config
 # (`persist-credentials: false`, RC-120-37) but the tap's and the bucket's, whose deploy key the
 # push needs.
@@ -279,34 +279,15 @@ jobs:
   # (`HAS_KEY`, RC-120-37), a step gets the secret it reads and nothing else, and nothing prints
   # one.
   #
-  # The Homebrew tap, the Scoop bucket and winget share the gate and the render (RC-120-37). The
-  # tap and the bucket are pushed with a write deploy key of their own repository,
-  # <owner>/homebrew-rcommander and <owner>/scoop-rcommander (HOMEBREW_TAP_DEPLOY_KEY,
-  # SCOOP_BUCKET_DEPLOY_KEY); actions/checkout clones with it and leaves the SSH remote for the
-  # push. winget's manifests go as a pull request to microsoft/winget-pkgs, opened by komac (pinned
-  # with its checksum) from the fork <account>/winget-pkgs of the token in WINGET_TOKEN (a classic
-  # token with public_repo, or a fine-grained one with write access to the fork); the token reaches
-  # komac and gh through the environment only. Microsoft's validation and review follow; the
-  # account's open pull requests for an older version are then closed as superseded.
-  channels:
+  # The Homebrew tap, the Scoop bucket and winget: one job each, which names its own secret. A
+  # matrix over `secrets[matrix.secret]` would be shorter, but GitHub hands a runner every secret of
+  # the repository when the name is computed (RC-120-84). The tap and the bucket are pushed with a
+  # write deploy key of their own repository, <owner>/homebrew-rcommander and
+  # <owner>/scoop-rcommander (HOMEBREW_TAP_DEPLOY_KEY, SCOOP_BUCKET_DEPLOY_KEY); actions/checkout
+  # clones with it and leaves the SSH remote for the push.
+  tap:
     needs: publish
-    name: channel (${{ matrix.channel }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - channel: tap
-            secret: HOMEBREW_TAP_DEPLOY_KEY
-            repository: homebrew-rcommander
-            rendered: rendered/homebrew
-          - channel: bucket
-            secret: SCOOP_BUCKET_DEPLOY_KEY
-            repository: scoop-rcommander
-            rendered: rendered/scoop
-          - channel: winget
-            secret: WINGET_TOKEN
-            repository: ""
-            rendered: ""
+    name: channel (tap)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     continue-on-error: true
@@ -314,15 +295,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Decide whether the ${{ matrix.channel }} moves
+      - name: Decide whether the tap moves
         id: gate
         shell: bash
         env:
-          CHANNEL: ${{ matrix.channel }}
-          HAS_KEY: ${{ secrets[matrix.secret] != '' }}
+          HAS_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' }}
           REF_NAME: ${{ github.ref_name }}
-        run: scripts/release-channels.sh gate "${CHANNEL}"
-      - name: Render the files of the ${{ matrix.channel }}
+        run: scripts/release-channels.sh gate tap
+      - name: Render the files of the tap
         if: steps.gate.outputs.move == 'true'
         shell: bash
         env:
@@ -331,22 +311,92 @@ jobs:
         run: scripts/release-channels.sh render
       # The one checkout that keeps its credentials: the deploy key the push needs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.gate.outputs.move == 'true' && matrix.repository != ''
+        if: steps.gate.outputs.move == 'true'
         with:
-          repository: ${{ github.repository_owner }}/${{ matrix.repository }}
-          ssh-key: ${{ secrets[matrix.secret] }}
-          path: ${{ matrix.channel }}
-      - name: Push the files to the ${{ matrix.channel }}
-        if: steps.gate.outputs.move == 'true' && matrix.repository != ''
+          repository: ${{ github.repository_owner }}/homebrew-rcommander
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: tap
+      - name: Push the files to the tap
+        if: steps.gate.outputs.move == 'true'
         shell: bash
         env:
-          CHECKOUT: ${{ matrix.channel }}
-          RENDERED: ${{ matrix.rendered }}
+          CHECKOUT: tap
+          RENDERED: rendered/homebrew
           REF_NAME: ${{ github.ref_name }}
         run: scripts/release-channels.sh push
+
+  bucket:
+    needs: publish
+    name: channel (bucket)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Decide whether the bucket moves
+        id: gate
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY != '' }}
+          REF_NAME: ${{ github.ref_name }}
+        run: scripts/release-channels.sh gate bucket
+      - name: Render the files of the bucket
+        if: steps.gate.outputs.move == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: scripts/release-channels.sh render
+      # The one checkout that keeps its credentials: the deploy key the push needs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.move == 'true'
+        with:
+          repository: ${{ github.repository_owner }}/scoop-rcommander
+          ssh-key: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
+          path: bucket
+      - name: Push the files to the bucket
+        if: steps.gate.outputs.move == 'true'
+        shell: bash
+        env:
+          CHECKOUT: bucket
+          RENDERED: rendered/scoop
+          REF_NAME: ${{ github.ref_name }}
+        run: scripts/release-channels.sh push
+
+  # winget's manifests go as a pull request to microsoft/winget-pkgs, opened by komac (pinned with
+  # its checksum) from the fork <account>/winget-pkgs of the token in WINGET_TOKEN (a classic token
+  # with public_repo, or a fine-grained one with write access to the fork); the token reaches komac
+  # and gh through the environment only. Microsoft's validation and review follow; the account's
+  # open pull requests for an older version are then closed as superseded.
+  winget:
+    needs: publish
+    name: channel (winget)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Decide whether winget moves
+        id: gate
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.WINGET_TOKEN != '' }}
+          REF_NAME: ${{ github.ref_name }}
+        run: scripts/release-channels.sh gate winget
+      - name: Render the files of winget
+        if: steps.gate.outputs.move == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: scripts/release-channels.sh render
       - name: Submit the manifests to winget-pkgs
         id: winget
-        if: steps.gate.outputs.move == 'true' && matrix.channel == 'winget'
+        if: steps.gate.outputs.move == 'true'
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}

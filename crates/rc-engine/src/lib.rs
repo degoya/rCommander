@@ -208,6 +208,10 @@ struct Inner {
     drives: drives::DriveCatalog,
     /// The judge MCP dispatches run under ([`Engine::attach_read_judge`]).
     read_judge: OnceLock<ReadJudge>,
+    /// The judge of what an MCP call's jobs write ([`Engine::attach_write_judge`]).
+    write_judge: Arc<OnceLock<read_guard::WriteJudge>>,
+    /// The guard of the multi-renames of MCP calls ([`Engine::attach_rename_guard`]).
+    rename_guard: Arc<OnceLock<Arc<dyn RenameGuard>>>,
     /// Taken while a multi-rename apply or undo starts its job (`multi_rename.rs`).
     rename_claim: std::sync::atomic::AtomicBool,
     /// The passwords typed for one shell (`secrets.provide_password`, RC-120-76).
@@ -236,6 +240,8 @@ struct Inner {
     tree: tree::TreeStore,
     /// The panels' git runs (RC-100-97, `git/follow.rs`).
     git: git::GitDesk,
+    /// The columns content plugins fill (RC-120-42, `columns/content.rs`).
+    content: columns::ContentDesk,
     /// The panels' file watcher (RC-110-02, `watch.rs`).
     watch: watch::WatchDesk,
     /// The server files edited through watched copies (RC-110-01).
@@ -334,6 +340,8 @@ impl Engine {
                 secret_writes: tokio::sync::Mutex::new(()),
                 drives,
                 read_judge: OnceLock::new(),
+                write_judge: Arc::default(),
+                rename_guard: Arc::default(),
                 rename_claim: std::sync::atomic::AtomicBool::new(false),
                 typed_passwords: commands::login_password::TypedPasswords::default(),
                 sessions: sessions::SessionPool::default(),
@@ -348,6 +356,7 @@ impl Engine {
                 workspaces: workspaces::WorkspaceDesk::default(),
                 tree: tree::TreeStore::default(),
                 git: git::GitDesk::default(),
+                content: columns::ContentDesk::default(),
                 watch: watch::WatchDesk::default(),
                 remote_edits: remote_edit::RemoteEdits::default(),
             }),
@@ -454,6 +463,8 @@ impl Engine {
         if matches!(event, EngineEvent::PluginsChanged) {
             self.inner.archives.packers.forget();
         }
+        // So is what content plugins read for the columns (RC-120-42).
+        self.content_notes(&event);
         // No subscriber is not an error: a headless engine may have none.
         let _ = self.inner.events.send(event);
     }

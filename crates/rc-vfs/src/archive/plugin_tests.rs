@@ -431,3 +431,33 @@ fn a_plugin_format_goes_through_serde_as_its_name() {
     );
     assert!(serde_json::from_str::<ArchiveFormat>(r#"{"plugin":{"format":"../x"}}"#).is_err());
 }
+
+#[tokio::test]
+async fn the_items_of_a_plugins_archive_keep_their_names_and_duplicates() {
+    let bed = Bed::new(vec![
+        file("../docs", "a.txt", b"first"),
+        file("", "same", b"one"),
+        file("", "same", b"three"),
+    ]);
+    let fs = bed.fs();
+    let items = fs.plugin_items().await.expect("listed");
+    let seen: Vec<(u64, &str, Option<u64>)> = items
+        .iter()
+        .map(|item| (item.index, item.name.as_str(), item.size))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (0, "../docs/a.txt", Some(5)),
+            (1, "same", Some(3)),
+            (2, "same", Some(5))
+        ]
+    );
+    let mut stream = fs.read_plugin_item(&items[1]).await.expect("opened");
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).await.expect("read");
+    assert_eq!(bytes, b"one", "each is read by its index");
+    // Each listing asks a freshly opened store.
+    fs.plugin_items().await.expect("listed");
+    assert_eq!(bed.fake.opened.load(Ordering::Relaxed), 2);
+}

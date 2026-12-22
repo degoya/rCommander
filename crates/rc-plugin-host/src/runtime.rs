@@ -144,6 +144,12 @@ impl PluginStoreState {
         }
     }
 
+    /// Makes `cancel` the running call's flag: a content plugin's store outlives the calls, each
+    /// with a flag of its own (RC-120-42). Every other store keeps the one it was made with.
+    pub(crate) fn cancelled_by(&mut self, cancel: Arc<AtomicBool>) {
+        self.cancel = cancel;
+    }
+
     /// Whether the caller asked the running call to stop.
     pub(crate) fn cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
@@ -272,12 +278,23 @@ impl SandboxEngine {
         store: &mut Store<PluginStoreState>,
         operation: &'static str,
     ) -> Result<()> {
+        self.begin_call_within(store, operation, self.timeout)
+    }
+
+    /// [`Self::begin_call`] with `timeout` as the call's compute time instead of the plugin's: a
+    /// content plugin's first pass and its `fields` (RC-120-42).
+    pub(crate) fn begin_call_within(
+        &self,
+        store: &mut Store<PluginStoreState>,
+        operation: &'static str,
+        timeout: Duration,
+    ) -> Result<()> {
         store
             .set_fuel(self.limits.fuel)
             .map_err(|error| anyhow::anyhow!("configure plugin fuel: {error}"))?;
         store.set_epoch_deadline(1);
         let state = store.data_mut();
-        state.execution_deadline = Instant::now() + self.timeout;
+        state.execution_deadline = Instant::now() + timeout;
         state.cancel_deadline = None;
         state.http_credited = Duration::ZERO;
         state.http_over_budget = false;

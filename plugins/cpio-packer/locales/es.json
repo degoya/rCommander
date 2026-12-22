@@ -1,0 +1,14 @@
+{
+  "name": "Archivos cpio",
+  "description": "Abre archivos cpio (newc) como una carpeta y los escribe: comprimir, añadir y eliminar.",
+  "codes": {
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.broken": "El archivo cpio está dañado: una cabecera o una longitud no encaja con el archivo.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.checksum": "La suma de comprobación de este archivo no coincide: su contenido está dañado.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.hard_links": "Esta entrada contiene los datos de un enlace físico que permanece en el archivo. Elimine juntos todos los enlaces al archivo.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.more_data": "En este archivo hay algo más después del archivo cpio, por lo que no se modifica.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.name": "Un archivo cpio no puede contener un archivo con este nombre.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.not_newc": "No es un archivo cpio del formato newc; los formatos más antiguos no se leen.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.too_large": "Un archivo dentro de un archivo cpio debe ocupar menos de 4 GiB.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.too_many": "El archivo cpio tiene más entradas de las que este plugin puede manejar."
+  }
+}

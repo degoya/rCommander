@@ -240,7 +240,7 @@ impl Engine {
     }
 
     /// The interface's language when one is chosen (`appearance.language`), else English.
-    async fn language(&self) -> String {
+    pub(crate) async fn language(&self) -> String {
         let chosen = match self.db() {
             Ok(db) => stored_setting(db, LANGUAGE_KEY)
                 .await
@@ -253,7 +253,7 @@ impl Engine {
     }
 
     /// Whether the judge MCP runs under, when one is attached, refuses `path`.
-    async fn refused(&self, path: &VfsPath) -> bool {
+    pub(crate) async fn refused(&self, path: &VfsPath) -> bool {
         match self.inner.read_judge.get() {
             Some(judge) => ReadGuard::new(*judge, &path.backend)
                 .refuses_off_thread(&path.path)
@@ -266,7 +266,7 @@ impl Engine {
 
 /// The plugin's texts by code: `locales/<language>.json` of its installed version, else
 /// `en.json`; none when it ships neither. Both were checked when the package was installed.
-async fn plugin_codes(locales: &Path, language: &str) -> BTreeMap<String, String> {
+pub(crate) async fn plugin_codes(locales: &Path, language: &str) -> BTreeMap<String, String> {
     for name in [language, "en"] {
         let Ok(bytes) = tokio::fs::read(locales.join(format!("{name}.json"))).await else {
             continue;

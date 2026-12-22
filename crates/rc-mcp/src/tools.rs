@@ -119,4 +119,4 @@ pub(crate) use classify::class_of;
 pub(crate) use classify::effective_class;
 pub(crate) use connections_save::{HOST_TOOLS, new_host};
 pub(crate) use import_hosts::{IMPORT_TOOLS, imported_hosts};
-pub(crate) use pack_format::refuse_plugin_format;
+pub(crate) use pack_format::refuse_pack_format;

@@ -11,6 +11,11 @@
 //! once, asked for every archive of its format - until the plugins change
 //! (`EngineEvent::PluginsChanged`, [`PackerDesk::forget`]): a plugin switched off or removed is
 //! not found again at the next archive opened.
+//!
+//! Writing - the jobs' packing, adding and deleting - is in `packer/write.rs`.
+
+mod opened;
+mod write;
 
 use std::{
     collections::BTreeMap,
@@ -26,15 +31,15 @@ use std::{
 use async_trait::async_trait;
 use rc_plugin_api::packer::{ArchiveEntry, EntryKind};
 use rc_plugin_host::{
-    EntrySinks, InstalledPlugin, MatchSection, PackerOptions, PackerPlugin, PackerSession,
-    PluginType, SinkWriter, SourceReader, codes,
+    InstalledPlugin, MatchSection, PackerOptions, PackerPlugin, PluginType, SourceReader, codes,
 };
 use rc_plugin_types::{Failure, FailureKind};
 use rc_vfs::{
-    ArchiveLimits, ArchivePassword, PluginArchive, PluginEntry, PluginEntryKind, PluginEntryOut,
-    PluginFormat, PluginPackers, PluginSlot, Vfs, VfsError,
+    ArchiveLimits, ArchivePassword, PluginArchive, PluginEntry, PluginEntryKind, PluginFormat,
+    PluginFormatInfo, PluginPackers, PluginSlot, PluginWrite, Vfs, VfsError,
 };
 
+use self::opened::Opened;
 use super::{PLUGIN_FAILED, PluginSettings, streams::WindowSource};
 use crate::recover::{LockOrRecover as _, LogPanic as _};
 use crate::{
@@ -357,78 +362,27 @@ impl PluginPackers for Packers {
             Err(failure) => Err(vfs_error(&failure, archive, with_password)),
         }
     }
-}
 
-/// One archive a packer opened.
-struct Opened {
-    session: PackerSession,
-    path: std::path::PathBuf,
-    with_password: bool,
-}
-
-#[async_trait]
-impl PluginArchive for Opened {
-    async fn list(&mut self) -> Result<Vec<PluginEntry>, VfsError> {
-        match Box::pin(self.session.list()).await {
-            Ok(batch) => Ok(batch.into_iter().map(listed).collect()),
-            Err(failure) => Err(vfs_error(&failure, &self.path, self.with_password)),
+    async fn formats(&self) -> Vec<PluginFormatInfo> {
+        match self.0.upgrade() {
+            Some(inner) => Engine { inner }.packer_formats().await,
+            None => Vec::new(),
         }
     }
 
-    async fn extract(&mut self, index: u64, out: PluginEntryOut) -> Result<(), VfsError> {
-        let sinks = Box::new(Stream {
-            out,
-            stop: self.session.cancellation(),
-        });
-        let extracted = Box::pin(self.session.extract(&[index], sinks)).await;
-        let failed = match extracted {
-            Ok(failed) => failed.into_iter().next().map(|(_, failure)| failure),
-            Err(failure) => Some(failure),
+    async fn write(
+        &self,
+        format: PluginFormat,
+        archive: &Path,
+        write: PluginWrite,
+    ) -> Result<u64, VfsError> {
+        let Some(inner) = self.0.upgrade() else {
+            return Err(no_plugin(archive));
         };
-        match failed {
-            None => Ok(()),
-            Some(failure) => Err(vfs_error(&failure, &self.path, self.with_password)),
-        }
-    }
-}
-
-/// The sinks of one read: the one entry asked for goes into the stream its reader holds.
-struct Stream {
-    out: PluginEntryOut,
-    /// The session's flag: raised when the reader is gone, so the plugin stops unpacking.
-    stop: Arc<AtomicBool>,
-}
-
-#[async_trait]
-impl EntrySinks for Stream {
-    async fn open(&mut self, _index: u64, _size: u64) -> io::Result<Box<dyn SinkWriter>> {
-        Ok(Box::new(StreamSink {
-            out: self.out.clone(),
-            stop: Arc::clone(&self.stop),
-        }))
-    }
-
-    // A stream is in place once its last byte went out; what failed is the read's error.
-    async fn finish(&mut self, _index: u64) -> io::Result<()> {
-        Ok(())
-    }
-
-    async fn discard(&mut self, _index: u64) {}
-}
-
-struct StreamSink {
-    out: PluginEntryOut,
-    stop: Arc<AtomicBool>,
-}
-
-#[async_trait]
-impl SinkWriter for StreamSink {
-    async fn write_at(&mut self, offset: u64, bytes: &[u8]) -> io::Result<()> {
-        let written = self.out.write_at(offset, bytes).await;
-        if matches!(&written, Err(error) if error.kind() == io::ErrorKind::BrokenPipe) {
-            self.stop.store(true, Ordering::Relaxed);
-        }
-        written
+        let Some(plugin) = (Engine { inner }).packer_of(format.as_str()).await else {
+            return Err(no_plugin(archive));
+        };
+        write::run(&plugin, archive, write).await
     }
 }
 
@@ -439,3 +393,6 @@ mod tests;
 #[cfg(test)]
 #[path = "packer_archive_tests.rs"]
 mod archive_tests;
+#[cfg(test)]
+#[path = "packer_write_tests.rs"]
+mod write_tests;

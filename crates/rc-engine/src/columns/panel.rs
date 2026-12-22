@@ -3,7 +3,10 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use super::ColumnSetId;
+use super::{
+    ColumnSetId,
+    content::{ContentOrder, ContentProgress, ContentValues},
+};
 use crate::{ListMode, PanelState, SortKey, comments::Descriptions, sort::names_for};
 
 /// A folder's comments by name, as the comments view and a `comment` column show them. Names
@@ -61,19 +64,42 @@ pub struct PanelColumns {
     pub before_comments: Option<ListMode>,
     /// The folder's comments while the mode shows a comment column; `None` until they are read.
     pub comments: Option<Arc<FolderComments>>,
+    /// The values content plugins read for the rows on screen (RC-120-42).
+    pub content: Option<Arc<ContentValues>>,
+    /// The values the entries are sorted by, with a plugin's field as the order.
+    pub content_order: Option<Arc<ContentOrder>>,
+    /// How far a sort by a plugin's field is that still asks the files.
+    pub content_progress: Option<ContentProgress>,
 }
 
 impl PanelColumns {
-    /// What the panel keeps when it shows a listing: everything, the comments only in the same
-    /// folder.
+    /// What the panel keeps when it shows a listing: everything in the same folder; the comments
+    /// and what plugins read belong to theirs.
     pub(crate) fn next(&self, same_folder: bool) -> Self {
+        if same_folder {
+            return self.clone();
+        }
         Self {
-            comments: if same_folder {
-                self.comments.clone()
-            } else {
-                None
-            },
-            ..self.clone()
+            manual: self.manual,
+            rule: self.rule,
+            before_comments: self.before_comments,
+            ..Self::default()
+        }
+    }
+
+    /// Whether `other` puts entries in the same order by `key`: with the comments or a plugin's
+    /// values as the order, the same ones.
+    pub(crate) fn orders_as(&self, other: &Self, key: SortKey) -> bool {
+        fn same<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
+            match (a, b) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
+        }
+        match key {
+            SortKey::Comment => same(self.comments.as_ref(), other.comments.as_ref()),
+            SortKey::Plugin(_) => same(self.content_order.as_ref(), other.content_order.as_ref()),
+            _ => true,
         }
     }
 }
@@ -83,6 +109,13 @@ impl PanelState {
     #[must_use]
     pub fn comment(&self, name: &str) -> Option<&str> {
         self.columns.comments.as_deref()?.get(name)
+    }
+
+    /// The entries by what the panel read of them, when its order asks for that: the comments or
+    /// a plugin's values.
+    pub(crate) fn order_by_columns(&mut self) {
+        self.order_by_comments();
+        self.order_by_content();
     }
 
     /// With the key [`SortKey::Comment`] and the comments read, the entries sorted by them, the

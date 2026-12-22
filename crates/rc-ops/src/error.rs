@@ -105,6 +105,9 @@ pub enum OpsError {
     /// read.
     #[error("{}: its contents never leave through MCP ({reason})", path.display())]
     Sensitive { path: PathBuf, reason: &'static str },
+    /// A job an MCP call submitted would write where MCP never writes (RC-120-40).
+    #[error("{}: is or lies in {reason}; MCP never writes there", path.display())]
+    Protected { path: PathBuf, reason: &'static str },
     /// A link to a folder copied as a link (`ops.copy_links = link`, RC-080-63) onto a target
     /// that makes no links (FTP, an archive, a drive without them).
     #[error("{}: the target cannot hold links; the link is not copied", path.display())]
@@ -162,6 +165,13 @@ pub enum OpsError {
     /// copy (RC-120-95). The copy stands; a move keeps its source instead (`verify_failed`).
     #[error("{}: the source ended early, the copy may be incomplete", path.display())]
     SourceShort { path: PathBuf },
+    /// The packer plugin of the archive's format does not pack, add or delete: its manifest does
+    /// not name the feature (RC-120-40).
+    #[error("{}: the packer plugin of this format does not offer {feature}", path.display())]
+    PackerFeatureMissing {
+        path: PathBuf,
+        feature: &'static str,
+    },
 }
 
 impl OpsError {
@@ -195,6 +205,7 @@ impl OpsError {
         "job_at_once",
         "rename_undo_failed",
         "sensitive_path",
+        "protected_target",
         "links_unsupported",
         "link_loop",
         "archive_not_modifiable",
@@ -209,6 +220,7 @@ impl OpsError {
         "zone_not_kept",
         "attributes_not_kept",
         "source_short",
+        "packer_feature_missing",
     ];
 
     /// The stable code.
@@ -243,6 +255,7 @@ impl OpsError {
             Self::JobAtOnce { .. } => "job_at_once",
             Self::RenameUndoFailed { .. } => "rename_undo_failed",
             Self::Sensitive { .. } => "sensitive_path",
+            Self::Protected { .. } => "protected_target",
             Self::LinksUnsupported { .. } => "links_unsupported",
             Self::LinkLoop { .. } => "link_loop",
             Self::ArchiveNotModifiable { .. } => "archive_not_modifiable",
@@ -257,6 +270,7 @@ impl OpsError {
             Self::ZoneNotKept { .. } => "zone_not_kept",
             Self::AttributesNotKept { .. } => "attributes_not_kept",
             Self::SourceShort { .. } => "source_short",
+            Self::PackerFeatureMissing { .. } => "packer_feature_missing",
         }
     }
 

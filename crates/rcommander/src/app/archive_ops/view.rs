@@ -76,10 +76,7 @@ fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, M
     if editing && !pack.adding {
         name = name.on_input(|name| wrap(ArchiveMsg::Name(name)));
     }
-    let formats: Vec<FormatChoice> = rc_engine::PackFormat::ALL
-        .into_iter()
-        .map(FormatChoice)
-        .collect();
+    let formats = pack.formats();
     let format = FormatChoice(pack.settings.format);
     let choose_format = |choice| wrap(ArchiveMsg::Format(choice));
     let choose_level = |level| wrap(ArchiveMsg::Level(level));
@@ -135,25 +132,28 @@ fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, M
             editing,
         ));
     }
-    let options = options
-        .push(toggle(
-            t!("archive_ops.solid"),
-            settings.solid,
-            PackOption::Solid,
-            editing,
-        ))
-        .push(toggle(
-            t!("archive_ops.store_links"),
-            settings.store_links,
-            PackOption::StoreLinks,
-            editing,
-        ))
-        .push(toggle(
-            t!("archive_ops.delete_sources"),
-            settings.delete_sources,
-            PackOption::DeleteSources,
-            editing,
-        ));
+    // A plugin's format has neither (RC-120-40).
+    if super::formats::built_in(settings.format) {
+        options = options
+            .push(toggle(
+                t!("archive_ops.solid"),
+                settings.solid,
+                PackOption::Solid,
+                editing,
+            ))
+            .push(toggle(
+                t!("archive_ops.store_links"),
+                settings.store_links,
+                PackOption::StoreLinks,
+                editing,
+            ));
+    }
+    let options = options.push(toggle(
+        t!("archive_ops.delete_sources"),
+        settings.delete_sources,
+        PackOption::DeleteSources,
+        editing,
+    ));
     let heading = if pack.adding {
         t!("archive_ops.add_to", count = count)
     } else {

@@ -49,6 +49,13 @@ pub fn current_packer_component() -> Vec<u8> {
     testbed::packer::PackerBed::new().build()
 }
 
+/// A content plugin built against the current contract with one field without a value
+/// (RC-120-42) - standing in for the SDK's `content` scaffold.
+#[must_use]
+pub fn current_content_component() -> Vec<u8> {
+    testbed::content::ContentBed::new().build()
+}
+
 /// A component importing `http`, which no viewer is granted.
 #[must_use]
 pub fn component_importing_http() -> Vec<u8> {
@@ -304,6 +311,46 @@ extensions = ["json", "csv"]
 
 [metadata]
 description = "A compare plugin for tests."
+author = "rCommander tests"
+license = "MIT"
+min_app_version = "0.1.0"
+
+[limits]
+timeout_milliseconds = 1000
+"#,
+        api = rc_plugin_api::API_VERSION,
+    );
+    package_plugin(manifest.as_bytes(), component, &[], Some(key)).expect("a valid test package")
+}
+
+/// A package of the content `component` (a `testbed::content::ContentBed` built) as plugin `id`
+/// named `Test content`, the prefix `test` over `.png` and `.jpg`, signed by `key` under
+/// `key_id`, with a 1 s time limit per call (RC-120-42's tests).
+///
+/// # Panics
+///
+/// The packager refuses it, which a test helper may.
+#[must_use]
+pub fn content_package(id: &str, key_id: &str, key: &SigningKey, component: &[u8]) -> Vec<u8> {
+    let public_key = public_key_base64(key);
+    let manifest = format!(
+        r#"manifest_version = 1
+plugin_type = "content"
+api_version = "{api}"
+id = "{id}"
+name = "Test content"
+version = "1.0.0"
+key_id = "{key_id}"
+public_key = "{public_key}"
+
+[match]
+extensions = ["png", "jpg"]
+
+[content]
+prefix = "test"
+
+[metadata]
+description = "A content plugin for tests."
 author = "rCommander tests"
 license = "MIT"
 min_app_version = "0.1.0"

@@ -11,7 +11,8 @@
 //! `net_http` (RC-100-33); an inventory likewise (RC-100-39). A compare plugin (RC-100-41) reads
 //! the two files of its call through `source` and writes nothing, so it has no `sink`. A packer
 //! (RC-120-40) reads the archive through `source`, writes through `sink`, and asks the host for
-//! each entry's sink (`entry-sinks`) and each file to pack (`pack-sources`).
+//! each entry's sink (`entry-sinks`) and each file to pack (`pack-sources`). A content plugin
+//! (RC-120-42) reads the one file of its call through `source`, as a compare plugin does.
 
 use crate::manifest::{NET_HTTP, PluginManifest, PluginType};
 
@@ -52,7 +53,7 @@ pub(crate) fn allowed_imports(manifest: &PluginManifest) -> Vec<String> {
         PluginType::Viewer => {
             allowed.extend(["rcommander:plugin/source", "rcommander:plugin/sink"]);
         }
-        PluginType::Compare => allowed.push("rcommander:plugin/source"),
+        PluginType::Compare | PluginType::Content => allowed.push("rcommander:plugin/source"),
         PluginType::Packer => allowed.extend([
             "rcommander:plugin/source",
             "rcommander:plugin/sink",

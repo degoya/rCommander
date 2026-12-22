@@ -229,10 +229,12 @@ pub(crate) async fn refuse_sensitive_tree(
     panel: Option<PanelId>,
     target: &str,
 ) -> Option<CallToolResult> {
-    refuse_judged(engine, panel, target, |path| {
-        sensitive_path(path).or_else(|| sensitive_path(&path.join(TREE_PROBE)))
-    })
-    .await
+    refuse_judged(engine, panel, target, sensitive_tree).await
+}
+
+/// Why `path`, or what lies in it when it is a folder, is kept from MCP by its name.
+pub(crate) fn sensitive_tree(path: &Path) -> Option<&'static str> {
+    sensitive_path(path).or_else(|| sensitive_path(&path.join(TREE_PROBE)))
 }
 
 /// A file name no rule but a folder's matches: what [`refuse_sensitive_tree`] asks about a

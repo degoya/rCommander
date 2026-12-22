@@ -10,8 +10,7 @@ macro_rules! arms {
                 cwd,
                 size,
             } => {
-                $self.open_ssh_terminal(panel, connection_id, cwd, size)
-                    .await
+                on_heap(|| $self.open_ssh_terminal(panel, connection_id, cwd, size)).await
             }
         } }
     };

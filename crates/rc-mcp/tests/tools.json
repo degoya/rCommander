@@ -386,18 +386,6 @@
             }
           ]
         },
-        "FormatArg": {
-          "enum": [
-            "zip",
-            "7z",
-            "tar",
-            "tar_gz",
-            "tar_xz",
-            "tar_bz2",
-            "tar_zst"
-          ],
-          "type": "string"
-        },
         "PanelArg": {
           "enum": [
             "left",
@@ -425,7 +413,7 @@
           "type": "boolean"
         },
         "format": {
-          "$ref": "#/$defs/FormatArg"
+          "type": "string"
         },
         "keep_paths": {
           "default": true,

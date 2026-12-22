@@ -4,10 +4,10 @@
 # (locales/en.json).
 plugin_type = "viewer"
 # Contract 0.2.0: `settings`, through which `open` reads `encoding`.
-api_version = "0.7.0"
+api_version = "0.8.0"
 id = "01a1b57c-cbd2-77a4-a5f6-fffa5d998657"
 name = "Markup viewer"
-version = "0.2.1"
+version = "0.2.2"
 
 [match]
 # The format is the extension's (src/lang.rs, `Lang::from_name`): reStructuredText (`.rst`),

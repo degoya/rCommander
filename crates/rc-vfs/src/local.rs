@@ -6,6 +6,7 @@
 //! as one blocking task each: a directory of 100 000 entries is one task, not one per entry.
 
 mod batches;
+pub(crate) mod cloud;
 mod describe;
 mod link_target;
 mod links;

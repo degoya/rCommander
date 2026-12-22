@@ -396,6 +396,8 @@ pub enum PanelChange {
     Tabs,
     /// Its folder's git marks or branch arrived or went (RC-100-97).
     Git,
+    /// A plugin column's values arrived, or a sort by one got further (RC-120-42).
+    Content,
 }
 
 /// What about a terminal session changed.

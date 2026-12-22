@@ -29,6 +29,7 @@
 //! ask (an `on_error` preset, every MCP job) fails them at once. The password lives in this job
 //! only and is dropped (zeroized) with it.
 
+mod names;
 mod room;
 mod target_path;
 
@@ -86,6 +87,8 @@ struct Plan {
     /// The person skipped the password: encrypted entries fail without asking again.
     declined: bool,
     entries: Vec<Planned>,
+    /// The entries read in one walk ([`names::in_one_walk`]).
+    walk: Vec<u64>,
 }
 
 /// One entry of a plan.
@@ -96,6 +99,7 @@ struct Planned {
     refused: Option<OpsError>,
     /// Where it lies in the archive; `None` for a folder the archive does not state.
     position: Option<u64>,
+    encrypted: bool,
 }
 
 /// Whether `error` asks for a (better) password.
@@ -104,26 +108,6 @@ fn needs_password(error: &OpsError) -> bool {
         error,
         OpsError::Vfs(VfsError::PasswordRequired { .. } | VfsError::PasswordWrong { .. })
     )
-}
-
-/// The folder an archive unpacks into with `own_folder`: its name without the archive endings
-/// (`site.tar.gz` gives `site`).
-pub(crate) fn folder_name(file: &str) -> String {
-    const ENDINGS: &[&str] = &[
-        ".gz", ".xz", ".bz2", ".zst", ".tgz", ".txz", ".tbz2", ".tzst", ".tar", ".zip", ".7z",
-    ];
-    let mut name = file;
-    while let Some(stem) = ENDINGS.iter().find_map(|ending| {
-        let cut = name.len().checked_sub(ending.len())?;
-        let (stem, tail) = (name.get(..cut)?, name.get(cut..)?);
-        tail.eq_ignore_ascii_case(ending).then_some(stem)
-    }) {
-        if stem.is_empty() {
-            break;
-        }
-        name = stem;
-    }
-    name.to_owned()
 }
 
 /// Makes the folders of `rel` below `root`, refusing any that is not a real folder - a link or a
@@ -217,6 +201,7 @@ impl Runner {
             };
             self.src = Arc::clone(&plan.fs) as Arc<dyn Vfs>;
             let entries = std::mem::take(&mut plan.entries);
+            plan.fs.expect_reads(plan.walk.clone());
             for entry in &entries {
                 self.checkpoint().await?;
                 self.extract_entry(&mut plan, entry, target, &mut verified)
@@ -244,7 +229,8 @@ impl Runner {
             })?;
         let base = match archive.path.file_name() {
             Some(name) if settings.own_folder => {
-                PathBuf::from(folder_name(&name.to_string_lossy()))
+                let name = name.to_string_lossy();
+                PathBuf::from(self.own_folder_name(&name, format).await)
             }
             _ => PathBuf::new(),
         };
@@ -263,6 +249,7 @@ impl Runner {
                         fs,
                         password,
                         declined: false,
+                        walk: names::in_one_walk(&entries),
                         entries,
                     });
                 }
@@ -357,6 +344,7 @@ impl Runner {
                         reason,
                     });
                 }
+                let encrypted = item.info.encrypted;
                 let mut entry = item.entry;
                 // No set-user-id, set-group-id or sticky bit from an archive, no write for
                 // everyone, nothing the umask takes away (RC-080-70).
@@ -365,6 +353,7 @@ impl Runner {
                     item: Item { path, rel, entry },
                     refused,
                     position,
+                    encrypted,
                 });
             }
         }
@@ -395,6 +384,18 @@ impl Runner {
             backend: target.backend.clone(),
             path: dest.clone(),
         };
+        if attempt!(
+            self,
+            &at,
+            self.admit_write_on(&target.backend, &dest)
+                .await
+                .map_err(Step::from)
+        )
+        .is_none()
+        {
+            self.count_done(files, size);
+            return Ok(());
+        }
         let dst = Arc::clone(&self.dst);
         if !item.is_file() {
             let _made = attempt!(
@@ -462,6 +463,7 @@ impl Runner {
                 {
                     plan.fs =
                         self.archive_fs(&plan.outer, &plan.archive, plan.format, Some(&typed));
+                    plan.fs.expect_reads(plan.walk.clone());
                     plan.password = Some(typed);
                     self.src = Arc::clone(&plan.fs) as Arc<dyn Vfs>;
                     continue;

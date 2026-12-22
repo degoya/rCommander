@@ -1,0 +1,26 @@
+# rCommander's bundled image facts plugin (RC-120-42), the first of the content kind. The fields
+# every bundled plugin shares are in plugins/metadata.toml; `scripts/build-plugins.sh` writes them
+# into the manifest it packages. A failure code and a field's title start with the plugin's id
+# (locales/en.json).
+plugin_type = "content"
+# Contract 0.8.0: the content world.
+api_version = "0.8.0"
+id = "01a29e53-cab3-7755-af8a-75f727d1c09e"
+name = "Image facts"
+version = "0.1.0"
+
+# The formats src/header.rs reads. No magic: a picture under another name is not asked for. And
+# no `max_size`: only headers are read, however large the picture.
+[match]
+extensions = ["png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "dib", "webp"]
+
+[content]
+prefix = "image"
+
+# Nothing granted: the plugin reads the file it is handed and nothing else.
+[capabilities]
+
+[metadata]
+description = "Shows the width, height, colour depth and megapixels of PNG, JPEG, GIF, BMP and WebP pictures as columns."
+# The first release with the content kind.
+min_app_version = "0.46.0"

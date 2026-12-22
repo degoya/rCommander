@@ -8,11 +8,20 @@
 //! [`ColumnsMsg::Answered`]. The editor keeps its edits until Save, while the same set stays
 //! marked; Save renames the set when its name changed, then stores its columns and masks. The
 //! engine checks everything again - the limits, the name - and its refusal is the tab's note.
+//!
+//! The field's pick list goes on with the fields of the enabled content plugins (RC-120-42),
+//! named by the plugin, one entry per unit.
 
 mod actions;
+mod fields;
 mod view;
 
-use rc_engine::{Align, Column, ColumnSet, ColumnSetSpec, Field, columns::SPEC_VERSION};
+use std::sync::Arc;
+
+use rc_engine::{
+    Align, Column, ColumnSet, ColumnSetSpec, Field,
+    columns::{ContentCatalogue, SPEC_VERSION},
+};
 
 pub(super) use self::view::view;
 use super::{SettingsMessage, wrap};
@@ -106,6 +115,8 @@ pub struct ColumnsPage {
     note: Option<(String, bool)>,
     /// A command runs; the buttons wait.
     busy: bool,
+    /// The fields the enabled content plugins offer (RC-120-42).
+    fields: Arc<ContentCatalogue>,
 }
 
 impl ColumnsPage {
@@ -178,6 +189,13 @@ impl App {
     pub(in crate::app) fn columns_page_read(&mut self, sets: &[ColumnSet]) {
         if let Some(dialog) = self.settings.as_mut() {
             dialog.columns.sets_read(sets);
+        }
+    }
+
+    /// The plugins' fields the window read, on offer in the Columns tab while the dialog is open.
+    pub(in crate::app) fn columns_page_fields(&mut self, fields: &Arc<ContentCatalogue>) {
+        if let Some(dialog) = self.settings.as_mut() {
+            dialog.columns.fields = Arc::clone(fields);
         }
     }
 }

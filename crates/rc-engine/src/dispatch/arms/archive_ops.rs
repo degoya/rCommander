@@ -11,13 +11,16 @@ macro_rules! arms {
                 settings,
                 options,
             } => {
-                $self.archive_add(panel, &sources, target.as_deref(), settings, options).await
+                on_heap(|| {
+                    $self.archive_add(panel, &sources, target.as_deref(), settings, options)
+                })
+                .await
             }
             Command::ArchiveDelete {
                 panel,
                 entries,
                 options,
-            } => $self.archive_delete(panel, &entries, options).await,
+            } => on_heap(|| $self.archive_delete(panel, &entries, options)).await,
             Command::ArchiveExtract {
                 panel,
                 archives,
@@ -25,7 +28,10 @@ macro_rules! arms {
                 settings,
                 options,
             } => {
-                $self.archive_extract(panel, &archives, target.as_deref(), settings, options).await
+                on_heap(|| {
+                    $self.archive_extract(panel, &archives, target.as_deref(), settings, options)
+                })
+                .await
             }
             Command::ArchivePack {
                 panel,
@@ -34,7 +40,10 @@ macro_rules! arms {
                 settings,
                 options,
             } => {
-                $self.archive_pack(panel, &sources, target.as_deref(), settings, options).await
+                on_heap(|| {
+                    $self.archive_pack(panel, &sources, target.as_deref(), settings, options)
+                })
+                .await
             }
             Command::ArchivePassword { job, password } => {
                 $self.archive_password(job, password.as_ref())

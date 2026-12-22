@@ -71,6 +71,10 @@ impl App {
         if key == rc_engine::workspaces::ON_START_KEY {
             return vec![Effect::Task(self.workspaces_task())];
         }
+        // The columns content plugins fill go and come with the plugins (RC-120-42).
+        if key == rc_engine::settings::PLUGINS_ENABLED_KEY {
+            return vec![Effect::Task(self.content_task())];
+        }
         // The thumbnails' size, caches and sources (RC-100-89).
         if crate::app::thumbnails::concerns(key) {
             return vec![Effect::Task(self.thumbnail_settings_task())];

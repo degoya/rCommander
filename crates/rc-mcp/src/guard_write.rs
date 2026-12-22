@@ -27,8 +27,8 @@
 //! local folder's tree and a folder's in an archive ([`WriteGuard::refuse_copy`], RC-120-89) and
 //! an archive's entries ([`WriteGuard::refuse_unpack`]); a folder on a server is judged by its
 //! own name. A folder already below the target is judged where it really is as well: a link
-//! there leads the copy elsewhere (RC-120-89). Between this look and the job's writing a link
-//! can still be put there (R-INJECT in `docs/security/mcp.md`). Links to folders in what is
+//! there leads the copy elsewhere (RC-120-89). What a queued job copies, unpacks
+//! or combines is judged once more, entry by entry, right before it is written ([`job_judge`]). Links to folders in what is
 //! copied, moved or renamed are judged by what the job does with them, and a new link to a
 //! folder by its name (RC-120-97, `links.rs`).
 //!
@@ -61,7 +61,8 @@ pub use places::protected_target;
 use places::{default_data_dirs, judge_all, judge_holding, with_real};
 #[cfg(test)]
 use places::{judge, program_dirs_of};
-use trees::{Archive, RealFolders, archive_tree, local_tree, real_path, source_tree};
+pub(crate) use renamed::job_renames;
+use trees::{Archive, RealFolders, archive_tree, local_tree, real_now, real_path, source_tree};
 
 /// Whether `at` is on the local backend.
 fn is_local(at: &VfsPath) -> bool {
@@ -380,6 +381,18 @@ impl WriteGuard {
     }
 }
 
+/// The guard as a job asks it before each entry it writes (`rc_ops`' write guard, RC-120-40): the
+/// place as written and, on the local backend, as it really is by then.
+pub(crate) fn job_judge(db: &Db, program_dirs: &[PathBuf]) -> rc_engine::WriteJudge {
+    let guard = WriteGuard::new(db, program_dirs);
+    std::sync::Arc::new(move |path, local| {
+        guard.judge(path).or_else(|| {
+            let real = local.then(|| real_now(path)).flatten()?;
+            guard.judge(&real)
+        })
+    })
+}
+
 /// Where and how `archives_extract` unpacks.
 #[derive(Clone, Copy)]
 pub(crate) struct Unpack<'a> {
@@ -433,3 +446,7 @@ mod links_tests;
 #[cfg(test)]
 #[path = "guard_write_places_tests.rs"]
 mod places_tests;
+
+#[cfg(test)]
+#[path = "guard_write_job_tests.rs"]
+mod job_tests;

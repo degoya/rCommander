@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::ColumnSetError;
+use super::{ColumnSetError, PluginField};
 use crate::SortKey;
 
 /// A column set's id in the database.
@@ -70,10 +70,13 @@ pub enum Field {
     Comment,
     /// The git status as a word, where `panels.git_status` lets git run (RC-100-97).
     Git,
+    /// A field a content plugin reads from the file (RC-120-42):
+    /// `{"plugin": {"plugin": "<id>", "field": "width", "unit": "px"}}`.
+    Plugin(PluginField),
 }
 
 impl Field {
-    /// Every field, in the order the editor offers them.
+    /// Every field of rCommander's own, in the order the editor offers them; the plugins' follow.
     pub const ALL: [Self; 13] = [
         Self::Name,
         Self::Ext,
@@ -107,6 +110,7 @@ impl Field {
             Self::Group => "group",
             Self::Comment => "comment",
             Self::Git => "git",
+            Self::Plugin(_) => "plugin",
         }
     }
 
@@ -122,6 +126,7 @@ impl Field {
             Self::Created => Some(SortKey::Created),
             Self::Accessed => Some(SortKey::Accessed),
             Self::Comment => Some(SortKey::Comment),
+            Self::Plugin(field) => Some(SortKey::Plugin(field)),
             Self::Packed
             | Self::Attributes
             | Self::Rights
@@ -141,7 +146,7 @@ impl Field {
             Self::Modified | Self::Created | Self::Accessed => 128,
             Self::Attributes => 64,
             Self::Rights | Self::Git => 84,
-            Self::Owner | Self::Group => 120,
+            Self::Owner | Self::Group | Self::Plugin(_) => 120,
         }
     }
 

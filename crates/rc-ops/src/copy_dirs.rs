@@ -122,6 +122,7 @@ impl Runner {
         to: &Path,
         mark: Mark,
     ) -> Result<DirOutcome, Step> {
+        self.admit_write(to).await?;
         match self.dst.stat(to).await {
             Ok(existing) if existing.is_dir_like() => self.merged(item, to, mark).await,
             Ok(_) => Err(OpsError::KindMismatch {
@@ -129,7 +130,8 @@ impl Runner {
             }
             .into()),
             Err(VfsError::NotFound { .. }) => {
-                if self.rename_ok && !mark.below {
+                // A guarded job walks into the folder instead: each entry is judged where it goes.
+                if self.rename_ok && !mark.below && !self.writes_guarded() {
                     match self.src.rename_no_replace(&item.path, to).await {
                         Ok(()) => return Ok(DirOutcome::Renamed),
                         // A folder that took the name meanwhile is merged into, as one found

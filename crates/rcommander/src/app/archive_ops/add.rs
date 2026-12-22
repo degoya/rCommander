@@ -36,6 +36,8 @@ pub(super) fn format_of(place: &VfsPath) -> Option<PackFormat> {
         ArchiveFormat::Zip => Some(PackFormat::Zip),
         ArchiveFormat::SevenZ => Some(PackFormat::SevenZ),
         ArchiveFormat::Tar { compression: None } => Some(PackFormat::Tar),
+        // Whether its plugin adds is the engine's to say (`packer_feature_missing`).
+        ArchiveFormat::Plugin { format } => Some(PackFormat::Plugin { format: *format }),
         _ => None,
     }
 }
@@ -90,6 +92,7 @@ impl App {
             step: PackStep::Editing,
             base: target.clone(),
             adding: true,
+            plugins: Vec::new(),
         }));
         Vec::new()
     }

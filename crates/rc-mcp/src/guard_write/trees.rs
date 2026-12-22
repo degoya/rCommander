@@ -33,6 +33,22 @@ pub(super) async fn real_path(at: &VfsPath) -> Option<PathBuf> {
     }
 }
 
+/// [`real_path`] of a local path, for a caller on the blocking pool.
+pub(super) fn real_now(path: &Path) -> Option<PathBuf> {
+    if crate::guard::on_another_machine(path) {
+        return None;
+    }
+    let mut existing = path;
+    let mut rest = Vec::new();
+    loop {
+        if let Ok(real) = std::fs::canonicalize(existing) {
+            return Some(rest.iter().rev().fold(real, |path, name| path.join(name)));
+        }
+        rest.push(existing.file_name()?);
+        existing = existing.parent()?;
+    }
+}
+
 /// Where the folders below a target really are (RC-120-89): a folder that is there may be a
 /// link or a junction, and a copy merges into what it leads to. Each folder is looked up once,
 /// and nothing is looked up below one that is not there yet - a copy into a new folder costs no

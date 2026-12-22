@@ -4,7 +4,7 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::SshExec(request) => $self.ssh_exec(&request).await,
+            Command::SshExec(request) => on_heap(|| $self.ssh_exec(&request)).await,
         } }
     };
 }

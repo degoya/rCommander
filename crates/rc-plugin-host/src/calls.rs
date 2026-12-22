@@ -1,9 +1,9 @@
 //! What the calls of every plugin world share (RC-120-32): who the plugin is, the sandbox it runs
-//! in, where its calls are filed and its health. A viewer, a secret source, an inventory and a
-//! compare plugin each keep one [`Calls`] and run every call through [`Calls::recorded`], so a
-//! suspended plugin is refused, a call waits for one of its places, its record is filed and a
-//! malfunction counts towards suspension in one place. Building a store and entering the
-//! component stays each world's: what goes into the store differs.
+//! in, where its calls are filed and its health. The plugin of every kind keeps one [`Calls`] and
+//! runs its calls through [`Calls::recorded`], so a suspended plugin is refused, a call waits for
+//! one of its places, its record is filed and a malfunction counts towards suspension in one
+//! place. Building a store and entering the component stays each world's: what goes into the
+//! store differs.
 
 use std::{future::Future, sync::Arc, time::Duration};
 

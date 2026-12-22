@@ -1,0 +1,30 @@
+# rCommander's bundled cpio packer (RC-120-40). The fields every bundled plugin shares are in
+# plugins/metadata.toml; `scripts/build-plugins.sh` writes them into the manifest it packages.
+# A failure code starts with the plugin's id (locales/en.json).
+plugin_type = "packer"
+api_version = "0.8.0"
+id = "01a29e6f-2a34-7e25-b881-981bb624fb57"
+name = "cpio archives"
+version = "0.1.0"
+
+[match]
+extensions = ["cpio"]
+# "070701", the newc format, and "070702", the same with a checksum per file.
+magic = [{ offset = 0, hex = "303730373031" }, { offset = 0, hex = "303730373032" }]
+
+[packer]
+format = "cpio"
+features = ["pack", "modify", "delete"]
+
+# Nothing granted: the plugin reads and writes what it is handed and nothing else.
+[capabilities]
+
+[metadata]
+description = "Opens cpio archives (newc) like a folder, and writes them: packing, adding and deleting."
+min_app_version = "0.46.0"
+
+[limits]
+# The host credits the bytes read and written. What it does not credit is the walk over the
+# headers, two small reads per entry, which one `open` does for the whole archive, and a deletion
+# from it once more. An estimate, not measured.
+fuel = 20000000000

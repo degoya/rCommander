@@ -344,7 +344,7 @@ impl App {
     ) -> Vec<Effect> {
         if matches!(
             change,
-            PanelChange::Cursor | PanelChange::Selection | PanelChange::Git
+            PanelChange::Cursor | PanelChange::Selection | PanelChange::Git | PanelChange::Content
         ) {
             return Vec::new();
         }

@@ -8,14 +8,14 @@ macro_rules! arms {
                 level,
                 contains,
                 limit,
-            }) => $self.error_log(level, contains, limit).await,
-            Command::ClearErrorLog => $self.clear_error_log().await,
-            Command::GetRetention => $self.retention().await,
+            }) => on_heap(|| $self.error_log(level, contains, limit)).await,
+            Command::ClearErrorLog => on_heap(|| $self.clear_error_log()).await,
+            Command::GetRetention => on_heap(|| $self.retention()).await,
             Command::SetRetention(crate::RetentionRequest {
                 table,
                 max_rows,
                 max_age_days,
-            }) => $self.set_retention(&table, max_rows, max_age_days).await,
+            }) => on_heap(|| $self.set_retention(&table, max_rows, max_age_days)).await,
         } }
     };
 }

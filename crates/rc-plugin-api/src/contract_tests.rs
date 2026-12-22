@@ -7,7 +7,7 @@ use super::{API_VERSION, PACKAGE, WIT};
 fn the_package_line_names_the_api_version() {
     assert!(WIT.contains(&format!("package {PACKAGE}@{API_VERSION};")));
     // The viewer, since 0.3.0 the secret source, since 0.4.0 the inventory, since 0.6.0 the
-    // compare plugin (RC-100-41) and since 0.7.0 the packer (RC-120-40); the others come with
-    // their stages. 0.5.0 adds functions to the secret source, no world (RC-100-38).
-    assert_eq!(WIT.matches("\nworld ").count(), 5);
+    // compare plugin (RC-100-41) and since 0.7.0 the packer (RC-120-40)
+    // and since 0.8.0 the content plugin (RC-120-42); the others come with their stages. 0.5.0 adds functions to the secret source, no world (RC-100-38).
+    assert_eq!(WIT.matches("\nworld ").count(), 6);
 }

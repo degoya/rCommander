@@ -7,7 +7,7 @@ use rc_engine::{
     Align, ColumnSetSpec, ColumnSetsOutcome, Command, Engine, Field, Outcome, columns::MAX_COLUMNS,
 };
 
-use super::{ColumnsMsg, ColumnsPage, Editor, Row, page_message};
+use super::{ColumnsMsg, ColumnsPage, Editor, Row, fields, page_message};
 use crate::{
     app::Effect,
     i18n::{error_text, t},
@@ -125,11 +125,14 @@ pub(super) fn apply(page: &mut ColumnsPage, engine: &Engine, message: ColumnsMsg
         }
         ColumnsMsg::Name(name) => edit(page, |editor| editor.name = name),
         ColumnsMsg::Masks(masks) => edit(page, |editor| editor.masks = masks),
-        ColumnsMsg::Field(at, field) => edit_row(page, at, |row| {
-            row.field = field;
-            row.width = field.default_width().to_string();
-            row.align = field.default_align();
-        }),
+        ColumnsMsg::Field(at, field) => {
+            let align = fields::default_align(field, &page.fields);
+            edit_row(page, at, |row| {
+                row.field = field;
+                row.width = field.default_width().to_string();
+                row.align = align;
+            });
+        }
         ColumnsMsg::Title(at, title) => edit_row(page, at, |row| row.title = title),
         ColumnsMsg::Width(at, width) => edit_row(page, at, |row| row.width = width),
         ColumnsMsg::Align(at, align) => edit_row(page, at, |row| row.align = align),

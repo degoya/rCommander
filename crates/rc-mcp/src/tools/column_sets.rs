@@ -1,7 +1,7 @@
 //! The `column_sets` tool group (RC-100-90): thin wrappers over the `column_sets.*` commands. A
 //! column set is the file list's own columns - each a field (name, ext, size, packed, modified,
-//! created, accessed, attributes, rights, owner, group, comment, git) with a title, a width and an
-//! alignment - saved under a name, with folder masks that switch a panel entering a matching
+//! created, accessed, attributes, rights, owner, group, comment, git, or one a content plugin
+//! reads, named by keys the engine checks, RC-120-42) with a title, a width and an alignment - saved under a name, with folder masks that switch a panel entering a matching
 //! folder to it. `panel_set_view` with `custom` shows one.
 
 use rc_engine::{ColumnSetError, ColumnSetSpec, Command};
@@ -73,7 +73,7 @@ fn refused(error: &ColumnSetError) -> ToolResult {
 #[tool_router(router = column_sets_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Read rCommander's column sets (custom columns) in the person's order: each with id, name and spec (version 1; columns, each with field - name, ext, size, packed, modified, created, accessed, attributes, rights, owner, group, comment or git (the git status as a word) -, title (null: the field's name), width in pixels 24 to 640 and align left or right; masks, the folder masks that switch a panel to the set, the first set in order winning). panel_set_view with custom and set shows one."
+        description = "Read rCommander's column sets (custom columns) in the person's order: each with id, name and spec (version 1; columns, each with field - name, ext, size, packed, modified, created, accessed, attributes, rights, owner, group, comment, git (the git status as a word) or a content plugin's field as {\"plugin\": {\"plugin\": id, \"field\": key, \"unit\": key or left out}} (empty while the plugin is off) -, title (null: the field's name), width in pixels 24 to 640 and align left or right; masks, the folder masks that switch a panel to the set, the first set in order winning). panel_set_view with custom and set shows one."
     )]
     pub(crate) async fn column_sets_list(&self) -> ToolResult {
         self.run(Command::ListColumnSets {}).await
@@ -90,7 +90,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Save a new column set after the last one: a name and spec as column_sets_get answers it (version 1; 1 to 16 columns; 0 to 32 folder masks such as D:\\Photos\\* or sftp://*, matched against the path as the path line shows it; at most 16 KiB; at most 64 sets). Answers its id. Errors: column_set_name, column_set_name_taken, column_set_version, column_set_invalid, column_set_too_large, column_set_too_many."
+        description = "Save a new column set after the last one: a name and spec as column_sets_get answers it (version 1; 1 to 16 columns; 0 to 32 folder masks such as D:\\Photos\\* or sftp://*, matched against the path as the path line shows it; a content plugin's field by the plugin's id from plugins_list and its field's and unit's keys of a-z, 0-9 and _; at most 16 KiB; at most 64 sets). Answers its id. Errors: column_set_name, column_set_name_taken, column_set_version, column_set_invalid, column_set_too_large, column_set_too_many."
     )]
     pub(crate) async fn column_sets_create(
         &self,

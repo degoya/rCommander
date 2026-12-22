@@ -22,11 +22,16 @@
 //! gzip, xz, bzip2 or zstd. The zstd encoder is ruzstd's, pure Rust, which knows two levels:
 //! 0 stores, every other level is its fastest (about zstd's level 1). Times and Unix permissions
 //! go into the archive where the format holds them; links are stored as links (tar, zip) or
-//! packed as the file they lead to, as chosen.
+//! packed as the file they lead to, as chosen. The format of an installed packer plugin is
+//! written by the plugin (`plugin.rs`, RC-120-40): its archive is listed again before it takes
+//! the target's name.
 
 mod members;
 // The writers and the feed are shared with the archive update (`update/`, RC-110-05).
 pub(crate) mod follow;
+pub(crate) mod plugin;
+pub(crate) mod plugin_check;
+mod plugin_io;
 pub(crate) mod sevenz;
 pub(crate) mod tar;
 pub(crate) mod write;
@@ -37,7 +42,7 @@ use std::{
     sync::Arc,
 };
 
-use rc_vfs::{EntryKind, LocalFs, Vfs, VfsError, VfsPath, long_path};
+use rc_vfs::{BackendId, EntryKind, LocalFs, PluginFormat, Vfs, VfsError, VfsPath, long_path};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
@@ -69,10 +74,13 @@ pub enum PackFormat {
     TarBz2,
     #[serde(rename = "tar_zst")]
     TarZst,
+    /// The format of an installed packer plugin (RC-120-40).
+    #[serde(rename = "plugin")]
+    Plugin { format: PluginFormat },
 }
 
 impl PackFormat {
-    /// Every format, in the order the dialog offers them.
+    /// Every built-in format, in the order the dialog offers them.
     pub const ALL: [Self; 7] = [
         Self::Zip,
         Self::SevenZ,
@@ -83,9 +91,10 @@ impl PackFormat {
         Self::TarZst,
     ];
 
-    /// The file ending of an archive of this format, without the dot.
+    /// The file ending of an archive of this format, without the dot. A plugin's format answers
+    /// its name; the ending its manifest states is in [`rc_vfs::PluginPackers::formats`].
     #[must_use]
-    pub fn extension(self) -> &'static str {
+    pub fn extension(&self) -> &str {
         match self {
             Self::Zip => "zip",
             Self::SevenZ => "7z",
@@ -94,12 +103,14 @@ impl PackFormat {
             Self::TarXz => "tar.xz",
             Self::TarBz2 => "tar.bz2",
             Self::TarZst => "tar.zst",
+            Self::Plugin { format } => format.as_str(),
         }
     }
 
     /// Whether the format stores links as links.
     fn stores_links(self) -> bool {
-        self != Self::SevenZ
+        // The plugin contract packs files and folders.
+        !matches!(self, Self::SevenZ | Self::Plugin { .. })
     }
 }
 
@@ -196,7 +207,7 @@ impl Runner {
         // An MCP job packs no file its read guard refuses now (RC-080-42).
         let items = self.admitted(items).await?;
         let groups = if settings.each_own_archive {
-            let ending = settings.format.extension();
+            let ending = self.ending(settings.format).await;
             let mut groups: Vec<Group> = Vec::new();
             // A source whose name is refused, with what it holds: not packed, counted as done.
             let mut refused: Option<PathBuf> = None;
@@ -215,7 +226,7 @@ impl Runner {
                     Some(group) if top(&group.items[0]) == top(&item) => group.items.push(item),
                     _ => {
                         let at = self.src_path(&item.path);
-                        let named = || own_archive(&target.path, &item.entry.name, ending);
+                        let named = || own_archive(&target.path, &item.entry.name, &ending);
                         match attempt!(self, &at, named().map_err(Step::from)) {
                             Some(dest) => groups.push(Group {
                                 dest,
@@ -306,6 +317,8 @@ impl Runner {
         group: &Group,
         settings: &PackSettings,
     ) -> Result<Vec<Item>, Step> {
+        // An MCP job writes no archive where MCP never writes (`write_guard.rs`).
+        self.admit_write_on(&BackendId::Local, &group.dest).await?;
         let dest = long_path(&group.dest);
         match tokio::fs::symlink_metadata(&dest).await {
             Ok(meta) if meta.is_dir() => {
@@ -325,6 +338,12 @@ impl Runner {
         let (members, items): (Vec<Member>, Vec<Item>) =
             self.members(group, settings).into_iter().unzip();
         let temp = crate::temp_name::pack_path(&dest, self.job.id);
+        if let PackFormat::Plugin { format } = settings.format {
+            let grown = self
+                .pack_with_plugin(format, &group.dest, &temp, members, settings)
+                .await?;
+            return Ok(self.without_grown(items, &grown));
+        }
         let (bytes, seen) = watch::channel(0_u64);
         let feed = Feed::new(Arc::clone(&self.src), self.job.control.clone(), bytes)
             .map_err(|error| OpsError::from_io(error, &group.dest))?;

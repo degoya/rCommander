@@ -4,10 +4,10 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::ListKeymap => $self.list_keymap().await,
-            Command::SetKeymap { overrides } => $self.set_keymap(&overrides).await,
-            Command::GetSettings { key } => $self.get_settings(key.as_deref()).await,
-            Command::SetSetting { key, value } => $self.set_setting(&key, &value).await,
+            Command::ListKeymap => on_heap(|| $self.list_keymap()).await,
+            Command::SetKeymap { overrides } => on_heap(|| $self.set_keymap(&overrides)).await,
+            Command::GetSettings { key } => on_heap(|| $self.get_settings(key.as_deref())).await,
+            Command::SetSetting { key, value } => on_heap(|| $self.set_setting(&key, &value)).await,
         } }
     };
 }

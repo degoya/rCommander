@@ -18,9 +18,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rc_engine::{
-    Command, Engine, ExtractSettings, JobOptions, PackFormat, PackSettings, PanelId, VfsPath,
-};
+use rc_engine::{Command, Engine, ExtractSettings, JobOptions, PackSettings, PanelId, VfsPath};
 use rmcp::{
     handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
 };
@@ -28,6 +26,7 @@ use serde::Deserialize;
 
 use super::{
     ops::{ConflictArg, ErrorArg},
+    pack_format::FormatArg,
     panels::PanelArg,
 };
 use crate::{
@@ -36,35 +35,6 @@ use crate::{
     guard::{refuse_sensitive, sensitive_path},
     guard_write::{Unpack, other_panel_target},
 };
-
-/// The archive format of `archives_pack`.
-#[derive(Debug, Clone, Copy, Default, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum FormatArg {
-    #[default]
-    Zip,
-    #[serde(rename = "7z")]
-    SevenZ,
-    Tar,
-    TarGz,
-    TarXz,
-    TarBz2,
-    TarZst,
-}
-
-impl From<FormatArg> for PackFormat {
-    fn from(arg: FormatArg) -> Self {
-        match arg {
-            FormatArg::Zip => Self::Zip,
-            FormatArg::SevenZ => Self::SevenZ,
-            FormatArg::Tar => Self::Tar,
-            FormatArg::TarGz => Self::TarGz,
-            FormatArg::TarXz => Self::TarXz,
-            FormatArg::TarBz2 => Self::TarBz2,
-            FormatArg::TarZst => Self::TarZst,
-        }
-    }
-}
 
 fn yes() -> bool {
     true
@@ -117,8 +87,10 @@ pub(crate) struct PackParams {
     /// The panel the sources are in; the active one when omitted.
     #[serde(default)]
     pub panel: Option<PanelArg>,
-    /// zip (default), 7z, tar, tar_gz, tar_xz, tar_bz2 or tar_zst.
+    /// zip (default), 7z, tar, tar_gz, tar_xz, tar_bz2, tar_zst, or the format of an installed
+    /// packer plugin that packs (plugins_list: packer).
     #[serde(default)]
+    #[schemars(with = "String")]
     pub format: FormatArg,
     /// 0 stores, 9 packs hardest; 6 when omitted.
     #[serde(default)]
@@ -334,7 +306,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Pack files and folders into a new archive, as a background job of the operations queue; answers at once with the queued job, follow it with ops_list. format zip (default, deflate), 7z (LZMA2, solid by default), tar, tar_gz, tar_xz, tar_bz2 or tar_zst; level 0 (store) to 9. A packer plugin's format: unsupported. The archive is written under a temporary name and appears only when complete; it is named after the source in the other panel's directory unless target is given. each_own_archive makes one archive per source. An existing archive fails with already_exists unless overwrite is set; overwrite and delete_sources (remove the packed files once the archive is complete) need a confirmation code. The archive must be on a local drive. Sources that are or hold keys, credentials or rCommander's own data anywhere below them are refused with sensitive_path; an archive in rCommander's data folder, an SSH folder or an autostart folder, or under one of rCommander's own file names, with protected_target."
+        description = "Pack files and folders into a new archive, as a background job of the operations queue; answers at once with the queued job, follow it with ops_list. format zip (default, deflate), 7z (LZMA2, solid by default), tar, tar_gz, tar_xz, tar_bz2 or tar_zst; level 0 (store) to 9. Or the format of an installed packer plugin (plugins_list: packer.format, with the feature pack): the plugin writes it, the new archive is listed again before it appears (else verify_failed); without the feature packer_feature_missing. The archive is written under a temporary name and appears only when complete; it is named after the source in the other panel's directory unless target is given. each_own_archive makes one archive per source. An existing archive fails with already_exists unless overwrite is set; overwrite and delete_sources (remove the packed files once the archive is complete) need a confirmation code. The archive must be on a local drive. Sources that are or hold keys, credentials or rCommander's own data anywhere below them are refused with sensitive_path; an archive in rCommander's data folder, an SSH folder or an autostart folder, or under one of rCommander's own file names, with protected_target."
     )]
     pub(crate) async fn archives_pack(
         &self,

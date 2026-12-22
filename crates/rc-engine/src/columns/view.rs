@@ -73,7 +73,10 @@ impl Engine {
     /// lock) when the mode shows a comment column and they are not there yet - or always with
     /// `reread` (F2, a comment set) - and dropped when it shows none. An unreadable
     /// `descript.ion` shows no comments. A panel that moved on meanwhile is left alone.
+    ///
+    /// A sort by a plugin's field follows the listing too (RC-120-42).
     pub(crate) async fn columns_follow(&self, id: PanelId, reread: bool) {
+        self.content_follow(id);
         let (mode, path, loaded) = {
             let state = self.state();
             let panel = state.panel(id);

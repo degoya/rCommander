@@ -5,12 +5,12 @@ macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
             Command::AnswerCertificate { question, answer } => {
-                $self.answer_certificate(question, answer).await
+                on_heap(|| $self.answer_certificate(question, answer)).await
             }
             Command::ListCertificates { filter } => {
-                $self.list_certificates(filter.as_deref()).await
+                on_heap(|| $self.list_certificates(filter.as_deref())).await
             }
-            Command::RemoveCertificate { id } => $self.remove_certificate(id).await,
+            Command::RemoveCertificate { id } => on_heap(|| $self.remove_certificate(id)).await,
         } }
     };
 }

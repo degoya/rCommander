@@ -405,6 +405,10 @@ impl Filler {
                 panel: self.panel,
                 change: PanelChange::Listing,
             });
+            if done {
+                // Sorted by a plugin's field once every file is there (RC-120-42).
+                self.engine.content_follow(self.panel);
+            }
             self.last_flush = Instant::now();
             return true;
         }

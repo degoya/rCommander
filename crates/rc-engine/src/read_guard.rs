@@ -14,7 +14,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use rc_vfs::BackendId;
@@ -25,6 +25,10 @@ use crate::{Command, Engine, EngineError, Outcome};
 /// Why the file at a path must not be read through MCP, or `None` when it may; judged by its
 /// name and folders (`rc_mcp::guard::sensitive_path`).
 pub type ReadJudge = fn(&Path) -> Option<&'static str>;
+
+/// Why MCP must not write at a local path (`true`) or at one of another backend, judged by its
+/// name alone; `None` when it may (`rc_mcp`'s write guard).
+pub type WriteJudge = Arc<dyn Fn(&Path, bool) -> Option<&'static str> + Send + Sync>;
 
 /// The reason Total Commander's `wcx_ftp.ini` is refused (`rc_mcp::guard`): its passwords are
 /// obfuscated with a fixed key stream, as good as clear text. The import from Total Commander
@@ -187,7 +191,11 @@ pub(crate) async fn as_mcp<F: std::future::Future>(future: F) -> F::Output {
 
 /// The judge as the operations queue takes it: a job submitted inside an MCP dispatch is
 /// guarded, and reads its files under the judge for their backend.
-struct QueueGuards(ReadJudge);
+struct QueueGuards {
+    read: ReadJudge,
+    write: Arc<OnceLock<WriteJudge>>,
+    rename: Arc<OnceLock<Arc<dyn rc_ops::RenameGuard>>>,
+}
 
 impl rc_ops::ReadGuards for QueueGuards {
     fn applies(&self) -> bool {
@@ -195,7 +203,17 @@ impl rc_ops::ReadGuards for QueueGuards {
     }
 
     fn guard(&self, backend: &BackendId) -> rc_ops::ReadGuard {
-        ReadGuard::new(self.0, backend).for_checksums()
+        ReadGuard::new(self.read, backend).for_checksums()
+    }
+
+    fn write_guard(&self, backend: &BackendId) -> Option<rc_ops::ReadGuard> {
+        let judge = Arc::clone(self.write.get()?);
+        let local = matches!(backend, BackendId::Local);
+        Some(Arc::new(move |path: &Path| judge(path, local)))
+    }
+
+    fn rename_guard(&self) -> Option<Arc<dyn rc_ops::RenameGuard>> {
+        self.rename.get().cloned()
     }
 }
 
@@ -206,9 +224,25 @@ impl Engine {
     pub fn attach_read_judge(&self, judge: ReadJudge) -> bool {
         let attached = self.inner.read_judge.set(judge).is_ok();
         if attached {
-            self.inner.ops.set_read_guards(Arc::new(QueueGuards(judge)));
+            self.inner.ops.set_read_guards(Arc::new(QueueGuards {
+                read: judge,
+                write: Arc::clone(&self.inner.write_judge),
+                rename: Arc::clone(&self.inner.rename_guard),
+            }));
         }
         attached
+    }
+
+    /// Gives the queue the judge of what the jobs of an MCP dispatch write (RC-120-40), asked
+    /// right before each entry is written. Answers `false` when one was attached already.
+    pub fn attach_write_judge(&self, judge: WriteJudge) -> bool {
+        self.inner.write_judge.set(judge).is_ok()
+    }
+
+    /// Gives the queue the guard the multi-renames of an MCP dispatch ask right before each step.
+    /// Answers `false` when one was attached already.
+    pub fn attach_rename_guard(&self, guard: Arc<dyn rc_ops::RenameGuard>) -> bool {
+        self.inner.rename_guard.set(guard).is_ok()
     }
 
     /// Runs `command` as an MCP command, under `judge` when there is one.

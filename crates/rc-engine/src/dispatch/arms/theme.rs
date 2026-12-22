@@ -4,10 +4,10 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::DeleteTheme { id } => $self.delete_theme(&id).await,
-            Command::ListThemes {} => $self.list_themes().await,
-            Command::SaveTheme { theme } => $self.save_theme(&theme).await,
-            Command::SelectTheme { mode, id } => $self.select_theme(mode, &id).await,
+            Command::DeleteTheme { id } => on_heap(|| $self.delete_theme(&id)).await,
+            Command::ListThemes {} => on_heap(|| $self.list_themes()).await,
+            Command::SaveTheme { theme } => on_heap(|| $self.save_theme(&theme)).await,
+            Command::SelectTheme { mode, id } => on_heap(|| $self.select_theme(mode, &id)).await,
         } }
     };
 }

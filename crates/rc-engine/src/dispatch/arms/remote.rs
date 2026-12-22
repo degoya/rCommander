@@ -4,8 +4,8 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::QuickConnect(request) => $self.quick_connect(request).await,
-            Command::Stat { panel, path } => $self.stat_entry(panel, &path).await,
+            Command::QuickConnect(request) => on_heap(|| $self.quick_connect(request)).await,
+            Command::Stat { panel, path } => on_heap(|| $self.stat_entry(panel, &path)).await,
         } }
     };
 }

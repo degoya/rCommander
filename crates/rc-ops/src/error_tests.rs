@@ -50,6 +50,10 @@ fn one_of_each_own() -> Vec<OpsError> {
             path: path(),
             reason: "a key",
         },
+        OpsError::Protected {
+            path: path(),
+            reason: "an SSH folder",
+        },
         OpsError::LinksUnsupported { path: path() },
         OpsError::LinkLoop { path: path() },
         OpsError::ArchiveNotModifiable { path: path() },
@@ -68,6 +72,10 @@ fn one_of_each_own() -> Vec<OpsError> {
         OpsError::ZoneNotKept { path: path() },
         OpsError::AttributesNotKept { path: path() },
         OpsError::SourceShort { path: path() },
+        OpsError::PackerFeatureMissing {
+            path: path(),
+            feature: "pack",
+        },
     ];
     for sample in &samples {
         match sample {
@@ -99,6 +107,7 @@ fn one_of_each_own() -> Vec<OpsError> {
             | OpsError::JobAtOnce { .. }
             | OpsError::RenameUndoFailed { .. }
             | OpsError::Sensitive { .. }
+            | OpsError::Protected { .. }
             | OpsError::LinksUnsupported { .. }
             | OpsError::LinkLoop { .. }
             | OpsError::ArchiveNotModifiable { .. }
@@ -112,7 +121,8 @@ fn one_of_each_own() -> Vec<OpsError> {
             | OpsError::DeviceBusy
             | OpsError::ZoneNotKept { .. }
             | OpsError::AttributesNotKept { .. }
-            | OpsError::SourceShort { .. } => {}
+            | OpsError::SourceShort { .. }
+            | OpsError::PackerFeatureMissing { .. } => {}
         }
     }
     samples

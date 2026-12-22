@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.4
+
+Rebuilt against plugin contract 0.8.0; no other change.
+
 ## 0.1.3
 
 Rebuilt against plugin contract 0.7.0; no other change.

@@ -1,4 +1,4 @@
-//! Generated bindings for `rcommander:plugin@0.7.0`: the records and the host traits.
+//! Generated bindings for `rcommander:plugin@0.8.0`: the records and the host traits.
 //!
 //! As rDownloader's `crates/rd-plugin-host/src/component.rs` and `extension/bindings.rs` at commit
 //! 26c8592a6 generate them: async imports and exports. One `bindgen!` per world; the secrets world
@@ -8,7 +8,8 @@
 //! `link.rs`, `viewer/guest.rs`, `secrets/guest.rs` and `inventory/guest.rs` do both under the
 //! manifest's version instead (RC-100-14). The inventory world (RC-100-39) maps `http` onto the
 //! secrets world's as well; the compare world (RC-100-41) `source` onto the viewer's; the packer
-//! world (RC-120-40) `source` and `sink` likewise, with `entry-sinks` and `pack-sources` its own.
+//! world (RC-120-40) `source` and `sink` likewise, with `entry-sinks` and `pack-sources` its own;
+//! the content world (RC-120-42) as the compare world.
 
 wasmtime::component::bindgen!({
     path: "../rc-plugin-api/wit",
@@ -77,6 +78,22 @@ pub(crate) mod packer_world {
             "rcommander:plugin/host": crate::bindings::rcommander::plugin::host,
             "rcommander:plugin/source": crate::bindings::rcommander::plugin::source,
             "rcommander:plugin/sink": crate::bindings::rcommander::plugin::sink,
+            "rcommander:plugin/settings": crate::bindings::rcommander::plugin::settings,
+        },
+    });
+}
+
+/// The content world's own interface: the `content` export (RC-120-42).
+pub(crate) mod content_world {
+    wasmtime::component::bindgen!({
+        path: "../rc-plugin-api/wit",
+        world: "content-plugin",
+        imports: { default: async },
+        exports: { default: async },
+        with: {
+            "rcommander:plugin/types": crate::bindings::rcommander::plugin::types,
+            "rcommander:plugin/host": crate::bindings::rcommander::plugin::host,
+            "rcommander:plugin/source": crate::bindings::rcommander::plugin::source,
             "rcommander:plugin/settings": crate::bindings::rcommander::plugin::settings,
         },
     });

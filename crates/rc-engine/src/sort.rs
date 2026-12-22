@@ -46,11 +46,15 @@ pub enum SortKey {
     /// The comment of `descript.ion` (a column set's `comment`); sorted as the name until the
     /// panel has read the comments ([`sort_by_comments`]).
     Comment,
+    /// A content plugin's field (RC-120-42); sorted as the name until every file's value is
+    /// there (`columns/content/order.rs`).
+    Plugin(crate::columns::PluginField),
 }
 
 impl SortKey {
     /// Whether the key starts out descending: the largest and the newest first, as in Total
-    /// Commander; names, extensions and comments start from A.
+    /// Commander; names, extensions and comments start from A. A plugin's field says itself how
+    /// it starts (`Engine::sort` asks), and starts from A here.
     #[must_use]
     pub fn descending_first(self) -> bool {
         matches!(
@@ -451,12 +455,13 @@ fn compare(a: &Entry, b: &Entry, key: SortKey, names: Names) -> Ordering {
         SortKey::Created => a.created.cmp(&b.created),
         SortKey::Accessed => a.accessed.cmp(&b.accessed),
         // The comments are the panel's, not the entry's: by name until they are read.
-        SortKey::Comment => Ordering::Equal,
+        // So are a plugin's values.
+        SortKey::Comment | SortKey::Plugin(_) => Ordering::Equal,
     };
     by_key.then_with(|| by_names(a, b, names))
 }
 
-fn by_names(a: &Entry, b: &Entry, names: Names) -> Ordering {
+pub(crate) fn by_names(a: &Entry, b: &Entry, names: Names) -> Ordering {
     compare_names(&a.name, &b.name, names).then_with(|| a.name.cmp(&b.name))
 }
 

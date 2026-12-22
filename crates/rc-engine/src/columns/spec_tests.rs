@@ -122,3 +122,39 @@ fn a_name_is_trimmed_and_bounded() {
     }
     assert!(clean_name(&"x".repeat(MAX_NAME_CHARS)).is_ok());
 }
+
+#[test]
+fn a_plugin_field_is_a_column_and_a_hostile_one_is_refused() {
+    const ID: &str = "0193d3a0-1111-7abc-8def-0123456789ab";
+    let spec = |field: serde_json::Value| {
+        json!({ "version": 1, "columns": [
+            { "field": "name", "width": 240, "align": "left" },
+            { "field": { "plugin": field }, "width": 90, "align": "right" },
+        ] })
+    };
+    let good = spec(json!({ "plugin": ID, "field": "width", "unit": "px" }));
+    let read = ColumnSetSpec::from_value(good.clone()).expect("reads");
+    let field = PluginField::new(ID, "width", Some("px")).expect("valid");
+    assert_eq!(read.columns[1].field, Field::Plugin(field));
+    assert_eq!(serde_json::to_value(&read).expect("written"), good);
+    assert_eq!(
+        Field::Plugin(field).sort_key(),
+        Some(crate::SortKey::Plugin(field))
+    );
+    for hostile in [
+        json!({ "plugin": "../../plugin", "field": "width" }),
+        json!({ "plugin": ID, "field": "Width" }),
+        json!({ "plugin": ID, "field": "a".repeat(33) }),
+        json!({ "plugin": ID, "field": "width", "unit": "" }),
+        json!({ "plugin": ID, "field": 3 }),
+        json!({ "plugin": ID, "field": "width", "index": 0 }),
+        json!({ "field": "width" }),
+        json!("width"),
+    ] {
+        assert_eq!(
+            code(ColumnSetSpec::from_value(spec(hostile.clone()))),
+            "column_set_invalid",
+            "{hostile}"
+        );
+    }
+}

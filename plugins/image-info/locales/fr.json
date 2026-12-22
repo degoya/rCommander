@@ -1,0 +1,11 @@
+{
+  "name": "Dimensions des images",
+  "description": "Affiche la largeur, la hauteur, la profondeur de couleur et les mégapixels des images PNG, JPEG, GIF, BMP et WebP sous forme de colonnes.",
+  "codes": {
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.bad_header": "L’en-tête de l’image est endommagé ou tronqué.",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.depth": "Profondeur de couleur",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.height": "Hauteur",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.megapixels": "Mégapixels",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.width": "Largeur"
+  }
+}

@@ -3,9 +3,12 @@
 
 use std::path::Path;
 
-use tokio::{sync::watch, task::JoinError};
+use tokio::{
+    sync::watch,
+    task::{JoinError, JoinHandle},
+};
 
-use super::write::Feed;
+use super::write::{Current, Feed};
 use crate::{recover::LogPanic as _, runner::Runner};
 
 impl Runner {
@@ -16,7 +19,7 @@ impl Runner {
         &mut self,
         task: &'static str,
         feed: Feed,
-        mut seen: watch::Receiver<u64>,
+        seen: watch::Receiver<u64>,
         work: W,
     ) -> Result<T, JoinError>
     where
@@ -24,8 +27,20 @@ impl Runner {
         W: FnOnce(&Feed) -> T + Send + 'static,
     {
         let current = feed.current();
+        let running = tokio::task::spawn_blocking(move || work(&feed));
+        self.follow(task, running, &current, seen).await
+    }
+
+    /// Follows the task `running` until it ends: the bytes reported through `seen` are the job's
+    /// progress, `current` the current file. A panic is logged under `task`.
+    pub(crate) async fn follow<T>(
+        &mut self,
+        task: &'static str,
+        mut running: JoinHandle<T>,
+        current: &Current,
+        mut seen: watch::Receiver<u64>,
+    ) -> Result<T, JoinError> {
         let start = self.progress.bytes_done;
-        let mut running = tokio::task::spawn_blocking(move || work(&feed));
         let joined = loop {
             tokio::select! {
                 joined = &mut running => break joined,

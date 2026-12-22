@@ -4,9 +4,12 @@
 # only a green, dispatched run of ci.yml on exactly the tag's commit that still holds every
 # package, and names no run otherwise; its package names are package.yml's;
 # scripts/release-adopt.sh exchanges the plugins of a zip, a tarball and a bundle and nothing
-# else, and refuses a package of another version, commit or profile, or with other plugins.
+# else but the bundle's signature, and refuses a package of another version, commit or profile,
+# with other plugins, or a bundle its signature does not match (RC-120-99); adopting needs no Mac,
+# and a candidate's run checks the bundles on two.
 #
-# Local only: `gh`, and off a Mac `ditto` and `codesign`, are stand-ins. It runs in a few seconds.
+# Local only: `gh` is a stand-in, the bundle a small one signed by lib/ad_hoc_bundle.py. It runs in
+# a few seconds.
 #
 #   scripts/tests/release-candidate.sh
 # shellcheck disable=SC2016,SC2034  # the conditions are single-quoted on purpose: expect_true
@@ -91,18 +94,23 @@ find_run o/r main
 expect_status "and a commit that is none" 2
 
 # --- the packages --------------------------------------------------------------------------------------
-# package <file> <version> <commit> <profile> <plugin version>: laid out as the package scripts do.
+# package <file> <version> <commit> <profile> <plugin version> [<plugin a> <plugin b>]: laid out as
+# the package scripts do, a bundle with its signature.
 package() {
-    python3 -I - "$@" << 'PY'
+    python3 -I -B - "$ROOT/scripts/tests/lib" "$@" << 'PY'
 import io, os, sys, tarfile, zipfile
 from pathlib import Path
-path, version, commit, profile, plugin = Path(sys.argv[1]), *sys.argv[2:6]
+sys.path.insert(0, sys.argv[1])
+import ad_hoc_bundle
+path, version, commit, profile, plugin = Path(sys.argv[2]), *sys.argv[3:7]
+a, b = sys.argv[7:9] or ("unsigned a", "unsigned b")
 name = path.name.removesuffix(".zip").removesuffix(".tar.gz")
 root, program = (("rCommander.app/Contents/Resources", "rCommander.app/Contents/MacOS/rcommander")
                  if "-macos-" in name else (name, f"{name}/rcommander"))
-files = {program: b"\x7fELF" * 9, f"{root}/README.md": b"read",
+files = {f"{root}/README.md": b"read",
          f"{root}/VERSION.txt": f"rCommander {version}\ncommit {commit}\nbuilt now\ntarget t, profile {profile}\n".encode(),
-         f"{root}/plugins/a-{plugin}.rcplug": b"unsigned a", f"{root}/plugins/b-{plugin}.rcplug": b"unsigned b"}
+         f"{root}/plugins/a-{plugin}.rcplug": a.encode(), f"{root}/plugins/b-{plugin}.rcplug": b.encode()}
+files = ad_hoc_bundle.sealed(files) if "-macos-" in name else {program: b"\x7fELF" * 9, **files}
 path.parent.mkdir(parents=True, exist_ok=True)
 if path.suffix == ".zip":
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
@@ -133,33 +141,23 @@ else:
         for i in t: print(i.name, oct(i.mode), i.mtime, t.extractfile(i).read() if i.isreg() else "")
 PY
 }
-if [[ "$(uname -s)" != Darwin ]]; then
-    printf '#!/usr/bin/env bash\nexec python3 -I -c %q "$3" "$4"\n' \
-        'import os, sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as z:
-    for i in z.infolist(): os.chmod(z.extract(i, sys.argv[2]), i.external_attr >> 16 & 0o777)' > "$BIN/ditto"
-    printf '#!/usr/bin/env bash\necho "codesign $*" >> "$FAKE/codesign"\n' > "$BIN/codesign"
-    chmod +x "$BIN/ditto" "$BIN/codesign"
-fi
 SIGNED="$SCRATCH/signed"
 mkdir -p "$SIGNED"
 printf 'signed a, longer' > "$SIGNED/a-1.0.0.rcplug"
 printf 'signed b' > "$SIGNED/b-1.0.0.rcplug"
 adopt() { run_status "$ROOT/scripts/release-adopt.sh" "$1" "$SIGNED" "$2" 9.9.9 "$SHA"; }
 
-names=(windows/rcommander-9.9.9-windows-x64.zip linux/rcommander-9.9.9-linux-x64.tar.gz)
-# A real codesign refuses the made-up bundle; the candidate's own rehearsal signs a real one.
-[[ "$(uname -s)" == Darwin ]] || names+=(macos/rcommander-9.9.9-macos-aarch64.zip)
+bundle=macos/rcommander-9.9.9-macos-aarch64.zip
+names=(windows/rcommander-9.9.9-windows-x64.zip linux/rcommander-9.9.9-linux-x64.tar.gz "$bundle")
 for name in "${names[@]}"; do package "$SCRATCH/in/$name" 9.9.9 "${SHA:0:8}" release 1.0.0; done
 adopt "$SCRATCH/in" "$SCRATCH/out"
 expect_status "the packages of this commit are taken" 0
 for name in "${names[@]}"; do
-    expect "$name: the plugins exchanged, everything else as it was" \
-        "$(listing "$SCRATCH/in/$name" | sed "s/b'unsigned a'/b'signed a, longer'/; s/b'unsigned b'/b'signed b'/")" \
-        "$(listing "$SCRATCH/out/${name##*/}")"
+    # What the package would be, had it been built and signed with the signed plugins.
+    package "$SCRATCH/wanted/$name" 9.9.9 "${SHA:0:8}" release 1.0.0 'signed a, longer' 'signed b'
+    expect "$name: the plugins exchanged, a bundle's signature with them, everything else as it was" \
+        "$(listing "$SCRATCH/wanted/$name")" "$(listing "$SCRATCH/out/${name##*/}")"
 done
-[[ "$(uname -s)" == Darwin ]] || expect "the bundle is checked, signed ad hoc and checked again" \
-    "--verify --force --verify" "$(awk '{ print $2 }' "$FAKE/codesign" | paste -sd ' ')"
 
 # refused <name> <needle> <version> <commit> <profile> <plugin version>
 refused() {
@@ -173,6 +171,49 @@ refused commit "was built from fedcba98" 9.9.9 fedcba98 release 1.0.0
 refused dirty "was built from ${SHA:0:8}-dirty" 9.9.9 "${SHA:0:8}-dirty" release 1.0.0
 refused profile "no build of the release profile" 9.9.9 "${SHA:0:8}" release-test 1.0.0
 refused plugins "holds the plugins" 9.9.9 "${SHA:0:8}" release 0.9.0
+
+# broken <name> <needle> <python>: the bundle with the Python statement run on `files`, its entries.
+broken() {
+    local file="$SCRATCH/broken-$1/${bundle##*/}"
+    mkdir -p "${file%/*}"
+    python3 -I - "$SCRATCH/in/$bundle" "$file" "$3" << 'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z: files = {i.filename: z.read(i) for i in z.infolist()}
+contents = "rCommander.app/Contents/"
+program = contents + "MacOS/rcommander"
+exec(sys.argv[3])
+with zipfile.ZipFile(sys.argv[2], "w") as z:
+    for entry, data in files.items(): z.writestr(entry, data)
+PY
+    adopt "$SCRATCH/broken-$1" "$SCRATCH/broken-$1-out"
+    expect_status "a bundle with $1: refused" 1
+    expect_output "a bundle with $1: named" "$2"
+    expect "a bundle with $1: nothing written" "" "$(ls "$SCRATCH/broken-$1-out")"
+}
+broken "a changed program" "page 1 of the program does not match" \
+    'd = bytearray(files[program]); d[5000] ^= 1; files[program] = bytes(d)'
+broken "a program cut short" "does not end with one code signature" 'files[program] = files[program][:-1]'
+broken "a signature that is not ad hoc" "not a plain ad hoc one" \
+    'd = files[program]; at = d.index(bytes.fromhex("fade0c02")) + 15; files[program] = d[:at] + b"\0" + d[at + 1:]'
+broken "a changed Info.plist" "special slot 1 does not match" 'files[contents + "Info.plist"] += b"\n"'
+broken "a changed seal" "special slot 3 does not match" 'files[contents + "_CodeSignature/CodeResources"] += b"\n"'
+broken "a changed file" "do not match its seal" 'files[contents + "Resources/README.md"] = b"other"'
+broken "a file more" "do not match its seal" 'files[contents + "Resources/more"] = b""'
+broken "a file beside Contents" "something beside Contents" 'files["rCommander.app/Info.plist"] = b""'
+package "$SCRATCH/broken-plugins/${bundle##*/}" 9.9.9 "${SHA:0:8}" release 0.9.0
+adopt "$SCRATCH/broken-plugins" "$SCRATCH/broken-plugins-out"
+expect_status "a bundle with other plugins: refused" 1
+expect_output "a bundle with other plugins: named" "holds the plugins"
+
+# --- the workflows -------------------------------------------------------------------------------------
+expect "adopting takes no Mac" "ubuntu-24.04" \
+    "$(sed -n 's/^ *runs-on: //p' "$ROOT/.github/workflows/adopt.yml" | sort -u)"
+job="$(sed -n '/^  adopted-bundle:$/,/^  [a-z-]*:$/p' "$ROOT/.github/workflows/ci.yml")"
+expect_true "a candidate's run holds both adopted bundles to codesign, each on its own Mac" \
+    '[[ "$job" == *"needs: adopt"* && "$job" == *"inputs.candidate"* && "$job" == *"rehearsal-macos-packages"* \
+    && "$job" == *"arch: aarch64, os: macos-15 "* && "$job" == *"arch: x86_64, os: macos-15-intel "* \
+    && "$job" == *"codesign --verify --deep --strict"* && "$job" == *"--version"* ]]'
+
 mkdir -p "$SCRATCH/none"
 adopt "$SCRATCH/none" "$SCRATCH/none-out"
 expect_status "a run without packages is refused" 1

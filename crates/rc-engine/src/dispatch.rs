@@ -10,7 +10,17 @@ mod mcp;
 
 pub(crate) use cancel::call_token;
 
+use std::pin::Pin;
+
 use crate::{Command, Engine, EngineError, Outcome, read_guard::from_mcp};
+
+/// The future an arm awaits, built on the heap and in a frame of its own. Awaited as it is, every
+/// arm's future gets its own place in the frame of the one `match` in a debug build, all of them
+/// at once: the frame had grown to 1.25 MiB of the 2 MiB a runtime's thread has.
+#[inline(never)]
+fn on_heap<F: Future>(make: impl FnOnce() -> F) -> Pin<Box<F>> {
+    Box::pin(make())
+}
 
 /// Writes the body of [`Engine::dispatch`]: hands the arms gathered so far to the next group's
 /// `arms!`, and after the last group writes the `match` over all of them. It is

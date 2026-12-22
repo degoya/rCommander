@@ -8,7 +8,7 @@ macro_rules! arms {
                 panel,
                 line,
                 keep_open,
-            } => $self.run_command_line(panel, &line, keep_open).await,
+            } => on_heap(|| $self.run_command_line(panel, &line, keep_open)).await,
             Command::Filter {
                 panel,
                 pattern,

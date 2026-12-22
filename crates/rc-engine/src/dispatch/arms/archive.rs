@@ -5,10 +5,11 @@ macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
             Command::ArchiveList { panel, path, dir } => {
-                $self.archive_list(panel, path.as_deref(), dir.as_deref())
-                    .await
+                on_heap(|| $self.archive_list(panel, path.as_deref(), dir.as_deref())).await
             }
-            Command::ArchiveTest { panel, paths } => $self.archive_test(panel, &paths).await,
+            Command::ArchiveTest { panel, paths } => {
+                on_heap(|| $self.archive_test(panel, &paths)).await
+            }
         } }
     };
 }

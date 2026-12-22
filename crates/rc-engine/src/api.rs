@@ -54,7 +54,9 @@ pub use crate::plugin_admin::{
 };
 pub use crate::properties::{DirSize, ItemProperties, NameFormat, PathUsage, PropertiesReport};
 pub use crate::question_desk::MAX_QUESTIONS;
-pub use crate::read_guard::{RDM_EXPORT_PASSWORDS, ReadJudge, SSH_PRIVATE_FILE, TC_FTP_PASSWORDS};
+pub use crate::read_guard::{
+    RDM_EXPORT_PASSWORDS, ReadJudge, SSH_PRIVATE_FILE, TC_FTP_PASSWORDS, WriteJudge,
+};
 pub use crate::registry::{
     BackupToRequest, COMMANDS, ChecksumDialog, ChecksumFilesRequest, ChecksumJob, ChecksumRequest,
     CombineRequest, Command, CommandClass, CommandSpec, ConfigExportRequest, ConfigImportRequest,

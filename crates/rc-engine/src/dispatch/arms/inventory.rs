@@ -5,15 +5,15 @@ macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
             Command::RefreshInventory { source, preview } => {
-                Box::pin($self.refresh_inventory(source, preview)).await
+                on_heap(|| $self.refresh_inventory(source, preview)).await
             }
             Command::DeleteInventorySource { source } => {
-                $self.delete_inventory_source(source).await
+                on_heap(|| $self.delete_inventory_source(source)).await
             }
             Command::SaveInventorySource(request) => {
-                Box::pin($self.save_inventory_source(request)).await
+                on_heap(|| $self.save_inventory_source(request)).await
             }
-            Command::ListInventorySources {} => $self.list_inventory_sources().await,
+            Command::ListInventorySources {} => on_heap(|| $self.list_inventory_sources()).await,
         } }
     };
 }

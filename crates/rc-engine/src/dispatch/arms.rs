@@ -8,7 +8,8 @@
 //! group missing from [`crate::command_groups!`], does not compile, and an arm in two groups is
 //! an unreachable pattern.
 //!
-//! An arm is written as it would stand in the `match`, with `$self` for the engine. Its names
+//! An arm is written as it would stand in the `match`, with `$self` for the engine; what it awaits
+//! goes through `on_heap(|| ...)`, which keeps the frame of the `match` small. Its names
 //! (`Command`, `Outcome`, `from_mcp`, ...) resolve in `dispatch.rs`, where the macros expand.
 
 pub(super) mod agent;

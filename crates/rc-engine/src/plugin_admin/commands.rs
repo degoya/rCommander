@@ -149,6 +149,7 @@ impl Engine {
                 let package = verify(&trial, &installed_keys, bytes)
                     .await?
                     .map_err(PluginAdminError::from_verify)?;
+                self.refuse_second_packer(&state, &package).await?;
                 self.db()?
                     .trust_plugin_key(&key_id, &public_key, &shown)
                     .await?;
@@ -156,6 +157,7 @@ impl Engine {
             }
             Err(error) => return Err(PluginAdminError::from_verify(error).into()),
         };
+        self.refuse_second_packer(&state, &package).await?;
         let id = package.manifest.id.clone();
         let version = package.manifest.version.clone();
         // A plugin with a version that runs gets the new one from the next start.
@@ -192,6 +194,37 @@ impl Engine {
             version,
             runs_now: running.is_none(),
         }))
+    }
+
+    /// Refuses a packer plugin for a format another installed one has, switched on or not
+    /// (`plugin_format_taken`, RC-120-40): a format is one plugin's.
+    async fn refuse_second_packer(
+        &self,
+        state: &PluginState,
+        package: &VerifiedPackage,
+    ) -> Result<(), EngineError> {
+        let Some(packer) = &package.manifest.packer else {
+            return Ok(());
+        };
+        let installed = self.plugin_infos(state, None).await?;
+        let other = installed.iter().find(|plugin| {
+            plugin.id != package.manifest.id
+                && plugin
+                    .packer
+                    .as_ref()
+                    .is_some_and(|other| other.format == packer.format)
+        });
+        let Some(other) = other else {
+            return Ok(());
+        };
+        Err(PluginAdminError::Refused {
+            code: "plugin_format_taken",
+            reason: format!(
+                "the installed plugin {} packs the format {} already",
+                other.name, packer.format
+            ),
+        }
+        .into())
     }
 
     /// `plugins.enable` and `plugins.disable`.

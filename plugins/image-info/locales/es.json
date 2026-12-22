@@ -1,0 +1,11 @@
+{
+  "name": "Datos de imagen",
+  "description": "Muestra el ancho, el alto, la profundidad de color y los megapíxeles de imágenes PNG, JPEG, GIF, BMP y WebP como columnas.",
+  "codes": {
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.bad_header": "La cabecera de la imagen está dañada o incompleta.",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.depth": "Profundidad de color",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.height": "Alto",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.megapixels": "Megapíxeles",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.width": "Ancho"
+  }
+}

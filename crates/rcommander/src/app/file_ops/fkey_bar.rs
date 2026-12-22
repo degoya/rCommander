@@ -77,7 +77,7 @@ pub fn label_of(command: &Command) -> &'static str {
             SortKey::Date => t!("fkey.sort_date"),
             SortKey::Size => t!("fkey.sort_size"),
             // Bound to no function key by default (RC-100-90).
-            SortKey::Created | SortKey::Accessed | SortKey::Comment => "",
+            SortKey::Created | SortKey::Accessed | SortKey::Comment | SortKey::Plugin(_) => "",
         },
         Command::SelectDifferences { .. } => t!("fkey.compare_dirs"),
         _ => "",

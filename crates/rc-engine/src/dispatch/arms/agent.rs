@@ -4,7 +4,7 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::ListAgentIdentities => $self.list_agent_identities().await,
+            Command::ListAgentIdentities => on_heap(|| $self.list_agent_identities()).await,
         } }
     };
 }

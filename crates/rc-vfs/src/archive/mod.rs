@@ -51,8 +51,9 @@ use serde::{Deserialize, Serialize};
 
 pub use password::ArchivePassword;
 pub use plugin::{
-    PluginArchive, PluginEntry, PluginEntryKind, PluginEntryOut, PluginFormat, PluginPackers,
-    PluginSlot, detect_format_with,
+    PluginArchive, PluginChange, PluginEntry, PluginEntryKind, PluginEntryOut, PluginEntryOuts,
+    PluginFormat, PluginFormatInfo, PluginItem, PluginMember, PluginPackers, PluginSlot,
+    PluginSource, PluginSources, PluginTarget, PluginWrite, detect_format_with,
 };
 pub use rar::{find_unrar, parse_listing as parse_rar_listing};
 pub use safety::{ArchiveLimits, UnsafeName};

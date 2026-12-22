@@ -1,5 +1,6 @@
 //! The tools that change an archive (RC-110-05): thin wrappers over `archive.add` and
-//! `archive.delete`, archive update jobs of the operations queue like `archives_pack`.
+//! `archive.delete`, archive update jobs of the operations queue like `archives_pack`; a packer
+//! plugin's archive is changed by its plugin (RC-120-40).
 //!
 //! An MCP job never asks: a name that exists in the archive follows `on_conflict` (skip by
 //! default; overwrite needs a confirmation code, and so does deleting the added sources).
@@ -133,7 +134,7 @@ fn the_file(place: VfsPath) -> VfsPath {
 #[tool_router(router = archive_update_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Add files and folders to an existing zip, 7z or plain tar archive - into a folder inside it - as a background job of the operations queue (F5 into an archive); answers at once with the queued job, follow it with ops_list. target is a folder inside an archive (C:\\data\\a.zip\\docs) or an archive file; omitted, the other panel's folder, which must lie inside an archive. The archive is written anew beside itself, read back, and replaces the old one only when complete; kept entries are copied as stored. A name that exists follows on_conflict (skip by default; overwrite needs a confirmation code, as does delete_sources). Errors: archive_not_modifiable (tar.gz, tar.xz, tar.bz2, tar.zst, single compressed files, a self-extractor), archive_encrypted, archive_not_local (inside another archive or on a server), archive_file_read_only, not_enough_space, archive_changed (changed meanwhile by something else), archive_in_use, not_an_archive, sensitive_path, protected_target."
+        description = "Add files and folders to an existing zip, 7z or plain tar archive - into a folder inside it - as a background job of the operations queue (F5 into an archive); answers at once with the queued job, follow it with ops_list. target is a folder inside an archive (C:\\data\\a.zip\\docs) or an archive file; omitted, the other panel's folder, which must lie inside an archive. The archive is written anew beside itself, read back, and replaces the old one only when complete; kept entries are copied as stored. A name that exists follows on_conflict (skip by default; overwrite needs a confirmation code, as does delete_sources). A packer plugin's archive is changed by its plugin (feature modify, to overwrite delete too; else packer_feature_missing) and listed again first (else verify_failed). Errors: archive_not_modifiable (tar.gz, tar.xz, tar.bz2, tar.zst, single compressed files, a self-extractor), archive_encrypted, archive_not_local (inside another archive or on a server), archive_file_read_only, not_enough_space, archive_changed (changed meanwhile by something else), archive_in_use, not_an_archive, sensitive_path, protected_target."
     )]
     pub(crate) async fn archives_add(
         &self,
@@ -165,7 +166,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Remove entries from a zip, 7z or plain tar archive for good, as a background job of the operations queue (F8 inside an archive): names in the folder the panel shows inside the archive, a folder with everything below it; needs a confirmation code, there is no recycle bin inside an archive. Answers at once with the queued job, follow it with ops_list. The archive is written anew beside itself and replaces the old one only when complete. Errors: not_an_archive (the panel shows no archive), archive_not_modifiable, archive_encrypted, archive_not_local, archive_file_read_only, not_enough_space, archive_changed, archive_in_use, protected_target."
+        description = "Remove entries from a zip, 7z or plain tar archive for good, as a background job of the operations queue (F8 inside an archive): names in the folder the panel shows inside the archive, a folder with everything below it; needs a confirmation code, there is no recycle bin inside an archive. Answers at once with the queued job, follow it with ops_list. The archive is written anew beside itself and replaces the old one only when complete. A packer plugin's archive needs a plugin with the feature delete (else packer_feature_missing). Errors: not_an_archive (the panel shows no archive), archive_not_modifiable, archive_encrypted, archive_not_local, archive_file_read_only, not_enough_space, archive_changed, archive_in_use, protected_target."
     )]
     pub(crate) async fn archives_delete(
         &self,

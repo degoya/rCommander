@@ -14,7 +14,8 @@
 //! separate folder tree's width (`panels.tree_width`, RC-100-88) is dragged at its right edge the
 //! same way; one width for both trees, kept at the default list font size too. A column set's
 //! widths (RC-100-90) are its own: dragged the same way, kept in the set with
-//! `column_sets.update` when the button goes up (`sets.rs`, which also reads the sets).
+//! `column_sets.update` when the button goes up (`sets.rs`, which also reads the sets); the
+//! columns content plugins fill are `content.rs`'s (RC-120-42).
 
 use iced::{
     Element, Length, Point, Size, Task,
@@ -39,7 +40,10 @@ use super::{
 };
 use crate::theme::fonts;
 
+mod content;
 mod sets;
+
+pub(super) use content::field_label;
 
 /// The divider's width: the gap between the panels.
 pub const DIVIDER_WIDTH: f32 = 8.0;
@@ -78,6 +82,8 @@ pub enum ResizeMsg {
     TreeWidth(f32),
     /// The column sets, read at the start and after one changed (RC-100-90).
     Sets(Vec<rc_engine::ColumnSet>),
+    /// The fields the content plugins offer, read after the sets (RC-120-42).
+    Content(std::sync::Arc<rc_engine::columns::ContentCatalogue>),
     /// A right click on a panel's column header: the menu of the column sets.
     Menu(rc_engine::PanelId),
 }
@@ -89,6 +95,8 @@ pub struct Resize {
     pub columns: ColumnWidths,
     /// The column sets as last read, with the widths dragged since (RC-100-90).
     sets: Vec<rc_engine::ColumnSet>,
+    /// The plugins' fields and the rows asked of them (RC-120-42).
+    pub(super) content: content::Content,
     /// The left panel's share of the panels' area, per mille.
     split: f32,
     /// The panels' area's width; 0 until measured.
@@ -103,6 +111,7 @@ impl Default for Resize {
         Self {
             columns: ColumnWidths::default(),
             sets: Vec::new(),
+            content: content::Content::default(),
             split: split_bounds().2,
             area: 0.0,
             tree: tree_bounds().2,
@@ -355,6 +364,11 @@ impl App {
                 if self.resize.grab.is_none() {
                     self.resize.sets = sets;
                 }
+                return vec![Effect::Task(self.content_task())];
+            }
+            ResizeMsg::Content(catalogue) => {
+                self.columns_page_fields(&catalogue);
+                self.resize.content.read(catalogue);
             }
             ResizeMsg::Menu(panel) => return self.column_sets_menu(panel),
         }

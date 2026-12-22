@@ -2,7 +2,7 @@
 //! `viewer_empty_source`, contract 0.3.0 the secret source `secrets_no_service` (RC-100-33),
 //! contract 0.4.0 the inventory `inventory_no_service` (RC-100-39), contract 0.6.0 the compare
 //! plugin `compare_identical` (RC-100-41), contract 0.7.0 the packer `packer_empty_archive`
-//! (RC-120-40).
+//! (RC-120-40), contract 0.8.0 the content plugin `content_empty_source` (RC-120-42).
 //!
 //! Copied and adapted from rDownloader's `crates/rd-plugin-host/src/conformance/questions.rs` at
 //! commit 26c8592a6 (RD-1280-19): instantiating a component proves its exports line up with its
@@ -17,13 +17,16 @@
 
 use std::sync::{Arc, atomic::AtomicBool};
 
-use rc_plugin_api::viewer::{Output, Purpose, Theme};
+use rc_plugin_api::{
+    content::Answer as FieldAnswer,
+    viewer::{Output, Purpose, Theme},
+};
 use rc_plugin_types::Failure;
 
 use super::Built;
 use crate::{
-    BytesSource, ComparePlugin, InventoryPlugin, MemorySink, PackerPlugin, PluginManifest,
-    SecretsPlugin, ViewerPlugin, failure::codes,
+    BytesSource, ComparePlugin, ContentPlugin, InventoryPlugin, MemorySink, PackerPlugin,
+    PluginManifest, SecretsPlugin, ViewerPlugin, failure::codes,
 };
 
 /// The codes of a call that did not answer, or answered against the rules: the plugin trapped,
@@ -77,6 +80,13 @@ pub(super) async fn ask(built: &Built, manifest: &PluginManifest) -> Answer {
                     and the whole listing end in an answer the host accepts or a refusal",
             result: empty_archive(packer, manifest).await,
         },
+        Built::Content(content) => Answer {
+            id: "content_empty_source",
+            about: "The content plugin names its fields and answers every one of an empty file of \
+                    a type it claims, slow or not: a value the host accepts, none or a refusal, \
+                    not a crash",
+            result: no_content(content, manifest).await,
+        },
     }
 }
 
@@ -111,6 +121,52 @@ async fn empty_archive(packer: &PackerPlugin, manifest: &PluginManifest) -> Resu
             Err(failure) => return judge_empty_source("list", Err(failure)),
         }
     }
+}
+
+/// `fields`, then every (field, unit) pair of an empty file named like one the manifest claims,
+/// first as the file is shown, then with slow values allowed.
+async fn no_content(content: &ContentPlugin, manifest: &PluginManifest) -> Result<(), String> {
+    let fields = match content.fields().await {
+        Ok(fields) if fields.is_empty() => return Err("`fields` names no field".to_owned()),
+        Ok(fields) => fields,
+        Err(failure) => return judge_empty_source("fields", Err(failure)),
+    };
+    let wanted: Vec<(u32, u32)> = (0_u32..)
+        .zip(&fields)
+        .flat_map(|(index, field)| {
+            let units = u32::try_from(field.units.len().max(1)).unwrap_or(1);
+            (0..units).map(move |unit| (index, unit))
+        })
+        .collect();
+    let name = manifest.matching.extensions.first().map_or_else(
+        || "conformance".to_owned(),
+        |ext| format!("conformance.{ext}"),
+    );
+    let mut session = match content.session().await {
+        Ok(session) => session,
+        Err(failure) => return judge_empty_source("session", Err(failure)),
+    };
+    for slow_allowed in [false, true] {
+        let source: Arc<dyn crate::SourceReader> = Arc::new(BytesSource::new(&name, Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let answers = match session
+            .get(source, &fields, &wanted, slow_allowed, stop)
+            .await
+        {
+            Ok(answers) => answers,
+            Err(failure) => return judge_empty_source("get", Err(failure)),
+        };
+        for ((field, _), answer) in wanted.iter().zip(answers) {
+            if let FieldAnswer::Failed(failure) = answer {
+                let name = usize::try_from(*field)
+                    .ok()
+                    .and_then(|index| fields.get(index))
+                    .map_or("get", |field| field.name.as_str());
+                judge_empty_source(name, Err(failure))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `status`, then `compare` of two empty files named like one the manifest claims: an answer

@@ -139,7 +139,7 @@ impl PanelState {
             next.git.clone_from(&self.git);
         }
         next.carry_filter(self);
-        next.order_by_comments();
+        next.order_by_columns();
         next
     }
 

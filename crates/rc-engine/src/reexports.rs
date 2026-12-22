@@ -17,6 +17,8 @@ pub use rc_ops::{
     JobSnapshot, JobState, Progress, Question,
 };
 pub use rc_ops::{EntryInfo, JobReport, check_name};
+/// What the jobs of an MCP call ask before each step of a multi-rename.
+pub use rc_ops::{RenameGuard, RenameVerdict, RenamedAs};
 /// The login-script model and engine: templates, `run_script`, `rehearse`.
 pub use rc_remote::login_script;
 pub use rc_remote::ssh::{AuthKind, AuthUsed, ExecOutput, PtyStream, SshChannel, open_pty_shell};
@@ -36,8 +38,8 @@ pub use rc_term::{
 pub use rc_vault::{VaultStateKind, VaultStatus};
 pub use rc_vfs::{
     ArchiveEntryInfo, BackendId, Details, Entry, EntryKind, LinkKind, LinkKinds, NetworkPath,
-    Owner, PropertyCapabilities, PropertyChange, UnsafeName, VfsPath, WslDistro, network_path,
-    unix_seconds,
+    Owner, PluginFormat, PluginFormatInfo, PropertyCapabilities, PropertyChange, UnsafeName,
+    VfsPath, WslDistro, network_path, unix_seconds,
 };
 /// What stops a comparison the window runs ([`crate::Engine::diff_paths`],
 /// [`crate::Engine::plan_sync`]).
@@ -84,7 +86,7 @@ pub use crate::registry::SaveForwardRequest;
 // The column sets and the comments view (RC-100-90).
 pub use crate::columns::{
     Align, AutoDefault, Column, ColumnSet, ColumnSetError, ColumnSetId, ColumnSetSpec,
-    ColumnSetsOutcome, Field, FolderComments, PanelColumns,
+    ColumnSetsOutcome, Field, FolderComments, PanelColumns, PluginField,
 };
 // The button bars (RC-100-87).
 pub use crate::button_bars::{

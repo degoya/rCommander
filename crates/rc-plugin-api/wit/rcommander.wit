@@ -1,4 +1,4 @@
-// The plugin contract of rCommander (RC-100-08): `rcommander:plugin@0.7.0`.
+// The plugin contract of rCommander (RC-100-08): `rcommander:plugin@0.8.0`.
 //
 // Copied and adapted from rDownloader's `crates/rd-plugin-api/wit/rdownloader.wit` at commit
 // 26c8592a6. The interfaces below and the viewer world are written byte for byte as
@@ -23,8 +23,9 @@
 // 0.7.0 (RC-120-40): the packer world - an archive format as a read-only backend of the archive
 // view, and packing and changing such an archive - with `entry-sinks` and `pack-sources`; `types`'
 // `entry` and `entry-kind`, reserved until now, are what its listing answers.
+// 0.8.0 (RC-120-42): the content world - fields read from a file, for columns and sorting.
 
-package rcommander:plugin@0.7.0;
+package rcommander:plugin@0.8.0;
 
 interface types {
   enum failure-kind { not-found, exists, access-denied, not-supported, bad-data,
@@ -148,6 +149,29 @@ interface packer {
              options: pack-options) -> result<_, failure>;
   /// `base` without the entries at `indices` (its listing's order) into `target`.
   delete: func(base: source, target: sink, indices: list<u64>) -> result<_, failure>;
+}
+
+world content-plugin {
+  import host; import source; import settings;
+  export content;
+}
+interface content {
+  use types.{failure, source};
+  enum field-type { integer, float, date, time, datetime, boolean, choice, text }
+  /// `name`, `units` and `choices` are keys (`a-z0-9_`, at most 32 characters), shown in the
+  /// plugin's locales (`field.<name>`, `unit.<name>`, `choice.<name>`) or as they are;
+  /// `descending`: the field sorts largest first.
+  record field { name: string, %type: field-type, units: list<string>, choices: list<string>,
+                 descending: bool }
+  /// `date` `2025-11-19`, `time` `10:00:00`, `datetime` RFC 3339 as `source-info.modified`;
+  /// `float` finite; `choice` an index into the field's `choices`; `text` at most 1024 characters.
+  variant value { integer(s64), float(f64), date(string), time(string), datetime(string),
+                  boolean(bool), choice(u32), text(string) }
+  /// `delayed`: slow - ask again with `slow-allowed`.
+  variant answer { value(value), empty, delayed, failed(failure) }
+  fields: func() -> list<field>;                       // at most 64 fields, 16 units, 64 choices
+  /// One answer per wanted (field, unit) pair, in their order; unit 0 for a field without units.
+  get: func(src: source, wanted: list<tuple<u32, u32>>, slow-allowed: bool) -> list<answer>;
 }
 
 world secrets-plugin {

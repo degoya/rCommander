@@ -19,8 +19,10 @@
 //! encrypted entries or headers (`archive_encrypted`: no password is asked for to write), archives
 //! that are not on a local drive (`archive_not_local`), a read-only archive file
 //! (`archive_file_read_only`), too little room for the new archive beside the old one
-//! (`not_enough_space`). Entries are removed by the format's index, never by a shown name.
+//! (`not_enough_space`). An archive of a packer plugin's format (RC-120-40) is changed by the
+//! plugin, within the same frame (`plugin.rs`). Entries are removed by the format's index, never by a shown name.
 
+mod plugin;
 mod run;
 mod sevenz;
 mod sevenz_pipe;
@@ -139,8 +141,7 @@ impl Kind {
             ArchiveFormat::Zip => Some(Self::Zip),
             ArchiveFormat::SevenZ => Some(Self::SevenZ),
             ArchiveFormat::Tar { compression: None } => Some(Self::Tar),
-            // A plugin format is read, not changed here (RC-120-40: writing through the plugin
-            // is not wired into the update job).
+            // Changed by its plugin (`plugin.rs`), not by the writers here.
             ArchiveFormat::Tar { .. }
             | ArchiveFormat::Single { .. }
             | ArchiveFormat::Rar

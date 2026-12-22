@@ -64,13 +64,16 @@ impl McpContext {
     pub fn new(engine: Engine, db: Db) -> Self {
         let _ = engine.attach_db(db.clone());
         let _ = engine.attach_read_judge(crate::guard::sensitive_path);
+        let program_dirs = crate::guard_write::program_dirs();
+        let _ = engine.attach_write_judge(crate::guard_write::job_judge(&db, &program_dirs));
+        let _ = engine.attach_rename_guard(crate::guard_write::job_renames(&db, &program_dirs));
         Self {
             engine,
             db,
             confirmations: Confirmations::default(),
             classes: Arc::new(crate::tool_list::tool_classes()),
             answer_within: crate::ask::ANSWER_WITHIN,
-            program_dirs: crate::guard_write::program_dirs(),
+            program_dirs,
             list_pages: Arc::default(),
         }
     }
@@ -260,14 +263,17 @@ impl RcMcpServer {
                 && let Err(refusal) =
                     crate::arguments::check(&tool, &listed.input_schema, audit.arguments.as_ref())
             {
-                // The format of a packer plugin is named as what it is (RC-120-40).
-                let format = crate::tools::refuse_plugin_format(
-                    &self.context.engine,
-                    &tool,
-                    audit.arguments.as_ref(),
-                )
-                .await;
-                return Ok(format.unwrap_or(refusal).into());
+                return Ok(refusal.into());
+            }
+            // The one argument whose values depend on the installed plugins (RC-120-40).
+            if let Some(refusal) = crate::tools::refuse_pack_format(
+                &self.context.engine,
+                &tool,
+                audit.arguments.as_ref(),
+            )
+            .await
+            {
+                return Ok(refusal.into());
             }
             // A share on another machine, before anything opens it (RC-080-10).
             let arguments = audit.arguments.as_ref();

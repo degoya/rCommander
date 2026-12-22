@@ -5,6 +5,7 @@
 #![allow(dead_code, reason = "each test file uses its own part")]
 
 pub mod flaky;
+pub mod packer;
 pub mod servers;
 pub mod slow;
 

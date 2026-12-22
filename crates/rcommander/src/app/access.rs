@@ -33,6 +33,7 @@ impl App {
         tasks.push(self.favorites_sync(input));
         tasks.push(self.request_icons());
         tasks.push(self.request_thumbnails());
+        self.request_content();
         tasks.push(self.sync_dialog_windows());
         Task::batch(tasks)
     }

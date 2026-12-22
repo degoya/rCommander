@@ -11,7 +11,7 @@
 //! and shows where the backend names owners: on a server over SFTP, local folders on Unix.
 
 use rc_engine::{
-    SortKey,
+    PluginField, SortKey,
     settings::{
         DATE_WIDTH_KEY, EXT_WIDTH_KEY, OWNER_WIDTH_KEY, PACKED_WIDTH_KEY, RIGHTS_WIDTH_KEY,
         SIZE_WIDTH_KEY, SettingKind, setting,
@@ -59,6 +59,8 @@ pub enum Column {
     Comment,
     /// A column set's git status as a word (RC-100-97).
     Git,
+    /// A column set's field a content plugin reads (RC-120-42).
+    Plugin(PluginField),
 }
 
 impl Column {
@@ -83,6 +85,7 @@ impl Column {
             Self::Created => Some(SortKey::Created),
             Self::Accessed => Some(SortKey::Accessed),
             Self::Comment => Some(SortKey::Comment),
+            Self::Plugin(field) => Some(SortKey::Plugin(field)),
             Self::Packed
             | Self::Rights
             | Self::Owner
@@ -108,7 +111,8 @@ impl Column {
             | Self::User
             | Self::Group
             | Self::Comment
-            | Self::Git => None,
+            | Self::Git
+            | Self::Plugin(_) => None,
             Self::Ext => Some(EXT_WIDTH_KEY),
             Self::Size => Some(SIZE_WIDTH_KEY),
             Self::Packed => Some(PACKED_WIDTH_KEY),

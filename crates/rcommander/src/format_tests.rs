@@ -3,8 +3,8 @@ use std::time::{Duration, SystemTime};
 use rc_engine::EntryKind;
 
 use super::{
-    attributes, count, count_in, date, date_in, date_pattern, day, day_pattern, from_local,
-    instant, parse_size, percent, rights, scaled, size,
+    attributes, count, count_in, date, date_in, date_pattern, day, day_pattern, fraction_in,
+    from_local, instant, parse_size, percent, rights, scaled, size, written_day,
 };
 use crate::locale::Lang;
 
@@ -221,4 +221,27 @@ fn attributes_read_as_flags_on_windows_and_as_rights_elsewhere() {
     );
     assert_eq!(attributes(&entry(None, Some(0o644), false)), "-rw-r--r--");
     assert_eq!(attributes(&entry(None, None, false)), "");
+}
+
+#[test]
+fn a_fraction_keeps_three_places_and_the_languages_mark() {
+    for (number, english) in [
+        (8.294_4, "8.294"),
+        (2.5, "2.5"),
+        (12.0, "12"),
+        (100.0, "100"),
+        (-0.000_1, "0"),
+        (-1.25, "-1.25"),
+        (1e18, "1.000e18"),
+    ] {
+        assert_eq!(fraction_in(Lang::En, number), english);
+    }
+    assert_eq!(fraction_in(Lang::De, 8.294_4), "8,294");
+    assert_eq!(fraction_in(Lang::Fr, 0.5), "0,5");
+}
+
+#[test]
+fn a_written_day_reads_as_the_lists_dates() {
+    assert!(written_day("2025-11-19").is_some_and(|day| day.contains("19")));
+    assert_eq!(written_day("yesterday"), None);
 }

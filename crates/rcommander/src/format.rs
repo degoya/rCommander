@@ -52,6 +52,25 @@ pub fn percent(share: f32) -> String {
     format!("{:.0} %", share * 100.0)
 }
 
+/// A number with a fraction as a column shows it: three places at most and none that is zero,
+/// the decimal mark of the interface's language; one too large for its digits to mean anything
+/// in the short form with an exponent.
+pub fn fraction(number: f64) -> String {
+    fraction_in(locale::current(), number)
+}
+
+fn fraction_in(lang: Lang, number: f64) -> String {
+    let (mark, _) = marks(lang);
+    let text = if number.abs() < 1e15 {
+        let text = format!("{number:.3}");
+        let text = text.trim_end_matches('0').trim_end_matches('.');
+        if text == "-0" { "0" } else { text }.to_owned()
+    } else {
+        format!("{number:.3e}")
+    };
+    text.replace('.', &mark.to_string())
+}
+
 /// A size in the largest binary unit that keeps it at 1 or more: `512 B`, `1.5 KiB`, `23 MiB`;
 /// one decimal below 10, with the decimal mark of the interface's language (`1,5 KiB` in
 /// German). The whole part stays ungrouped: below 1024 in every unit but the last.
@@ -101,6 +120,12 @@ pub fn instant(at: Timestamp) -> String {
 /// update was released.
 pub fn day(at: Timestamp) -> String {
     stamp_in(at, day_pattern(pattern()))
+}
+
+/// A day written `2025-11-19` as [`day`] writes one; `None` for a text that is no day.
+pub fn written_day(text: &str) -> Option<String> {
+    let day: jiff::civil::Date = text.parse().ok()?;
+    jiff::fmt::strtime::format(day_pattern(pattern()), day).ok()
 }
 
 /// The system locale's date pattern, read once.

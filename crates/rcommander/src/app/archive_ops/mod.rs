@@ -17,6 +17,7 @@
 //! of a message) and becomes a [`SecretParam`](rc_engine::SecretParam) when it is sent.
 
 mod add;
+mod formats;
 mod password;
 mod view;
 
@@ -29,7 +30,7 @@ use std::fmt;
 use iced::Task;
 use rc_engine::{
     Chord, Command, EngineEvent, ExtractSettings, JobChange, JobId, JobOptions, PackFormat,
-    PackSettings, PanelId, Question, VfsPath, default_archive_name,
+    PackSettings, PanelId, PluginFormatInfo, Question, VfsPath, default_archive_name,
 };
 use rc_vault::SecretString;
 
@@ -45,6 +46,8 @@ pub enum ArchiveMsg {
     /// Pack: the archive's path.
     Name(String),
     Format(FormatChoice),
+    /// The formats of the installed packer plugins (RC-120-40).
+    Plugins(Vec<PluginFormatInfo>),
     Level(u8),
     Option(PackOption, bool),
     /// Unpack: the target directory.
@@ -73,7 +76,7 @@ pub enum PackOption {
     StoreLinks,
 }
 
-/// A format as the pick list shows it: its ending.
+/// A format as the pick list shows it: its ending, a plugin's by its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FormatChoice(pub PackFormat);
 
@@ -133,6 +136,8 @@ pub struct PackDialog {
     base: VfsPath,
     /// The add mode (RC-110-05): `name` shows the place inside an archive, the format is fixed.
     pub adding: bool,
+    /// The plugins' formats that can be packed, once the engine named them.
+    plugins: Vec<PluginFormatInfo>,
 }
 
 #[derive(Debug, Clone)]
@@ -237,7 +242,7 @@ impl App {
                         .display()
                         .to_string()
                 };
-                Some(ArchiveDialog::Pack(PackDialog {
+                self.archive = Some(ArchiveDialog::Pack(PackDialog {
                     panel,
                     sources: names,
                     name,
@@ -245,7 +250,9 @@ impl App {
                     step: PackStep::Editing,
                     base: other,
                     adding: false,
-                }))
+                    plugins: Vec::new(),
+                }));
+                return vec![formats::ask(self.engine.clone())];
             }
             Command::ArchiveExtract { settings, .. } => {
                 Some(ArchiveDialog::Extract(ExtractDialog {
@@ -309,6 +316,12 @@ impl App {
             }
             (Kind::Pack(_), ArchiveMsg::Confirm) => self.confirm_pack(),
             (Kind::Pack(_), ArchiveMsg::Checked(exists)) => self.checked_pack(exists),
+            (Kind::Pack(_), ArchiveMsg::Plugins(formats)) => {
+                if let Some(ArchiveDialog::Pack(pack)) = self.archive.as_mut() {
+                    pack.offer(formats);
+                }
+                Vec::new()
+            }
             (Kind::Extract, ArchiveMsg::Confirm) => self.confirm_extract(),
             (Kind::Delete, ArchiveMsg::Confirm) => self.confirm_delete(),
             (_, message) => {
@@ -413,15 +426,7 @@ fn edit_pack(pack: &mut PackDialog, message: ArchiveMsg) {
     let settings = &mut pack.settings;
     match message {
         ArchiveMsg::Name(name) => pack.name = name,
-        ArchiveMsg::Format(FormatChoice(format)) => {
-            let old = format!(".{}", settings.format.extension());
-            if !settings.each_own_archive
-                && let Some(stem) = pack.name.strip_suffix(&old)
-            {
-                pack.name = format!("{stem}.{}", format.extension());
-            }
-            settings.format = format;
-        }
+        ArchiveMsg::Format(FormatChoice(format)) => pack.take_format(format),
         ArchiveMsg::Level(level) => settings.level = level.min(9),
         ArchiveMsg::Option(option, on) => match option {
             PackOption::Solid => settings.solid = on,

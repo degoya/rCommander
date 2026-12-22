@@ -4,10 +4,10 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::GetUpdateStatus {} => $self.update_status_outcome().await,
-            Command::CheckForUpdates {} => $self.check_for_updates().await,
-            Command::DownloadUpdate {} => $self.download_update().await,
-            Command::InstallUpdate {} => $self.install_update().await,
+            Command::GetUpdateStatus {} => on_heap(|| $self.update_status_outcome()).await,
+            Command::CheckForUpdates {} => on_heap(|| $self.check_for_updates()).await,
+            Command::DownloadUpdate {} => on_heap(|| $self.download_update()).await,
+            Command::InstallUpdate {} => on_heap(|| $self.install_update()).await,
         } }
     };
 }

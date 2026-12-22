@@ -7,26 +7,27 @@ macro_rules! arms {
             Command::SetCheckoutReason {
                 connection_id,
                 reason,
-            } => $self.set_checkout_reason(connection_id, &reason).await,
+            } => on_heap(|| $self.set_checkout_reason(connection_id, &reason)).await,
             Command::ImportKey(crate::ImportKeyRequest {
                 connection_id,
                 path,
                 passphrase,
             }) => {
-                $self.import_key(connection_id, &path, passphrase.as_ref())
-                    .await
+                on_heap(|| $self.import_key(connection_id, &path, passphrase.as_ref())).await
             }
-            Command::ProvidePassword(request) => $self.provide_password(&request).await,
-            Command::MapSecretSource(reference) => $self.map_secret_source(reference).await,
+            Command::ProvidePassword(request) => on_heap(|| $self.provide_password(&request)).await,
+            Command::MapSecretSource(reference) => {
+                on_heap(|| $self.map_secret_source(reference)).await
+            }
             Command::SearchSecretSource { source, query } => {
-                $self.search_secret_source(&source, &query).await
+                on_heap(|| $self.search_secret_source(&source, &query)).await
             }
             Command::UnmapSecretSource {
                 connection_id,
                 kind,
-            } => $self.unmap_secret_source(connection_id, kind).await,
+            } => on_heap(|| $self.unmap_secret_source(connection_id, kind)).await,
             Command::ListSecretSources { connection_id } => {
-                $self.list_secret_sources(connection_id).await
+                on_heap(|| $self.list_secret_sources(connection_id)).await
             }
         } }
     };

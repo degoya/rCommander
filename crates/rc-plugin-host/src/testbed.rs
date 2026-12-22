@@ -26,6 +26,10 @@ use crate::MAX_WINDOW_BYTES;
 
 /// The compare world's bed (RC-100-41).
 pub mod compare;
+/// The content world's bed (RC-120-42).
+pub mod content;
+/// The contracts a bed is built against, the earlier ones frozen.
+mod contracts;
 /// The inventory world's bed (RC-100-39).
 pub mod inventory;
 /// The packer world's bed (RC-120-40).
@@ -47,15 +51,6 @@ pub const DATA: u32 = 16384;
 const HEAP: u32 = 32768;
 /// The return area of `settings.setting`: a tag, then the string's pointer and length.
 const SETTING_RET: u32 = 12320;
-
-/// The contract every plugin was built against before RC-100-14, exactly as it was.
-const WIT_0_1_0: &str = include_str!("testbed/rcommander-0.1.0.wit");
-/// The contract of RC-100-14, before `http` and the secrets world (RC-100-33), exactly as it was.
-const WIT_0_2_0: &str = include_str!("testbed/rcommander-0.2.0.wit");
-/// The contract of RC-100-33, before the inventory world (RC-100-39), exactly as it was.
-const WIT_0_3_0: &str = include_str!("testbed/rcommander-0.3.0.wit");
-/// The contract of RC-100-39, before `checkout` and `checkin` (RC-100-38), exactly as it was.
-const WIT_0_4_0: &str = include_str!("testbed/rcommander-0.4.0.wit");
 
 /// The exports of `interface viewer`, with their core signatures.
 #[derive(Clone, Copy, Debug)]
@@ -254,14 +249,7 @@ pub fn component(core_text: &str, version: &str) -> Vec<u8> {
 
 /// Makes a component of a core module implementing `world` of contract `version`.
 fn component_of(core_text: &str, version: &str, world: &str) -> Vec<u8> {
-    let contract = match version {
-        "0.1.0" => WIT_0_1_0,
-        "0.2.0" => WIT_0_2_0,
-        "0.3.0" => WIT_0_3_0,
-        "0.4.0" => WIT_0_4_0,
-        current if current == rc_plugin_api::API_VERSION => rc_plugin_api::WIT,
-        other => panic!("the test bed knows no contract {other}"),
-    };
+    let contract = contracts::wit(version);
     let mut module = wat::parse_str(core_text).expect("the core module parses");
     let mut resolve = wit_parser::Resolve::default();
     let package = resolve

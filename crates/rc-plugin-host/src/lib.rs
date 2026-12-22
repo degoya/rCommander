@@ -21,6 +21,9 @@
 //! RC-120-40 adds the packer kind ([`PackerPlugin`], [`PackerSession`]): an archive format read,
 //! and with its features written, through the archive view.
 //!
+//! RC-120-42 adds the content kind ([`ContentPlugin`], [`ContentSession`]): fields read from a
+//! file for the panels' columns.
+//!
 //! RC-100-12 adds what a plugin author runs: the conformance run (`conformance`) and the
 //! completion of a bundled manifest from `plugins/metadata.toml` ([`complete_manifest`]).
 //!
@@ -35,6 +38,7 @@ mod calls;
 mod compare;
 mod compile_cache;
 mod conformance;
+mod content;
 mod diagnostics;
 mod engine;
 mod failure;
@@ -86,6 +90,7 @@ pub use compile_cache::{
     sha256_hex,
 };
 pub use conformance::{ConformanceCheck, ConformanceReport, check_package};
+pub use content::{ContentOptions, ContentPlugin, ContentSession};
 pub use diagnostics::{
     ExecutionLog, ExecutionOutcome, ExecutionRecord, ExecutionSink, Invocation,
     MAX_EXECUTION_RECORDS, PluginIdentity,
@@ -102,10 +107,10 @@ pub use inventory::{
     MAX_FOLDER_NAME_CHARS, MAX_HOST_TEXT_CHARS, MAX_NOTE_CHARS, MAX_TAG_CHARS, MAX_TAGS,
 };
 pub use limits::{
-    DEFAULT_FUEL, DEFAULT_MAX_CONCURRENT, DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_MEMORY_BYTES,
-    DEFAULT_SECRETS_TIMEOUT_MILLISECONDS, DEFAULT_TIMEOUT_MILLISECONDS,
-    DEFAULT_VIEWER_TIMEOUT_MILLISECONDS, MAX_CONCURRENT, MAX_FUEL, MAX_MEMORY_BYTES,
-    MAX_RESPONSE_BYTES, MAX_TIMEOUT_MILLISECONDS, PluginLimits,
+    DEFAULT_CONTENT_TIMEOUT_MILLISECONDS, DEFAULT_FUEL, DEFAULT_MAX_CONCURRENT,
+    DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_MEMORY_BYTES, DEFAULT_SECRETS_TIMEOUT_MILLISECONDS,
+    DEFAULT_TIMEOUT_MILLISECONDS, DEFAULT_VIEWER_TIMEOUT_MILLISECONDS, MAX_CONCURRENT, MAX_FUEL,
+    MAX_MEMORY_BYTES, MAX_RESPONSE_BYTES, MAX_TIMEOUT_MILLISECONDS, PluginLimits,
 };
 pub use locales::{
     MAX_LOCALE_BYTES, MAX_LOCALE_FILES, PluginLocale, REQUIRED_LOCALE, locale_member_language,
@@ -113,13 +118,13 @@ pub use locales::{
 };
 pub use log_budget::MAX_LOG_LINES_PER_CALL;
 pub use manifest::{
-    COMPLETED_MARKER, Capabilities, KNOWN_CAPABILITIES, MANIFEST_VERSION, MAX_MANIFEST_BYTES,
-    MAX_SECRET_SLOTS, MAX_SETTING_LINE_CHARS, MAX_SETTING_TEXT_CHARS, MagicManifest,
-    ManifestDefaults, ManifestRejection, MatchRank, MatchSection, NAMES_MIN_APP_VERSION, NET_HTTP,
-    NetHttp, PackerSection, PluginManifest, PluginMetadata, PluginType, SECRETS,
-    SUPPORTED_API_VERSIONS, SecretsSection, SettingKind, SettingManifest, ViewerSection,
-    check_app_version, complete_manifest, describe_capability, name_matches, net_http,
-    net_http_entered, parse_manifest, secret_slots, valid_slot,
+    COMPLETED_MARKER, Capabilities, ContentSection, KNOWN_CAPABILITIES, MANIFEST_VERSION,
+    MAX_MANIFEST_BYTES, MAX_SECRET_SLOTS, MAX_SETTING_LINE_CHARS, MAX_SETTING_TEXT_CHARS,
+    MagicManifest, ManifestDefaults, ManifestRejection, MatchRank, MatchSection,
+    NAMES_MIN_APP_VERSION, NET_HTTP, NetHttp, PackerSection, PluginManifest, PluginMetadata,
+    PluginType, SECRETS, SUPPORTED_API_VERSIONS, SecretsSection, SettingKind, SettingManifest,
+    ViewerSection, check_app_version, complete_manifest, describe_capability, name_matches,
+    net_http, net_http_entered, parse_manifest, secret_slots, valid_slot,
 };
 pub use package::{
     COMPONENT_MEMBER, MANIFEST_MEMBER, MAX_COMPONENT_BYTES, MAX_PACKAGE_BYTES, MAX_SIGNATURE_BYTES,

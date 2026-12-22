@@ -11,14 +11,16 @@ macro_rules! arms {
                 limit,
                 cursor,
             }) => {
-                $self.search_files(panel, &paths, &query, limit, cursor.as_deref())
-                    .await
+                on_heap(|| {
+                    $self.search_files(panel, &paths, &query, limit, cursor.as_deref())
+                })
+                .await
             }
             Command::BranchView {
                 panel,
                 selection,
                 show,
-            } => $self.branch_view(panel, selection, show).await,
+            } => on_heap(|| $self.branch_view(panel, selection, show)).await,
             Command::FindDuplicates(crate::DuplicatesRequest {
                 panel,
                 paths,
@@ -27,9 +29,10 @@ macro_rules! arms {
                 limit,
                 cursor,
             }) => {
-                $self
-                    .find_duplicates(panel, &paths, query, duplicates, limit, cursor.as_deref())
-                    .await
+                on_heap(|| {
+                    $self.find_duplicates(panel, &paths, query, duplicates, limit, cursor.as_deref())
+                })
+                .await
             }
             Command::FeedPaths {
                 panel,
@@ -37,9 +40,7 @@ macro_rules! arms {
                 paths,
                 groups,
             } => {
-                $self
-                    .feed_paths(panel, root.as_deref(), &paths, &groups)
-                    .await
+                on_heap(|| $self.feed_paths(panel, root.as_deref(), &paths, &groups)).await
             }
             Command::SelectDuplicates { panel, spec } => $self.select_duplicates(panel, &spec),
             Command::FindFilesDialog { panel } => Ok($self.find_dialog(panel)),

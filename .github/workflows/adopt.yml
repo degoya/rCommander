@@ -3,8 +3,9 @@ name: Adopt
 # The packages a run of ci.yml built, with another set of plugins (RC-120-92). release.yml calls it
 # with the candidate's run of the tag's commit and the plugins it signed; a candidate's own run calls it
 # with its unsigned plugins, so the way a release takes is walked before the tag. Nothing is
-# compiled here and no secret is read: the plugins arrive signed, the macOS bundle gets its ad hoc
-# signature anew (scripts/release-adopt.sh).
+# compiled here and no secret is read: the plugins arrive signed, the macOS bundle's ad hoc
+# signature is brought up to date (scripts/release-adopt.sh). All on Linux, so a release with a
+# candidate waits for no Mac (RC-120-99); a candidate's run checks the bundles on Macs (ci.yml).
 on:
   workflow_call:
     inputs:
@@ -32,12 +33,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { system: windows, os: ubuntu-24.04 }
-          - { system: linux, os: ubuntu-24.04 }
-          - { system: macos, os: macos-15 }
+        system: [windows, linux, macos]
     name: adopt (${{ matrix.system }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       # Reads the artifacts of another run of this repository.

@@ -12,6 +12,14 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.46.0
+
+- New columns with facts from inside your files: width, height, colour depth and megapixels of PNG, JPEG, GIF, BMP and WebP pictures. Add them to a column set and sort by them.
+- Packer plugins can now write: pack with their format, add files to such an archive and delete from it. The old archive stays until the new one has been checked.
+- cpio archives open like a folder and can be unpacked, tested, packed and changed.
+- Security: jobs started by an AI assistant now check every target while they run, not only when they are requested. Updating is recommended.
+- Security: on Windows, rCommander loads system libraries from the Windows system folder only. Updating is recommended.
+
 ## 0.45.0
 
 - Find files also looks into the archives an installed packer plugin reads, by name and by content.

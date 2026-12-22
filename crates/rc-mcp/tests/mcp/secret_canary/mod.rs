@@ -11,6 +11,9 @@
 //! of the answers, the HTTP server's own refusals, the events and the logs; it is stored in the
 //! clear by design, so not of the files.
 //!
+//! The sweep runs on threads with less stack than rCommander's ([`STACK`]), so a tool whose way
+//! through the server and the engine takes too much of it fails here first.
+//!
 //! The last part plants each kind of leak on purpose and shows the same checks find it: a sweep
 //! that can never fail proves nothing. One test with the server; it installs the process-wide log
 //! subscriber, so it needs the process of its own nextest gives every test (`main.rs`).
@@ -244,8 +247,24 @@ async fn confirmed_pass(
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn no_canary_leaks_from_any_tool_transport_event_log_file_or_table() {
+/// The stack of the sweep's threads: three quarters of the 2 MiB a runtime's thread has in
+/// rCommander. The sweep takes some 1.1 MiB of it in a debug build on Linux and more on Windows;
+/// a stack that runs out ends the process. Never raised: a future that got too large goes on the
+/// heap (`rc-engine`'s `dispatch.rs`).
+const STACK: usize = 1536 * 1024;
+
+#[test]
+fn no_canary_leaks_from_any_tool_transport_event_log_file_or_table() {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .thread_stack_size(STACK)
+        .enable_all()
+        .build()
+        .expect("a runtime")
+        .block_on(sweep());
+}
+
+async fn sweep() {
     let log = checks::capture_logs();
     let (scene, client) = setup::scene().await;
     let secrets = setup::secret_needles();

@@ -6,9 +6,9 @@
 use anyhow::{Result, bail};
 use rc_plugin_api::packer::PackerFeature;
 
+use super::PluginManifest;
 use super::names::validate_names;
-use super::validate::validate_match;
-use super::{PluginManifest, SUPPORTED_API_VERSIONS};
+use super::validate::{older_than, validate_match};
 
 /// The first contract with the packer world.
 const PACKER_API_VERSION: &str = "0.7.0";
@@ -23,7 +23,7 @@ pub(crate) const BUILT_IN_FORMATS: [&str; 12] = [
 ];
 
 pub(super) fn validate_packer(manifest: &PluginManifest) -> Result<()> {
-    if before_packer(&manifest.api_version) {
+    if older_than(&manifest.api_version, PACKER_API_VERSION) {
         bail!("a packer needs api_version {PACKER_API_VERSION} or later");
     }
     if manifest.viewer.is_some() {
@@ -65,15 +65,6 @@ pub(super) fn validate_packer(manifest: &PluginManifest) -> Result<()> {
         bail!("a packer plugin cannot be granted the capability `{name}`");
     }
     Ok(())
-}
-
-/// Whether `api_version` is a contract before the packer world: every supported one listed
-/// before [`PACKER_API_VERSION`].
-fn before_packer(api_version: &str) -> bool {
-    SUPPORTED_API_VERSIONS
-        .iter()
-        .take_while(|version| **version != PACKER_API_VERSION)
-        .any(|version| *version == api_version)
 }
 
 #[cfg(test)]

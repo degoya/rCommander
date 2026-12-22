@@ -6,13 +6,18 @@
 //! Changing an archive (RC-110-05): `archive.add` is F5 with an archive in the target panel,
 //! `archive.delete` F8 inside one - each an archive update job of the queue
 //! (`JobKind::ArchiveUpdate`), entries removed by the index the archive backend lists them by.
+//! The formats of the installed packer plugins (RC-120-40) are packed and changed too, as far as
+//! each plugin's manifest names the feature.
 
 use std::path::Path;
 
 use rc_ops::{
-    ExtractSettings, JobId, JobKind, JobOptions, JobSpec, OpsError, PackSettings, UpdateSettings,
+    ExtractSettings, JobId, JobKind, JobOptions, JobSpec, OpsError, PackFormat, PackSettings,
+    UpdateSettings,
 };
-use rc_vfs::{ArchiveFormat, ArchivePassword, BackendId, VfsError, VfsPath};
+use rc_vfs::{
+    ArchiveFormat, ArchivePassword, BackendId, PluginFormat, PluginFormatInfo, VfsError, VfsPath,
+};
 
 use super::{archive::not_an_archive, ops::sources_of, panel::resolve_path};
 use crate::{
@@ -20,8 +25,16 @@ use crate::{
     settings::VERIFY_UPDATE_KEY,
 };
 
-/// Refuses an archive that is not changed: a compressed tar or a single compressed file, as
-/// Total Commander refuses them.
+/// What a command wants of a packer plugin beside reading (`[packer] features`).
+#[derive(Clone, Copy)]
+enum Wants {
+    Pack,
+    Modify,
+    Delete,
+}
+
+/// Refuses an archive of a built-in format that is not changed: a compressed tar or a single
+/// compressed file, as Total Commander refuses them.
 fn check_modifiable(format: ArchiveFormat, archive: &VfsPath) -> Result<(), EngineError> {
     match format {
         ArchiveFormat::Zip | ArchiveFormat::SevenZ | ArchiveFormat::Tar { compression: None } => {
@@ -76,6 +89,55 @@ pub fn default_archive_name(panel: &PanelState, sources: &[VfsPath]) -> String {
 }
 
 impl Engine {
+    /// The installed packer of `format`, when its manifest names what is wanted of it; `archive`
+    /// for the refusal.
+    async fn packer_that(
+        &self,
+        wants: Wants,
+        format: PluginFormat,
+        archive: &VfsPath,
+    ) -> Result<PluginFormatInfo, EngineError> {
+        let path = || archive.path.clone();
+        let formats = self.packer_formats().await;
+        let Some(info) = formats.into_iter().find(|info| info.format == format) else {
+            return Err(VfsError::Unsupported {
+                path: path(),
+                operation: "writing an archive of a plugin's format without its plugin",
+            }
+            .into());
+        };
+        let (offered, feature) = match wants {
+            Wants::Pack => (info.pack, "pack"),
+            Wants::Modify => (info.modify, "modify"),
+            Wants::Delete => (info.delete, "delete"),
+        };
+        if offered {
+            Ok(info)
+        } else {
+            let path = path();
+            Err(EngineError::Ops(OpsError::PackerFeatureMissing {
+                path,
+                feature,
+            }))
+        }
+    }
+
+    /// Refuses an archive that is not changed: [`check_modifiable`], and a plugin's whose
+    /// manifest does not name what is wanted.
+    async fn check_changeable(
+        &self,
+        wants: Wants,
+        format: ArchiveFormat,
+        archive: &VfsPath,
+    ) -> Result<(), EngineError> {
+        match format {
+            ArchiveFormat::Plugin { format } => {
+                self.packer_that(wants, format, archive).await.map(drop)
+            }
+            _ => check_modifiable(format, archive),
+        }
+    }
+
     /// `archive.extract`: the archives of `panel` (the active one by default) into `target`, or
     /// into the other panel's directory; at once or queued ([`Engine::tool_list`]).
     pub(crate) async fn archive_extract(
@@ -114,16 +176,21 @@ impl Engine {
         options: JobOptions,
     ) -> Result<Outcome, EngineError> {
         let list = self.tool_list().await;
+        let ending = match settings.format {
+            PackFormat::Plugin { format } => {
+                let named = VfsPath::local(target.unwrap_or_default());
+                self.packer_that(Wants::Pack, format, &named)
+                    .await?
+                    .extension
+            }
+            built_in => built_in.extension().to_owned(),
+        };
         let (sources, target) =
             self.archive_job_paths(panel, sources, target, |from, sources, other| {
                 if settings.each_own_archive {
                     other.clone()
                 } else {
-                    other.join(format!(
-                        "{}.{}",
-                        default_archive_name(from, sources),
-                        settings.format.extension()
-                    ))
+                    other.join(format!("{}.{ending}", default_archive_name(from, sources)))
                 }
             })?;
         let kind = JobKind::Pack {
@@ -189,7 +256,7 @@ impl Engine {
         let BackendId::Archive { outer, format } = &here.backend else {
             return Err(not_an_archive(&here));
         };
-        check_modifiable(*format, outer)?;
+        self.check_changeable(Wants::Delete, *format, outer).await?;
         let fs = self.archive_fs(&here.backend)?;
         let mut remove = Vec::new();
         for target in &targets {
@@ -262,7 +329,7 @@ impl Engine {
         let BackendId::Archive { outer, format } = &inside.backend else {
             return Err(not_an_archive(location));
         };
-        check_modifiable(*format, outer)?;
+        self.check_changeable(Wants::Modify, *format, outer).await?;
         let under = inside.path.to_string_lossy().replace('\\', "/");
         Ok(((**outer).clone(), under))
     }

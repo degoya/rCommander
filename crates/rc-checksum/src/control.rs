@@ -31,6 +31,8 @@ pub struct Control {
     counts: Arc<Counts>,
     pause: Arc<Pause>,
     guard: Guard,
+    /// What the run may not write.
+    write_guard: Guard,
 }
 
 /// What a run plans and has finished, as far as it knows them; for a job's progress.
@@ -58,6 +60,22 @@ impl Default for Pause {
 /// The optional [`ReadGuard`] of a run; `Debug` without the closure.
 #[derive(Clone, Default)]
 struct Guard(Option<ReadGuard>);
+
+impl Guard {
+    /// Why the guard refuses `path`. It may follow links and probe the file - blocking calls, on a
+    /// network drive perhaps - so it runs on the blocking pool, not on a thread of the runtime
+    /// (RC-080-42).
+    async fn reason(&self, path: &Path) -> Option<&'static str> {
+        let guard = self.0.clone()?;
+        let fallback = Arc::clone(&guard);
+        let owned = path.to_path_buf();
+        tokio::task::spawn_blocking(move || guard(&owned))
+            .await
+            .log_panic("checksum.guard")
+            // The blocking pool is shutting down: judged here, as it always was.
+            .unwrap_or_else(|_| fallback(path))
+    }
+}
 
 impl fmt::Debug for Guard {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -92,6 +110,14 @@ impl Control {
     #[must_use]
     pub fn with_guard(mut self, guard: ReadGuard) -> Self {
         self.guard = Guard(Some(guard));
+        self
+    }
+
+    /// The run writes no combined file where `guard` names a reason: its name can come from the
+    /// `.crc` file, read when the run starts.
+    #[must_use]
+    pub fn with_write_guard(mut self, guard: ReadGuard) -> Self {
+        self.write_guard = Guard(Some(guard));
         self
     }
 
@@ -221,24 +247,21 @@ impl Control {
         *file = Some(path.to_path_buf());
     }
 
-    /// Refuses `path` when the run's guard names a reason. The guard may follow links and
-    /// probe the file - blocking calls, on a network drive perhaps - so it runs on the blocking
-    /// pool, not on a thread of the runtime (RC-080-42).
+    /// Refuses to read `path` when the run's guard names a reason.
     pub(crate) async fn admit(&self, path: &Path) -> Result<(), ChecksumError> {
-        let Some(guard) = self.guard.0.clone() else {
-            return Ok(());
-        };
-        let owned = path.to_path_buf();
-        let judged = tokio::task::spawn_blocking(move || guard(&owned))
-            .await
-            .log_panic("checksum.read_guard");
-        let reason = match judged {
-            Ok(reason) => reason,
-            // The blocking pool is shutting down: judged here, as it always was.
-            Err(_) => self.guard.0.as_ref().and_then(|guard| guard(path)),
-        };
-        match reason {
+        match self.guard.reason(path).await {
             Some(reason) => Err(ChecksumError::Sensitive {
+                path: path.to_path_buf(),
+                reason,
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// Refuses to write `path` when the run's write guard names a reason.
+    pub(crate) async fn admit_write(&self, path: &Path) -> Result<(), ChecksumError> {
+        match self.write_guard.reason(path).await {
+            Some(reason) => Err(ChecksumError::Protected {
                 path: path.to_path_buf(),
                 reason,
             }),

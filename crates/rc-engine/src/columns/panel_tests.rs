@@ -32,10 +32,13 @@ fn the_comments_stay_in_the_same_folder_only() {
         rule: Some(3),
         before_comments: Some(ListMode::Brief),
         comments: Some(Arc::new(FolderComments::default())),
+        content: Some(Arc::default()),
+        ..PanelColumns::default()
     };
     assert_eq!(columns.next(true), columns);
     let moved = columns.next(false);
     assert_eq!(moved.comments, None);
+    assert_eq!(moved.content, None);
     assert!(moved.manual);
     assert_eq!(moved.rule, Some(3));
     assert_eq!(moved.before_comments, Some(ListMode::Brief));

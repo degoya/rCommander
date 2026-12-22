@@ -4,12 +4,16 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::HistoryBack(request) => $self.history_step(request.panel, -1).await,
-            Command::HistoryForward(request) => $self.history_step(request.panel, 1).await,
+            Command::HistoryBack(request) => {
+                on_heap(|| $self.history_step(request.panel, -1)).await
+            }
+            Command::HistoryForward(request) => {
+                on_heap(|| $self.history_step(request.panel, 1)).await
+            }
             Command::HistoryList(request) => Ok($self.history_list(request.panel)),
-            Command::HistoryJump(request) => $self.history_jump(request).await,
+            Command::HistoryJump(request) => on_heap(|| $self.history_jump(request)).await,
             Command::HistoryOpenFrequent { panel, index } => {
-                $self.history_open_frequent(panel, index).await
+                on_heap(|| $self.history_open_frequent(panel, index)).await
             }
         } }
     };

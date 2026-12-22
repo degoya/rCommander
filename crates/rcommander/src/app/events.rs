@@ -34,6 +34,8 @@ impl App {
             // A column set changed: the lists, the palette and the Columns tab read them again
             // (RC-100-90).
             EngineEvent::ColumnSetsChanged => vec![Effect::Task(self.column_sets_task())],
+            // The columns content plugins fill follow the plugins (RC-120-42).
+            EngineEvent::PluginsChanged => vec![Effect::Task(self.content_task())],
             // The own commands and the Start menu (RC-100-86): read again, their window, the
             // question for a program's parameters, a row only the window runs, and a start as
             // administrator the person said no to - no error, a line in the status bar.
@@ -117,11 +119,16 @@ impl App {
             // there, without the old folder's message, scroll position and `..` row (RC-080-53).
             _ => pane.show(state, matches!(change, Some(PanelChange::Navigated) | None)),
         }
-        // A cursor step, a selection or git's marks change no tab: the tab row is not built
-        // again for each (RC-080-45, RC-100-97).
+        // A cursor step, a selection, git's marks or a plugin column's values change no tab: the
+        // tab row is not built again for each (RC-080-45, RC-100-97, RC-120-42).
         if !matches!(
             change,
-            Some(PanelChange::Cursor | PanelChange::Selection | PanelChange::Git)
+            Some(
+                PanelChange::Cursor
+                    | PanelChange::Selection
+                    | PanelChange::Git
+                    | PanelChange::Content
+            )
         ) {
             self.refresh_tabs(panel);
         }

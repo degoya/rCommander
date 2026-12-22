@@ -13,8 +13,8 @@
 //! for a secret source (RC-100-33), 0.4.0 nothing but the inventory world (RC-100-39), 0.5.0
 //! nothing but two exports of a secret source (RC-100-38), 0.6.0 nothing but the compare world
 //! (RC-100-41) and 0.7.0 nothing but the packer world with its `entry-sinks` and `pack-sources`
-//! (RC-120-40, `packer/link.rs`), so the functions of `host_impls.rs` serve every version in
-//! [`crate::SUPPORTED_API_VERSIONS`].
+//! (RC-120-40, `packer/link.rs`), 0.8.0 nothing but the content world (RC-120-42), so the
+//! functions of `host_impls.rs` serve every version in [`crate::SUPPORTED_API_VERSIONS`].
 
 use wasmtime::{StoreContextMut, component::Linker};
 
@@ -66,7 +66,8 @@ pub(crate) fn link_secrets(
 }
 
 /// Links what a compare plugin is made of (RC-100-41): `host`, `source` for the two files of the
-/// call, and `settings` when granted. It writes nothing, so no `sink` is linked.
+/// call, and `settings` when granted. It writes nothing, so no `sink` is linked. A content plugin
+/// (RC-120-42) is made of the same interfaces and linked by this function too.
 pub(crate) fn link_compare(
     linker: &mut Linker<PluginStoreState>,
     api_version: &str,

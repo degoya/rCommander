@@ -4,11 +4,11 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::BackupDatabase => $self.backup_database().await,
+            Command::BackupDatabase => on_heap(|| $self.backup_database()).await,
             Command::BackupDatabaseTo(crate::BackupToRequest { path, overwrite }) => {
-                $self.backup_database_to(&path, overwrite).await
+                on_heap(|| $self.backup_database_to(&path, overwrite)).await
             }
-            Command::RestoreDatabase { path } => $self.restore_database(&path).await,
+            Command::RestoreDatabase { path } => on_heap(|| $self.restore_database(&path)).await,
         } }
     };
 }

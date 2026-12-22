@@ -82,6 +82,13 @@ impl Runner {
             Some(guard) => control.with_guard(guard.on(&self.src_id)),
             None => control,
         };
+        let control = match kind {
+            JobKind::Combine { target, .. } => match self.write_guard_on(&target.backend) {
+                Some(guard) => control.with_write_guard(guard),
+                None => control,
+            },
+            _ => control,
+        };
         let (src, dst) = (Arc::clone(&self.src), Arc::clone(&self.dst));
         let result = match kind {
             JobKind::ChecksumCreate {

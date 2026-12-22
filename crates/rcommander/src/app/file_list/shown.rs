@@ -25,6 +25,8 @@ pub(in crate::app) struct Shown {
     pub right: bool,
     /// Its own title; the column's name when `None`.
     pub title: Option<String>,
+    /// Why a plugin's column stays empty (`plugin_cell.rs`): the header's tooltip.
+    pub notice: Option<&'static str>,
     /// What the grip left of its title drags; `None` for the name.
     pub grip: Option<Target>,
 }
@@ -39,6 +41,7 @@ pub(in crate::app) fn full(columns: &[Column], widths: &ColumnWidths) -> Vec<Sho
             least: column.bounds().0,
             right: column.right(),
             title: None,
+            notice: None,
             grip: (column != Column::Name).then_some(Target::Column(column)),
         })
         .collect()
@@ -58,6 +61,7 @@ pub(in crate::app) fn custom(spec: &ColumnSetSpec, set: Option<i64>) -> Vec<Show
         least: 0.0,
         right: false,
         title: name_title,
+        notice: None,
         grip: None,
     }];
     for (index, column) in spec.columns.iter().enumerate() {
@@ -70,6 +74,7 @@ pub(in crate::app) fn custom(spec: &ColumnSetSpec, set: Option<i64>) -> Vec<Show
             least: f32::from(MIN_WIDTH),
             right: column.align == Align::Right,
             title: column.title.clone(),
+            notice: None,
             grip: set.map(|set| Target::SetColumn { set, index }),
         });
     }
@@ -92,6 +97,7 @@ pub(in crate::app) fn column_of(field: Field) -> Column {
         Field::Group => Column::Group,
         Field::Comment => Column::Comment,
         Field::Git => Column::Git,
+        Field::Plugin(field) => Column::Plugin(field),
     }
 }
 

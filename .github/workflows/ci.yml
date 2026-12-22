@@ -262,6 +262,40 @@ jobs:
       prefix: rehearsal
       retention: 1
 
+  # The bundles `adopt` changed on Linux, held to the real codesign and started, each on a Mac of its
+  # architecture (RC-120-99). release.yml adopts on Linux alone and takes only a green run's
+  # packages, so no bundle is published whose way was not checked here.
+  adopted-bundle:
+    needs: adopt
+    if: ${{ inputs.candidate }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: aarch64, os: macos-15 }
+          - { arch: x86_64, os: macos-15-intel }
+    name: adopted bundle (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-macos-packages
+          path: adopted
+      - name: Check and start the bundle
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          unpacked="${RUNNER_TEMP}/unpacked"
+          mkdir -p "${unpacked}"
+          ditto -x -k adopted/rcommander-*-macos-"${ARCH}".zip "${unpacked}"
+          codesign --verify --deep --strict --verbose=2 "${unpacked}/rCommander.app"
+          codesign --display --verbose=4 "${unpacked}/rCommander.app"
+          "${unpacked}/rCommander.app/Contents/MacOS/rcommander" --version
+
   # rCommander.app for both architectures, as release.yml builds it, with `plugins`' unsigned
   # packages (RC-100-44): the bundle's layout, Info.plist, the ad hoc signature and, on Apple Silicon, a
   # start of the binary. x86_64 is cross-compiled on the Apple Silicon runner. The zip stays a

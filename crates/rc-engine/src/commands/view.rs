@@ -18,7 +18,8 @@ pub(crate) const SHOW_HIDDEN_KEY: &str = "panels.show_hidden";
 impl Engine {
     /// `panel.sort`: the entries sorted again, outside the lock - a long listing off the async
     /// workers (`sort/off_thread.rs`, RC-120-28); the cursor stays on its entry. A quick filter
-    /// in force stays: the whole listing is sorted and filtered again.
+    /// in force stays: the whole listing is sorted and filtered again. By a plugin's field the
+    /// entries follow once every file has answered (`columns/content/order.rs`, RC-120-42).
     pub(crate) async fn sort(
         &self,
         panel: Option<PanelId>,
@@ -26,16 +27,23 @@ impl Engine {
         descending: Option<bool>,
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
+        // A plugin's field says itself which direction it starts in.
+        let first = self.content_first(key).await;
         let (entries, order, names) = {
             let mut state = self.state();
             let panel = state.panel_mut(id);
-            let order = match descending {
+            let first = first.filter(|_| panel.sort.key != key);
+            let order = match descending.or(first) {
                 Some(descending) => SortOrder { key, descending },
                 None => panel.sort.choose(key),
             };
             panel.sort = order;
             (panel.listed(), order, names_for(&panel.path))
         };
+        if matches!(key, SortKey::Plugin(_)) {
+            return Ok(self.sort_by_plugin(id));
+        }
+        self.content_follow(id);
         let sorted = sorted_copy(Arc::clone(&entries), order, names).await?;
         let snapshot = {
             let mut state = self.state();

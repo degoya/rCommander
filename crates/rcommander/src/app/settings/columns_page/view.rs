@@ -9,9 +9,13 @@ use iced::{
     Alignment, Element, Length,
     widget::{Column, button, column, pick_list, row, text_input},
 };
-use rc_engine::{Align, Field};
+use rc_engine::{Align, columns::ContentCatalogue};
 
-use super::{ColumnsMsg, ColumnsPage, Editor, page_message};
+use super::{
+    ColumnsMsg, ColumnsPage, Editor,
+    fields::{self, FieldChoice},
+    page_message,
+};
 use crate::{
     app::{
         Message,
@@ -24,35 +28,6 @@ use crate::{
         layout::{glyph_button, primary_icon_button, secondary_icon_button},
     },
 };
-
-/// A field in a pick list, shown by its translated name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct FieldChoice(Field);
-
-impl fmt::Display for FieldChoice {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(field_name(self.0))
-    }
-}
-
-/// A field's name in the window's language.
-fn field_name(field: Field) -> &'static str {
-    match field {
-        Field::Name => t!("column.field.name"),
-        Field::Ext => t!("column.field.ext"),
-        Field::Size => t!("column.field.size"),
-        Field::Packed => t!("column.field.packed"),
-        Field::Modified => t!("column.field.modified"),
-        Field::Created => t!("column.field.created"),
-        Field::Accessed => t!("column.field.accessed"),
-        Field::Attributes => t!("column.field.attributes"),
-        Field::Rights => t!("column.field.rights"),
-        Field::Owner => t!("column.field.owner"),
-        Field::Group => t!("column.field.group"),
-        Field::Comment => t!("column.field.comment"),
-        Field::Git => t!("column.field.git"),
-    }
-}
 
 /// An alignment in a pick list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,8 +157,8 @@ fn editor_view<'a>(
         table = table.push(column_row(
             at,
             column,
-            at == last,
-            editor.rows.len(),
+            (at == last, editor.rows.len()),
+            &page.fields,
             tokens,
         ));
     }
@@ -218,13 +193,12 @@ fn editor_view<'a>(
 fn column_row<'a>(
     at: usize,
     column: &'a super::Row,
-    last: bool,
-    count: usize,
+    (last, count): (bool, usize),
+    plugins: &ContentCatalogue,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let fields: Vec<FieldChoice> = Field::ALL.into_iter().map(FieldChoice).collect();
-    let field = FieldChoice(column.field);
-    let on_field = move |choice: FieldChoice| page_message(ColumnsMsg::Field(at, choice.0));
+    let (fields, field) = fields::choices(column.field, plugins);
+    let on_field = move |choice: FieldChoice| page_message(ColumnsMsg::Field(at, choice.field));
     let field_moves = focus::moves(&fields, Some(&field), &on_field);
     let field_pick = pick_list(fields, Some(field), on_field).width(170);
     let aligns = [AlignChoice(Align::Left), AlignChoice(Align::Right)];

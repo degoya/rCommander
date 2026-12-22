@@ -37,7 +37,7 @@ pub struct PluginInfo {
     #[serde(default)]
     pub key_confirmed: bool,
     pub permissions: Permissions,
-    /// What a packer reads and could write (`[packer]`, RC-120-40); `None` for every other kind.
+    /// What a packer reads and writes (`[packer]`, RC-120-40); `None` for every other kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packer: Option<PackerInfo>,
     /// Every installed version, newest first.
@@ -53,7 +53,7 @@ pub struct PackerInfo {
     /// The format's name, such as `cpio`; never one rCommander has built in.
     pub format: String,
     /// What the plugin does beyond listing, extracting and testing: `pack`, `modify`, `delete`.
-    /// Declared by the plugin; the pack and update jobs do not call it yet (RC-120-40).
+    /// Declared by the plugin; the pack and update jobs ask it for nothing else (RC-120-40).
     pub features: Vec<String>,
 }
 

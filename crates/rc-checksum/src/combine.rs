@@ -92,6 +92,7 @@ pub async fn combine(
         (None, None) => names::plain(&stem)?.to_owned(),
     };
     let target_path = target_dir.join(&target);
+    control.admit_write(&target_path).await?;
     absent(target_vfs, &target_path).await?;
     control.plan(parts.len() as u64, total);
 

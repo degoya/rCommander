@@ -1,17 +1,54 @@
-//! `archives_pack` asked for the format of an installed packer plugin (RC-120-40): the refusal
-//! says that such archives are read and not written yet, where the check of the arguments
-//! (`arguments.rs`) could only say that the format is none of its list. The tool's schema stays
-//! what can be asked for with success, and nobody is asked to allow a call that cannot run.
+//! The format of `archives_pack`: a built-in one, or that of an installed packer plugin
+//! (RC-120-40). The schema can list only the first kind, so what no list names is judged here,
+//! before the gate as the other arguments are (`arguments.rs`): nobody is asked to allow a call
+//! that cannot run.
 
-use rc_engine::{Command, Engine, Outcome, PluginsOutcome};
+use rc_engine::{Engine, PackFormat, PluginFormat};
 use rmcp::model::CallToolResult;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::answer::error_result;
 
-/// The answer to a refused call of `tool` whose `format` is that of an installed packer plugin,
-/// switched on or not; `None` leaves the refusal as it is.
-pub(crate) async fn refuse_plugin_format(
+/// The names of the built-in formats.
+const BUILT_IN: [(&str, PackFormat); 7] = [
+    ("zip", PackFormat::Zip),
+    ("7z", PackFormat::SevenZ),
+    ("tar", PackFormat::Tar),
+    ("tar_gz", PackFormat::TarGz),
+    ("tar_xz", PackFormat::TarXz),
+    ("tar_bz2", PackFormat::TarBz2),
+    ("tar_zst", PackFormat::TarZst),
+];
+
+/// The archive format of `archives_pack`, zip when omitted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub(crate) struct FormatArg(PackFormat);
+
+impl TryFrom<String> for FormatArg {
+    type Error = &'static str;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        let built_in = BUILT_IN.iter().find(|(known, _)| *known == name);
+        built_in
+            .map(|(_, format)| *format)
+            .or_else(|| PluginFormat::new(&name).map(|format| PackFormat::Plugin { format }))
+            .map(Self)
+            .ok_or("no archive format")
+    }
+}
+
+impl From<FormatArg> for PackFormat {
+    fn from(arg: FormatArg) -> Self {
+        arg.0
+    }
+}
+
+/// The refusal of a call of `tool` whose `format` nothing here packs: neither built in nor that
+/// of an installed, enabled packer plugin (`invalid_params`), or that of one that only reads
+/// (`packer_feature_missing`). `None` for every other call.
+pub(crate) async fn refuse_pack_format(
     engine: &Engine,
     tool: &str,
     arguments: Option<&Map<String, Value>>,
@@ -20,27 +57,37 @@ pub(crate) async fn refuse_plugin_format(
         return None;
     }
     let format = arguments?.get("format")?.as_str()?;
-    let listed = engine.dispatch_mcp(Command::ListPlugins { id: None }).await;
-    let Ok(Outcome::Plugins(outcome)) = listed else {
+    if BUILT_IN.iter().any(|(known, _)| *known == format) {
         return None;
-    };
-    let PluginsOutcome::List { plugins, .. } = *outcome else {
-        return None;
-    };
-    plugins
-        .iter()
-        .filter_map(|plugin| plugin.packer.as_ref())
-        .any(|packer| packer.format == format)
-        .then(|| {
-            error_result(
-                "unsupported",
+    }
+    let formats = engine.packer_formats().await;
+    match formats.iter().find(|info| info.format.as_str() == format) {
+        Some(info) if info.pack => None,
+        Some(info) => Some(error_result(
+            "packer_feature_missing",
+            &format!(
+                "the packer plugin of {} reads such archives and does not write new ones; \
+                 nothing was done",
+                info.format.as_str()
+            ),
+        )),
+        None => {
+            let plugins: Vec<&str> = formats
+                .iter()
+                .filter(|info| info.pack)
+                .map(|info| info.format.as_str())
+                .collect();
+            let listed = BUILT_IN.iter().map(|(known, _)| *known);
+            let all: Vec<&str> = listed.chain(plugins).collect();
+            Some(error_result(
+                "invalid_params",
                 &format!(
-                    "{format} is the format of an installed packer plugin: rCommander reads such \
-                     archives but does not write archives through plugins yet; nothing was done. \
-                     Pack as zip, 7z, tar, tar_gz, tar_xz, tar_bz2 or tar_zst."
+                    "archives_pack: format is not one of {}; nothing was done",
+                    all.join(", ")
                 ),
-            )
-        })
+            ))
+        }
+    }
 }
 
 #[cfg(test)]

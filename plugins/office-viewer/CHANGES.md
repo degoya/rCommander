@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.4
+
+Rebuilt against plugin contract 0.8.0; no other change.
+
 ## 0.1.3
 
 Built with quick-xml 0.43; no change in what is shown.

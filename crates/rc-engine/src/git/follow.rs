@@ -219,6 +219,13 @@ impl Engine {
             || drive == Some(DriveKind::Network)
     }
 
+    /// Whether `path` lies on a drive of this machine or in a WSL distribution: no server, no
+    /// network drive or share, no device and nothing inside an archive - where a content plugin
+    /// may read (RC-120-42), as git runs with `local`.
+    pub(crate) fn on_this_machine(&self, path: &VfsPath) -> bool {
+        discover::place(path, GitScope::Local, self.git_on_network(path)).is_some()
+    }
+
     /// The program `panels.git_program` names, else the `PATH`'s `git` - searched once, off the
     /// async workers (RC-120-28).
     async fn git_program(&self, settings: &GitSettings) -> Option<PathBuf> {

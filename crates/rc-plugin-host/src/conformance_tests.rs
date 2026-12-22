@@ -125,3 +125,45 @@ async fn a_secret_source_is_asked_without_its_service() {
         ]
     );
 }
+
+/// A content plugin's package, signed by the trusted key.
+fn content_package(bed: &testbed::content::ContentBed) -> Vec<u8> {
+    crate::test_support::content_package(ID, KEY_ID, &signing_key(3), &bed.build())
+}
+
+/// A content plugin is asked for every field of an empty file: one without a value passes, one
+/// that crashes, or answers what its field is not, fails `content_empty_source` (RC-120-42).
+#[tokio::test]
+async fn a_content_plugin_is_asked_for_an_empty_files_values() {
+    use testbed::content::{BedAnswer, ContentBed, Export};
+
+    let report = check_package(&content_package(&ContentBed::new()), &verifier()).await;
+    assert!(report.passed, "{report:?}");
+    assert_eq!(
+        ids(&report),
+        [
+            ("package", true),
+            ("world", true),
+            ("content_empty_source", true)
+        ]
+    );
+    assert_eq!(report.plugin_type.as_deref(), Some("content"));
+
+    for broken in [
+        ContentBed::new().body(Export::Get, testbed::TRAP),
+        ContentBed::new().body(Export::Fields, testbed::TRAP),
+        ContentBed::new().answers(&[BedAnswer::Float(1.0)]),
+        ContentBed::new().fields(&[]),
+    ] {
+        let report = check_package(&content_package(&broken), &verifier()).await;
+        assert!(!report.passed);
+        assert_eq!(
+            ids(&report),
+            [
+                ("package", true),
+                ("world", true),
+                ("content_empty_source", false)
+            ]
+        );
+    }
+}

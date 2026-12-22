@@ -10,8 +10,7 @@ macro_rules! arms {
                 part_size,
                 target_dir,
             }) => {
-                $self.split_file(panel, &path, part_size, target_dir.as_deref())
-                    .await
+                on_heap(|| $self.split_file(panel, &path, part_size, target_dir.as_deref())).await
             }
             Command::CombineFiles(crate::CombineRequest {
                 panel,
@@ -19,10 +18,14 @@ macro_rules! arms {
                 target_dir,
                 target_name,
             }) => {
-                $self.combine_files(panel, &path, target_dir.as_deref(), target_name.as_deref())
-                    .await
+                on_heap(|| {
+                    $self.combine_files(panel, &path, target_dir.as_deref(), target_name.as_deref())
+                })
+                .await
             }
-            Command::OpenFile { panel, path } => $self.open_file(panel, path.as_deref()).await,
+            Command::OpenFile { panel, path } => {
+                on_heap(|| $self.open_file(panel, path.as_deref())).await
+            }
             Command::AssociationsWindow {} => Ok($self.associations_window()),
             Command::RunAssociation {
                 panel,
@@ -30,8 +33,7 @@ macro_rules! arms {
                 verb,
                 params,
             } => {
-                $self.run_association(panel, path.as_deref(), &verb, params)
-                    .await
+                on_heap(|| $self.run_association(panel, path.as_deref(), &verb, params)).await
             }
         } }
     };

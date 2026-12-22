@@ -54,6 +54,7 @@ impl PluginAdminError {
         "plugin_version_in_use",
         "plugin_key_changed",
         "plugin_package_changed",
+        "plugin_format_taken",
     ];
 
     /// The stable code.

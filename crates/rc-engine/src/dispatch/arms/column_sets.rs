@@ -4,16 +4,20 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::CreateColumnSet { name, spec } => $self.create_column_set(&name, &spec).await,
-            Command::DeleteColumnSet { id } => $self.delete_column_set(id).await,
-            Command::GetColumnSet { id } => $self.get_column_set(id).await,
-            Command::ListColumnSets {} => $self.list_column_sets().await,
-            Command::MoveColumnSet { id, position } => $self.move_column_set(id, position).await,
+            Command::CreateColumnSet { name, spec } => {
+                on_heap(|| $self.create_column_set(&name, &spec)).await
+            }
+            Command::DeleteColumnSet { id } => on_heap(|| $self.delete_column_set(id)).await,
+            Command::GetColumnSet { id } => on_heap(|| $self.get_column_set(id)).await,
+            Command::ListColumnSets {} => on_heap(|| $self.list_column_sets()).await,
+            Command::MoveColumnSet { id, position } => {
+                on_heap(|| $self.move_column_set(id, position)).await
+            }
             Command::RenameColumnSet { id, name } => {
-                $self.update_column_set(id, Some(&name), None).await
+                on_heap(|| $self.update_column_set(id, Some(&name), None)).await
             }
             Command::UpdateColumnSet { id, spec } => {
-                $self.update_column_set(id, None, Some(&spec)).await
+                on_heap(|| $self.update_column_set(id, None, Some(&spec))).await
             }
         } }
     };

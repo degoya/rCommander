@@ -81,6 +81,9 @@ pub fn run(args: Vec<std::ffi::OsString>) -> Result<(), Box<dyn Error>> {
             return Err(error.into());
         }
     };
+    // The error log is there now.
+    #[cfg(windows)]
+    crate::platform::dll_search::report();
     let server = Arc::clone(&setup.server);
     exit::prepare(runtime.handle().clone(), Arc::clone(&server));
     let shown = iced::daemon(

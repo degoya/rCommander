@@ -13,10 +13,13 @@
 //!   starts counted while it is written; `settings.rs` - the `plugins.*` settings it follows.
 //! - `packer.rs` - packer plugins behind the archive backend (RC-120-40): which one claims a
 //!   file, and the archive its plugin opened, for `rc_vfs::ArchiveFs`.
+//! - `content.rs` - content plugins behind the column sets' plugin fields (RC-120-42): what they
+//!   offer and their values, for `columns/content.rs`.
 //!
 //! Nothing here is a command: MCP reads files with its own tools, which never run a plugin.
 
 mod codes;
+mod content;
 mod document;
 mod load;
 mod open;
@@ -30,6 +33,7 @@ mod write;
 pub(crate) mod test_support;
 
 pub use codes::{ALL_CODES, PLUGIN_FAILED, failure_code};
+pub(crate) use content::ContentPlugins;
 pub use document::{PictureFormat, PluginDocument};
 pub use open::{OpenRequest, Opening};
 pub(crate) use packer::PackerDesk;

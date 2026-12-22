@@ -4,7 +4,8 @@
 //! where switched on the owner, which sort by nothing. The cells have the rows' widths
 //! (`columns.rs`) and font. The gap left of each fixed column's title is its grip (RC-010-20):
 //! dragged, it sets the column's width - a column set's in the set (RC-100-90); double-clicked,
-//! the default (`app/resize.rs`). A column set's titles are its own; a right click on the header
+//! the default (`app/resize.rs`). A column set's titles are its own; a plugin's column counts the
+//! files a sort by it still asks, and says in a tooltip why it is empty. A right click on the header
 //! opens the menu of the column sets (Total Commander's `cm_SrcCustomViewMenu`).
 
 use iced::{
@@ -26,8 +27,9 @@ use crate::{
         panel::Pane,
         resize::{self, ResizeMsg},
     },
+    format::percent,
     i18n::t,
-    theme::{self, Tokens, fonts},
+    theme::{self, Tokens, fit, fonts},
 };
 
 /// The space above and below a title.
@@ -53,7 +55,17 @@ pub(super) fn column_header<'a>(
             titles.push(Space::new().width(SPACING).height(height).into());
         }
         let name = shown.title.as_deref().unwrap_or(title(shown.column));
-        let name = match shown.column.sort_key() {
+        // A plugin's column without its plugin has nothing to sort by.
+        let key = shown.column.sort_key().filter(|_| shown.notice.is_none());
+        let progress = pane.state.columns.content_progress;
+        let name = match key {
+            // Sorted by a plugin's field once every file has answered (RC-120-42).
+            Some(SortKey::Plugin(field))
+                if sort.key == SortKey::Plugin(field) && progress.is_some() =>
+            {
+                let share = progress.map_or(0.0, |at| at.done as f32 / at.total.max(1) as f32);
+                t!("column.sorting", percent = percent(share), column = name)
+            }
             Some(key) if key == sort.key && sort.descending => {
                 t!("column.sorted_down", column = name)
             }
@@ -73,13 +85,11 @@ pub(super) fn column_header<'a>(
         } else {
             Length::Fixed(size)
         };
-        titles.push(header_cell(
-            label,
-            width,
-            shown.column.sort_key(),
-            side,
-            tokens,
-        ));
+        let cell = header_cell(label, width, key, side, tokens);
+        titles.push(match shown.notice {
+            Some(notice) => fit::tip(cell, notice.to_owned(), tokens),
+            None => cell,
+        });
     }
     let titles = mouse_area(
         container(
@@ -131,5 +141,7 @@ fn title(shown: Column) -> &'static str {
         Column::Group => t!("column.field.group"),
         Column::Comment => t!("column.field.comment"),
         Column::Git => t!("column.field.git"),
+        // Named by `plugin_cell::named`, which every list's columns pass.
+        Column::Plugin(_) => "",
     }
 }

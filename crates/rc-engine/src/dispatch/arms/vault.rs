@@ -6,12 +6,12 @@ macro_rules! arms {
         $next! { $state, $self, { $($done)*
             Command::GetVaultStatus => Ok($self.vault_status()),
             Command::LockVault => Ok($self.lock_vault()),
-            Command::CreateVault { password } => $self.create_vault(&password).await,
-            Command::UnlockVault { password } => $self.unlock_vault(&password).await,
+            Command::CreateVault { password } => on_heap(|| $self.create_vault(&password)).await,
+            Command::UnlockVault { password } => on_heap(|| $self.unlock_vault(&password)).await,
             Command::ChangeMasterPassword { current, new } => {
-                $self.change_master_password(&current, &new).await
+                on_heap(|| $self.change_master_password(&current, &new)).await
             }
-            Command::RemoveVault => $self.remove_vault().await,
+            Command::RemoveVault => on_heap(|| $self.remove_vault()).await,
         } }
     };
 }

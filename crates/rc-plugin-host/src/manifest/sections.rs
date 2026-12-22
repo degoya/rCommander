@@ -1,5 +1,5 @@
 //! The sections of a manifest: the plugin type, `[match]` (its `names` in `names.rs`),
-//! `[viewer]`, `[packer]`, `[capabilities]`, `[metadata]` and `[[settings]]`.
+//! `[viewer]`, `[packer]`, `[content]`, `[capabilities]`, `[metadata]` and `[[settings]]`.
 //!
 //! Copied and adapted from rDownloader's `crates/rd-plugin-host/src/manifest/sections.rs` at
 //! commit 26c8592a6: `[metadata]` and the capture of unknown capabilities as they were;
@@ -30,6 +30,9 @@ pub enum PluginType {
     /// An archive format read, and with its `features` written, through the archive view
     /// (`world packer-plugin`, contract 0.7.0, RC-120-40).
     Packer,
+    /// Fields read from a file for columns and sorting (`world content-plugin`, contract 0.8.0,
+    /// RC-120-42).
+    Content,
     /// Anything this build does not know - the kinds of later stages included; refused by
     /// validation rather than treated as a viewer.
     Unknown(String),
@@ -44,6 +47,7 @@ impl PluginType {
             Self::Inventory => "inventory",
             Self::Compare => "compare",
             Self::Packer => "packer",
+            Self::Content => "content",
             Self::Unknown(value) => value,
         }
     }
@@ -59,6 +63,7 @@ impl PluginType {
                 crate::limits::DEFAULT_VIEWER_TIMEOUT_MILLISECONDS
             }
             Self::Secrets => crate::limits::DEFAULT_SECRETS_TIMEOUT_MILLISECONDS,
+            Self::Content => crate::limits::DEFAULT_CONTENT_TIMEOUT_MILLISECONDS,
             Self::Inventory | Self::Unknown(_) => crate::limits::DEFAULT_TIMEOUT_MILLISECONDS,
         }
     }
@@ -79,6 +84,7 @@ impl<'de> Deserialize<'de> for PluginType {
             "inventory" => Self::Inventory,
             "compare" => Self::Compare,
             "packer" => Self::Packer,
+            "content" => Self::Content,
             _ => Self::Unknown(raw),
         })
     }
@@ -231,6 +237,15 @@ pub struct PackerSection {
     /// dialog has its password field.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<PackerFeature>,
+}
+
+/// `[content]` (`content` kind, contract 0.8.0; RC-120-42).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContentSection {
+    /// The name the plugin's fields go by (`<prefix>.<field>`): `a-z`, `0-9` and `_`, 1 to 16
+    /// characters.
+    pub prefix: String,
 }
 
 /// `[secrets]` (`secrets` kind, contract 0.5.0; RC-100-38): what a secret source does besides

@@ -19,6 +19,9 @@ pub const DEFAULT_VIEWER_TIMEOUT_MILLISECONDS: u64 = 5_000;
 /// Default compute time of one secret source call (10 s): a person waits on it while connecting
 /// (RC-100-33).
 pub const DEFAULT_SECRETS_TIMEOUT_MILLISECONDS: u64 = 10_000;
+/// Default compute time of one content value call (2 s): one per file of a folder, in the
+/// background; also the most the first pass of a file gets (RC-120-42).
+pub const DEFAULT_CONTENT_TIMEOUT_MILLISECONDS: u64 = 2_000;
 /// Default size of one HTTP answer a plugin may read (8 MiB), for the kinds that get `http`.
 pub const DEFAULT_MAX_RESPONSE_BYTES: u64 = 8 * 1024 * 1024;
 /// How many stores the host runs at once for one plugin.

@@ -1,0 +1,14 @@
+{
+  "name": "cpio archives",
+  "description": "Opens cpio archives (newc) like a folder, and writes them: packing, adding and deleting.",
+  "codes": {
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.broken": "The cpio archive is damaged: a header or a length does not fit the file.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.checksum": "The checksum of this file does not match: its contents are damaged.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.hard_links": "This entry holds the contents of a hard link that stays in the archive. Delete all links to the file together.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.more_data": "Something else follows the cpio archive in this file, so the file is not changed.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.name": "A cpio archive cannot hold a file of this name.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.not_newc": "This is not a cpio archive of the newc format; the older formats are not read.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.too_large": "A file in a cpio archive must be smaller than 4 GiB.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.too_many": "The cpio archive has more entries than this plugin can hold."
+  }
+}

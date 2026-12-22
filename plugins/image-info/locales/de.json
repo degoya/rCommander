@@ -1,0 +1,11 @@
+{
+  "name": "Bildmaße",
+  "description": "Zeigt Breite, Höhe, Farbtiefe und Megapixel von PNG-, JPEG-, GIF-, BMP- und WebP-Bildern als Spalten.",
+  "codes": {
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.bad_header": "Der Kopf des Bildes ist beschädigt oder abgeschnitten.",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.depth": "Farbtiefe",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.height": "Höhe",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.megapixels": "Megapixel",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.width": "Breite"
+  }
+}

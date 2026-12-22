@@ -4,8 +4,8 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::ListWslDistros => $self.wsl_distros().await,
-            Command::RefreshWslDistros => $self.wsl_refresh().await,
+            Command::ListWslDistros => on_heap(|| $self.wsl_distros()).await,
+            Command::RefreshWslDistros => on_heap(|| $self.wsl_refresh()).await,
         } }
     };
 }

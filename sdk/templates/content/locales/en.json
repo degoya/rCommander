@@ -1,0 +1,14 @@
+{
+  "name": "{{PLUGIN_NAME}}",
+  "description": "The number of lines, the line ending and the first line of a text file as columns.",
+  "codes": {
+    "{{PLUGIN_ID}}.field.lines": "Lines",
+    "{{PLUGIN_ID}}.field.line_ending": "Line ending",
+    "{{PLUGIN_ID}}.field.first_line": "First line",
+    "{{PLUGIN_ID}}.choice.none": "none",
+    "{{PLUGIN_ID}}.choice.lf": "LF",
+    "{{PLUGIN_ID}}.choice.crlf": "CRLF",
+    "{{PLUGIN_ID}}.choice.mixed": "mixed",
+    "{{PLUGIN_ID}}.not_text": "The file is not a text file."
+  }
+}

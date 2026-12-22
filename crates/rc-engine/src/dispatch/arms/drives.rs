@@ -4,15 +4,15 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::ListOpenConnections => Ok($self.list_open_connections().await),
-            Command::ListDrives { refresh } => Ok($self.list_drives(refresh).await),
+            Command::ListOpenConnections => Ok(on_heap(|| $self.list_open_connections()).await),
+            Command::ListDrives { refresh } => Ok(on_heap(|| $self.list_drives(refresh)).await),
             Command::MapNetworkDrive {
                 remote,
                 letter,
                 reconnect,
-            } => $self.map_network_drive(&remote, &letter, reconnect).await,
+            } => on_heap(|| $self.map_network_drive(&remote, &letter, reconnect)).await,
             Command::UnmapNetworkDrive { drive, force } => {
-                $self.unmap_network_drive(&drive, force).await
+                on_heap(|| $self.unmap_network_drive(&drive, force)).await
             }
         } }
     };

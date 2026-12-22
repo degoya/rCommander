@@ -13,18 +13,30 @@
 //! [`AUTO_SWITCH_KEY`] is on, else [`AUTO_DEFAULT_KEY`] decides; a mode chosen by hand stays
 //! until a folder of another set (`auto.rs`). The folder's `descript.ion` is read only while the
 //! mode shows a comment column, after the listing and outside the state's lock (`view.rs`).
+//!
+//! A column can show a field a content plugin reads from the files ([`Field::Plugin`],
+//! RC-120-42): the plugin runs in the background, for the rows on screen and for a sort by the
+//! field (`content.rs`).
 
 mod auto;
+mod content;
 mod error;
 mod panel;
+mod plugin_field;
 mod spec;
 mod store;
 mod view;
 
 pub(crate) use auto::FolderRule;
 pub use auto::{AutoDefault, mask_matches, matching_set};
+pub use content::{
+    ContentCatalogue, ContentFieldInfo, ContentLabel, ContentOrder, ContentPluginInfo,
+    ContentProgress, ContentScreen, ContentValue, ContentValues, FieldType,
+};
+pub(crate) use content::{ContentDesk, ContentFile, ContentReader, ContentSource, ReadError};
 pub use error::ColumnSetError;
 pub use panel::{FolderComments, PanelColumns};
+pub use plugin_field::{PluginField, PluginFieldError};
 pub use spec::{
     Align, Column, ColumnSet, ColumnSetId, ColumnSetSpec, ColumnSetsOutcome, Field, MAX_COLUMNS,
     MAX_MASK_CHARS, MAX_MASKS, MAX_NAME_CHARS, MAX_SETS, MAX_SPEC_BYTES, MAX_TITLE_CHARS,

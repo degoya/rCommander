@@ -1,0 +1,29 @@
+[package]
+name = "rc-plugin-image-info"
+description = "rCommander's bundled image facts plugin: width, height, colour depth and megapixels of PNG, JPEG, GIF, BMP and WebP pictures as columns"
+# The plugin's own version (manifest.toml, CHANGES.md), not the workspace's.
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+# Plugins are MIT, as rDownloader's (docs/plugins.md, "SDK").
+license = "MIT"
+publish = false
+
+# The headers are read by hand (src/header.rs); rc-plugin-kit has the `source` interface. The
+# guest binding (src/guest.rs) needs wit-bindgen on wasm32 only, against `crates/rc-plugin-api/wit`.
+[dependencies]
+rc-plugin-kit.workspace = true
+
+[dev-dependencies]
+rc-plugin-kit = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen.workspace = true
+
+[lib]
+# `rlib`, as the other bundled plugins: `cargo test` runs the logic natively; the component is
+# linked for wasm32 by `scripts/build-plugins.sh` alone, with `cargo rustc --crate-type cdylib`.
+crate-type = ["rlib"]
+
+[lints]
+workspace = true

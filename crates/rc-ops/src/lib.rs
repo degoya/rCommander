@@ -84,6 +84,7 @@ mod trash;
 mod update;
 mod verify;
 mod walk;
+mod write_guard;
 pub mod zone;
 mod zone_keep;
 
@@ -122,3 +123,4 @@ pub use resume::{
 pub use staging::{Unreplaced, replace_by_rename};
 pub use trash::{SystemTrash, Trash};
 pub use update::{ArchiveRelease, UpdateSettings};
+pub use write_guard::{RenameGuard, RenameVerdict, RenamedAs};

@@ -1,0 +1,14 @@
+{
+  "name": "cpio-Archive",
+  "description": "Öffnet cpio-Archive (newc) wie einen Ordner und schreibt sie: packen, hinzufügen und löschen.",
+  "codes": {
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.broken": "Das cpio-Archiv ist beschädigt: Ein Kopf oder eine Länge passt nicht zur Datei.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.checksum": "Die Prüfsumme dieser Datei stimmt nicht: Ihr Inhalt ist beschädigt.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.hard_links": "Dieser Eintrag enthält den Inhalt eines harten Links, der im Archiv bleibt. Löschen Sie alle Links auf die Datei zusammen.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.more_data": "In dieser Datei folgt auf das cpio-Archiv noch etwas anderes; sie wird deshalb nicht geändert.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.name": "Ein cpio-Archiv kann keine Datei mit diesem Namen aufnehmen.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.not_newc": "Das ist kein cpio-Archiv des Formats newc; die älteren Formate werden nicht gelesen.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.too_large": "Eine Datei in einem cpio-Archiv muss kleiner als 4 GiB sein.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.too_many": "Das cpio-Archiv hat mehr Einträge, als dieses Plugin aufnehmen kann."
+  }
+}

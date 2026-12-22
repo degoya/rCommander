@@ -57,6 +57,9 @@ pub enum ChecksumError {
     /// nothing of it was read.
     #[error("{} is {reason}: this run may not read it", path.display())]
     Sensitive { path: PathBuf, reason: &'static str },
+    /// The run's write guard keeps the place from MCP: nothing is written there.
+    #[error("{}: is or lies in {reason}; MCP never writes there", path.display())]
+    Protected { path: PathBuf, reason: &'static str },
 }
 
 impl ChecksumError {
@@ -77,6 +80,7 @@ impl ChecksumError {
         "combine_size_mismatch",
         "combine_crc_mismatch",
         "sensitive_path",
+        "protected_target",
     ];
 
     /// The stable code.
@@ -98,6 +102,7 @@ impl ChecksumError {
             Self::SizeMismatch { .. } => "combine_size_mismatch",
             Self::CrcMismatch { .. } => "combine_crc_mismatch",
             Self::Sensitive { .. } => "sensitive_path",
+            Self::Protected { .. } => "protected_target",
         }
     }
 

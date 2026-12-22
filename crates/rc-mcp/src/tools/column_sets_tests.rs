@@ -145,3 +145,43 @@ fn every_column_set_command_has_its_tool() {
         assert!(names.contains(&tool.to_owned()), "{tool}");
     }
 }
+
+#[tokio::test]
+async fn a_content_plugins_field_is_taken_by_its_keys_and_a_hostile_one_refused() {
+    const ID: &str = "0193d3a0-1111-7abc-8def-0123456789ab";
+    let built = Fixture::new().with_codes().build().await;
+    let client = connect(&built.context).await;
+    let with = |field: Value| {
+        json!({ "version": 1, "columns": [
+            { "field": "name", "width": 240 },
+            { "field": { "plugin": field }, "width": 90 }
+        ] })
+    };
+    let good = json!({ "plugin": ID, "field": "width", "unit": "px" });
+    let created = call(
+        &client,
+        "column_sets_create",
+        json!({ "name": "Pictures", "spec": with(good.clone()) }),
+    )
+    .await;
+    assert_eq!(created["answer"], "saved", "{created}");
+    let id = created["id"].as_i64().expect("an id");
+    let listed = call(&client, "column_sets_list", json!({})).await;
+    assert_eq!(
+        listed["sets"][0]["spec"]["columns"][1]["field"]["plugin"], good,
+        "{listed}"
+    );
+    for hostile in [
+        json!({ "plugin": "../plugin", "field": "width" }),
+        json!({ "plugin": ID, "field": "../width" }),
+        json!({ "plugin": ID, "field": "width", "index": 1 }),
+    ] {
+        let refused = call(
+            &client,
+            "column_sets_update",
+            json!({ "id": id, "spec": with(hostile) }),
+        )
+        .await;
+        assert_eq!(refused["code"], "column_set_invalid", "{refused}");
+    }
+}

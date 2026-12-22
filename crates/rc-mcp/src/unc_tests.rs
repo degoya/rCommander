@@ -121,6 +121,10 @@ const NOT_PATHS: &[(&str, &str)] = &[
     ("drive", "a drive as drives_list names it, looked up there"),
     ("extension_mask", "a rename mask"),
     ("filter", "text a list is filtered by"),
+    (
+        "format",
+        "an archive format by name, a built-in or a plugin's",
+    ),
     ("host", "a server's host name"),
     ("hosts", "host names of an SSH config"),
     ("id", "a plugin's or a theme's id"),

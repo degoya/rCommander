@@ -15,7 +15,7 @@ use std::{
     sync::Arc,
 };
 
-use rc_vfs::BackendId;
+use rc_vfs::{BackendId, VfsPath};
 
 pub use rc_checksum::ReadGuard;
 
@@ -24,6 +24,7 @@ use crate::{
     JobSpec, OpsError,
     runner::{Runner, Step, Stop, attempt},
     walk::Item,
+    write_guard::{RenameGuard, RenamedAs},
 };
 
 /// What the queue asks about reading: whether a job submitted now runs under the guard, and the
@@ -33,6 +34,15 @@ pub trait ReadGuards: Send + Sync {
     fn applies(&self) -> bool;
     /// The guard for the files of `backend`, the job's source.
     fn guard(&self, backend: &BackendId) -> ReadGuard;
+    /// The guard for what the job writes on `backend` (`write_guard.rs`); `None` when none was
+    /// attached.
+    fn write_guard(&self, _backend: &BackendId) -> Option<ReadGuard> {
+        None
+    }
+    /// The guard of the steps of a multi-rename (`write_guard.rs`); `None` when none was attached.
+    fn rename_guard(&self) -> Option<Arc<dyn RenameGuard>> {
+        None
+    }
 }
 
 /// Why a guarded job reads nothing when the queue was given no guard: it fails closed.
@@ -65,6 +75,26 @@ impl JobGuard {
             Self::Closed => Arc::new(|_: &Path| Some(NO_GUARD)),
         }
     }
+
+    /// The guard for what is written on `backend`.
+    pub(crate) fn on_write(&self, backend: &BackendId) -> Option<ReadGuard> {
+        match self {
+            Self::Guards(guards) => guards.write_guard(backend),
+            Self::Closed => Some(Arc::new(|_: &Path| Some(NO_GUARD))),
+        }
+    }
+
+    /// Why `step` must not be carried out in `dir`.
+    pub(crate) async fn refuses_rename(
+        &self,
+        dir: &VfsPath,
+        step: RenamedAs<'_>,
+    ) -> Option<&'static str> {
+        match self {
+            Self::Guards(guards) => guards.rename_guard()?.refuses(dir, step).await,
+            Self::Closed => Some(NO_GUARD),
+        }
+    }
 }
 
 impl Runner {
@@ -76,24 +106,8 @@ impl Runner {
     /// Refuses `path` on `backend` when the job's guard names a reason. The guard follows links
     /// and may probe the file - blocking calls - so it runs on the blocking pool.
     pub(crate) async fn admit_on(&self, backend: &BackendId, path: &Path) -> Result<(), OpsError> {
-        let Some(guard) = self.read_guard.as_ref().map(|guard| guard.on(backend)) else {
-            return Ok(());
-        };
-        let fallback = Arc::clone(&guard);
-        let owned: PathBuf = path.to_path_buf();
-        let judged = tokio::task::spawn_blocking(move || guard(&owned))
-            .await
-            .log_panic("ops.read_guard");
-        let reason = match judged {
-            Ok(reason) => reason,
-            // The blocking pool is shutting down: judged here.
-            Err(_) => fallback(path),
-        };
-        match reason {
-            Some(reason) => Err(OpsError::Sensitive {
-                path: path.to_path_buf(),
-                reason,
-            }),
+        match self.read_guard.as_ref().map(|guard| guard.on(backend)) {
+            Some(guard) => admitted_by(&guard, path).await,
             None => Ok(()),
         }
     }
@@ -119,6 +133,28 @@ impl Runner {
             }
         }
         Ok(kept)
+    }
+}
+
+/// Refuses `path` when `guard` names a reason, judged on the blocking pool.
+pub(crate) async fn admitted_by(guard: &ReadGuard, path: &Path) -> Result<(), OpsError> {
+    let guard = Arc::clone(guard);
+    let fallback = Arc::clone(&guard);
+    let owned: PathBuf = path.to_path_buf();
+    let judged = tokio::task::spawn_blocking(move || guard(&owned))
+        .await
+        .log_panic("ops.read_guard");
+    let reason = match judged {
+        Ok(reason) => reason,
+        // The blocking pool is shutting down: judged here.
+        Err(_) => fallback(path),
+    };
+    match reason {
+        Some(reason) => Err(OpsError::Sensitive {
+            path: path.to_path_buf(),
+            reason,
+        }),
+        None => Ok(()),
     }
 }
 

@@ -10,7 +10,9 @@
 # release profile and <commit>, and its plugins are the ones in <plugins dir> by name and version.
 # The Windows zip and the Linux tarballs are copied entry by entry, only plugins/*.rcplug exchanged
 # (scripts/lib/swap_plugins.py). The macOS bundle's ad hoc signature covers its plugins, so it is
-# unpacked, changed and signed ad hoc again as scripts/package-macos.sh does: on a Mac only.
+# unpacked, its signature checked, brought up to date and checked again (scripts/lib/bundle_seal.py,
+# RC-120-99), and packed as scripts/package-macos.sh does. No Mac is needed: the result is what
+# codesign writes, and a candidate's run holds it to the real codesign (ci.yml, `adopted-bundle`).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -46,21 +48,11 @@ built_here() {
     return 1
 }
 
-# The names are compared first, so each signed plugin replaces the file of its name.
 adopt_bundle() {
-    local archive="$1" stage held
-    command -v codesign > /dev/null || { echo "::error::$archive needs codesign: run on macOS"; return 1; }
+    local archive="$1" stage
     stage="$(mktemp -d "$scratch/bundle.XXXXXX")" || return 1
-    ditto -x -k "$archive" "$stage" || return 1
-    codesign --verify --deep --strict "$stage/rCommander.app" || return 1
-    held="$stage/rCommander.app/Contents/Resources/plugins"
-    if [[ "$(ls "$held")" != "$(ls "$signed")" ]]; then
-        echo "::error::$archive holds other plugins than $signed"
-        return 1
-    fi
-    install -m 644 "$signed"/*.rcplug "$held/" || return 1
-    codesign --force --deep --sign - "$stage/rCommander.app" || return 1
-    codesign --verify --deep --strict "$stage/rCommander.app" || return 1
+    unzip -q "$archive" -d "$stage" || return 1
+    python3 -I "$ROOT/scripts/lib/bundle_seal.py" "$stage/rCommander.app" "$signed" || return 1
     rc_package_zip "$stage" rCommander.app "$out/$(basename "$archive")"
 }
 

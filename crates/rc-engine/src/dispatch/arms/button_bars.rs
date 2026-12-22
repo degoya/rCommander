@@ -4,30 +4,34 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::DeleteButtonBar { id } => $self.delete_button_bar(id).await,
+            Command::DeleteButtonBar { id } => on_heap(|| $self.delete_button_bar(id)).await,
             Command::FocusButtonBar { bar } => Ok($self.focus_button_bar(bar)),
-            Command::GetButtonBar { id } => $self.get_button_bar(id).await,
-            Command::ImportButtonBar { path } => $self.import_button_bar(&path).await,
+            Command::GetButtonBar { id } => on_heap(|| $self.get_button_bar(id)).await,
+            Command::ImportButtonBar { path } => on_heap(|| $self.import_button_bar(&path)).await,
             Command::PreviewButtonBarImport { path } => {
-                $self.preview_button_bar_import(&path).await
+                on_heap(|| $self.preview_button_bar_import(&path)).await
             }
-            Command::ListButtonBars {} => $self.list_button_bars().await,
+            Command::ListButtonBars {} => on_heap(|| $self.list_button_bars()).await,
             Command::ButtonBarManager {} => Ok($self.button_bar_window()),
-            Command::RenameButtonBar { id, name } => $self.rename_button_bar(id, &name).await,
+            Command::RenameButtonBar { id, name } => {
+                on_heap(|| $self.rename_button_bar(id, &name)).await
+            }
             Command::RunButton {
                 bar,
                 button,
                 panel,
                 params,
                 files,
-            } => $self.run_button(bar, button, panel, params, files).await,
+            } => on_heap(|| $self.run_button(bar, button, panel, params, files)).await,
             Command::SaveButtonBar { id, name, spec } => {
-                $self.save_button_bar(id, &name, &spec).await
+                on_heap(|| $self.save_button_bar(id, &name, &spec)).await
             }
-            Command::ToggleBar { bar } => $self.toggle_bar(bar).await,
-            Command::ToggleButtonBar {} => $self.toggle_bar(crate::BarKind::ButtonBar).await,
+            Command::ToggleBar { bar } => on_heap(|| $self.toggle_bar(bar)).await,
+            Command::ToggleButtonBar {} => {
+                on_heap(|| $self.toggle_bar(crate::BarKind::ButtonBar)).await
+            }
             Command::ToggleVerticalButtonBar {} => {
-                $self.toggle_bar(crate::BarKind::VerticalButtonBar).await
+                on_heap(|| $self.toggle_bar(crate::BarKind::VerticalButtonBar)).await
             }
         } }
     };

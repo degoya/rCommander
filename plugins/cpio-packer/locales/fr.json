@@ -1,0 +1,14 @@
+{
+  "name": "Archives cpio",
+  "description": "Ouvre les archives cpio (newc) comme un dossier et les écrit : compression, ajout et suppression.",
+  "codes": {
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.broken": "L'archive cpio est endommagée : un en-tête ou une longueur ne correspond pas au fichier.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.checksum": "La somme de contrôle de ce fichier ne correspond pas : son contenu est endommagé.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.hard_links": "Cette entrée contient les données d'un lien physique qui reste dans l'archive. Supprimez ensemble tous les liens vers le fichier.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.more_data": "Autre chose suit l'archive cpio dans ce fichier ; il n'est donc pas modifié.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.name": "Une archive cpio ne peut pas contenir un fichier de ce nom.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.not_newc": "Ce n'est pas une archive cpio au format newc ; les formats plus anciens ne sont pas lus.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.too_large": "Un fichier dans une archive cpio doit faire moins de 4 Gio.",
+    "01a29e6f-2a34-7e25-b881-981bb624fb57.too_many": "L'archive cpio contient plus d'entrées que ce plugin ne peut en gérer."
+  }
+}

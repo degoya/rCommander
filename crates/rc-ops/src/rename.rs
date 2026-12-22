@@ -17,6 +17,9 @@
 //! and the error log carries the same list. A run without parked entries stops as Total
 //! Commander's does, its undo by hand; a cancelled run stays as it is, with the same undo.
 //!
+//! A job an MCP call submitted asks its guard before each step (`write_guard.rs`); a refused step
+//! stops the run like any other failure. The reversal is not asked: it only puts names back.
+//!
 //! A new name spelled `sub/name` (`rc_rename::SUBFOLDER_SEPARATOR`) moves the entry into a
 //! subfolder of the directory, created first when it is missing, as Total Commander does; the
 //! plan has kept such a name below the directory (`rc_rename::check_path`), and the queue holds
@@ -164,11 +167,12 @@ impl Runner {
                 nested_path(&dir.path, &step.from),
                 nested_path(&dir.path, &step.to),
             );
-            let renamed = attempt!(
-                self,
-                &at,
-                rename_new(vfs.as_ref(), &dir.path, &from, &to).await
-            );
+            let renamed = attempt!(self, &at, {
+                match self.admit_rename(dir, steps, index).await {
+                    Ok(()) => rename_new(vfs.as_ref(), &dir.path, &from, &to).await,
+                    Err(refused) => Err(refused.into()),
+                }
+            });
             if renamed.is_none() {
                 // Skipped by an answer: the steps after this one would go wrong, so the run ends
                 // here; its failure is in the snapshot and the steps done are in the journal.

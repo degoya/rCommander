@@ -5,6 +5,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-22
+
+### Added
+
+- **Packer plugins write** (RC-120-40): a plugin whose manifest has the feature packs (Alt+F5,
+  `archives_pack`), and adds to and deletes from an archive (`archives_add`, `archives_delete`). It
+  writes beside the archive; the result is listed again through a fresh store and held against what
+  was asked before it takes the old one's place, and only then a move removes its sources. New codes
+  `packer_feature_missing` and `plugin_format_taken` (a second packer of an installed format is
+  refused at install). The extract job asks a sequential archive for its entries in one call.
+- **Bundled plugin "cpio archives"** (RC-120-40): `.cpio` archives (newc, with and without checksums)
+  opened, unpacked, tested, packed, added to and deleted from.
+- **Content plugins, the plugin host** (RC-120-42): the plugin contract 0.8.0 has the kind `content`,
+  a plugin that reads fields from a file for columns. `[content] prefix` in the manifest, one
+  sandboxed store per folder, 2 s per file and a slow pass with the plugin's own time; every value is
+  checked, and a bad one leaves its own cell empty. `rcommander plugin new --type content` writes a
+  scaffold, conformance asks `content_empty_source`. New bundled plugin **image facts** (`image-info`):
+  width, height, colour depth and megapixels of PNG, JPEG, GIF, BMP and WebP pictures, from their
+  headers alone. The other bundled plugins are rebuilt against 0.8.0; plugins built against an earlier
+  contract keep running.
+- **Columns filled by content plugins** (RC-120-42): a column set takes the fields of the enabled
+  content plugins, one entry per unit (Settings, page File lists, tab Columns), and a panel sorts by them.
+  The values are read in the background for the rows on screen, slow ones after the others, kept in
+  memory (100 000 at most) and only for files on local drives and in WSL; a sort asks every file of
+  the folder, counts in the column's header and sorts once, files without a value last. A column
+  whose plugin is off or gone stays empty and says why. `column_sets_create` and `_update` take such
+  a field by its keys.
+
+### Changed
+
+- **Windows: system libraries come from System32 alone** (RC-120-81), those of the import table and
+  those loaded later by name.
+- **A release needs no Mac runner** (RC-120-99): with a valid candidate, `adopt` exchanges the macOS
+  bundles' plugins on Linux and brings the ad hoc signature up to date (`scripts/lib/bundle_seal.py`),
+  byte for byte as `codesign --sign -` writes it, checked before and after. The candidate's run
+  checks both adopted bundles with the real `codesign` and starts them, on an Apple Silicon and an
+  Intel Mac (`adopted-bundle` in `ci.yml`).
+- **Jobs of an MCP client check their targets while they run** (RC-120-40), entry by entry, beside
+  the check when the call is made. A refused entry is listed with `protected_target`; the job goes
+  on with the others.
+
 ## [0.45.0] - 2026-12-22
 
 ### Added

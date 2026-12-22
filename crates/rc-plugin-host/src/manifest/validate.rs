@@ -8,6 +8,7 @@
 use anyhow::{Context, Result, bail};
 use base64::Engine as _;
 
+use super::content::validate_content;
 use super::grants::{NET_HTTP, SECRETS, net_http, net_http_entered, secret_slots};
 use super::names::validate_names;
 use super::packer::validate_packer;
@@ -118,6 +119,9 @@ fn validate_kind(manifest: &PluginManifest) -> Result<()> {
     if manifest.packer.is_some() && manifest.plugin_type != PluginType::Packer {
         bail!("only a packer has a [packer] section");
     }
+    if manifest.content.is_some() && manifest.plugin_type != PluginType::Content {
+        bail!("only a content plugin has a [content] section");
+    }
     match manifest.plugin_type {
         PluginType::Viewer => {
             let Some(viewer) = &manifest.viewer else {
@@ -170,6 +174,7 @@ fn validate_kind(manifest: &PluginManifest) -> Result<()> {
         PluginType::Inventory => validate_inventory(manifest)?,
         PluginType::Compare => validate_compare(manifest)?,
         PluginType::Packer => validate_packer(manifest)?,
+        PluginType::Content => validate_content(manifest)?,
         PluginType::Unknown(_) => unreachable!("unknown types are refused before this point"),
     }
     Ok(())
@@ -226,6 +231,14 @@ fn validate_compare(manifest: &PluginManifest) -> Result<()> {
         bail!("a compare plugin cannot be granted the capability `{name}`");
     }
     Ok(())
+}
+
+/// Whether `api_version` is a contract before `first`: every supported one listed before it.
+pub(super) fn older_than(api_version: &str, first: &str) -> bool {
+    SUPPORTED_API_VERSIONS
+        .iter()
+        .take_while(|version| **version != first)
+        .any(|version| *version == api_version)
 }
 
 pub(super) fn validate_match(matching: &MatchSection) -> Result<()> {

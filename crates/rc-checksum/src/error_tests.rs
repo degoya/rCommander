@@ -45,6 +45,10 @@ fn one_of_each_own() -> Vec<ChecksumError> {
             path: PathBuf::from("/x"),
             reason: "x",
         },
+        ChecksumError::Protected {
+            path: PathBuf::from("/x"),
+            reason: "x",
+        },
     ];
     for sample in &samples {
         match sample {
@@ -62,7 +66,8 @@ fn one_of_each_own() -> Vec<ChecksumError> {
             | ChecksumError::PartMissing { .. }
             | ChecksumError::SizeMismatch { .. }
             | ChecksumError::CrcMismatch { .. }
-            | ChecksumError::Sensitive { .. } => {}
+            | ChecksumError::Sensitive { .. }
+            | ChecksumError::Protected { .. } => {}
         }
     }
     samples

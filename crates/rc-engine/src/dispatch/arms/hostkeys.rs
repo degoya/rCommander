@@ -5,16 +5,24 @@ macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
             Command::AnswerHostKey { question, answer } => {
-                $self.answer_host_key(question, answer).await
+                on_heap(|| $self.answer_host_key(question, answer)).await
             }
-            Command::ImportKnownHosts { path } => $self.import_host_keys(path.as_deref()).await,
-            Command::ListHostKeys { filter } => $self.list_host_keys(filter.as_deref()).await,
+            Command::ImportKnownHosts { path } => {
+                on_heap(|| $self.import_host_keys(path.as_deref())).await
+            }
+            Command::ListHostKeys { filter } => {
+                on_heap(|| $self.list_host_keys(filter.as_deref())).await
+            }
             Command::ListRevokedHostKeys { filter } => {
-                $self.list_revoked_host_keys(filter.as_deref()).await
+                on_heap(|| $self.list_revoked_host_keys(filter.as_deref())).await
             }
-            Command::RemoveHostKey { id } => $self.remove_host_key(id).await,
-            Command::RemoveRevokedHostKey { id } => $self.remove_revoked_host_key(id).await,
-            Command::ReplaceHostKey { question } => $self.replace_host_key(question).await,
+            Command::RemoveHostKey { id } => on_heap(|| $self.remove_host_key(id)).await,
+            Command::RemoveRevokedHostKey { id } => {
+                on_heap(|| $self.remove_revoked_host_key(id)).await
+            }
+            Command::ReplaceHostKey { question } => {
+                on_heap(|| $self.replace_host_key(question)).await
+            }
         } }
     };
 }

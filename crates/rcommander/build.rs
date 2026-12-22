@@ -15,6 +15,12 @@ fn main() {
         embed_resource::compile("windows-resource.rc", embed_resource::NONE)
             .manifest_required()
             .expect("failed to compile Windows resources");
+        // The libraries of the import table come from System32 alone (LOAD_LIBRARY_SEARCH_SYSTEM32,
+        // RC-120-81): Windows loads them before `main`, which sees to the others
+        // (`platform/windows/dll_search.rs`).
+        if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+            println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+        }
     }
 }
 

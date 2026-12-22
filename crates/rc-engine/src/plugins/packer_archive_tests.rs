@@ -26,12 +26,12 @@ use crate::{
     test_support::{self, expect_job},
 };
 
-const ID: &str = "019d0000-0000-7000-8000-0000000000c1";
+pub(super) const ID: &str = "019d0000-0000-7000-8000-0000000000c1";
 
 /// A folder with `files` and an engine on it that runs the packer `bed` (the format `tst` over
 /// `.tst`), installed as a person installs it. The package and the plugin folder `data/` lie
 /// beside the files; no test searches for a name in them.
-async fn installed(files: &[(&str, &str)], bed: &PackerBed) -> (TempDir, Engine) {
+pub(super) async fn installed(files: &[(&str, &str)], bed: &PackerBed) -> (TempDir, Engine) {
     let root = test_support::tree(files);
     let engine = test_support::headless(root.path()).await;
     assert!(engine.attach_db(Db::open_in_memory().await.expect("db")));

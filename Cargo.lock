@@ -5510,7 +5510,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5520,7 +5520,7 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5542,7 +5542,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5560,7 +5560,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5612,7 +5612,7 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5645,7 +5645,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5676,7 +5676,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5685,7 +5685,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-batch-viewer"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5694,7 +5694,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-c-family-viewer"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5703,7 +5703,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-config-viewer"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5711,8 +5711,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rc-plugin-cpio-packer"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
 name = "rc-plugin-csv-viewer"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5721,7 +5728,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-diff-viewer"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "rc-plugin-kit",
  "wit-bindgen",
@@ -5729,7 +5736,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-dockerfile-viewer"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "rc-plugin-kit",
  "wit-bindgen",
@@ -5737,7 +5744,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-hcl-viewer"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5746,7 +5753,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5783,8 +5790,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rc-plugin-image-info"
+version = "0.1.0"
+dependencies = [
+ "rc-plugin-kit",
+ "wit-bindgen",
+]
+
+[[package]]
 name = "rc-plugin-json-viewer"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "rc-plugin-kit",
  "wit-bindgen",
@@ -5792,14 +5807,14 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-kit"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "rc-plugin-text",
 ]
 
 [[package]]
 name = "rc-plugin-log-viewer"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5808,7 +5823,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-make-viewer"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5817,7 +5832,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-markup-viewer"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5826,7 +5841,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-media-viewer"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "kamadak-exif",
  "lofty",
@@ -5836,7 +5851,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-office-viewer"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "flate2",
  "quick-xml 0.43.0",
@@ -5847,7 +5862,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-pdf-viewer"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "hayro-interpret",
  "rc-plugin-kit",
@@ -5856,7 +5871,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-powershell-viewer"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "rc-plugin-kit",
  "rc-plugin-text",
@@ -5865,50 +5880,6 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-python-viewer"
-version = "0.1.3"
-dependencies = [
- "rc-plugin-kit",
- "rc-plugin-text",
- "wit-bindgen",
-]
-
-[[package]]
-name = "rc-plugin-schema-viewer"
-version = "0.1.2"
-dependencies = [
- "rc-plugin-kit",
- "rc-plugin-text",
- "wit-bindgen",
-]
-
-[[package]]
-name = "rc-plugin-script-viewer"
-version = "0.1.2"
-dependencies = [
- "rc-plugin-kit",
- "rc-plugin-text",
- "wit-bindgen",
-]
-
-[[package]]
-name = "rc-plugin-server-config-viewer"
-version = "0.1.3"
-dependencies = [
- "rc-plugin-kit",
- "rc-plugin-text",
- "wit-bindgen",
-]
-
-[[package]]
-name = "rc-plugin-shell-viewer"
-version = "0.2.4"
-dependencies = [
- "rc-plugin-kit",
- "wit-bindgen",
-]
-
-[[package]]
-name = "rc-plugin-sql-viewer"
 version = "0.1.4"
 dependencies = [
  "rc-plugin-kit",
@@ -5917,8 +5888,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "rc-plugin-schema-viewer"
+version = "0.1.3"
+dependencies = [
+ "rc-plugin-kit",
+ "rc-plugin-text",
+ "wit-bindgen",
+]
+
+[[package]]
+name = "rc-plugin-script-viewer"
+version = "0.1.3"
+dependencies = [
+ "rc-plugin-kit",
+ "rc-plugin-text",
+ "wit-bindgen",
+]
+
+[[package]]
+name = "rc-plugin-server-config-viewer"
+version = "0.1.4"
+dependencies = [
+ "rc-plugin-kit",
+ "rc-plugin-text",
+ "wit-bindgen",
+]
+
+[[package]]
+name = "rc-plugin-shell-viewer"
+version = "0.2.5"
+dependencies = [
+ "rc-plugin-kit",
+ "wit-bindgen",
+]
+
+[[package]]
+name = "rc-plugin-sql-viewer"
+version = "0.1.5"
+dependencies = [
+ "rc-plugin-kit",
+ "rc-plugin-text",
+ "wit-bindgen",
+]
+
+[[package]]
 name = "rc-plugin-svg-viewer"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "base64 0.23.1",
  "filtra",
@@ -5935,11 +5950,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.45.0"
+version = "0.46.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5948,7 +5963,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-web-viewer"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "rc-plugin-kit",
  "wit-bindgen",
@@ -5956,7 +5971,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-xml-viewer"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "rc-plugin-kit",
  "wit-bindgen",
@@ -5964,7 +5979,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-yaml-viewer"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "rc-plugin-kit",
  "wit-bindgen",
@@ -5972,14 +5987,14 @@ dependencies = [
 
 [[package]]
 name = "rc-process"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -5988,7 +6003,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -6023,7 +6038,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -6037,7 +6052,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6049,7 +6064,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6074,7 +6089,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6086,7 +6101,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6117,7 +6132,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6137,7 +6152,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vfs"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6181,7 +6196,7 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "blake3",

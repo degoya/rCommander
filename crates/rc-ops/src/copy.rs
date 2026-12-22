@@ -407,6 +407,7 @@ impl Runner {
         dest: &Path,
         mode: WriteMode,
     ) -> Result<Moved, Step> {
+        self.admit_write(dest).await?;
         if self.rename_ok {
             let renamed = match mode {
                 WriteMode::CreateNew => self.src.rename_no_replace(&item.path, dest).await,

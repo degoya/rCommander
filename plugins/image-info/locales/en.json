@@ -1,0 +1,11 @@
+{
+  "name": "Image facts",
+  "description": "Shows the width, height, colour depth and megapixels of PNG, JPEG, GIF, BMP and WebP pictures as columns.",
+  "codes": {
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.bad_header": "The picture's header is damaged or cut off.",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.depth": "Colour depth",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.height": "Height",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.megapixels": "Megapixels",
+    "01a29e53-cab3-7755-af8a-75f727d1c09e.field.width": "Width"
+  }
+}

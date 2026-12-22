@@ -1,16 +1,19 @@
 //! What MCP says about an installed packer plugin: `plugins_list` names what it claims, and
-//! `archives_pack` answers its format as read, not written.
+//! `archives_pack` takes its format - and no other name - to a job of the queue.
 
-use rc_engine::Command;
+use std::time::Duration;
+
+use rc_engine::{Command, PackFormat};
 use rc_plugin_host::test_support::{current_packer_component, packer_package, signing_key};
 use serde_json::json;
 
+use super::{BUILT_IN, FormatArg};
 use crate::test_support::{Built, Fixture, call, connect};
 
 const ID: &str = "019d0000-0000-7000-8000-0000000000c1";
 
 #[tokio::test]
-async fn a_plugins_format_is_listed_and_not_packed() {
+async fn a_plugins_format_is_listed_and_taken() {
     let Built {
         root,
         engine,
@@ -40,14 +43,32 @@ async fn a_plugins_format_is_listed_and_not_packed() {
         .await
         .expect("the window installs");
 
-    let refused = call(&client, "archives_pack", arguments).await;
-    assert_eq!(refused["code"], "unsupported", "{refused}");
-    let text = refused["error"].as_str().unwrap_or_default();
-    assert!(text.contains("packer plugin"), "{text}");
+    // This plugin says it packed and wrote nothing: the job finds out, and leaves nothing.
+    let answer = call(&client, "archives_pack", arguments).await;
+    let id = answer["id"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("a job: {answer}"));
+    let wait = engine.ops().wait(id);
+    let done = tokio::time::timeout(Duration::from_secs(20), wait)
+        .await
+        .expect("in time")
+        .expect("known");
+    assert_eq!(done.failures.len(), 1, "{done:?}");
+    assert_eq!(done.failures[0].code, "verify_failed");
     assert!(!target.exists());
     let other = json!({ "sources": ["a.txt"], "format": "nope" });
     let unknown = call(&client, "archives_pack", other).await;
     assert_eq!(unknown["code"], "invalid_params", "{unknown}");
+    let text = unknown["error"].as_str().unwrap_or_default();
+    assert!(text.contains("tar_zst, tst"), "what can be packed: {text}");
+
+    // Its manifest does not name `modify`, and this is said before anything is written.
+    let archive = root.path().join("there.tst");
+    std::fs::write(&archive, b"an archive").expect("write");
+    let adding = json!({ "sources": ["a.txt"], "target": archive });
+    let refused = call(&client, "archives_add", adding).await;
+    assert_eq!(refused["code"], "packer_feature_missing", "{refused}");
+    assert_eq!(std::fs::read(&archive).expect("read"), b"an archive");
 
     let listed = call(&client, "plugins_list", json!({ "id": ID })).await;
     let plugin = &listed["plugins"][0];
@@ -57,4 +78,21 @@ async fn a_plugins_format_is_listed_and_not_packed() {
         plugin["packer"],
         json!({ "format": "tst", "features": ["pack", "delete"] })
     );
+}
+
+#[test]
+fn a_name_is_a_built_in_format_or_a_plugins() {
+    for (name, format) in BUILT_IN {
+        let arg: FormatArg = serde_json::from_value(json!(name)).expect(name);
+        assert_eq!(PackFormat::from(arg), format);
+    }
+    assert_eq!(BUILT_IN.map(|(_, format)| format), PackFormat::ALL);
+    let arg: FormatArg = serde_json::from_value(json!("cpio")).expect("a plugin's");
+    assert!(matches!(
+        PackFormat::from(arg),
+        PackFormat::Plugin { format } if format.as_str() == "cpio"
+    ));
+    for name in ["", "x", "Zip", "../zip", "a name that is far too long"] {
+        assert!(serde_json::from_value::<FormatArg>(json!(name)).is_err());
+    }
 }

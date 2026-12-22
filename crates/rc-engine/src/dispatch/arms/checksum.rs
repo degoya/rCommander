@@ -8,7 +8,7 @@ macro_rules! arms {
                 panel,
                 paths,
                 algorithm,
-            }) => $self.compute_checksums(panel, &paths, algorithm).await,
+            }) => on_heap(|| $self.compute_checksums(panel, &paths, algorithm)).await,
             Command::CreateChecksumFiles(crate::ChecksumFilesRequest {
                 panel,
                 dir,
@@ -22,13 +22,15 @@ macro_rules! arms {
                 } else {
                     rc_checksum::Layout::Combined { file_name }
                 };
-                $self.create_checksum_files(panel, dir.as_deref(), &names, algorithm, &layout)
-                    .await
+                on_heap(|| {
+                    $self.create_checksum_files(panel, dir.as_deref(), &names, algorithm, &layout)
+                })
+                .await
             }
             Command::ChecksumDialog { panel, dialog } => Ok($self.checksum_dialog(panel, dialog)),
-            Command::QueueChecksumJob(job) => $self.queue_checksum_job(job).await,
+            Command::QueueChecksumJob(job) => on_heap(|| $self.queue_checksum_job(job)).await,
             Command::VerifyChecksumFile { panel, path } => {
-                $self.verify_checksum_file(panel, &path).await
+                on_heap(|| $self.verify_checksum_file(panel, &path)).await
             }
         } }
     };

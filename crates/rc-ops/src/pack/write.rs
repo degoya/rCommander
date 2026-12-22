@@ -85,7 +85,7 @@ impl Current {
         self.0.lock_or_recover("write").clone()
     }
 
-    fn set(&self, member: &Member, from: u64) {
+    pub(crate) fn set(&self, member: &Member, from: u64) {
         *self.0.lock_or_recover("write") = Some(AtWork {
             path: member.path.clone(),
             size: member.size,
@@ -103,7 +103,7 @@ impl Grown {
         std::mem::take(&mut *self.0.lock_or_recover("write"))
     }
 
-    fn push(&self, path: PathBuf) {
+    pub(crate) fn push(&self, path: PathBuf) {
         self.0.lock_or_recover("write").push(path);
     }
 }
@@ -254,6 +254,8 @@ pub(crate) fn write(spec: &Spec, feed: &Feed) -> io::Result<()> {
             sevenz::write(BufWriter::new(file), &spec.members, level, spec.solid, feed)?
         }
         PackFormat::TarZst => zst(file, spec, feed)?,
+        // Written by its plugin (`plugin.rs`), never here.
+        PackFormat::Plugin { .. } => return Err(io::ErrorKind::Unsupported.into()),
         format => tar::write_compressed(BufWriter::new(file), format, level, &spec.members, feed)?,
     };
     file.sync_all()

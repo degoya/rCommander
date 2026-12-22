@@ -19,7 +19,7 @@ use super::{Arriving, Placing, ended, keep};
 use crate::commands::flat::{ENTRIES_PER_MS, FLUSH_EVERY};
 use crate::recover::LogPanic as _;
 use crate::{
-    Engine, EngineEvent, PanelChange, PanelId, PanelState, SortKey, SortOrder,
+    Engine, EngineEvent, PanelChange, PanelId, PanelState, SortOrder,
     sort::{OFF_THREAD, names_for, sorted_copy},
 };
 
@@ -187,6 +187,10 @@ impl Follower {
                 panel: self.panel,
                 change: PanelChange::Listing,
             });
+            if done {
+                // Sorted by a plugin's field once every file is there (RC-120-42).
+                self.engine.content_follow(self.panel);
+            }
             self.last_flush = Instant::now();
             return true;
         }
@@ -255,16 +259,12 @@ pub(super) fn grown(before: PanelState, entries: Vec<Entry>) -> PanelState {
 
 /// Whether `prepared`, built from an earlier copy of `panel`, is still in `panel`'s order and
 /// through its filters: the same sort, quick filter and file filter, and while it sorts by
-/// comments, the same comments.
+/// comments or a plugin's field, the same values of them.
 pub(super) fn fits(panel: &PanelState, prepared: &PanelState) -> bool {
-    let same_comments = match (&panel.columns.comments, &prepared.columns.comments) {
-        (Some(now), Some(then)) => Arc::ptr_eq(now, then),
-        (now, then) => now.is_none() && then.is_none(),
-    };
     panel.sort == prepared.sort
         && panel.filter.pattern == prepared.filter.pattern
         && panel.filter.files == prepared.filter.files
-        && (panel.sort.key != SortKey::Comment || same_comments)
+        && panel.columns.orders_as(&prepared.columns, panel.sort.key)
 }
 
 /// `panel` with the listing of `prepared` ([`grown`], which [`fits`] it), still arriving under

@@ -10,13 +10,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use rc_vfs::{ArchiveFormat, Entry, EntryKind, VfsError, VfsPath, detect_format_within, long_path};
+use rc_vfs::{ArchiveFormat, Entry, EntryKind, VfsError, VfsPath, detect_format_with, long_path};
 use tokio::sync::watch;
 
 use super::{Change, Kind, Old, Rewrite, Stats, needed_space, ops_error, prefix, rewrite, scan};
 use crate::recover::LogPanic as _;
 use crate::{
-    Failure, JobState, OpsError, PackSettings,
+    Failure, JobState, OpsError, PackFormat, PackSettings,
     conflict::Decision,
     pack::{
         Group,
@@ -35,13 +35,13 @@ const REPLACE_PAUSE: Duration = Duration::from_millis(100);
 /// The archive file's size and time: a change between the start and the replacing is
 /// `archive_changed`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp {
-    size: u64,
+pub(super) struct Stamp {
+    pub(super) size: u64,
     modified: Option<SystemTime>,
 }
 
 /// The new entries that go in, and the folders that are already there (their contents merge).
-type Settled = (Vec<(Member, Item)>, Vec<Item>);
+pub(super) type Settled = (Vec<(Member, Item)>, Vec<Item>);
 
 impl Runner {
     /// Adds `change.add` under `change.under` to the archive and drops the entries
@@ -88,16 +88,21 @@ impl Runner {
     ) -> Result<Vec<Item>, Step> {
         let archive = change.archive;
         let path = &archive.path;
+        // An MCP job changes no archive where MCP never writes (`write_guard.rs`).
+        self.admit_write_on(&archive.backend, path).await?;
         let stamp = self.stamp(archive).await?;
-        let format = detect_format_within(&self.dst, path, self.archive.limits)
+        let format = detect_format_with(&self.dst, path, &self.archive)
             .await?
             .ok_or_else(|| OpsError::NotAnArchive { path: path.clone() })?;
+        if let ArchiveFormat::Plugin { format } = format {
+            return self.update_with_plugin(change, items, format, stamp).await;
+        }
         let kind = Kind::of(format).ok_or_else(|| match format {
             // RC-120-08: a RAR is only read, through UnRAR.
             ArchiveFormat::Rar => OpsError::Vfs(VfsError::RarReadOnly { path: path.clone() }),
             _ => OpsError::ArchiveNotModifiable { path: path.clone() },
         })?;
-        let named = self.named(change, kind, items)?;
+        let named = self.named(change, kind.pack_format(), items)?;
         let added: u64 = named
             .iter()
             .filter(|(member, _)| member.kind == MemberKind::File)
@@ -150,14 +155,7 @@ impl Runner {
         let (written, grown) = self.run_rewrite(job).await;
         let failed = match written {
             Err(error) => Some(ops_error(error, path)),
-            Ok(_) => match self.stamp(archive).await {
-                Ok(now) if now == stamp => match keep_rights(&old, &temp).await {
-                    Ok(()) => self.replace(archive, &temp, &old).await.err(),
-                    Err(error) => Some(OpsError::from_io(error, path)),
-                },
-                // Another job or program changed it: the new archive is thrown away.
-                _ => Some(OpsError::ArchiveChanged { path: path.clone() }),
-            },
+            Ok(_) => self.take_place(archive, stamp, &temp, &old).await.err(),
         };
         if let Some(error) = failed {
             remove_temp(&temp).await;
@@ -189,15 +187,15 @@ impl Runner {
 
     /// The new entries with their names inside the archive, below `change.under`; a name that is
     /// not plain is a failure of its own.
-    fn named(
+    pub(super) fn named(
         &mut self,
         change: &Change<'_>,
-        kind: Kind,
+        format: PackFormat,
         items: &[Item],
     ) -> Result<Vec<(Member, Item)>, Step> {
         let prefix = prefix(change.under)?;
         let settings = PackSettings {
-            format: kind.pack_format(),
+            format,
             level: change.settings.level.min(9),
             solid: change.settings.solid,
             recurse: change.settings.recurse,
@@ -226,7 +224,7 @@ impl Runner {
     /// one, skip leaves the new one out, cancel stops), a folder merges into the folder there,
     /// a file meeting a folder (or the other way round) is a failure. Which old entries a name
     /// meets is [`met`]'s; only those of the name asked about go (RC-120-87).
-    async fn settle_names(
+    pub(super) async fn settle_names(
         &mut self,
         archive: &VfsPath,
         format: ArchiveFormat,
@@ -309,6 +307,28 @@ impl Runner {
         (written, grown.take())
     }
 
+    /// Puts the complete new archive `temp` in the place of `old`, which must still be as `stamp`
+    /// says.
+    pub(super) async fn take_place(
+        &self,
+        archive: &VfsPath,
+        stamp: Stamp,
+        temp: &Path,
+        old: &Path,
+    ) -> Result<(), OpsError> {
+        let path = &archive.path;
+        match self.stamp(archive).await {
+            Ok(now) if now == stamp => {
+                keep_rights(old, temp)
+                    .await
+                    .map_err(|error| OpsError::from_io(error, path))?;
+                self.replace(archive, temp, old).await
+            }
+            // Another job or program changed it: the new archive is thrown away.
+            _ => Err(OpsError::ArchiveChanged { path: path.clone() }),
+        }
+    }
+
     /// Lets go of the archive and renames `temp` onto it (`old`, its long form); a file still
     /// open elsewhere after a few tries is `archive_in_use`.
     async fn replace(&self, archive: &VfsPath, temp: &Path, old: &Path) -> Result<(), OpsError> {
@@ -335,7 +355,7 @@ impl Runner {
 }
 
 /// Where the archive `path` lies: a link's target, else `path` itself.
-async fn real_place(path: PathBuf) -> PathBuf {
+pub(super) async fn real_place(path: PathBuf) -> PathBuf {
     match tokio::fs::symlink_metadata(&path).await {
         Ok(found) if found.file_type().is_symlink() => {
             tokio::fs::canonicalize(&path).await.unwrap_or(path)
@@ -361,7 +381,7 @@ async fn keep_rights(_old: &Path, _temp: &Path) -> io::Result<()> {
 /// Removes every temporary archive an earlier update or pack of `archive` left beside it
 /// ([`crate::temp_name::is_pack_of`]), whatever its job number (RC-110-05, owner 2026-12-10: the
 /// next update of the archive cleans up, not the program's start).
-async fn remove_leftovers(archive: &Path) {
+pub(super) async fn remove_leftovers(archive: &Path) {
     let Some(dir) = archive.parent().map(Path::to_path_buf) else {
         return;
     };

@@ -4,7 +4,7 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::FileDialog { panel, dialog } => Ok($self.file_dialog(panel, dialog).await),
+            Command::FileDialog { panel, dialog } => Ok(on_heap(|| $self.file_dialog(panel, dialog)).await),
             Command::OpsCopyTo {
                 panel,
                 sources,
@@ -12,8 +12,10 @@ macro_rules! arms {
                 options,
                 queue,
             } => {
-                $self.ops_transfer_to(panel, &sources, &target, (options, queue), false)
-                    .await
+                on_heap(|| {
+                    $self.ops_transfer_to(panel, &sources, &target, (options, queue), false)
+                })
+                .await
             }
             Command::OpsMoveTo {
                 panel,
@@ -22,8 +24,10 @@ macro_rules! arms {
                 options,
                 queue,
             } => {
-                $self.ops_transfer_to(panel, &sources, &target, (options, queue), true)
-                    .await
+                on_heap(|| {
+                    $self.ops_transfer_to(panel, &sources, &target, (options, queue), true)
+                })
+                .await
             }
             Command::OpenExternal {
                 panel,
@@ -32,8 +36,10 @@ macro_rules! arms {
                 create,
                 cursor_only,
             } => {
-                $self.open_external(panel, path.as_deref(), program, (create, cursor_only))
-                    .await
+                on_heap(|| {
+                    $self.open_external(panel, path.as_deref(), program, (create, cursor_only))
+                })
+                .await
             }
         } }
     };

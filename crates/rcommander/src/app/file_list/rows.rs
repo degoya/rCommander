@@ -19,6 +19,7 @@ use rc_engine::{ArchiveInfo, DirSize, Entry, PanelId, git::GitMark};
 use super::{
     columns::{Column, ICON_GAP, SPACING, name_room},
     git_marks,
+    plugin_cell::PluginCells,
     shown::Shown,
 };
 use crate::{
@@ -94,6 +95,7 @@ pub(super) struct About<'a> {
     pub counted: Option<&'a DirSize>,
     pub comment: Option<&'a str>,
     pub git: Option<GitMark>,
+    pub plugins: PluginCells<'a>,
 }
 
 /// One entry's row; inside an archive with its packed size and its marks, a folder with its
@@ -111,6 +113,7 @@ pub(super) fn entry_row<'a>(
         counted,
         comment,
         git,
+        plugins,
     } = about;
     let info = archive.and_then(|archive| archive.get(&entry.name));
     let (mark, warn) = archive_view::marks(info);
@@ -136,6 +139,7 @@ pub(super) fn entry_row<'a>(
             .map(|comment| comment.replace('\n', " "))
             .unwrap_or_default(),
         Column::Git => git_marks::word(git).to_owned(),
+        Column::Plugin(field) => plugins.text(&entry.name, &field),
     });
     let cells = Cells {
         name_width: layout.name_width(icon.is_some()),

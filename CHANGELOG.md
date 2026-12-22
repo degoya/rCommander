@@ -5,6 +5,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-22
+
+### Added
+
+- **The key exchange is named and held to post-quantum first** (RC-120-57): "Test connection" says
+  which key exchange an SSH or FTPS server negotiated, `connections_test` answers it as
+  `key_exchange`, and the debug log has it. `mlkem768x25519-sha256` (SSH) and `X25519MLKEM768` (TLS)
+  were the first choice already; tests now hold that for SSH, FTPS, the self-update and the inventory
+  plugins, and that a server without them is still reached. `deny.toml` bans `ring`, `openssl` and
+  `native-tls` as built dependencies.
+- **Packer plugins: search, MCP fields, proofs** (RC-120-40): Search archives (Alt+F7, `files_search`)
+  also looks into archives an installed packer plugin reads, by name and by content, under the limits
+  of the built-in formats, which still come first; a plugin switched off opens nothing. `plugins_list`
+  names a packer's format and features (`packer`), and `archives_pack` answers a plugin's format with
+  `unsupported`: reading only, for now. New tests: Windows' reserved names from a plugin's listing, a
+  crash while unpacking (no partial file, the old one kept), a `list` that never answers.
+  `scripts/check-sdk-scaffold.sh` builds, packs and checks a fresh scaffold of every kind;
+  `scripts/perf.sh --packer` measures a packer against the zip backend.
+
+### Changed
+
+- **Wasmtime 52** (RC-120-19): the plugin host on wasmtime 52.0.0 (Cranelift 0.139), one wasm-tools
+  line (0.264) in the lock again. The WIT contract and the plugins' limits are unchanged; new tests hold
+  a plugin's memory and its fuel to their limits on the engine itself.
+- **sevenz-rust2 0.29 and quick-xml 0.43** (RC-120-19), the latter in the Office viewer 0.1.3.
+  lzma-rust2 stays on 0.26, the line sevenz-rust2 0.29 asks for.
+- **A large batch enters a stopped list in linear time** (RC-120-88): a job that enters its lane no
+  longer asks every job waiting before it. Selecting by a mask no longer holds the panels' state while
+  it matches a large folder; `perf panel-lock` times such holds.
+- **A release checks who writes in public** (RC-120-98): public commits and tags carry the identity set
+  in the public clone itself, no longer the development checkout's, and it has to be the author,
+  committer and tagger of the last public release (`RC_PUBLIC_IDENTITY_CHANGE=1` for a change on
+  purpose). Before anything is pushed, started or deleted on GitHub, `gh` has to be signed in as the
+  owner of the public repository. `release-start.sh` and the `preflight` step ask both within seconds.
+
+- **Windows looks for libraries in fewer places** (RC-120-81): general hardening, the first part. A
+  terminal's loader takes its libraries from System32 (`vendor/shared_library`), and the working
+  directory is no longer searched. The larger change stays open in the job.
+
+### Fixed
+
+- **MCP write protection, follow-up** (RC-120-97).
+- **The release start took a notice from ssh for an existing tag** (RC-120-98), and the detached chain
+  did not find `cargo-nextest` without `~/.cargo/bin` on `PATH`.
+
 ## [0.44.0] - 2026-12-22
 
 ### Changed

@@ -28,7 +28,9 @@
 //! an archive's entries ([`WriteGuard::refuse_unpack`]); a folder on a server is judged by its
 //! own name. A folder already below the target is judged where it really is as well: a link
 //! there leads the copy elsewhere (RC-120-89). Between this look and the job's writing a link
-//! can still be put there (R-INJECT in `docs/security/mcp.md`).
+//! can still be put there (R-INJECT in `docs/security/mcp.md`). Links to folders in what is
+//! copied, moved or renamed are judged by what the job does with them, and a new link to a
+//! folder by its name (RC-120-97, `links.rs`).
 //!
 //! The same places are no source of a move or a rename (RC-110-19): taking the program, a file
 //! of the data folder, an autostart entry or a shell's start-up file away breaks or changes the
@@ -43,15 +45,17 @@
 use std::path::{Path, PathBuf};
 
 use rc_db::Db;
-use rc_engine::{Engine, PanelId, VfsPath, shown_path};
+use rc_engine::{CopyLinks, Engine, PanelId, VfsPath, shown_path};
 use rmcp::model::CallToolResult;
 
 use crate::{RcMcpServer, answer::error_result};
 
+mod links;
 mod places;
 mod renamed;
 mod trees;
 
+use links::{Links, Walk, refusal_unjudged};
 pub(crate) use places::program_dirs;
 pub use places::protected_target;
 use places::{default_data_dirs, judge_all, judge_holding, with_real};
@@ -164,15 +168,44 @@ impl WriteGuard {
     }
 
     /// [`WriteGuard::refuse`] for `dest`, the copy of `source`, and for every entry below a
-    /// folder `source`, local or in an archive, as it lands below `dest`. Links are not entered,
-    /// as the read guard does not enter them.
+    /// folder `source`, local or in an archive, as it lands below `dest`. A link to a folder goes
+    /// as `ops.copy_links` says (RC-120-97, `links.rs`).
     pub(crate) async fn refuse_copy(
         &self,
         engine: &Engine,
         source: &VfsPath,
         dest: &VfsPath,
     ) -> Option<CallToolResult> {
-        self.refuse_transfer(engine, source, dest, false).await
+        let links = match engine.copy_links().await {
+            CopyLinks::Contents => Links::Followed,
+            CopyLinks::Link | CopyLinks::Skip => Links::Kept,
+        };
+        self.refuse_transfer(engine, source, dest, links, false)
+            .await
+    }
+
+    /// [`WriteGuard::refuse_copy`] for a job saved earlier, whose links go as it was saved with:
+    /// judged as followed, the way that brings the most below `dest`.
+    pub(crate) async fn refuse_saved_copy(
+        &self,
+        engine: &Engine,
+        source: &VfsPath,
+        dest: &VfsPath,
+    ) -> Option<CallToolResult> {
+        self.refuse_transfer(engine, source, dest, Links::Followed, false)
+            .await
+    }
+
+    /// [`WriteGuard::refuse_copy`] for a call that writes at each entry of `source` as it would
+    /// lie below `dest` and follows no link: a synchronization, a whole tree's attributes.
+    pub(crate) async fn refuse_tree(
+        &self,
+        engine: &Engine,
+        source: &VfsPath,
+        dest: &VfsPath,
+    ) -> Option<CallToolResult> {
+        self.refuse_transfer(engine, source, dest, Links::Listed, false)
+            .await
     }
 
     /// [`WriteGuard::refuse_copy`] for a move, which also takes `source` away
@@ -183,7 +216,12 @@ impl WriteGuard {
         source: &VfsPath,
         dest: &VfsPath,
     ) -> Option<CallToolResult> {
-        self.refuse_transfer(engine, source, dest, true).await
+        let links = match engine.copy_links().await {
+            CopyLinks::Contents => Links::Moved,
+            CopyLinks::Link | CopyLinks::Skip => Links::Kept,
+        };
+        self.refuse_transfer(engine, source, dest, links, true)
+            .await
     }
 
     async fn refuse_transfer(
@@ -191,6 +229,7 @@ impl WriteGuard {
         engine: &Engine,
         source: &VfsPath,
         dest: &VfsPath,
+        links: Links,
         moving: bool,
     ) -> Option<CallToolResult> {
         if let Some(refusal) = self.refuse(dest).await {
@@ -199,15 +238,25 @@ impl WriteGuard {
         if moving && let Some(refusal) = self.refuse_renaming(source).await {
             return Some(refusal);
         }
-        let rels = match source_tree(engine, source).await {
-            Ok(rels) => rels,
+        let walk = Walk::new(self, dest, links).await;
+        let tree = match source_tree(engine, source, &walk).await {
+            Ok(tree) => tree,
             Err(answer) => return Some(answer),
         };
-        if let Some(refusal) = self.refuse_below(dest, &rels).await {
+        for rels in [&tree.own, &tree.behind] {
+            if let Some(refusal) = self.refuse_below(dest, rels).await {
+                return Some(refusal);
+            }
+        }
+        if let Some(refusal) = self.refuse_kept(source, dest, &tree.kept).await {
             return Some(refusal);
         }
+        if let Some(rel) = &tree.unjudged {
+            return Some(refusal_unjudged(source, rel));
+        }
+        // What lies behind a link stays where it is.
         if moving && is_local(source) {
-            return self.refuse_taking_below(source, &rels).await;
+            return self.refuse_taking_below(source, &tree.own).await;
         }
         None
     }
@@ -376,6 +425,10 @@ mod source_tests;
 #[cfg(test)]
 #[path = "guard_write_trees_tests.rs"]
 mod trees_tests;
+
+#[cfg(all(test, unix))]
+#[path = "guard_write_links_tests.rs"]
+mod links_tests;
 
 #[cfg(test)]
 #[path = "guard_write_places_tests.rs"]

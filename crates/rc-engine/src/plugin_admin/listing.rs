@@ -8,7 +8,7 @@ use rc_plugin_host::{
     Permissions, PluginManifest, PluginState, SettingKind, VersionEntry, VersionRole, installed,
 };
 
-use super::{PluginAdminError, PluginInfo, PluginSettingInfo, VersionInfo};
+use super::{PackerInfo, PluginAdminError, PluginInfo, PluginSettingInfo, VersionInfo};
 use crate::recover::LockOrRecover as _;
 use crate::recover::LogPanic as _;
 use crate::{Engine, EngineError};
@@ -119,6 +119,7 @@ impl Engine {
                     .and_then(|entry| entry.fingerprint.as_ref())
                     .is_some_and(|fingerprint| confirmed.contains(fingerprint)),
                 permissions: manifest.map(Permissions::of).unwrap_or_default(),
+                packer: manifest.and_then(packer_info),
                 versions: entries
                     .iter()
                     .map(|entry| version_info(entry, pending.as_deref()))
@@ -140,6 +141,19 @@ impl Engine {
                 .is_some_and(|health| health.is_suspended())
         })
     }
+}
+
+/// `[packer]` of `manifest`, when it has one.
+fn packer_info(manifest: &PluginManifest) -> Option<PackerInfo> {
+    let packer = manifest.packer.as_ref()?;
+    Some(PackerInfo {
+        format: packer.format.clone(),
+        features: packer
+            .features
+            .iter()
+            .map(|feature| feature.as_str().to_owned())
+            .collect(),
+    })
 }
 
 fn text(manifest: Option<&PluginManifest>, field: impl Fn(&PluginManifest) -> String) -> String {

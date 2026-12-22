@@ -126,6 +126,46 @@ async fn a_stopped_list_holds_its_jobs_and_lets_the_others_pass() {
     assert_eq!(harness.finish(held).await.state, JobState::Completed);
 }
 
+/// A batch entering a stopped list waits in its order beside a list that runs (RC-120-88: a job
+/// that enters does not ask the ones before it again), and starting the list runs all of it.
+#[tokio::test]
+async fn a_batch_in_a_stopped_list_starts_whole_and_in_order() {
+    let harness = start(false).await;
+    let queue = &harness.queue;
+    let later = queue.create_list("Later").expect("created").id;
+    let specs = (0..50).map(|n| copy_big(2, &format!("/held{n}"))).collect();
+    let held: Vec<JobId> = queue
+        .submit_batch(specs, later)
+        .expect("accepted")
+        .iter()
+        .map(|job| job.id)
+        .collect();
+    let other = submit(queue, copy_big(2, "/other"), DEFAULT_LIST);
+    assert_eq!(harness.finish(other).await.state, JobState::Completed);
+    let entries = queue.entries();
+    for (place, job) in held.iter().enumerate() {
+        let waiting = entry(&entries, *job);
+        assert_eq!(waiting.job.state, JobState::Queued);
+        assert_eq!(waiting.place, Some(place));
+    }
+
+    let started: Arc<Mutex<Vec<JobId>>> = Arc::default();
+    harness.on_event({
+        let started = Arc::clone(&started);
+        move |_, event| {
+            let mut started = started.lock().expect("started");
+            if matches!(event.change, JobChange::Progress { .. }) && !started.contains(&event.job) {
+                started.push(event.job);
+            }
+        }
+    });
+    queue.start_list(later).expect("started");
+    for job in &held {
+        assert_eq!(harness.finish(*job).await.state, JobState::Completed);
+    }
+    assert_eq!(*started.lock().expect("started"), held);
+}
+
 #[tokio::test]
 async fn starting_a_list_resumes_its_paused_job() {
     let harness = start(true).await;

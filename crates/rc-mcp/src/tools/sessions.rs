@@ -129,7 +129,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Test a connection without keeping a session: connect, check the host key, log in, disconnect. Answers login (the method that got in), host_key {algorithm, fingerprint, public_key}, duration_ms and hops (the jump hosts it went through; absent when direct). Errors as connections_connect."
+        description = "Test a connection without keeping a session: connect, check the host key, log in, disconnect. Answers login (the method that got in), host_key {algorithm, fingerprint, public_key}, key_exchange (what the server negotiated: mlkem768x25519-sha256 is post-quantum, an older server gets curve25519-sha256), duration_ms and hops (the jump hosts it went through; absent when direct). An FTP connection answers connection, protocol and, over TLS, key_exchange (the group: X25519MLKEM768 is post-quantum). Errors as connections_connect."
     )]
     pub(crate) async fn connections_test(
         &self,

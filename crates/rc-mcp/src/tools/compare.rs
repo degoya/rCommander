@@ -386,7 +386,7 @@ impl RcMcpServer {
                 let right = root(PanelId::Right, params.right.as_deref());
                 let guard = self.write_guard();
                 for (from, to) in [(&left, &right), (&right, &left)] {
-                    if let Some(refusal) = guard.refuse_copy(engine, from, to).await {
+                    if let Some(refusal) = guard.refuse_tree(engine, from, to).await {
                         return Ok(refusal);
                     }
                 }

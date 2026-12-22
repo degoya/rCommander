@@ -67,6 +67,13 @@ impl FtpVfs {
         &self.pool.home
     }
 
+    /// The key exchange group the login's TLS negotiated, by its TLS name (`X25519MLKEM768`,
+    /// `X25519`); `None` over plain FTP.
+    #[must_use]
+    pub fn key_exchange(&self) -> Option<&str> {
+        self.pool.key_exchange.as_deref()
+    }
+
     /// Whether its listings look up what their links point at
     /// ([`FtpConfig::resolve_links`]).
     #[must_use]

@@ -33,7 +33,8 @@
 # a green of the same tree has no packages of this commit.
 #
 # Exit: 0 green, 1 red or not finished (the branch is kept; also `gh auth status` failing on a
-# timeout or the network), 2 a wrong call, no gh or gh not signed in.
+# timeout or the network), 2 a wrong call, no gh, or gh not signed in as the public
+# repository's owner (RC-120-98).
 #
 # Outward: the tree becomes public while the run lasts, minus what scripts/public-exclude.txt
 # leaves out - every export is a push, so it runs only on the owner's word (RC-100-31).
@@ -118,6 +119,8 @@ if [[ ${#missing[@]} -eq 0 ]]; then
 fi
 
 rc_public_ci_gh_ready || exit $?
+# Before the first write: the export's push, the start, a new start and the branch's deletion.
+rc_public_account || exit $?
 # A run of this tree that another call started from this machine and that is still going (or
 # green) is waited for, not exported again: the re-push would cancel it.
 # A candidate's run is marked as one: a run without the packages is none.

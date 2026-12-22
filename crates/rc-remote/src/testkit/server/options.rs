@@ -1,7 +1,7 @@
 //! What the test server accepts and offers ([`ServerOptions`]).
 
 use russh::{
-    MethodKind,
+    MethodKind, Preferred, kex,
     keys::{PrivateKey, PublicKey},
 };
 
@@ -31,6 +31,8 @@ pub struct ServerOptions {
     pub user_ca: Option<PublicKey>,
     /// Leave every `pty-req` unanswered while the session lives on, as a server that hangs.
     pub silent_pty: bool,
+    /// Offer no `mlkem768x25519-sha256`, as OpenSSH before 9.9 (RC-120-57).
+    pub without_mlkem: bool,
 }
 
 impl ServerOptions {
@@ -53,6 +55,19 @@ impl ServerOptions {
             direct_tcpip: false,
             user_ca: None,
             silent_pty: false,
+            without_mlkem: false,
         }
+    }
+
+    /// The algorithms offered in the key exchange.
+    pub(super) fn preferred(&self) -> Preferred {
+        let mut preferred = Preferred::DEFAULT;
+        if self.without_mlkem {
+            preferred
+                .kex
+                .to_mut()
+                .retain(|name| *name != kex::MLKEM768X25519_SHA256);
+        }
+        preferred
     }
 }

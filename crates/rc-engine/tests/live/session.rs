@@ -49,6 +49,30 @@ async fn test_connect_and_disconnect_a_saved_connection() {
     );
 }
 
+/// RC-120-57: a current OpenSSH takes part in the post-quantum key exchange; russh's `kex_done`
+/// names what was negotiated. The server's version goes into the output, for the job file.
+#[tokio::test]
+#[ignore = "needs the servers of scripts/live-servers/sftp/run.sh"]
+async fn openssh_negotiates_the_post_quantum_key_exchange() {
+    let live = live_or_skip!();
+    let dir = workdir();
+    let (engine, _db) = engine(dir.path()).await;
+    let id = connection(&engine, &live, "live-a", "a").await;
+    connect_trusting(&engine, id).await;
+
+    let version = live.ctl(&["exec", "a", "/usr/sbin/sshd -V 2>&1 || true"]);
+    let tested = engine.dispatch(Command::TestConnection { id }).await;
+    let Ok(Outcome::SessionTested(report)) = tested else {
+        panic!("a test report, got {tested:?}");
+    };
+    eprintln!("server: {}; {:?}", version.trim(), report.key_exchange);
+    assert_eq!(
+        report.key_exchange.as_deref(),
+        Some("mlkem768x25519-sha256"),
+        "{version}"
+    );
+}
+
 /// The `keys` server alone: its log counts login attempts, and it gets a new key mid-test.
 #[tokio::test]
 #[ignore = "needs the servers of scripts/live-servers/sftp/run.sh"]

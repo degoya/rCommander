@@ -12,9 +12,9 @@ pub use rc_db::{
 };
 pub use rc_ops::{AT_ONCE, DEFAULT_LIST, QueueEntry, QueueList, QueueListId, Reorder};
 pub use rc_ops::{
-    Answer, ApplyTo, AttributeFailure, AttributeReport, ConflictChoice, DeleteMode, DirUsage,
-    ErrorChoice, ErrorPolicy, Failure, JobChange, JobId, JobKind, JobOptions, JobSnapshot,
-    JobState, Progress, Question,
+    Answer, ApplyTo, AttributeFailure, AttributeReport, ConflictChoice, CopyLinks, DeleteMode,
+    DirUsage, ErrorChoice, ErrorPolicy, Failure, JobChange, JobId, JobKind, JobOptions,
+    JobSnapshot, JobState, Progress, Question,
 };
 pub use rc_ops::{EntryInfo, JobReport, check_name};
 /// The login-script model and engine: templates, `run_script`, `rehearse`.
@@ -102,6 +102,7 @@ pub use crate::user_commands::{
 pub use crate::associations::{AssociationVerb, Associations, FileAssociation};
 pub use crate::commands::viewer_window::ListerFiles;
 
+pub use crate::remote::ftp::FtpTestReport;
 pub use crate::remote_edit::{
     KeptEdits, RemoteEditChange, RemoteEditError, RemoteEditId, RemoteEditInfo, RemoteEditQuestion,
     RemoteEditState, UploadChoice,

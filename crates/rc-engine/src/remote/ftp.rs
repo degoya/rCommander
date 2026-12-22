@@ -23,6 +23,7 @@ use rc_remote::ftp::{
 };
 use rc_vault::SecretString;
 use rc_vfs::{BackendId, Vfs, VfsPath};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     AuthMethod, Connection, ConnectionError, ConnectionId, ConnectionKind, Engine, EngineError,
@@ -31,6 +32,18 @@ use crate::{
     sessions::SessionChange,
     settings::{FTP_ASK_PLAINTEXT_KEY, FTP_RESOLVE_LINKS_KEY, stored_bool},
 };
+
+/// What `connections.test` found for an FTP connection: it connected and logged in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FtpTestReport {
+    pub connection: ConnectionId,
+    /// Its kind, and with it the encryption the test used.
+    pub protocol: ConnectionKind,
+    /// The key exchange group TLS negotiated (`X25519MLKEM768`, RC-120-57); absent over plain
+    /// FTP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_exchange: Option<String>,
+}
 
 /// How often [`Engine::open_ftp`] logs in again when kept sessions were dropped meanwhile.
 const OPEN_TRIES: usize = 3;

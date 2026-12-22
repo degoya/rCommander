@@ -297,3 +297,7 @@ impl SandboxEngine {
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "runtime_memory_tests.rs"]
+mod memory_tests;

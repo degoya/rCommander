@@ -16,7 +16,7 @@ use crate::test_support;
 use crate::test_support::engine_in;
 use crate::{
     AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionKind, ConnectionPatch, Engine,
-    EngineEvent, EntryKind, FolderId, Outcome, SecretKind, SecretParam,
+    EngineEvent, EntryKind, FolderId, FtpTestReport, Outcome, SecretKind, SecretParam,
 };
 
 const MASTER: &str = "correct horse battery";
@@ -245,10 +245,11 @@ async fn the_test_logs_in_with_the_password_from_the_vault() {
         .expect("logged in");
     assert_eq!(
         tested,
-        Outcome::ConnectionTested {
+        Outcome::ConnectionTested(FtpTestReport {
             connection: nas,
             protocol: ConnectionKind::Ftp,
-        }
+            key_exchange: None,
+        })
     );
     assert_eq!(*seen.lock().expect("log"), vec![PASSWORD.to_owned()]);
     let answer = serde_json::to_string(&tested).expect("serializes");

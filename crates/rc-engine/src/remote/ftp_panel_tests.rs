@@ -5,7 +5,10 @@
 //! any password leaves, and an MCP call on a locked vault opens no dialog.
 
 use rc_ops::{JobOptions, JobSnapshot, JobState};
-use rc_remote::ftp::test_server::{self, Options, ServerTls, TestServer};
+use rc_remote::{
+    ftp::test_server::{self, Options, ServerTls, TestServer},
+    testkit::https::TlsGroup,
+};
 use rc_vfs::VfsPath;
 
 use super::*;
@@ -256,6 +259,40 @@ async fn an_untrusted_certificate_is_asked_about_before_any_password_leaves() {
         .expect_err("not trusted");
     assert_eq!(refused.code(), "certificate_unknown");
     assert_eq!(server.passwords_received(), 0, "no password before trust");
+}
+
+/// RC-120-57: "Test connection" names the TLS group; a server without the post-quantum one
+/// passes as well.
+#[tokio::test]
+async fn testing_an_ftps_connection_names_its_key_exchange() {
+    let base = harness().await;
+    let engine = &base.engine;
+    for (only_group, name) in [(None, "X25519MLKEM768"), (Some(TlsGroup::X25519), "X25519")] {
+        let server = TestServer::start(Options {
+            tls: ServerTls::Explicit,
+            only_group,
+            ..Options::default()
+        })
+        .await;
+        let id = add_ftp(engine, &server, ConnectionKind::Ftps, name).await;
+        let test = || engine.dispatch(Command::TestConnection { id });
+        let refused = test().await.expect_err("not trusted yet");
+        assert_eq!(refused.code(), "certificate_unknown");
+        let question = engine.certificate_questions().pop().expect("a question");
+        engine
+            .dispatch(Command::AnswerCertificate {
+                question: question.id,
+                answer: crate::CertificateAnswer::TrustAndSave,
+            })
+            .await
+            .expect("trusted");
+        let tested = test().await.expect("tested");
+        let Outcome::ConnectionTested(report) = tested else {
+            panic!("a report, got {tested:?}");
+        };
+        assert_eq!(report.connection, id);
+        assert_eq!(report.key_exchange.as_deref(), Some(name));
+    }
 }
 
 #[tokio::test]

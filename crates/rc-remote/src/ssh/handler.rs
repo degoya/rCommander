@@ -14,10 +14,10 @@
 //! tries to open towards the client - agent, X11, forwarded or direct TCP/IP, Unix sockets, a
 //! session - is refused here. russh would accept them by default.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use russh::{
-    Channel, ChannelOpenFailure,
+    Channel, ChannelOpenFailure, Names,
     client::{self, ChannelOpenHandle, DisconnectReason, Msg, Session},
     keys::PublicKeyOrCertificate,
 };
@@ -38,6 +38,8 @@ pub(super) struct ClientHandler {
     pub port: u16,
     pub gate: Arc<dyn HostKeyGate>,
     pub decision: Decision,
+    /// The name of the first key exchange, which the login ran under; empty until it is done.
+    pub key_exchange: Arc<OnceLock<String>>,
     pub closed: watch::Sender<bool>,
 }
 
@@ -67,6 +69,20 @@ impl client::Handler for ClientHandler {
         let accepted = decision.is_ok();
         *self.decision.lock_or_recover("handler.decision") = Some(decision);
         Ok(accepted)
+    }
+
+    /// Notes which key exchange was negotiated (RC-120-57); the secret it made is not touched.
+    async fn kex_done(
+        &mut self,
+        _shared_secret: Option<&[u8]>,
+        names: &Names,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let name: &str = names.kex.as_ref();
+        tracing::debug!(host = %self.host, port = self.port, key_exchange = name, "SSH key exchange");
+        // A later exchange of the same session (rekeying) leaves the first name.
+        let _ = self.key_exchange.set(name.to_owned());
+        Ok(())
     }
 
     async fn server_channel_open_agent_forward(

@@ -46,9 +46,14 @@
 //! also the Python, SQL, Makefile and server configuration viewers (RC-100-81).
 //! The case of RC-120-88: `perf queue-batch <files>` puts a copy of many files into the queue, one
 //! job per file, and reads it as the queue window does (`perf_cases/queue_batch.rs`).
+//! `perf panel-lock <folder>` times how long a refresh and a filter of a large folder hold the
+//! panels' state (`perf_cases/panel_lock.rs`).
 //! The case of RC-110-65: `perf system-copy <work folder> <MiB> <files>` copies one large file
 //! and many files of 2 MiB from disk to disk, once streamed and once through the operating
 //! system's own copy (`perf_cases/system_copy.rs`, `scripts/perf.sh --copy`).
+//! The case of RC-120-40: `perf packer-extract <work folder> <package> <MiB>` reads one large
+//! stored entry through a packer plugin and out of a zip (`perf_cases/packer_extract.rs`,
+//! `scripts/perf.sh --packer`).
 
 use std::{
     error::Error,
@@ -81,6 +86,10 @@ mod ftp_viewer;
 mod git_folders;
 #[path = "perf_cases/listing_flush.rs"]
 mod listing_flush;
+#[path = "perf_cases/packer_extract.rs"]
+mod packer_extract;
+#[path = "perf_cases/panel_lock.rs"]
+mod panel_lock;
 #[path = "perf_cases/plugin_viewer.rs"]
 mod plugin_viewer;
 #[path = "perf_cases/queue_batch.rs"]
@@ -164,6 +173,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if folder.as_os_str() == "queue-batch" {
         return queue_batch::run(usize::try_from(number(args.next())?)?);
     }
+    if folder.as_os_str() == "panel-lock" {
+        return panel_lock::run(&args.next().ok_or("usage: perf panel-lock <folder>")?).await;
+    }
     if folder.as_os_str() == "git-folders" {
         let dir = args
             .next()
@@ -230,6 +242,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let mib = number(args.next())?;
         let files = usize::try_from(number(args.next())?)?;
         return system_copy::run(&dir, mib, files).await;
+    }
+    if folder.as_os_str() == "packer-extract" {
+        let usage = "usage: perf packer-extract <work folder> <package> <MiB>";
+        let dir = args.next().ok_or(usage)?;
+        let package = args.next().ok_or(usage)?;
+        return packer_extract::run(&dir, &package, number(args.next())?).await;
     }
     if folder.as_os_str() == "plugin-viewer" {
         let usage = "usage: perf plugin-viewer <kind> <work folder> <cache folder> <component> \

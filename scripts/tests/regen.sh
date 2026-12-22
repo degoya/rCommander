@@ -130,14 +130,15 @@ expect_status "RC_WIKI_STRICT=0 lets it pass anywhere" 0
 expect_true "keyboard-reference.sh and settings-reference.sh run through it" \
     'grep -q "^rc_wiki_generator " "$ROOT/scripts/keyboard-reference.sh" && grep -q "^rc_wiki_generator " "$ROOT/scripts/settings-reference.sh"'
 
-# rc_user_tools_path: ~/.local/bin in front of PATH.
-expect "a PATH without ~/.local/bin gets it first" "$SCRATCH/home/.local/bin:/usr/bin:/bin" \
+# rc_user_tools_path: ~/.local/bin in front of PATH, ~/.cargo/bin at its end (RC-120-98).
+CARGO_BIN="$SCRATCH/home/.cargo/bin"
+expect "a PATH without ~/.local/bin gets it first" "$SCRATCH/home/.local/bin:/usr/bin:/bin:$CARGO_BIN" \
     "$(HOME="$SCRATCH/home" PATH="/usr/bin:/bin"; rc_user_tools_path; echo "$PATH")"
 expect "a PATH with it behind /usr/bin gets it first too" \
-    "$SCRATCH/home/.local/bin:/usr/bin:$SCRATCH/home/.local/bin" \
+    "$SCRATCH/home/.local/bin:/usr/bin:$SCRATCH/home/.local/bin:$CARGO_BIN" \
     "$(HOME="$SCRATCH/home" PATH="/usr/bin:$SCRATCH/home/.local/bin"; rc_user_tools_path; echo "$PATH")"
-expect "a PATH that starts with it is left alone" "$SCRATCH/home/.local/bin:/usr/bin" \
-    "$(HOME="$SCRATCH/home" PATH="$SCRATCH/home/.local/bin:/usr/bin"; rc_user_tools_path; echo "$PATH")"
+expect "a PATH that has both is left alone" "$SCRATCH/home/.local/bin:$CARGO_BIN:/usr/bin" \
+    "$(HOME="$SCRATCH/home" PATH="$SCRATCH/home/.local/bin:$CARGO_BIN:/usr/bin"; rc_user_tools_path; echo "$PATH")"
 expect_true "check.sh and release-start.sh both call it" \
     'grep -qx "rc_user_tools_path" "$ROOT/scripts/check.sh" && grep -qx "rc_user_tools_path" "$ROOT/scripts/release-start.sh"'
 expect "and no script sets the path itself" 0 \

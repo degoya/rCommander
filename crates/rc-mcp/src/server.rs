@@ -260,7 +260,14 @@ impl RcMcpServer {
                 && let Err(refusal) =
                     crate::arguments::check(&tool, &listed.input_schema, audit.arguments.as_ref())
             {
-                return Ok(refusal.into());
+                // The format of a packer plugin is named as what it is (RC-120-40).
+                let format = crate::tools::refuse_plugin_format(
+                    &self.context.engine,
+                    &tool,
+                    audit.arguments.as_ref(),
+                )
+                .await;
+                return Ok(format.unwrap_or(refusal).into());
             }
             // A share on another machine, before anything opens it (RC-080-10).
             let arguments = audit.arguments.as_ref();

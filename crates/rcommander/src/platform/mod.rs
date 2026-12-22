@@ -20,7 +20,7 @@ pub mod window_class;
 mod windows;
 // The COM and GDI guards, for the Win32 modules outside this one (icons, thumbnails).
 #[cfg(windows)]
-pub(crate) use self::windows::gdi;
+pub(crate) use self::windows::{dll_search, gdi};
 // WM_TRANSIENT_FOR and the dialog window type under X11 (RC-080-73).
 #[cfg(all(unix, not(target_os = "macos")))]
 mod x11_dialog;

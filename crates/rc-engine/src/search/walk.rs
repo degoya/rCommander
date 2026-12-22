@@ -18,12 +18,13 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use rc_vfs::{ArchiveLimits, BackendId, Entry, EntryKind, Vfs, VfsError, VfsPath};
+use rc_plugin_host::MatchSection;
+use rc_vfs::{ArchiveLimits, BackendId, Entry, EntryKind, PluginSlot, Vfs, VfsError, VfsPath};
 
 use self::candidates::Candidates;
 use super::{
     Compiled, SearchCancel, SearchEvent, SearchHit, SearchStats,
-    archive::{self, Scope},
+    archive::{self, Opening, Scope},
     content::{ContentMatcher, Scan},
     filters::shape,
 };
@@ -67,8 +68,8 @@ pub(crate) struct Walk {
     cancel: SearchCancel,
     /// The read guard of an MCP search: the files whose contents it never reads.
     guard: Option<ReadGuard>,
-    /// The limits archives open with; `None` when no archive is entered.
-    limits: Option<ArchiveLimits>,
+    /// How archives open; `None` when no archive is entered.
+    opening: Option<Opening>,
     /// Everything's candidates, when they stand in for the folders.
     candidates: Option<Candidates>,
     stack: Vec<Dir>,
@@ -103,15 +104,14 @@ impl Walk {
                 archive: false,
             })
             .collect();
-        let limits =
-            (query.archives && archive::searched_on(&backend)).then(ArchiveLimits::default);
+        let opening = (query.archives && archive::searched_on(&backend)).then(Opening::default);
         Self {
             vfs,
             backend,
             query,
             cancel,
             guard: None,
-            limits,
+            opening,
             candidates: None,
             stack,
             current: None,
@@ -133,13 +133,25 @@ impl Walk {
     /// The walk opening archives within `limits` (the engine's decoder memory), when it enters
     /// any.
     pub(crate) fn with_archive_limits(mut self, limits: ArchiveLimits) -> Self {
-        self.limits = self.limits.map(|_| limits);
+        if let Some(opening) = &mut self.opening {
+            opening.settings.limits = limits;
+        }
+        self
+    }
+
+    /// The walk entering the archives of the packer plugins behind `plugins` as well, whose
+    /// manifests claim `claims` (RC-120-40), when it enters any.
+    pub(crate) fn with_packers(mut self, plugins: PluginSlot, claims: Vec<MatchSection>) -> Self {
+        if let Some(opening) = &mut self.opening {
+            opening.settings.plugins = plugins;
+            opening.claims = claims;
+        }
         self
     }
 
     /// Whether the walk enters archives.
     pub(crate) fn enters_archives(&self) -> bool {
-        self.limits.is_some()
+        self.opening.is_some()
     }
 
     /// The counts so far.
@@ -218,7 +230,7 @@ impl Walk {
     /// no archive after all. An archive the MCP read guard keeps is never opened: opening it
     /// reads it. The error is where and why it was skipped.
     async fn enter(&mut self, file: &Dir) -> Result<Option<Dir>, (VfsPath, &'static str)> {
-        let Some(limits) = self.limits else {
+        let Some(opening) = &self.opening else {
             return Ok(None);
         };
         let at = self.at(file, &file.path);
@@ -228,7 +240,7 @@ impl Walk {
             self.stats.skipped += 1;
             return Err((at, "sensitive_path"));
         }
-        match archive::open(&self.vfs, &self.backend, &file.path, limits).await {
+        match archive::open(&self.vfs, &self.backend, &file.path, &opening.settings).await {
             Ok(Some(scope)) => Ok(Some(Dir {
                 path: PathBuf::from("/"),
                 real: PathBuf::from("/"),
@@ -285,8 +297,8 @@ impl Walk {
         if dir && let Some(sub) = descend(&self.query, &mut self.visited, &listing.dir, &entry) {
             listing.subdirs.push(sub);
         }
-        if self.limits.is_some()
-            && let Some(file) = archive_below(&self.query, &listing.dir, &entry)
+        if let Some(opening) = &self.opening
+            && let Some(file) = archive_below(&self.query, &opening.claims, &listing.dir, &entry)
         {
             listing.subdirs.push(file);
         }
@@ -353,13 +365,19 @@ impl Walk {
     }
 }
 
-/// The archive file `entry` of `parent` to search like a folder, if it is one by its name and
-/// the depth limit and the directory exclusions allow it; never one inside an archive.
-fn archive_below(query: &Compiled, parent: &Dir, entry: &Entry) -> Option<Dir> {
+/// The archive file `entry` of `parent` to search like a folder, if it is one by its name - a
+/// built-in format's or one of `claims` - and the depth limit and the directory exclusions allow
+/// it; never one inside an archive.
+fn archive_below(
+    query: &Compiled,
+    claims: &[MatchSection],
+    parent: &Dir,
+    entry: &Entry,
+) -> Option<Dir> {
     let depth = parent.depth + 1;
     let wanted = parent.scope.is_none()
         && matches!(entry.kind, EntryKind::File)
-        && archive::candidate(&entry.name)
+        && archive::candidate(&entry.name, claims)
         && !query.max_depth.is_some_and(|max| depth > max)
         && query.names.enters(&entry.name);
     wanted.then(|| Dir {

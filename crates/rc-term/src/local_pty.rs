@@ -371,3 +371,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[cfg(all(test, unix))]
 #[path = "local_pty_tests.rs"]
 mod tests;
+
+#[cfg(all(test, windows))]
+#[path = "local_pty/loader_tests.rs"]
+mod loader_tests;

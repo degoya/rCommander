@@ -9,7 +9,8 @@
 #   source "$ROOT/scripts/lib/tool-versions.sh"
 #   echo "$RC_NEXTEST_VERSION"
 #   rc_rust_version "$ROOT"          # 1.100.1
-#   rc_user_tools_path               # ~/.local/bin in front of PATH, unless it leads it
+#   rc_user_tools_path               # ~/.local/bin in front of PATH, unless it leads it, and
+#                                    # ~/.cargo/bin behind it, unless it is on it
 
 # shellcheck disable=SC2034  # read by the scripts that source this file
 RC_NEXTEST_VERSION="0.9.154"
@@ -69,7 +70,8 @@ rc_rust_version() {
 # Puts ~/.local/bin in front of PATH unless it is on it already: the pinned tools a user installs
 # (docs/development.md: shellcheck through uv) sit there, and a shell started without the profile
 # lacks it - check.sh then finds an older system shellcheck and fails `shellcheck-version`
-# (0.10.0, 2026-10-30). The one place for it: check.sh and release-start.sh both call this.
+# (0.10.0, 2026-10-30). Likewise cargo's own directory, at the end: without it the release chain
+# did not find cargo-nextest (0.44.0, RC-120-98). The one place for it: check.sh and release-start.sh both call this.
 rc_user_tools_path() {
     [[ -n "${HOME:-}" ]] || return 0
     # In front even when it is on PATH already: behind /usr/bin the system's tool still wins.
@@ -77,4 +79,5 @@ rc_user_tools_path() {
         "$HOME/.local/bin:"*) ;;
         *) export PATH="$HOME/.local/bin:$PATH" ;;
     esac
+    [[ ":$PATH:" == *":$HOME/.cargo/bin:"* ]] || export PATH="$PATH:$HOME/.cargo/bin"
 }

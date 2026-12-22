@@ -205,6 +205,9 @@ pub struct SessionTestReport {
     pub connection_id: ConnectionId,
     pub login: AuthUsed,
     pub host_key: OfferedKey,
+    /// The key exchange by its SSH name (`mlkem768x25519-sha256`, RC-120-57).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_exchange: Option<String>,
     /// Connect, handshake and login, in milliseconds.
     pub duration_ms: u64,
     /// The jump hosts it went through, by connection name, the first one first (RC-110-03).

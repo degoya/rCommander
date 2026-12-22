@@ -123,31 +123,7 @@ impl HttpFetcher {
     /// A client through `proxy`.
     #[must_use]
     pub fn new(proxy: &ProxyChoice) -> Self {
-        let redirects = reqwest::redirect::Policy::custom(|attempt| {
-            match refuse_redirect(attempt.url(), attempt.previous().len()) {
-                Some(reason) => attempt.error(reason),
-                None => attempt.follow(),
-            }
-        });
-        let mut builder = reqwest::Client::builder()
-            // GitHub's API refuses a request without one.
-            .user_agent(user_agent())
-            .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECONDS))
-            .read_timeout(Duration::from_secs(READ_TIMEOUT_SECONDS))
-            .redirect(redirects)
-            .https_only(true);
-        builder = match proxy {
-            ProxyChoice::System => builder,
-            ProxyChoice::Direct => builder.no_proxy(),
-            ProxyChoice::Address(address) => match reqwest::Proxy::all(address.as_str()) {
-                Ok(proxy) => builder.proxy(proxy),
-                Err(error) => {
-                    tracing::warn!(%error, "the update proxy is not usable; the system's applies");
-                    builder
-                }
-            },
-        };
-        let client = builder
+        let client = client_builder(proxy)
             .build()
             .inspect_err(|error| tracing::warn!(%error, "the update client could not be built"))
             .ok();
@@ -174,6 +150,36 @@ impl HttpFetcher {
             status if status.is_success() => Ok(Some(response)),
             status => bail!("{url} answered {status}"),
         }
+    }
+}
+
+/// The rules of the production client, through `proxy`: https at every hop, bounded redirects and
+/// waits. TLS is reqwest's own configuration, which offers the post-quantum group X25519MLKEM768
+/// first and the classical ones after it (RC-120-57).
+fn client_builder(proxy: &ProxyChoice) -> reqwest::ClientBuilder {
+    let redirects = reqwest::redirect::Policy::custom(|attempt| {
+        match refuse_redirect(attempt.url(), attempt.previous().len()) {
+            Some(reason) => attempt.error(reason),
+            None => attempt.follow(),
+        }
+    });
+    let builder = reqwest::Client::builder()
+        // GitHub's API refuses a request without one.
+        .user_agent(user_agent())
+        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECONDS))
+        .read_timeout(Duration::from_secs(READ_TIMEOUT_SECONDS))
+        .redirect(redirects)
+        .https_only(true);
+    match proxy {
+        ProxyChoice::System => builder,
+        ProxyChoice::Direct => builder.no_proxy(),
+        ProxyChoice::Address(address) => match reqwest::Proxy::all(address.as_str()) {
+            Ok(proxy) => builder.proxy(proxy),
+            Err(error) => {
+                tracing::warn!(%error, "the update proxy is not usable; the system's applies");
+                builder
+            }
+        },
     }
 }
 

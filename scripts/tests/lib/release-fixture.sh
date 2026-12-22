@@ -7,7 +7,8 @@
 # a bare repository beside it, and the tools the preflight asks for are stand-ins on PATH.
 #
 #   source "$ROOT/scripts/tests/lib/release-fixture.sh"
-#   release_fixture <dir>     # makes <dir>/tree (on development) and <dir>/origin.git
+#   release_fixture <dir>     # makes <dir>/tree (on development), <dir>/origin.git and the public
+#                             # clones <dir>/public and <dir>/public.wiki, each with an identity
 #
 # Stand-ins read FAKE_FAIL_CHECK (check.sh --full exits 3 while the file exists), FAKE_STRAY
 # (check.sh --full leaves stray.txt in the tree), FAKE_SNEAK (package-windows.sh commits a change
@@ -33,7 +34,7 @@ release_fixture() {
     cp "$ROOT/scripts/release-pipeline.sh" "$ROOT/scripts/tag-release.sh" \
         "$ROOT/scripts/release-candidate-run.sh" "$tree/scripts/"
     for file in common lock release-tag release-plan release-evidence release-docs release-steps-build \
-        release-steps-publish changelog package workspace-version; do
+        release-steps-publish changelog package workspace-version public-identity; do
         cp "$ROOT/scripts/lib/$file.sh" "$tree/scripts/lib/"
     done
     export FAKE_CALLS="$dir/calls" FAKE_FAIL_CHECK="$dir/fail-check" FAKE_FAIL_PUBLIC_CI="$dir/fail-ci"
@@ -66,8 +67,10 @@ print(f"wrote {path}")
 PY'
 
     # `gh run download <id> ... --dir <dir>`: the packages of the candidate's `package` job, each in
-    # a folder of its artifact's name as gh lays them out; anything else passes.
-    fake "$bin/gh" '[[ "${1:-} ${2:-}" == "run download" ]] || exit 0
+    # a folder of its artifact's name as gh lays them out; `gh api user` names
+    # $FAKE_LOGIN (degoya); anything else passes.
+    fake "$bin/gh" '[[ "${1:-} ${2:-}" != "api user" ]] || { echo "${FAKE_LOGIN:-degoya}"; exit 0; }
+[[ "${1:-} ${2:-}" == "run download" ]] || exit 0
 echo "gh run download $3" >> "$FAKE_CALLS"
 dir="${!#}" v="$(scripts/set-version.sh)"
 fake-package "$dir/package-windows-x64/windows/rcommander-$v-windows-x64.zip" "$v"
@@ -118,5 +121,11 @@ echo "  12:00:00 run 42 completed success https://github.com/o/r/actions/runs/42
     git -C "$tree" switch -q -c development
     git init -q --bare "$dir/origin.git"
     git -C "$tree" remote add origin "$dir/origin.git"
+    export RC_PUBLIC_DIR="$dir/public" RC_PUBLIC_WIKI_DIR="$dir/public.wiki"
+    for file in "$RC_PUBLIC_DIR" "$RC_PUBLIC_WIKI_DIR"; do
+        git init -q "$file"
+        git -C "$file" config --local user.name test
+        git -C "$file" config --local user.email test@example.invalid
+    done
     export PATH="$bin:$PATH"
 }

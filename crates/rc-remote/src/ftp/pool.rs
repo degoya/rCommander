@@ -87,6 +87,8 @@ pub(crate) struct Pool {
     pub wire: Wire,
     /// The directory the first login started in (`PWD`); `/` when the server did not say.
     pub home: PathBuf,
+    /// The key exchange group of the first login's TLS; `None` over plain FTP.
+    pub key_exchange: Option<String>,
     /// Whether passive data connections try `EPSV` before `PASV`: where `FEAT` offers it or the
     /// connection runs over IPv6, until the server refuses it and `PASV` works.
     epsv: AtomicBool,
@@ -128,6 +130,7 @@ impl Pool {
             .try_acquire_owned()
             .expect("a new semaphore has its permits");
         let (mut connection, info) = Connection::open(&config, tls.as_ref(), None).await?;
+        let key_exchange = connection.key_exchange().map(str::to_owned);
         let pwd = tokio::time::timeout(config.timeout, connection.pwd()).await;
         // A `PWD` that timed out or failed may have left its reply unread: not kept (RC-080-40).
         let answered = matches!(pwd, Ok(Ok(_)));
@@ -142,6 +145,7 @@ impl Pool {
             config,
             info,
             home,
+            key_exchange,
             epsv: AtomicBool::new(epsv),
             list_all: AtomicBool::new(info.unix),
             tls,

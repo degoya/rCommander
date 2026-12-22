@@ -238,6 +238,47 @@ timeout_milliseconds = 1000
     package_plugin(manifest.as_bytes(), component, &[], Some(key)).expect("a valid test package")
 }
 
+/// A package of the packer `component` (a `testbed::packer::PackerBed` built) as plugin `id`
+/// named `Test packer`, the format `tst` over the extension `.tst` with the features `pack` and
+/// `delete`, signed by `key` under `key_id`, with a 1 s time limit per call (RC-120-40's tests).
+///
+/// # Panics
+///
+/// The packager refuses it, which a test helper may.
+#[must_use]
+pub fn packer_package(id: &str, key_id: &str, key: &SigningKey, component: &[u8]) -> Vec<u8> {
+    let public_key = public_key_base64(key);
+    let manifest = format!(
+        r#"manifest_version = 1
+plugin_type = "packer"
+api_version = "{api}"
+id = "{id}"
+name = "Test packer"
+version = "1.0.0"
+key_id = "{key_id}"
+public_key = "{public_key}"
+
+[match]
+extensions = ["tst"]
+
+[packer]
+format = "tst"
+features = ["pack", "delete"]
+
+[metadata]
+description = "A packer for tests."
+author = "rCommander tests"
+license = "MIT"
+min_app_version = "0.1.0"
+
+[limits]
+timeout_milliseconds = 1000
+"#,
+        api = rc_plugin_api::API_VERSION,
+    );
+    package_plugin(manifest.as_bytes(), component, &[], Some(key)).expect("a valid test package")
+}
+
 /// A package of the compare `component` (a `testbed::compare::CompareBed` built) as plugin `id`
 /// named `Test compare`, claiming `.json` and `.csv`, signed by `key` under `key_id`, with a 1 s
 /// time limit per call (RC-100-41's tests).

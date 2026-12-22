@@ -10,7 +10,9 @@
 # scripts/public-names-allow.txt, scans the rest with gitleaks, lists every remaining reference
 # to the internal planning as a warning, and replaces the tree of a local clone of the public
 # repository with it - never touching the clone's `.git`. The commit is "Release <version>",
-# authored by the git identity of this repository, and tagged v<version>.
+# and tagged v<version>, both under the identity set in that clone itself, which has to be the one
+# of the last release there (RC-120-98, lib/public-identity.sh). A push also wants `gh` signed in
+# as the owner of the public repository.
 #
 # One export works in the clone at a time (a lock in its .git, lib/public.sh), and before a push
 # the committed tree is compared with the one staged (RC-110-31). The release chain stages the
@@ -58,7 +60,9 @@
 #
 # Environment:
 #   RC_PUBLIC_DIR     the local clone (default: ~/projects/rCommander-public)
-#   RC_PUBLIC_REMOTE  where to clone it from when missing (default: git@github.com:degoya/rCommander.git)
+#   RC_PUBLIC_REPO    the public GitHub repository, whose owner pushes (default: degoya/rCommander)
+#   RC_PUBLIC_REMOTE  where to clone it from when missing (default: git@github.com:<that>.git)
+#   RC_PUBLIC_IDENTITY_CHANGE  1: another identity than the last release's, on purpose
 #   RC_PUBLIC_LOCK_WAIT  seconds to wait for another export in the same clone (default: 600)
 #   RC_PUBLIC_FETCH_PAUSE  seconds between the three tries of the clone's fetch (default: 10)
 #   GITLEAKS          the gitleaks binary (default: `gitleaks` on PATH; nothing else is looked for)
@@ -72,8 +76,7 @@ source "$ROOT/scripts/lib/common.sh"
 source "$ROOT/scripts/lib/public.sh"
 cd "$ROOT"
 
-PUBLIC_DIR="${RC_PUBLIC_DIR:-$HOME/projects/rCommander-public}"
-PUBLIC_REMOTE="${RC_PUBLIC_REMOTE:-git@github.com:degoya/rCommander.git}"
+PUBLIC_REMOTE="${RC_PUBLIC_REMOTE:-git@github.com:$PUBLIC_REPO.git}"
 PUBLIC_MAIN="main"
 
 VERSION=""
@@ -131,7 +134,7 @@ COMMIT="$(git rev-parse --verify --quiet "$REF^{commit}")" \
 # --- the tools, before anything is written ---------------------------------------------------
 
 rc_public_find_gitleaks
-rc_public_find_author "$ROOT"
+[[ "$DO_PUSH" -eq 0 && -z "$BRANCH" ]] || rc_public_account || exit 1
 
 # --- the tree --------------------------------------------------------------------------------
 
@@ -180,6 +183,7 @@ fi
 
 # The very first export meets an empty repository: no main anywhere, HEAD unborn.
 rc_public_prepare_clone "$PUBLIC_DIR" "$PUBLIC_REMOTE" "$PUBLIC_MAIN"
+rc_public_identity "$PUBLIC_DIR" "$(rc_public_last_release "$PUBLIC_DIR" "$TAG")" || exit 1
 
 if [[ -n "$BRANCH" ]]; then
     if pub rev-parse --verify --quiet HEAD > /dev/null; then
@@ -191,24 +195,20 @@ fi
 
 rc_public_replace_tree "$PUBLIC_DIR" "$STAGE"
 
-commit_as() {
-    pub -c user.name="$AUTHOR_NAME" -c user.email="$AUTHOR_EMAIL" "$@"
-}
-
 # The commit "Release <version>", as the candidate's branch and as main have it: the same objects
 # and the same time give the same commit. Extra arguments go to `git commit`.
 release_commit() {
     local when
     when="$(rc_public_release_time "$ROOT" "$COMMIT")" || return 1
     GIT_AUTHOR_DATE="$when" GIT_COMMITTER_DATE="$when" \
-        commit_as commit --quiet --allow-empty -m "Release $VERSION" "$@"
+        pub_as_author commit --quiet --allow-empty -m "Release $VERSION" "$@"
 }
 
 if [[ -n "$BRANCH" && "$CANDIDATE" -eq 1 ]]; then
     release_commit
     echo "==> committed $(pub rev-parse --short HEAD) on $BRANCH, the commit release $VERSION will be; pushing it"
     rc_public_verify_push HEAD
-    pub push --force origin "$BRANCH"
+    pub_push --force origin "$BRANCH"
     pub checkout --quiet "$PUBLIC_MAIN" 2> /dev/null || true
     echo "==> pushed $BRANCH"
     exit 0
@@ -217,10 +217,10 @@ fi
 if [[ -n "$BRANCH" ]]; then
     message="Unreleased export of ${COMMIT:0:12} (towards $VERSION)"
     [[ "$SKIP_PUSH_CI" -eq 0 ]] || message+=" [skip ci]"
-    commit_as commit --quiet --allow-empty -m "$message"
+    pub_as_author commit --quiet --allow-empty -m "$message"
     echo "==> committed $(pub rev-parse --short HEAD) on $BRANCH; pushing it"
     rc_public_verify_push HEAD
-    pub push --force origin "$BRANCH"
+    pub_push --force origin "$BRANCH"
     pub checkout --quiet "$PUBLIC_MAIN" 2> /dev/null || true
     echo "==> pushed $BRANCH"
     exit 0
@@ -236,9 +236,9 @@ if pub rev-parse --verify --quiet "refs/tags/$TAG" > /dev/null; then
         # Staged before the release's tag, then the release's tree changed: the staged commit
         # never left this machine, so it is replaced, not followed by a second "Release".
         pub tag -d "$TAG" > /dev/null
-        # `--date` as well: an amended commit keeps its author date otherwise.
-        release_commit --amend --date "$(rc_public_release_time "$ROOT" "$COMMIT")"
-        commit_as tag -a "$TAG" -m "Release $VERSION"
+        # An amended commit keeps its author and the author's date otherwise.
+        release_commit --amend --reset-author
+        pub_as_author tag -a "$TAG" -m "Release $VERSION"
         echo "==> $TAG was staged here with another tree and never pushed; replaced by $(pub rev-parse --short HEAD)"
     else
         pub reset --quiet --hard
@@ -247,14 +247,17 @@ if pub rev-parse --verify --quiet "refs/tags/$TAG" > /dev/null; then
     fi
 else
     release_commit
-    commit_as tag -a "$TAG" -m "Release $VERSION"
+    pub_as_author tag -a "$TAG" -m "Release $VERSION"
     echo "==> committed $(pub rev-parse --short HEAD) on $PUBLIC_MAIN and tagged $TAG"
 fi
 
+# Staged by an earlier run, it may carry another identity; refused here, before the chain's tag.
+rc_public_verify_identity "$PUBLIC_DIR" "$TAG" || exit 1
+
 if [[ "$DO_PUSH" -eq 1 ]]; then
     rc_public_verify_push "$TAG"
-    pub push origin "$PUBLIC_MAIN"
-    pub push origin "$TAG"
+    pub_push origin "$PUBLIC_MAIN"
+    pub_push origin "$TAG"
     echo "==> pushed $PUBLIC_MAIN and $TAG to $PUBLIC_REMOTE"
 else
     echo "==> not pushed. Publish with: git -C $PUBLIC_DIR push origin $PUBLIC_MAIN $TAG"

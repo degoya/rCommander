@@ -1,5 +1,9 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
+use rc_remote::{
+    ftp::{HttpsTls, PinnedCertificates, fingerprint},
+    testkit::https::{HTTPS_BODY, HttpsServer, TlsGroup},
+};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::TcpListener,
@@ -343,4 +347,31 @@ fn marker_header() -> [(String, String); 1] {
         "Authorization".to_owned(),
         "Bearer {{secret:api_token}}".to_owned(),
     )]
+}
+
+/// RC-120-57: an inventory's client, with the TLS the engine hands it (`rc_remote::ftp::HttpsTls`),
+/// reaches a server that allows only the post-quantum group, and one that has only the classical
+/// group.
+#[tokio::test]
+async fn an_inventorys_client_prefers_the_post_quantum_group_and_forces_none() {
+    for group in [TlsGroup::X25519MlKem768, TlsGroup::X25519] {
+        let server = HttpsServer::start(group).await;
+        let trust = PinnedCertificates::new(None, Some(fingerprint(&server.certificate)));
+        let tls = HttpsTls::new("127.0.0.1", server.port, Arc::new(trust)).expect("TLS");
+        let address = url::Url::parse(&format!("https://127.0.0.1:{}/", server.port)).expect("url");
+        let grant = HttpGrant::entered(
+            &address,
+            Vec::new(),
+            Some(tls.client_config()),
+            1024,
+            Duration::from_secs(5),
+        )
+        .expect("a client");
+        let answer = grant
+            .request("GET", "/api/status/", &[], vec![])
+            .await
+            .expect("an answer");
+        assert_eq!(answer.body, HTTPS_BODY.as_bytes());
+        assert_eq!(server.groups(), [group.name()]);
+    }
 }

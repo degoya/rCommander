@@ -4,7 +4,7 @@
 //! throw-away keys of `tests/fixtures` with the user certificates a test CA signed for them
 //! (`tests/fixtures/certs`, RC-060-09), a gate and credentials that answer from memory, and on
 //! Unix an SSH agent on a socket - russh's, or one that also holds certificates
-//! ([`cert_agent`]).
+//! ([`cert_agent`]). [`https`] is an HTTPS server held to one key exchange group.
 //!
 //! Nothing here belongs in a release build: the keys are public fixtures and the gate trusts what
 //! it is told to.
@@ -12,6 +12,7 @@
 #[cfg(unix)]
 pub mod cert_agent;
 pub mod exec;
+pub mod https;
 pub mod server;
 mod sftp;
 mod sftp_files;

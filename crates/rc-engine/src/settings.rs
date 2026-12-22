@@ -466,7 +466,7 @@ impl Engine {
 
     /// What a copy or a move does with a link to a folder (`ops.copy_links`, RC-080-63): stored,
     /// or the default when nothing valid is stored or no database is attached.
-    pub(crate) async fn copy_links(&self) -> rc_ops::CopyLinks {
+    pub async fn copy_links(&self) -> rc_ops::CopyLinks {
         let value = match self.db() {
             Ok(db) => stored_setting(db, COPY_LINKS_KEY).await,
             Err(_) => setting(COPY_LINKS_KEY).map(SettingSpec::default_value),

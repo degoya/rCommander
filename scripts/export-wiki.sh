@@ -11,7 +11,9 @@
 # `wiki/` entries of scripts/public-names-allow.txt, warns about every remaining mention of
 # `docs/`, scans it with gitleaks and replaces the tree of a local clone
 # of the public wiki with it, keeping that clone's `.git`. The commit is "Handbook for
-# <version>", a snapshot: the private wiki's history does not come along.
+# <version>", a snapshot: the private wiki's history does not come along. It carries the identity
+# set in that clone itself, which has to be the one of the public wiki's last commit (RC-120-98,
+# lib/public-identity.sh); --push also wants `gh` signed in as the public repository's owner.
 #
 # The conversion:
 #   * home.md becomes Home.md and _sidebar.md _Sidebar.md (at the root; GitHub's names).
@@ -50,8 +52,9 @@
 #   RC_WIKI                  the private wiki (default: rcommander.wiki beside the main checkout,
 #                            found from a worktree too, as scripts/keyboard-reference.sh does)
 #   RC_PUBLIC_WIKI_DIR       the local clone (default: ~/projects/rCommander-public.wiki)
-#   RC_PUBLIC_WIKI_REMOTE    where to clone it from (default: git@github.com:degoya/rCommander.wiki.git)
+#   RC_PUBLIC_WIKI_REMOTE    where to clone it from (default: git@github.com:<RC_PUBLIC_REPO>.wiki.git)
 #   RC_PUBLIC_WIKI_BRANCH    the branch GitHub renders (default: master)
+#   RC_PUBLIC_REPO, RC_PUBLIC_IDENTITY_CHANGE  as for export-public.sh
 #   GITLEAKS                 the gitleaks binary, as for export-public.sh
 #   RC_PUBLIC_LOCK_WAIT      seconds to wait for another export in the same clone (default: 600)
 #
@@ -65,9 +68,9 @@ source "$ROOT/scripts/lib/public.sh"
 cd "$ROOT"
 
 WIKI_SRC="$(rc_wiki_dir "$ROOT")"
-WIKI_DIR="${RC_PUBLIC_WIKI_DIR:-$HOME/projects/rCommander-public.wiki}"
-WIKI_REMOTE="${RC_PUBLIC_WIKI_REMOTE:-git@github.com:degoya/rCommander.wiki.git}"
-WIKI_BRANCH="${RC_PUBLIC_WIKI_BRANCH:-master}"
+WIKI_DIR="$PUBLIC_WIKI_DIR"
+WIKI_REMOTE="${RC_PUBLIC_WIKI_REMOTE:-git@github.com:$PUBLIC_REPO.wiki.git}"
+WIKI_BRANCH="$PUBLIC_WIKI_BRANCH"
 
 VERSION=""
 DO_PUSH=0
@@ -104,7 +107,7 @@ if [[ "$DO_PUSH" -eq 1 ]]; then
     fi
 fi
 rc_public_find_gitleaks
-rc_public_find_author "$ROOT"
+[[ "$DO_PUSH" -eq 0 ]] || rc_public_account || exit 1
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/rc-wiki-export.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
@@ -323,21 +326,25 @@ else
 fi
 
 rc_public_prepare_clone "$WIKI_DIR" "$WIKI_REMOTE" "$WIKI_BRANCH"
+rc_public_identity "$WIKI_DIR" "origin/$WIKI_BRANCH" || exit 1
 rc_public_replace_tree "$WIKI_DIR" "$STAGE"
 
 if pub rev-parse --verify --quiet HEAD > /dev/null && pub diff --cached --quiet HEAD; then
     echo "==> the public wiki already carries exactly this handbook"
 else
-    pub -c user.name="$AUTHOR_NAME" -c user.email="$AUTHOR_EMAIL" commit --quiet \
-        -m "Handbook for $VERSION"
+    pub_as_author commit --quiet -m "Handbook for $VERSION"
     echo "==> committed $(pub rev-parse --short HEAD) on $WIKI_BRANCH"
 fi
+# Staged by an earlier run, it may carry another identity; refused here, before the chain's tag.
+# A handbook the public wiki has already is as it is.
+[[ "$(pub rev-parse HEAD)" == "$(pub rev-parse --verify --quiet "origin/$WIKI_BRANCH")" ]] \
+    || rc_public_verify_identity "$WIKI_DIR" HEAD || exit 1
 pub config rc-export.handbook "$VERSION $SOURCE_COMMIT"
 
 if [[ "$DO_PUSH" -eq 1 ]]; then
     rc_public_verify_push HEAD
     # 4 is a refused push alone, everything before it green: the release chain hands it over.
-    pub push origin "$WIKI_BRANCH" || { echo "!! the push of $WIKI_BRANCH was refused" >&2; exit 4; }
+    pub_push origin "$WIKI_BRANCH" || { echo "!! the push of $WIKI_BRANCH was refused" >&2; exit 4; }
     echo "==> pushed $WIKI_BRANCH to $WIKI_REMOTE"
 else
     echo "==> not pushed. Publish with: git -C $WIKI_DIR push origin $WIKI_BRANCH"

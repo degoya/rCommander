@@ -8,7 +8,7 @@
 # images still to run, a green run recorded per image and tree with its branch deleted, a second
 # call for the same tree running nothing, a red run and a red job ending the wait with the branch
 # kept and nothing recorded, no run within the timeout, `gh auth status` timing out (retried,
-# exit 1) apart from gh not signed in (exit 2), a run of the same tree another call
+# exit 1) apart from gh not signed in or somebody else's (exit 2), a run of the same tree another call
 # started waited for instead of exported again (and when not), a run whose jobs never got a runner
 # started again once and only once (RC-110-32), a red run started again by hand waited for by the
 # next call (RC-120-50), a wrong platform and a wrong ref.
@@ -40,7 +40,7 @@ mkdir -p "$TREE/scripts/lib" "$FAKE" "$BIN"
 cp "$ROOT/scripts/public-ci.sh" "$TREE/scripts/"
 printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$RC_FAKE/ci-log.log"' > "$TREE/scripts/ci-log.sh"
 cp "$ROOT/scripts/lib/public-ci.sh" "$ROOT/scripts/lib/workspace-version.sh" "$ROOT/scripts/lib/common.sh" \
-    "$ROOT/scripts/lib/release-tag.sh" "$TREE/scripts/lib/"
+    "$ROOT/scripts/lib/release-tag.sh" "$ROOT/scripts/lib/public-identity.sh" "$TREE/scripts/lib/"
 cat > "$TREE/scripts/export-public.sh" << 'SH'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -76,6 +76,7 @@ case "$1 $2" in
         [[ -e "$RC_FAKE/auth" ]] || exit 0
         echo "$(( $(cat "$RC_FAKE/auth-calls" 2> /dev/null || echo 0) + 1 ))" > "$RC_FAKE/auth-calls"
         cat "$RC_FAKE/auth" >&2; exit 1 ;;
+    "api user") echo "${FAKE_LOGIN:-degoya}" ;;
     "workflow run") echo "$*" >> "$RC_FAKE/dispatch.log" ;;
     "run list")
         echo $(( $(cat "$RC_PUBLIC_CI_CLOCK") + 10 )) > "$RC_PUBLIC_CI_CLOCK"
@@ -117,6 +118,10 @@ public_ci integration/0.9-w1 --platforms windows
 expect_status "gh not signed in is no usable gh" 2
 expect "and it is not tried again" 1 "$(cat "$FAKE/auth-calls")"
 rm -f "$FAKE/auth" "$FAKE/auth-calls"
+FAKE_LOGIN=somebody public_ci integration/0.9-w1 --platforms windows
+expect_status "gh signed in as somebody else is refused (RC-120-98)" 2
+expect_output "with both logins" "signed in as 'somebody', but only 'degoya' writes to degoya/rCommander"
+expect_true "before an export or a start" '[[ ! -e "$FAKE/export.log" && ! -e "$FAKE/dispatch.log" ]]'
 
 printf '%s\n' "101 completed success https://github.com/x/y/actions/runs/101 CI" > "$FAKE/runs"
 public_ci integration/0.9-w1 --platforms windows

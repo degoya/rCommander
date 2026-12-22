@@ -69,8 +69,9 @@ pub struct SearchQuery {
     /// Leave hidden entries out, and do not enter hidden directories.
     pub skip_hidden: bool,
     /// Search archives like folders, as Total Commander's "Search archives" does (RC-100-93):
-    /// zip, 7z and tar files on the machine's own drives (WSL included) are entered, never an
-    /// archive inside one; an archive counts as one level below its folder.
+    /// zip, 7z and tar files and those of an installed packer plugin's format (RC-120-40) on the
+    /// machine's own drives (WSL included) are entered, never an archive inside one; an archive
+    /// counts as one level below its folder.
     pub archives: bool,
     /// Group the files found into duplicates (RC-100-98): only files, never inside an archive.
     pub duplicates: Option<DuplicateQuery>,

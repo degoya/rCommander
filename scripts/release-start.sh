@@ -10,8 +10,11 @@
 # With --push also the remotes the chain pushes to at its end (RC-110-33): `git ls-remote` of
 # origin and, where the public clone exists (RC_PUBLIC_DIR), of its origin - one that does not
 # answer within RC_RELEASE_REMOTE_TIMEOUT seconds (30) or that has the tag already.
+# And who writes in public (RC-120-98, scripts/lib/public-identity.sh): both public clones exist and
+# carry the identity of the last public release, and with --push `gh` is signed in as the owner of
+# the public repository.
 # A --resume continues a stopped run as it stands; its tree is the bumped one, so only the
-# version is checked.
+# version and who writes in public are checked.
 #
 # Nothing here takes the build lock: the pipeline takes it. Never wrap this in flock.
 #
@@ -43,6 +46,8 @@ rc_user_tools_path
 source "$ROOT/scripts/lib/release-tag.sh"
 # shellcheck source=lib/release-docs.sh
 source "$ROOT/scripts/lib/release-docs.sh"
+# shellcheck source=lib/public-identity.sh
+source "$ROOT/scripts/lib/public-identity.sh"
 
 chain=0
 version=""
@@ -80,16 +85,20 @@ if [[ "$chain" -eq 1 ]]; then
 fi
 
 # Whether the remote `origin` of the repository $2 answers and has no tag v$version yet; $1 names
-# it in the refusal.
+# it in the refusal. What git or ssh says beside the listing (a host key notice) is no tag: it is
+# kept apart, for the message alone.
 remote_ready() {
-    local name="$1" dir="$2" listed status=0
+    local name="$1" dir="$2" listed errors status=0
+    errors="$(mktemp)"
     listed="$(timeout "${RC_RELEASE_REMOTE_TIMEOUT:-30}" git -C "$dir" ls-remote --tags origin \
-        "refs/tags/v$version" 2>&1)" || status=$?
+        "refs/tags/v$version" 2> "$errors")" || status=$?
     if [[ "$status" -ne 0 ]]; then
         echo "$name does not answer (git -C $dir ls-remote origin: exit $status); --push needs it:" >&2
-        printf '%s\n' "$listed" | sed -n '1,3s/^/    /p' >&2
+        sed -n '1,3s/^/    /p' "$errors" >&2
+        rm -f "$errors"
         return 1
     fi
+    rm -f "$errors"
     if [[ -n "$listed" ]]; then
         echo "$name already has tag v$version; a release takes a new version" >&2
         return 1
@@ -97,9 +106,9 @@ remote_ready() {
 }
 
 # --- the preconditions ---------------------------------------------------------------------------
+refused=0
+cd "$ROOT"
 if [[ " ${flags[*]} " != *" --resume "* ]]; then
-    refused=0
-    cd "$ROOT"
     branch="$(git rev-parse --abbrev-ref HEAD)"
     if [[ "$branch" != "${RC_RELEASE_BRANCH:-development}" ]]; then
         echo "on '$branch'; a release is cut from '${RC_RELEASE_BRANCH:-development}' (git switch it)" >&2
@@ -117,13 +126,15 @@ if [[ " ${flags[*]} " != *" --resume "* ]]; then
     rc_release_docs_check "$version" --before-bump >&2 || refused=1
     if [[ " ${flags[*]} " == *" --push "* ]]; then
         remote_ready "origin" "$ROOT" || refused=1
-        public="${RC_PUBLIC_DIR:-$HOME/projects/rCommander-public}"
-        [[ ! -d "$public/.git" ]] || remote_ready "the public repository" "$public" || refused=1
+        [[ ! -d "$PUBLIC_DIR/.git" ]] || remote_ready "the public repository" "$PUBLIC_DIR" || refused=1
     fi
-    if [[ "$refused" -ne 0 ]]; then
-        echo "release $version not started; fix the above, then run scripts/release-start.sh $version again" >&2
-        exit 1
-    fi
+fi
+push=0
+[[ " ${flags[*]} " != *" --push "* ]] || push=1
+rc_public_ready "$version" "$push" || refused=1
+if [[ "$refused" -ne 0 ]]; then
+    echo "release $version not started; fix the above, then run scripts/release-start.sh $version again" >&2
+    exit 1
 fi
 
 # --- the launcher --------------------------------------------------------------------------------

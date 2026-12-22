@@ -5,7 +5,8 @@
 # and every way of leaking one - a link to the page, a link to a heading inside the section, a
 # marker that does not pair up - refuses the export before anything reaches the clone, as do a
 # private name, a link into docs/ of the repository and two pages with one base name. Nothing is
-# pushed without --push; a pre-release is refused.
+# pushed without --push; a pre-release is refused. RC-120-98: the commit carries the clone's own
+# identity, which has to be the public wiki's last, and --push wants the owner behind `gh`.
 #
 # Local only: the "public" wiki is a bare repository in the scratch directory, gitleaks a stub,
 # the private names a made-up list beside a copy of the scripts.
@@ -19,12 +20,15 @@ SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 # shellcheck source=lib/expect.sh
 source "$ROOT/scripts/tests/lib/expect.sh"
+# shellcheck source=lib/public-side.sh
+source "$ROOT/scripts/tests/lib/public-side.sh"
+fake_gh "$SCRATCH/bin"
 
 # The scripts, with their own lists: the export reads the private names beside itself.
 TOOLS="$SCRATCH/tools"
 mkdir -p "$TOOLS/scripts/lib"
 cp "$ROOT/scripts/export-wiki.sh" "$TOOLS/scripts/"
-cp "$ROOT/scripts/lib/public.sh" "$ROOT/scripts/lib/release-tag.sh" "$ROOT/scripts/lib/common.sh" \
+cp "$ROOT/scripts/lib/public.sh" "$ROOT/scripts/lib/public-identity.sh" "$ROOT/scripts/lib/release-tag.sh" "$ROOT/scripts/lib/common.sh" \
     "$ROOT/scripts/lib/public-links.py" "$ROOT/scripts/lib/public-names.py" \
     "$ROOT/scripts/lib/public_exclude.py" "$TOOLS/scripts/lib/"
 HOST="private.example""-host.test"
@@ -40,7 +44,7 @@ export RC_WIKI="$SCRATCH/wiki"
 export RC_PUBLIC_WIKI_DIR="$SCRATCH/public-wiki"
 export RC_PUBLIC_WIKI_REMOTE="$SCRATCH/public-wiki.git"
 export GITLEAKS="$SCRATCH/gitleaks"
-# The export takes its author from `git config` of this checkout; a machine without one still runs.
+# The private checkout's identity, which the export does not take.
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=test
 export GIT_CONFIG_KEY_1=user.email GIT_CONFIG_VALUE_1=test@example.invalid
 printf '#!/bin/sh\nexit 0\n' > "$GITLEAKS"
@@ -97,7 +101,14 @@ write_wiki
 commit_wiki
 rm -rf "$RC_PUBLIC_WIKI_DIR"
 export_wiki
+expect_status "a clone without an identity of its own: refused" 1
+expect_output "saying how to set it" "git -C $RC_PUBLIC_WIKI_DIR config --local user.name"
+expect_true "before a commit" '! git -C "$RC_PUBLIC_WIKI_DIR" rev-parse --verify --quiet HEAD > /dev/null'
+public_identity "$RC_PUBLIC_WIKI_DIR"
+export_wiki
 expect_status "a well-formed handbook is exported" 0
+expect "under the clone's identity" "Public Owner|Public Owner" \
+    "$(git -C "$RC_PUBLIC_WIKI_DIR" log -1 --format='%an|%cn')"
 expect "without --push nothing is pushed" "" "$(remote_head)"
 printf '\nWritten after the staging.\n' >> "$RC_WIKI/home.md"
 commit_wiki
@@ -117,6 +128,29 @@ expect "the private section is cut, one blank line where it stood" \
     "# Downloads||Public text.||## Queue||More public text.|" "$(exported using/downloads.md | tr '\n' '|')"
 expect_true "no marker text reaches the export" '! git -C "$RC_PUBLIC_WIKI_REMOTE" grep -q "private" master'
 expect "the commit names the version" "Handbook for 1.0.0" "$(git -C "$RC_PUBLIC_WIKI_REMOTE" log -1 --format=%s master)"
+
+# RC-120-98: who writes in public. Each on a new page, so that there is something to commit.
+printf '\nOne more line.\n' >> "$RC_WIKI/home.md"
+commit_wiki
+head="$(remote_head)"
+public_identity "$RC_PUBLIC_WIKI_DIR" "Somebody Else"
+export_wiki
+expect_status "another identity than the wiki's last commit: refused" 1
+expect_output "naming both" "the author of origin/master is 'Public Owner', the identity of $RC_PUBLIC_WIKI_DIR is 'Somebody Else'"
+expect "and nothing is committed" "$head" "$(git -C "$RC_PUBLIC_WIKI_DIR" rev-parse HEAD)"
+RC_PUBLIC_IDENTITY_CHANGE=1 export_wiki
+expect_status "changed on purpose it passes" 0
+public_identity "$RC_PUBLIC_WIKI_DIR"
+export_wiki
+expect_status "a handbook staged under another identity is refused" 1
+expect_output "saying why" "HEAD was committed in $RC_PUBLIC_WIKI_DIR under another identity"
+git -C "$RC_PUBLIC_WIKI_DIR" reset -q --hard origin/master
+FAKE_LOGIN=somebody run_status "$TOOLS/scripts/export-wiki.sh" 1.0.0 --push
+expect_status "--push while gh is somebody else's: refused" 1
+expect_output "with both logins" "signed in as 'somebody', but only 'degoya' writes"
+expect "and nothing is pushed" "$head" "$(remote_head)"
+write_wiki
+commit_wiki
 
 refused() {
     local name="$1" needle="$2"

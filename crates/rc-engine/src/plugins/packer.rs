@@ -26,8 +26,8 @@ use std::{
 use async_trait::async_trait;
 use rc_plugin_api::packer::{ArchiveEntry, EntryKind};
 use rc_plugin_host::{
-    EntrySinks, InstalledPlugin, PackerOptions, PackerPlugin, PackerSession, PluginType,
-    SinkWriter, SourceReader, codes,
+    EntrySinks, InstalledPlugin, MatchSection, PackerOptions, PackerPlugin, PackerSession,
+    PluginType, SinkWriter, SourceReader, codes,
 };
 use rc_plugin_types::{Failure, FailureKind};
 use rc_vfs::{
@@ -114,6 +114,16 @@ impl Engine {
             .await
             .iter()
             .any(|package| package.manifest.matching.matches(name, &[], 0))
+    }
+
+    /// What the installed, enabled packers claim: which files a search looks into besides those
+    /// of the built-in formats.
+    pub(crate) async fn packer_claims(&self) -> Vec<MatchSection> {
+        self.packers()
+            .await
+            .iter()
+            .map(|package| package.manifest.matching.clone())
+            .collect()
     }
 
     /// The installed, enabled packer of `format`, built; `None` when there is none, or it cannot
@@ -425,3 +435,7 @@ impl SinkWriter for StreamSink {
 #[cfg(test)]
 #[path = "packer_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "packer_archive_tests.rs"]
+mod archive_tests;

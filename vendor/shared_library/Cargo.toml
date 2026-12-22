@@ -1,0 +1,15 @@
+# Stands in for the `shared_library` crate of crates.io (Cargo.toml, `[patch.crates-io]`), which
+# portable-pty loads its Windows functions with: the same macro, but a library comes from System32
+# and nowhere else (RC-120-81). Written anew; only the names are the original's.
+[package]
+name = "shared_library"
+# The version portable-pty asks for, not the workspace's.
+version = "0.1.9"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+description = "Loads the Windows system libraries portable-pty uses, from System32 only"
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }

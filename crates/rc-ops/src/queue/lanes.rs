@@ -98,7 +98,9 @@ impl Lanes {
     }
 
     /// Puts `job` at the end of the lane of `backend`. The receiver resolves when its turn comes,
-    /// at once when the lane is free.
+    /// at once when the lane is free. The jobs waiting before it are not asked again: each could
+    /// not start when it entered, and whatever frees a place or resumes a job asks them all - so
+    /// a large batch enters a stopped list in linear time (RC-120-88).
     pub(super) fn enter(
         self: &Arc<Self>,
         backend: &BackendId,
@@ -108,6 +110,8 @@ impl Lanes {
         let id = job.id;
         {
             let mut board = self.lock();
+            let limits = board.limits;
+            let running = running(&board);
             let lanes = &mut board.lanes;
             let at = match lanes.iter().position(|lane| &lane.backend == backend) {
                 Some(at) => at,
@@ -120,8 +124,13 @@ impl Lanes {
                     lanes.len() - 1
                 }
             };
-            lanes[at].waiting.push(Waiting { job, turn });
-            start_waiting(&mut board);
+            let lane = &mut lanes[at];
+            let waiting = Waiting { job, turn };
+            if waiting.may_start() && running < limits.total.max(1) && lane.has_room(limits) {
+                lane.start(waiting);
+            } else {
+                lane.waiting.push(waiting);
+            }
         }
         let turn = Turn {
             lanes: Arc::clone(self),
@@ -137,8 +146,13 @@ impl Lanes {
         let Some(lane) = board.lanes.iter_mut().find(|lane| &lane.backend == backend) else {
             return;
         };
-        lane.running.retain(|running| *running != job);
-        lane.waiting.retain(|waiting| waiting.job.id != job);
+        // A job is in one of the two: one that ran is not looked for among thousands waiting.
+        match lane.running.iter().position(|running| *running == job) {
+            Some(at) => {
+                lane.running.remove(at);
+            }
+            None => lane.waiting.retain(|waiting| waiting.job.id != job),
+        }
         // The place freed may be the total's: every lane gets its chance.
         start_waiting(&mut board);
         board
@@ -227,28 +241,54 @@ impl Lanes {
     }
 }
 
-/// Hands each lane's free places, lane by lane in the order they were opened, to its first
-/// waiting jobs that are neither paused, held by a stopped list nor cancelled, while the total
-/// has room; a cancelled one leaves the lane itself.
-fn start_waiting(board: &mut Board) {
-    let limits = board.limits;
-    let mut running: usize = board.lanes.iter().map(|lane| lane.running.len()).sum();
-    for lane in &mut board.lanes {
-        let room = if is_remote(&lane.backend) {
+impl Waiting {
+    /// Whether it starts when there is a place: neither paused, held by a stopped list nor
+    /// cancelled.
+    fn may_start(&self) -> bool {
+        let control = &self.job.control;
+        !control.is_paused() && !control.is_held() && !control.is_cancelled()
+    }
+}
+
+impl Lane {
+    /// Whether another job may run in this lane.
+    fn has_room(&self, limits: Limits) -> bool {
+        let room = if is_remote(&self.backend) {
             limits.per_connection.max(1)
         } else {
             1
         };
-        while running < limits.total.max(1) && lane.running.len() < room {
-            let Some(at) = lane.waiting.iter().position(|waiting| {
-                let control = &waiting.job.control;
-                !control.is_paused() && !control.is_held() && !control.is_cancelled()
-            }) else {
+        self.running.len() < room
+    }
+
+    /// Gives `waiting` its turn; whether it took it - its task may be gone.
+    fn start(&mut self, waiting: Waiting) -> bool {
+        let started = waiting.turn.send(()).is_ok();
+        if started {
+            self.running.push(waiting.job.id);
+        }
+        started
+    }
+}
+
+/// How many jobs run in all lanes.
+fn running(board: &Board) -> usize {
+    board.lanes.iter().map(|lane| lane.running.len()).sum()
+}
+
+/// Hands each lane's free places, lane by lane in the order they were opened, to its first
+/// waiting jobs that may start, while the total has room; a cancelled one leaves the lane
+/// itself.
+fn start_waiting(board: &mut Board) {
+    let limits = board.limits;
+    let mut running = running(board);
+    for lane in &mut board.lanes {
+        while running < limits.total.max(1) && lane.has_room(limits) {
+            let Some(at) = lane.waiting.iter().position(Waiting::may_start) else {
                 break;
             };
             let waiting = lane.waiting.remove(at);
-            if waiting.turn.send(()).is_ok() {
-                lane.running.push(waiting.job.id);
+            if lane.start(waiting) {
                 running += 1;
             }
         }

@@ -7,7 +7,9 @@
 # a ci/ branch; the version forms. RC-110-31: one export at a time per clone (a second one waits
 # for the lock in the clone's .git, then refuses), a push only of the tree that was staged, and a
 # release staged before its tag: pushed by a second call, replaced while it never left the
-# machine, never moved once the public repository has it.
+# machine, never moved once the public repository has it. RC-120-98: the commit and the tag carry
+# the clone's own identity, refused when there is none, when it is not the last release's, and
+# when a staged commit has another; no push while `gh` is somebody else's.
 #
 # Local only: the "public" repository is a bare repository in the scratch directory, gitleaks a
 # stub that fails on a marker. When a real gitleaks is on PATH, one more case plants a key it
@@ -22,6 +24,9 @@ SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 # shellcheck source=lib/expect.sh
 source "$ROOT/scripts/tests/lib/expect.sh"
+# shellcheck source=lib/public-side.sh
+source "$ROOT/scripts/tests/lib/public-side.sh"
+fake_gh "$SCRATCH/bin"
 
 REAL_GITLEAKS="$(command -v gitleaks || true)"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
@@ -42,7 +47,7 @@ git init -q --bare "$RC_PUBLIC_REMOTE"
 PRIVATE="$SCRATCH/private"
 mkdir -p "$PRIVATE/scripts/lib" "$PRIVATE/docs" "$PRIVATE/src"
 cp "$ROOT/scripts/export-public.sh" "$PRIVATE/scripts/"
-cp "$ROOT/scripts/lib/public.sh" "$ROOT/scripts/lib/release-tag.sh" "$ROOT/scripts/lib/common.sh" \
+cp "$ROOT/scripts/lib/public.sh" "$ROOT/scripts/lib/public-identity.sh" "$ROOT/scripts/lib/release-tag.sh" "$ROOT/scripts/lib/common.sh" \
     "$ROOT/scripts/lib/public-links.py" "$ROOT/scripts/lib/public-names.py" \
     "$ROOT/scripts/lib/public_exclude.py" "$PRIVATE/scripts/lib/"
 HOST="private.example""-host.test"
@@ -81,11 +86,22 @@ refused() {
     expect "$name: nothing was pushed" "" "$(remote_refs)"
 }
 
+# The clone the script makes has no identity of its own; this session's and the private checkout's
+# (test) is not taken for it.
+export_public 1.0.0
+expect_status "a clone without an identity of its own: refused" 1
+expect_output "saying how to set it" "git -C $RC_PUBLIC_DIR config --local user.name"
+expect_true "before a commit" '! in_clone rev-parse --verify --quiet HEAD > /dev/null'
+public_identity "$RC_PUBLIC_DIR"
+
 export_public 1.0.0
 expect_status "a release is exported" 0
+expect_output "the first one says that nothing was compared" "no earlier release in $RC_PUBLIC_DIR"
+expect "author, committer and tagger are the clone's identity" "Public Owner|Public Owner|Public Owner" \
+    "$(in_clone log -1 --format='%an|%cn')|$(in_clone for-each-ref --format='%(taggername)' refs/tags/v1.0.0)"
 expect "the commit names the release" "Release 1.0.0" "$(in_clone log -1 --format=%s)"
 expect "and is tagged" "$(in_clone rev-parse HEAD)" "$(in_clone rev-parse 'v1.0.0^{commit}')"
-expect "the public tree" "LICENSE README.md scripts/export-public.sh scripts/lib/common.sh scripts/lib/public-links.py scripts/lib/public-names.py scripts/lib/public.sh scripts/lib/public_exclude.py scripts/lib/release-tag.sh scripts/public-exclude.txt scripts/public-names-allow.txt src/main.rs " \
+expect "the public tree" "LICENSE README.md scripts/export-public.sh scripts/lib/common.sh scripts/lib/public-identity.sh scripts/lib/public-links.py scripts/lib/public-names.py scripts/lib/public.sh scripts/lib/public_exclude.py scripts/lib/release-tag.sh scripts/public-exclude.txt scripts/public-names-allow.txt src/main.rs " \
     "$(in_clone ls-files | tr '\n' ' ')"
 expect_true "docs/, AGENTS.md and the private names are left out" \
     '[[ ! -e "$RC_PUBLIC_DIR/docs" && ! -e "$RC_PUBLIC_DIR/AGENTS.md" && ! -e "$RC_PUBLIC_DIR/scripts/public-names.txt" ]]'
@@ -218,6 +234,50 @@ export_public 1.0.2 --ref "$staged_from"
 expect_status "a tag the public repository has is never moved" 1
 expect_output "saying so" "v1.0.2 already exists in the public repository with a different tree"
 expect "the clone stays on it" "$(in_clone rev-parse 'v1.0.2^{commit}')" "$(in_clone rev-parse HEAD)"
+
+# --- who writes in public (RC-120-98) ------------------------------------------------------------
+# as_other <command...>: with another identity in the clone while it runs.
+as_other() {
+    public_identity "$RC_PUBLIC_DIR" "Somebody Else"
+    "$@"
+    public_identity "$RC_PUBLIC_DIR"
+}
+# nothing_changed <name>: the clone's HEAD and the public repository are as $head and $refs hold them.
+nothing_changed() {
+    expect "$1: nothing committed" "$head" "$(in_clone rev-parse HEAD)"
+    expect "$1: nothing pushed" "$refs" "$(remote_refs)"
+}
+head="$(in_clone rev-parse HEAD)" refs="$(remote_refs)"
+as_other export_public 1.0.3 --ref "$staged_from"
+expect_status "another identity than the last release's: refused" 1
+expect_output "naming both" "the author of v1.0.2 is 'Public Owner', the identity of $RC_PUBLIC_DIR is 'Somebody Else'"
+nothing_changed "a release under another identity"
+as_other export_public 1.0.3 --ref "$staged_from" --branch ci/1.0.3 --candidate
+expect_status "nor a candidate" 1
+nothing_changed "a candidate under another identity"
+FAKE_LOGIN=somebody export_public 1.0.3 --ref "$staged_from" --branch ci/1.0.3 --candidate
+expect_status "a candidate while gh is somebody else's: refused" 1
+expect_output "with both logins" "signed in as 'somebody', but only 'degoya' writes"
+nothing_changed "a candidate by another account"
+FAKE_LOGIN=somebody export_public 1.0.3 --ref "$staged_from" --push
+expect_status "nor a release" 1
+nothing_changed "a release by another account"
+
+RC_PUBLIC_IDENTITY_CHANGE=1 as_other export_public 1.0.3 --ref "$staged_from"
+expect_status "an identity changed on purpose passes" 0
+expect "and is on the commit" "Somebody Else" "$(in_clone log -1 --format=%an)"
+refs="$(remote_refs)"
+export_public 1.0.3 --ref "$staged_from"
+expect_status "a release staged under another identity is refused before the tag" 1
+expect_output "saying why" "v1.0.3 was committed in $RC_PUBLIC_DIR under another identity"
+export_public 1.0.3 --ref "$staged_from" --push
+expect_status "and at the push" 1
+expect "nothing of it is pushed" "$refs" "$(remote_refs)"
+export_public 1.0.3 --ref "$restaged_from"
+expect_status "staged again with another tree" 0
+expect "it takes the clone's identity" "Public Owner|Public Owner" "$(in_clone log -1 --format='%an|%cn')"
+in_clone tag -d v1.0.3 > /dev/null
+in_clone reset -q --hard origin/main
 
 # Something writes into the clone between the commit and the push: nothing is pushed.
 printf '#!/bin/sh\necho "from elsewhere" > stray.txt\n' > "$RC_PUBLIC_DIR/.git/hooks/post-commit"

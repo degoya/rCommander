@@ -1,3 +1,5 @@
+use rc_remote::testkit::https::{HTTPS_BODY, HttpsServer, TlsGroup};
+
 use super::*;
 
 #[test]
@@ -72,4 +74,27 @@ async fn a_memory_download_comes_in_several_chunks() {
         chunks += 1;
     }
     assert!(chunks > 1);
+}
+
+/// RC-120-57: the update client's own TLS reaches a server that allows only the post-quantum
+/// group, and one that has only the classical group. The one thing changed for the test is whom
+/// it trusts: the server's self-signed certificate instead of the system's roots.
+#[tokio::test]
+async fn the_update_client_prefers_the_post_quantum_group_and_forces_none() {
+    for group in [TlsGroup::X25519MlKem768, TlsGroup::X25519] {
+        let server = HttpsServer::start(group).await;
+        let root = reqwest::Certificate::from_der(&server.certificate).expect("certificate");
+        let client = client_builder(&ProxyChoice::Direct)
+            .tls_certs_only([root])
+            .build()
+            .expect("a client");
+        let fetcher = HttpFetcher {
+            client: Some(client),
+        };
+        let url = url::Url::parse(&format!("https://127.0.0.1:{}/manifest.json", server.port))
+            .expect("url");
+        let body = fetcher.fetch(&url, 1024).await.expect("fetched");
+        assert_eq!(body.as_deref(), Some(HTTPS_BODY.as_bytes()));
+        assert_eq!(server.groups(), [group.name()]);
+    }
 }

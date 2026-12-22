@@ -104,6 +104,7 @@ impl Engine {
             connection_id: id,
             login: session.auth().clone(),
             host_key: session.host_key().clone(),
+            key_exchange: session.key_exchange().map(str::to_owned),
             duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
             hops,
         };

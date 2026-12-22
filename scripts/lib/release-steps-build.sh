@@ -9,6 +9,9 @@
 # rc_package_version_txt, the reader of a package's VERSION.txt.
 # shellcheck source=package.sh
 source "$(dirname "${BASH_SOURCE[0]}")/package.sh"
+# rc_public_ready: who writes in public (RC-120-98).
+# shellcheck source=public-identity.sh
+source "$(dirname "${BASH_SOURCE[0]}")/public-identity.sh"
 
 # The cargo processes that build, one `<pid> <command line>` each: named exactly `cargo`, with a
 # subcommand that builds. Not `pgrep -f`, which counts every shell whose command line names one.
@@ -58,6 +61,8 @@ step_preflight() {
         printf '%s\n' "$others" >&2
         return 1
     fi
+    # Before the first push: the public commits' identity and the account behind gh.
+    rc_public_ready "$VERSION" "$((DO_PUSH > 0))" || return 1
     rc_release_docs_check "$VERSION" --before-bump || return 1
     scripts/check.sh --preflight || {
         echo "the preflight is red; the release does not start (every finding above)" >&2; return 1; }

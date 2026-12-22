@@ -187,6 +187,22 @@ expect_status "a run of the earlier step order is not resumed" 1
 expect_output "saying why" "is a run of an earlier step order (plan 1, now 2)"
 expect_output "and what to do" "Start the release again, without --resume"
 
+# --- who writes in public (RC-120-98) ------------------------------------------------------------------
+fresh account
+FAKE_LOGIN=somebody pipeline 9.9.9 --push
+expect_status "--push while gh is somebody else's stops the chain" 1
+expect_output "in the preflight" "[preflight] failed with exit 1"
+expect_output "with both logins" "signed in as 'somebody', but only 'degoya' writes"
+expect_true "before the bump and any call of the public side" '[[ "$(cat "$T/VERSION")" == 9.9.8 && ! -s "$FAKE_CALLS" ]]'
+fresh identity
+git -C "$RC_PUBLIC_DIR" commit -q --allow-empty -m "Release 9.9.8"
+git -C "$RC_PUBLIC_DIR" tag v9.9.8
+git -C "$RC_PUBLIC_DIR" config --local user.name "Somebody Else"
+pipeline 9.9.9
+expect_status "another identity than the last public release's stops it, also without --push" 1
+expect_output "in the preflight as well" "[preflight] failed with exit 1"
+expect_output "naming both" "the author of v9.9.8 is 'test', the identity of $RC_PUBLIC_DIR is 'Somebody Else'"
+
 # --- --push --local ------------------------------------------------------------------------------------
 fresh push
 touch "$FAKE_FAIL_PUBLIC_CI"

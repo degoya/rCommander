@@ -10,7 +10,11 @@
 //! the connection up after [`KEEPALIVE_MAX`] unanswered ones; [`SshSession::closed`] resolves
 //! then, and a channel opened afterwards fails with `connection_lost`.
 
-use std::{borrow::Cow, sync::Arc, time::Duration};
+use std::{
+    borrow::Cow,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use russh::{ChannelMsg, Disconnect, client};
 use tokio::{
@@ -37,6 +41,7 @@ pub struct SshSession {
     closed: watch::Receiver<bool>,
     auth: AuthUsed,
     host_key: OfferedKey,
+    key_exchange: Arc<OnceLock<String>>,
     /// The jump host this session runs through, kept as long as it: its end is this one's.
     via: Option<Arc<SshSession>>,
 }
@@ -158,21 +163,16 @@ impl SshSession {
         let known = gate.known_types(host, target.port).await;
         let (closed_tx, closed) = watch::channel(false);
         let decision: Decision = Arc::default();
+        let key_exchange: Arc<OnceLock<String>> = Arc::default();
         let handler = ClientHandler {
             host: host.to_owned(),
             port: target.port,
             gate,
             decision: Arc::clone(&decision),
+            key_exchange: Arc::clone(&key_exchange),
             closed: closed_tx,
         };
-        let mut config = client::Config {
-            keepalive_interval: Some(options.keepalive),
-            keepalive_max: KEEPALIVE_MAX,
-            nodelay: true,
-            ..client::Config::default()
-        };
-        config.preferred.key = Cow::Owned(preferred_key_algorithms(&known, &config.preferred.key));
-        let config = Arc::new(config);
+        let config = Arc::new(client_config(options, &known));
         let handshake = step(
             Stage::Handshake,
             options.handshake_timeout,
@@ -217,6 +217,7 @@ impl SshSession {
             closed,
             auth,
             host_key,
+            key_exchange,
             via,
         })
     }
@@ -340,6 +341,27 @@ impl SshSession {
     pub fn host_key(&self) -> &OfferedKey {
         &self.host_key
     }
+
+    /// The key exchange the session came up with, by its SSH name (`mlkem768x25519-sha256`).
+    #[must_use]
+    pub fn key_exchange(&self) -> Option<&str> {
+        self.key_exchange.get().map(String::as_str)
+    }
+}
+
+/// What the client offers a server: the keepalive of `options`, the host-key types in `known`
+/// first, and russh's order for the rest. That order prefers the post-quantum key exchange
+/// `mlkem768x25519-sha256` and goes on to `curve25519-sha256` for a server without it
+/// (RC-120-57): preferred, never forced.
+fn client_config(options: &SessionOptions, known: &[String]) -> client::Config {
+    let mut config = client::Config {
+        keepalive_interval: Some(options.keepalive),
+        keepalive_max: KEEPALIVE_MAX,
+        nodelay: true,
+        ..client::Config::default()
+    };
+    config.preferred.key = Cow::Owned(preferred_key_algorithms(known, &config.preferred.key));
+    config
 }
 
 /// Requests a pseudo-terminal of `cols` by `rows` and a shell on `channel` and turns it into a
@@ -442,3 +464,7 @@ mod tests;
 #[cfg(test)]
 #[path = "session_jump_tests.rs"]
 mod jump_tests;
+
+#[cfg(test)]
+#[path = "session_kex_tests.rs"]
+mod kex_tests;

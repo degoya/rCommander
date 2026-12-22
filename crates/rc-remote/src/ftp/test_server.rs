@@ -27,6 +27,7 @@ use tokio::{
 use tokio_rustls::TlsAcceptor;
 
 use super::time::Civil;
+use crate::testkit::https::TlsGroup;
 
 /// The password the server accepts for every user.
 pub const PASSWORD: &str = "test-password";
@@ -73,6 +74,9 @@ pub struct Options {
     /// after it is due, as a slow server answers: what a client that gives up on a command
     /// half-way meets (RC-080-40).
     pub hold: Option<(&'static str, Duration)>,
+    /// The one key exchange group TLS allows, on the control and the data connections; the
+    /// provider's own without one (RC-120-57).
+    pub only_group: Option<TlsGroup>,
 }
 
 impl Default for Options {
@@ -90,6 +94,7 @@ impl Default for Options {
             max_sessions: 0,
             linger: Duration::ZERO,
             hold: None,
+            only_group: None,
         }
     }
 }
@@ -116,7 +121,7 @@ impl TestServer {
         let root = tempfile::tempdir().expect("server root");
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let port = listener.local_addr().expect("address").port();
-        let (certificate, acceptor) = tls_acceptor();
+        let (certificate, acceptor) = tls_acceptor(options.only_group);
         let acceptor = if options.tickets || options.require_reuse {
             let mut config = rustls::ServerConfig::clone(acceptor.config());
             config.send_tls13_tickets = 2;
@@ -193,16 +198,20 @@ pub fn case_sensitive(dir: &Path) -> bool {
     sensitive
 }
 
-/// A self-signed certificate for `127.0.0.1` and the acceptor that presents it.
-fn tls_acceptor() -> (Vec<u8>, TlsAcceptor) {
+/// A self-signed certificate for `127.0.0.1` and the acceptor that presents it, allowing only
+/// the key exchange `group` when there is one.
+pub(crate) fn tls_acceptor(group: Option<TlsGroup>) -> (Vec<u8>, TlsAcceptor) {
     let generated =
         rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()]).expect("certificate");
     let certificate: CertificateDer<'static> = generated.cert.der().clone();
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
         generated.signing_key.serialize_der(),
     ));
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let mut config = rustls::ServerConfig::builder_with_provider(provider)
+    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    if let Some(group) = group {
+        provider.kx_groups = vec![group.kx_group()];
+    }
+    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .expect("protocol versions")
         .with_no_client_auth()

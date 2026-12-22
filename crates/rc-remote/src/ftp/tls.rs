@@ -14,10 +14,14 @@
 //! What a refused handshake reports is the certificate of exactly that handshake (RC-080-67):
 //! each control connection has a verifier and a refusal slot of its own ([`TlsSession`]), and the
 //! slot is empty before each of its handshakes - its own and every data connection's.
+//!
+//! The key exchange is the provider's order, `X25519MLKEM768` first and the classical groups
+//! after it (RC-120-57): preferred, never forced. A control connection notes the group it got
+//! ([`TlsSession::key_exchange`], `tls/control.rs`).
 
 use std::{
     fmt, io,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use rustls::client::{ClientSessionMemoryCache, Resumption};
@@ -34,6 +38,10 @@ use tokio_rustls::{TlsConnector, client::TlsStream};
 use super::error::FtpError;
 
 use crate::recover::LockOrRecover as _;
+
+mod control;
+
+pub(crate) use control::ControlConnector;
 
 /// A certificate a server presented, as the trust hook sees it and as a refused connection
 /// reports it. Public data only: what a person compares.
@@ -236,6 +244,8 @@ impl VerifierParts {
 pub(crate) struct TlsSession {
     pub connector: TlsConnector,
     rejected: RejectionSlot,
+    /// The group of the control connection's handshake; empty until it is done.
+    key_exchange: Arc<OnceLock<String>>,
 }
 
 /// TLS sessions one control connection keeps for its data connections to resume.
@@ -285,6 +295,7 @@ impl TlsSetup {
         TlsSession {
             connector: TlsConnector::from(Arc::new(config)),
             rejected,
+            key_exchange: Arc::default(),
         }
     }
 }
@@ -304,6 +315,16 @@ impl TlsSession {
             Some(rejection) => FtpError::CertificateUnknown(Box::new(rejection)),
             None => FtpError::Tls(message),
         }
+    }
+
+    /// The connector suppaftp opens the control connection with.
+    pub fn control(&self) -> ControlConnector {
+        ControlConnector::new(self.connector.clone(), Arc::clone(&self.key_exchange))
+    }
+
+    /// The key exchange group of the control connection, by its TLS name (`X25519MLKEM768`).
+    pub fn key_exchange(&self) -> Option<&str> {
+        self.key_exchange.get().map(String::as_str)
     }
 }
 
@@ -362,3 +383,7 @@ pub(crate) async fn connect_data(
 #[cfg(test)]
 #[path = "tls_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tls_group_tests.rs"]
+mod group_tests;

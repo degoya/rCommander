@@ -101,6 +101,9 @@ fn without_serial_number(args: Vec<std::ffi::OsString>, macos: bool) -> Vec<std:
 }
 
 fn main() -> ExitCode {
+    // Before anything loads a library by its name (RC-120-81).
+    #[cfg(windows)]
+    platform::dll_search::leave_out_working_directory();
     // The About page and `app.about` name the build, in the window and over `rcommander mcp`.
     rc_engine::about::stamp_build(env!("RC_BUILD_COMMIT"), env!("RC_BUILD_TIME"));
     let cli = Cli::parse_from(without_serial_number(

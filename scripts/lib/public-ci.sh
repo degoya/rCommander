@@ -15,8 +15,7 @@
 # again. A red run records nothing.
 #
 # Environment:
-#   RC_PUBLIC_DIR         the local clone of the public repository (~/projects/rCommander-public)
-#   RC_PUBLIC_REPO        the GitHub repository (degoya/rCommander)
+#   RC_PUBLIC_DIR, RC_PUBLIC_REPO  the local clone and the GitHub repository (public-identity.sh)
 #   RC_PUBLIC_CI_TIMEOUT  seconds to wait for a run to appear at all (900)
 #   RC_PUBLIC_CI_CEILING  seconds after which a run still going is given up (21600, the six hours
 #                         a hosted job may run; every job of ci.yml has its own timeout)
@@ -28,9 +27,10 @@
 
 # shellcheck source=common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+# PUBLIC_DIR and PUBLIC_REPO, and the account that may write there.
+# shellcheck source=public-identity.sh
+source "$(dirname "${BASH_SOURCE[0]}")/public-identity.sh"
 
-PUBLIC_DIR="${RC_PUBLIC_DIR:-$HOME/projects/rCommander-public}"
-PUBLIC_REPO="${RC_PUBLIC_REPO:-degoya/rCommander}"
 PUBLIC_CI_TIMEOUT="${RC_PUBLIC_CI_TIMEOUT:-900}"
 PUBLIC_CI_CEILING="${RC_PUBLIC_CI_CEILING:-21600}"
 PUBLIC_CI_POLL="${RC_PUBLIC_CI_POLL:-60}"
@@ -300,7 +300,7 @@ rc_public_ci_delete() {
     rm -f "$(rc_public_ci_marker "$1" 2> /dev/null)"
     git -C "$PUBLIC_DIR" ls-remote --exit-code --heads origin "refs/heads/$1" > /dev/null 2>&1 || status=$?
     case "$status" in
-        0) git -C "$PUBLIC_DIR" push --quiet origin --delete "$1" || return 1 ;;
+        0) rc_public_gh_git "$PUBLIC_DIR" push --quiet origin --delete "$1" || return 1 ;;
         2) ;;
         *) return 1 ;;
     esac

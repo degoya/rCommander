@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 pub struct PluginInfo {
     pub id: String,
     pub name: String,
-    /// The plugin kind: `viewer`.
+    /// The plugin kind: `viewer`, `secrets`, `inventory`, `compare` or `packer`.
     pub kind: String,
     pub description: String,
     pub author: String,
@@ -37,10 +37,24 @@ pub struct PluginInfo {
     #[serde(default)]
     pub key_confirmed: bool,
     pub permissions: Permissions,
+    /// What a packer reads and could write (`[packer]`, RC-120-40); `None` for every other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packer: Option<PackerInfo>,
     /// Every installed version, newest first.
     pub versions: Vec<VersionInfo>,
     /// The plugin's own settings, `plugin.<id>.<name>`.
     pub settings: Vec<PluginSettingInfo>,
+}
+
+/// What a packer's manifest says of its format; which files it claims is in
+/// [`Permissions::extensions`] and its neighbours.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackerInfo {
+    /// The format's name, such as `cpio`; never one rCommander has built in.
+    pub format: String,
+    /// What the plugin does beyond listing, extracting and testing: `pack`, `modify`, `delete`.
+    /// Declared by the plugin; the pack and update jobs do not call it yet (RC-120-40).
+    pub features: Vec<String>,
 }
 
 /// One installed version.

@@ -234,7 +234,7 @@ impl RcMcpServer {
         for target in targets {
             let at = self.context.engine.resolve_target(panel, target);
             let refusal = if tree {
-                guard.refuse_copy(&self.context.engine, &at, &at).await
+                guard.refuse_tree(&self.context.engine, &at, &at).await
             } else {
                 guard.refuse(&at).await
             };
@@ -330,7 +330,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Create a link at link leading to target: shortcut (a Windows .lnk; the name gets .lnk), symlink (on Windows only with Developer Mode or administrator rights, else symlink_privilege - a junction needs neither), hardlink (a file on the same volume) or junction (a local folder, Windows). Never replaces an existing entry (already_exists); unsupported where the file system has no such link. Answers the link, target and kind. Sensitive files and folders are refused with sensitive_path, as target and as the link's place; a link in or to rCommander's data folder, an SSH folder or an autostart folder with protected_target."
+        description = "Create a link at link leading to target: shortcut (a Windows .lnk; the name gets .lnk), symlink (on Windows only with Developer Mode or administrator rights, else symlink_privilege - a junction needs neither), hardlink (a file on the same volume) or junction (a local folder, Windows). Never replaces an existing entry (already_exists); unsupported where the file system has no such link. Answers the link, target and kind. Sensitive files and folders are refused with sensitive_path, as target and as the link's place; a link in or to rCommander's data folder, an SSH folder or an autostart folder with protected_target, and so is a link to a folder under a name such a place begins with (.git, .config, .vscode)."
     )]
     pub(crate) async fn files_create_link(
         &self,
@@ -359,6 +359,14 @@ impl RcMcpServer {
                 let ends = [params.target.as_str(), params.link.as_str()];
                 if let Some(refusal) = self.refuse_protected(panel, ends, false).await {
                     return Ok(refusal);
+                }
+                // A shortcut is a file of its own; nothing is reached through its path.
+                if !matches!(params.kind, Some(LinkKindArg::Shortcut)) {
+                    let engine = &self.context.engine;
+                    let [target, link] = ends.map(|end| engine.resolve_target(panel, end));
+                    if let Some(refusal) = self.write_guard().refuse_link(&link, &target).await {
+                        return Ok(refusal);
+                    }
                 }
                 self.dispatch_mcp(Command::CreateLink {
                     panel,

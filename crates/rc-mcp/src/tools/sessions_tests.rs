@@ -110,6 +110,7 @@ async fn connect_test_and_disconnect_never_answer_the_password() {
     assert_eq!(listed["connections"][0]["has_password"], true, "{listed}");
     let tested = call(&client, "connections_test", json!({"id": setup.id})).await;
     assert_eq!(tested["login"]["method"], "password", "{tested}");
+    assert_eq!(tested["key_exchange"], "mlkem768x25519-sha256", "{tested}");
     assert!(tested["duration_ms"].is_u64(), "{tested}");
     let closed = call(&client, "connections_disconnect", json!({"id": setup.id})).await;
     assert_eq!(closed["was_open"], true, "{closed}");

@@ -141,14 +141,15 @@ impl Engine {
         })
     }
 
-    /// `walk` opening archives as the engine opens them, with `archive.decoder_memory_mib`, when
-    /// it enters any.
+    /// `walk` opening archives as the engine opens them, with `archive.decoder_memory_mib` and
+    /// the installed packer plugins (RC-120-40), when it enters any.
     async fn with_archive_limits(&self, walk: Walk) -> Walk {
         if !walk.enters_archives() {
             return walk;
         }
         self.read_archive_limits().await;
         walk.with_archive_limits(self.inner.archives.limits())
+            .with_packers(self.packer_slot(), self.packer_claims().await)
     }
 
     fn search_pages(&self) -> std::sync::MutexGuard<'_, SearchPages> {

@@ -8,7 +8,7 @@ use rc_vfs::{BackendId, VfsPath};
 
 use super::panel::resolve_path;
 use crate::{
-    ConnectionId, Engine, EngineError, Outcome, PanelId, SessionError,
+    ConnectionId, Engine, EngineError, FtpTestReport, Outcome, PanelId, SessionError,
     drives::devices::DEVICE_SCHEME,
     remote::{sftp::strip_sftp_scheme, split_location, strip_ftp_scheme, strip_scheme},
 };
@@ -105,11 +105,12 @@ impl Engine {
         if !connection.kind.is_ftp() {
             return Err(crate::remote::ftp::not_ftp(&connection));
         }
-        drop(self.connect_ftp(id, announce).await?);
-        Ok(Outcome::ConnectionTested {
+        let vfs = self.connect_ftp(id, announce).await?;
+        Ok(Outcome::ConnectionTested(FtpTestReport {
             connection: id,
             protocol: connection.kind,
-        })
+            key_exchange: vfs.key_exchange().map(str::to_owned),
+        }))
     }
 
     /// `files.stat`: one entry, by its location.

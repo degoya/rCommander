@@ -152,15 +152,41 @@ fn above_any(parts: &[String], dirs: &[PathBuf]) -> bool {
 /// protected before: such a chain would have to run through the new name.
 pub(super) fn in_a_chain(path: &Path) -> bool {
     let named = |path: &Path| {
-        lowered(path).iter().any(|name| {
-            AUTOSTART
-                .iter()
-                .copied()
-                .chain(RUN_BY_TOOLS.iter().map(|(chain, _)| *chain))
-                .any(|chain| chain.contains(&name.as_str()))
-        })
+        lowered(path)
+            .iter()
+            .any(|name| chains().any(|(chain, _)| chain.contains(&name.as_str())))
     };
     named(path) || as_windows_opens(path).is_some_and(|opened| named(&opened))
+}
+
+/// Every protected chain with what it is.
+fn chains() -> impl Iterator<Item = (&'static [&'static str], &'static str)> {
+    AUTOSTART
+        .iter()
+        .map(|chain| (*chain, "an autostart folder"))
+        .chain(RUN_BY_TOOLS.iter().copied())
+}
+
+/// What a link to a folder at `path` would be a second way into (RC-120-97): its last names, as
+/// given or as Windows opens them, begin a protected chain - `.git`, `.config/systemd` - so what
+/// is written to the folder it leads to would be found under the rest of the chain. The whole
+/// chain is protected itself ([`judge`]).
+pub(super) fn leads_into_a_chain(path: &Path) -> Option<&'static str> {
+    let named = |path: &Path| {
+        let parts = lowered(path);
+        chains().find_map(|(chain, reason)| {
+            (1..chain.len())
+                .any(|names| {
+                    parts.len() >= names
+                        && parts[parts.len() - names..]
+                            .iter()
+                            .zip(chain)
+                            .all(|(name, want)| name == want)
+                })
+                .then_some(reason)
+        })
+    };
+    named(path).or_else(|| named(&as_windows_opens(path)?))
 }
 
 /// [`protected_target`] with the data folders given.

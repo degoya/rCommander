@@ -47,7 +47,7 @@ impl ConnectionManager {
     pub(super) fn tested(&mut self, result: Result<Outcome, &'static str>) {
         self.testing = false;
         self.note = Some(match result {
-            Ok(_) => (t!("connections.tested").to_owned(), false),
+            Ok(outcome) => (tested_note(&outcome), false),
             Err(code) => (error_text(code), true),
         });
     }
@@ -58,6 +58,22 @@ impl ConnectionManager {
             .iter()
             .find(|status| status.connection_id == id)
     }
+}
+
+/// What a test that went well says: that it did, and below it the key exchange the server took
+/// part in - SSH's or the TLS group (RC-120-57); plain FTP has none.
+fn tested_note(outcome: &Outcome) -> String {
+    let key_exchange = match outcome {
+        Outcome::SessionTested(report) => report.key_exchange.as_deref(),
+        Outcome::ConnectionTested(report) => report.key_exchange.as_deref(),
+        _ => None,
+    };
+    let mut note = t!("connections.tested").to_owned();
+    if let Some(name) = key_exchange {
+        note.push('\n');
+        note.push_str(&t!("connections.tested_key_exchange", name = name));
+    }
+    note
 }
 
 impl App {

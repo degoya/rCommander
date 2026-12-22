@@ -56,9 +56,8 @@ allow = [
 
 [bans]
 # A second version of a crate is a warning, not an error: the GUI stack (iced, wgpu, winit) and
-# the two TLS back ends (rustls with aws-lc-rs, ring through russh and reqwest) hold their own
-# versions of windows-sys, bitflags, getrandom, rand and others, which this workspace cannot
-# unify. Each is a size question, not a security one; a duplicated crypto crate is reviewed in
+# the network stack (rustls, russh, reqwest) hold their own versions of windows-sys, bitflags,
+# getrandom, rand and others, which this workspace cannot unify. Each is a size question, not a security one; a duplicated crypto crate is reviewed in
 # docs/security/ (RC-080-03).
 multiple-versions = "warn"
 # No `*` version anywhere; the workspace's own crates are path dependencies without a version,
@@ -70,7 +69,14 @@ allow-wildcard-paths = true
 # restriction GPL-3.0-or-later does not allow - while their metadata says MIT or Apache-2.0, so
 # the licence check above would let them through. A later job reads RAR only with a pure-Rust
 # decoder of proven origin; RAR is never written.
+#
+# One provider for TLS (RC-120-57, docs/security/remote.md): rustls on aws-lc-rs, which prefers the
+# post-quantum key exchange X25519MLKEM768; ring has none. The check reads the graph of what is
+# built, not the lock file, where ring stays as an optional dependency nobody switches on.
 deny = [
+    { crate = "ring", reason = "the one TLS provider is aws-lc-rs, for X25519MLKEM768 (RC-120-57)" },
+    { crate = "openssl", reason = "TLS is rustls on aws-lc-rs (RC-120-57)" },
+    { crate = "native-tls", reason = "TLS is rustls on aws-lc-rs (RC-120-57)" },
     { crate = "unrar", reason = "bundles RARLAB's UnRAR, under the UnRAR licence (RC-110-05)" },
     { crate = "unrar_sys", reason = "bundles RARLAB's UnRAR, under the UnRAR licence (RC-110-05)" },
     { crate = "unrar-ng", reason = "bundles RARLAB's UnRAR, under the UnRAR licence (RC-110-05)" },

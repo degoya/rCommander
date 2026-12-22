@@ -39,6 +39,8 @@ pub const ALL_CODES: &[&str] = &[
     "no_sources",
     "panel_changed",
     "property_invalid",
+    // A packer plugin's format, asked of a tool that writes (RC-120-40).
+    "unsupported",
 ];
 
 #[cfg(test)]

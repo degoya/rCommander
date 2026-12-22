@@ -5,6 +5,8 @@
 //! With `selection.include_folders` on, a mask without a directory part takes folders too
 //! (RC-020-08); Alt+Num+ and Alt+Num- stay with files.
 
+use std::sync::Arc;
+
 use rc_vfs::Entry;
 
 use crate::{
@@ -58,14 +60,28 @@ impl Engine {
         if self.setting_on(SELECT_FOLDERS_KEY).await {
             mask = mask.with_folders();
         }
-        self.change_selection(panel, |state| {
-            let PanelState {
-                entries, selection, ..
-            } = state;
+        let marked = |entries: &[Entry], selection: &mut Selection| {
             let matching = entries
                 .iter()
                 .filter(|entry| mask.matches(&entry.name, entry.is_dir_like()));
             mark(selection, matching, select);
+        };
+        // A large folder is matched beside the panels' state, not under its lock (RC-120-88): the
+        // result is taken when the panel still has the listing and the selection it was made from.
+        let id = self.resolve(panel);
+        let (entries, before) = {
+            let state = self.state();
+            let panel = state.panel(id);
+            (Arc::clone(&panel.entries), panel.selection.clone())
+        };
+        let mut after = before.clone();
+        marked(&entries, &mut after);
+        self.change_selection(Some(id), |state| {
+            if Arc::ptr_eq(&state.entries, &entries) && state.selection == before {
+                state.selection = after;
+            } else {
+                marked(&state.entries, &mut state.selection);
+            }
         })
     }
 

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentIdentity, AgentSourceKind, ArchiveInfo, BackupReport, Connection, ConnectionFolder,
-    ConnectionId, ConnectionKind, ConnectionTree, Drive, EngineError, ErrorLogEntry, ExecOutput,
+    ConnectionId, ConnectionTree, Drive, EngineError, ErrorLogEntry, ExecOutput, FtpTestReport,
     HostKeyAnswer, ImportReport, LoginScriptDeletion, LoginScriptId, LoginScriptInfo,
     OpenConnection, QuickFilter, RestoreReport, RetentionStatus, SearchHit, SearchStats,
     SessionPrefs, SessionStatus, SessionTestReport, SettingValue, SortOrder, SshConfigReport,
@@ -377,11 +377,7 @@ pub enum Outcome {
     /// What `ssh.exec` left: the streams, the exit code or signal, whether it ran out of time.
     SshExec(ExecOutput),
     /// An FTP connection that connected and logged in (`connections.test`).
-    ConnectionTested {
-        connection: ConnectionId,
-        /// Its kind, and with it the encryption the test used.
-        protocol: ConnectionKind,
-    },
+    ConnectionTested(FtpTestReport),
     /// One entry (`files.stat`).
     Stat { path: VfsPath, entry: Entry },
     /// An MCP question answered (`mcp.answer`).

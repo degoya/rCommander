@@ -70,6 +70,9 @@ zeroize.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+# The TLS the engine hands an inventory and the HTTPS server held to one key exchange group
+# (RC-120-57).
+rc-remote = { path = "../rc-remote", features = ["testkit"] }
 tempfile.workspace = true
 # The test components (crash, hang, hostile output, undeclared import) are written as WebAssembly
 # text and made into components the way `wasm-tools component new` does, at the versions

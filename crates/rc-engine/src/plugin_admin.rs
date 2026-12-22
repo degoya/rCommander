@@ -37,8 +37,8 @@ pub use error::PluginAdminError;
 pub(crate) use listing::setting_key;
 // What a preview and a listing carry, for the window.
 pub use info::{
-    OldReason, OldVersion, PluginInfo, PluginSettingInfo, PluginVersionRef, PluginsOutcome,
-    VersionInfo,
+    OldReason, OldVersion, PackerInfo, PluginInfo, PluginSettingInfo, PluginVersionRef,
+    PluginsOutcome, VersionInfo,
 };
 pub use rc_plugin_host::{
     KeyStatus, PackagePreview, Permissions, installed::bundled_dir as bundled_plugins_dir,

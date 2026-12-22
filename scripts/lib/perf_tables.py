@@ -5,6 +5,7 @@ the cases of wave 120-w10, which perf.py hands on (`more`).
     python3 scripts/lib/perf.py copy <system-copy.txt>
     python3 scripts/lib/perf.py watch <watch.txt>
     python3 scripts/lib/perf.py sizes <component-sizes.txt>
+    python3 scripts/lib/perf.py packer <packer-extract.txt>
 
 `thumbnails` makes the tables of the thumbnails case of RC-100-89 (`scripts/perf.sh
 --thumbnails`: a folder of large JPEGs loaded as the grid loads it, then again from the disk
@@ -17,7 +18,9 @@ two tables of RC-110-65 (`perf system-copy`, `scripts/perf.sh --copy`: one large
 files of 2 MiB, streamed and through the system's own copy). `watch` makes the table of RC-110-02
 (`scripts/perf.sh --watch`: the watcher's engine tests on a real temporary folder). `sizes` makes
 the table of the bundled plugins' component sizes (`scripts/perf.sh --plugins`, RC-100-81), from
-`<plugin>\t<bytes>` lines, the largest first.
+`<plugin>\t<bytes>` lines, the largest first. `packer` makes the table of RC-120-40 (`perf
+packer-extract`, `scripts/perf.sh --packer`: one stored entry through a packer plugin and out of
+a zip) and says whether the plugin keeps its budget of half the zip's speed.
 """
 
 from pathlib import Path
@@ -102,6 +105,19 @@ WATCH_COLUMNS = (
 )
 WATCH_KEY = ("Files in the burst", "watch_burst_files")
 
+# The packer plugin case (RC-120-40; docs/plugins.md, the budget of stage 2).
+PACKER_COLUMNS = (
+    ("Unpack, zip (MB/s)", "packer_extract_zip_mb_s", "dec"),
+    ("Unpack, plugin (MB/s)", "packer_extract_plugin_mb_s", "dec"),
+    ("Percent of the zip", "packer_extract_percent", "dec"),
+    ("Test, zip (MB/s)", "packer_test_zip_mb_s", "dec"),
+    ("Test, plugin (MB/s)", "packer_test_plugin_mb_s", "dec"),
+    ("Percent of the zip", "packer_test_percent", "dec"),
+    ("Peak RSS (MiB)", "rss_peak_packer_kib", "kib"),
+)
+PACKER_KEY = ("Entry (MiB)", "packer_mib")
+PACKER_LEAST = 50
+
 
 def mib(kib):
     """KiB as MiB with one decimal, or a dash when unknown."""
@@ -160,6 +176,24 @@ def thumbs_limits(path):
     return "\n".join(lines)
 
 
+def packer_budget(path):
+    """Whether unpacking through the plugin keeps the budget; the test, which writes nothing, is
+    judged beside it, as the disk can hide the plugin's share of an unpacking."""
+    values = read_lines(path)
+    lines = []
+    for what, name in (
+        ("unpacking (the budget)", "packer_extract_percent"),
+        ("the archive test, nothing written", "packer_test_percent"),
+    ):
+        value = values.get(name)
+        if value is None:
+            verdict = "not measured"
+        else:
+            verdict = f"{'kept' if value >= PACKER_LEAST else 'MISSED'}, {value:.1f} %"
+        lines.append(f"- {what}, at least {PACKER_LEAST} % of the zip's speed: {verdict}")
+    return "\n".join(lines)
+
+
 def sizes_table(path):
     """The components' sizes, the largest first, from `<plugin>\t<bytes>` lines."""
     sizes = []
@@ -201,6 +235,8 @@ def tables(argv):
         ])
     if command == "watch":
         return case_table(path, WATCH_KEY, WATCH_COLUMNS)
+    if command == "packer":
+        return "\n\n".join([case_table(path, PACKER_KEY, PACKER_COLUMNS), packer_budget(path)])
     if command == "sizes":
         return sizes_table(path)
     return None

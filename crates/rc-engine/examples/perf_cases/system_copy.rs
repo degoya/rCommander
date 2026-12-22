@@ -161,7 +161,7 @@ pub(super) async fn run(dir: &Path, mib: u64, files: usize) -> Result<(), Box<dy
 
 /// Writes `path` of `bytes` bytes, different blocks of noise, unless it is there at that size;
 /// flushed either way, so no write-back runs while a copy is timed.
-fn make_file(path: &Path, bytes: u64, seed: u64) -> std::io::Result<()> {
+pub(super) fn make_file(path: &Path, bytes: u64, seed: u64) -> std::io::Result<()> {
     if std::fs::metadata(path).is_ok_and(|meta| meta.len() == bytes) {
         return File::open(path)?.sync_all();
     }

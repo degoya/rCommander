@@ -242,7 +242,7 @@ impl RcMcpServer {
                     for name in &params.names {
                         let at = folder.join(name);
                         if let Some(refusal) =
-                            guard.refuse_copy(&self.context.engine, &at, &at).await
+                            guard.refuse_tree(&self.context.engine, &at, &at).await
                         {
                             return Ok(refusal);
                         }

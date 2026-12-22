@@ -2,7 +2,8 @@
 //! engine on an in-memory database.
 
 use rc_engine::{
-    AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionKind, Outcome, PanelView, VfsPath,
+    AuthMethod, AuthUsed, Command, ConnectionDraft, ConnectionId, ConnectionKind, FtpTestReport,
+    OfferedKey, Outcome, PanelView, SessionTestReport, VfsPath,
 };
 use rc_vfs::BackendId;
 use tempfile::TempDir;
@@ -105,6 +106,50 @@ async fn test_reports_how_the_stored_connection_went() {
         Some((error_text("ftp_connect_failed"), true)),
         "the failure stands under the form"
     );
+}
+
+/// RC-120-57: a test that went well names the key exchange below its sentence, SSH's as the TLS
+/// group; plain FTP has none and no line for it.
+#[tokio::test]
+async fn a_test_that_went_well_names_the_key_exchange() {
+    let ftp = |protocol, key_exchange: Option<&str>| {
+        Outcome::ConnectionTested(FtpTestReport {
+            connection: ConnectionId(1),
+            protocol,
+            key_exchange: key_exchange.map(str::to_owned),
+        })
+    };
+    let ssh = Outcome::SessionTested(SessionTestReport {
+        connection_id: ConnectionId(1),
+        login: AuthUsed::Password,
+        host_key: OfferedKey {
+            algorithm: "ssh-ed25519".to_owned(),
+            fingerprint: "SHA256:x".to_owned(),
+            public_key: "x".to_owned(),
+        },
+        key_exchange: Some("mlkem768x25519-sha256".to_owned()),
+        duration_ms: 1,
+        hops: Vec::new(),
+    });
+    let (_root, mut harness) = harness().await;
+    harness.press("Ctrl+F").await;
+    let manager = harness.app.connections.as_mut().expect("open");
+    for (outcome, name) in [
+        (ssh, Some("mlkem768x25519-sha256")),
+        (
+            ftp(ConnectionKind::Ftps, Some("X25519MLKEM768")),
+            Some("X25519MLKEM768"),
+        ),
+        (ftp(ConnectionKind::Ftp, None), None),
+    ] {
+        manager.tested(Ok(outcome));
+        let mut expected = t!("connections.tested").to_owned();
+        if let Some(name) = name {
+            expected.push('\n');
+            expected.push_str(&t!("connections.tested_key_exchange", name = name));
+        }
+        assert_eq!(manager.note, Some((expected, false)));
+    }
 }
 
 #[tokio::test]

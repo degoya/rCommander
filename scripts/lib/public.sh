@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Shared by export-public.sh and export-wiki.sh (RC-100-30): the version forms, the secret
-# scanner, the exclude list and the link and name checks against it, the identity that authors a
-# public commit, and the local clone whose tree an export replaces - locked for one export at a
-# time, its push held to the tree that was staged (RC-110-31). Copied and adapted from
+# scanner, the exclude list and the link and name checks against it, and the local clone whose tree
+# an export replaces - locked for one export at a time, its commits under its own identity
+# (lib/public-identity.sh), its push held to the tree that was staged (RC-110-31). Copied and adapted from
 # rDownloader's scripts/lib/public.sh at commit 26c8592a6.
 #
 # Sourced, never run, after ROOT is set. Every function exits the calling script on a refusal,
@@ -15,9 +15,10 @@
 #   RC_PUBLIC_LISTS      the directory of public-names.txt and public-names-allow.txt (default
 #                        $ROOT/scripts; export-public.sh sets it to the exported commit's lists)
 
-# The version forms an export takes are the release's: rc_release_version, rc_is_prerelease.
-# shellcheck source=release-tag.sh
-source "$(dirname "${BASH_SOURCE[0]}")/release-tag.sh"
+# The public identity and the account behind gh; with it the version forms an export takes, the
+# release's (rc_release_version, rc_is_prerelease).
+# shellcheck source=public-identity.sh
+source "$(dirname "${BASH_SOURCE[0]}")/public-identity.sh"
 
 # Sets GITLEAKS_BIN: $GITLEAKS, else `gitleaks` on PATH, and nothing else. A fixed fallback path
 # would let whatever binary sat there decide whether secrets reach the public export. A GITLEAKS
@@ -35,16 +36,6 @@ rc_public_find_gitleaks() {
     if [[ -z "$GITLEAKS_BIN" ]]; then
         echo "gitleaks not found: put it on PATH or name it with GITLEAKS=<path>." >&2
         echo "Nothing is exported without the secret scan. Releases: https://github.com/gitleaks/gitleaks/releases" >&2
-        exit 1
-    fi
-}
-
-# Sets AUTHOR_NAME and AUTHOR_EMAIL from the git identity of the repository in $1.
-rc_public_find_author() {
-    AUTHOR_NAME="$(git -C "$1" config user.name || true)"
-    AUTHOR_EMAIL="$(git -C "$1" config user.email || true)"
-    if [[ -z "$AUTHOR_NAME" || -z "$AUTHOR_EMAIL" ]]; then
-        echo "git user.name and user.email must be set in $1; they author the export" >&2
         exit 1
     fi
 }
@@ -199,6 +190,16 @@ pub() {
         git -C "${RC_PUBLIC_CLONE:?rc_public_prepare_clone first}" "$@"
     fi
 }
+
+# `pub` for a commit or a tag, under the identity rc_public_identity read. By the environment, not
+# by `-c user.name`: a GIT_AUTHOR_NAME or GIT_COMMITTER_NAME of the calling session wins over that.
+pub_as_author() {
+    GIT_AUTHOR_NAME="$AUTHOR_NAME" GIT_AUTHOR_EMAIL="$AUTHOR_EMAIL" \
+        GIT_COMMITTER_NAME="$AUTHOR_NAME" GIT_COMMITTER_EMAIL="$AUTHOR_EMAIL" pub "$@"
+}
+
+# A push from the prepared clone, with gh's credential (rc_public_gh_git).
+pub_push() { rc_public_gh_git "${RC_PUBLIC_CLONE:?rc_public_prepare_clone first}" push "$@"; }
 
 # Replaces everything in clone $1 but .git with the tree in $2 and stages the result: a file the
 # export no longer has is deleted, not left behind. RC_PUBLIC_STAGED_TREE is the tree staged,

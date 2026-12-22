@@ -20,7 +20,7 @@ use std::{
 use secrecy::ExposeSecret;
 use suppaftp::{
     FtpResult, Status,
-    tokio::{AsyncFtpStream, AsyncRustlsConnector, AsyncRustlsFtpStream},
+    tokio::{AsyncFtpStream, AsyncRustlsFtpStream},
     types::{Features, FileType, Response},
 };
 use tokio::{
@@ -159,10 +159,7 @@ impl Connection {
                     .await
                     .map_err(early)?;
                 let secure = plain
-                    .into_secure(
-                        AsyncRustlsConnector::from(session.connector.clone()),
-                        &config.host,
-                    )
+                    .into_secure(session.control(), &config.host)
                     .await
                     .map_err(|error| match error {
                         suppaftp::FtpError::SecureError(message) => {
@@ -177,7 +174,7 @@ impl Connection {
                 let session = tls.session();
                 let mut secure = AsyncRustlsFtpStream::connect_secure_implicit(
                     address,
-                    AsyncRustlsConnector::from(session.connector.clone()),
+                    session.control(),
                     &config.host,
                 )
                 .await
@@ -246,6 +243,14 @@ impl Connection {
             Err(_) => String::new(),
         };
         Ok(ServerInfo::from_replies(&features, &syst))
+    }
+
+    /// The key exchange group the control connection's TLS negotiated; `None` over plain FTP.
+    pub fn key_exchange(&self) -> Option<&str> {
+        match self {
+            Self::Plain(_) => None,
+            Self::Secure(_, session) => session.key_exchange(),
+        }
     }
 
     /// The server's address on the control connection: where every data connection goes.

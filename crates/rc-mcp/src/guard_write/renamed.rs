@@ -7,8 +7,9 @@ use rmcp::model::CallToolResult;
 
 use super::{
     WriteGuard, is_local,
+    links::{Links, Walk, refusal_unjudged},
     places::in_a_chain,
-    trees::{local_tree, real_path},
+    trees::real_path,
 };
 use crate::answer::error_result;
 
@@ -32,7 +33,8 @@ impl WriteGuard {
     /// with `hooks/` renamed to `.git`. What is protected under both names stays where it is
     /// for whoever runs it: a folder with a Git repository in it is renamed like any other
     /// (RC-110-19). The tree is read only when `to` is a name of one of the protected chains;
-    /// any other name protects nothing below it that was not protected before.
+    /// any other name protects nothing below it that was not protected before. Links, `from`
+    /// itself among them, stay links and are judged as such (`links.rs`).
     async fn refuse_renamed_as(
         &self,
         dir: &VfsPath,
@@ -47,14 +49,21 @@ impl WriteGuard {
             return None;
         }
         // As written, and in the folder as it really is.
-        let mut names = vec![(old.path.clone(), new.path)];
+        let mut names = vec![(old.path.clone(), new.path.clone())];
         if let Some(real) = real_path(dir).await {
             names.push((real.join(from), real.join(to)));
         }
-        for rel in local_tree(&old.path).await {
+        let tree = Walk::new(self, &new, Links::Kept).await.of(&old.path).await;
+        if let Some(rel) = &tree.unjudged {
+            return Some(refusal_unjudged(&old, rel));
+        }
+        if let Some(refusal) = self.refuse_kept(&old, &new, &tree.kept).await {
+            return Some(refusal);
+        }
+        for rel in tree.own.iter().chain(&tree.behind) {
             for (old_name, new_name) in &names {
-                if let Some(reason) = self.judge(&new_name.join(&rel))
-                    && self.judge(&old_name.join(&rel)).is_none()
+                if let Some(reason) = self.judge(&new_name.join(rel))
+                    && self.judge(&old_name.join(rel)).is_none()
                 {
                     return Some(error_result(
                         "protected_target",

@@ -220,3 +220,17 @@ async fn an_extract_that_moves_no_byte_ends_at_the_idle_deadline() {
     assert!(recorder.finished().is_empty());
     assert!(closed);
 }
+
+#[tokio::test]
+async fn a_list_that_never_answers_ends_at_its_deadline_and_closes_the_session() {
+    let bed = PackerBed::new().body(Export::List, SPIN);
+    let mut session = open(&plugin(&bed)).await.expect("opened");
+    let started = Instant::now();
+    let refused = session.list().await.expect_err("never answered");
+    assert!(matches!(
+        refused.code(),
+        Some(codes::PLUGIN_TIMED_OUT | codes::PLUGIN_OUT_OF_FUEL)
+    ));
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(session.is_closed());
+}

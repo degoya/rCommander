@@ -77,6 +77,7 @@ impl TestServer {
         let config = Arc::new(server::Config {
             keys: vec![options.host_key.clone()],
             methods: MethodSet::from(options.methods.as_slice()),
+            preferred: options.preferred(),
             auth_rejection_time: Duration::ZERO,
             auth_rejection_time_initial: Some(Duration::ZERO),
             // russh's session waits while a channel's queue is full, and a forward test's echo

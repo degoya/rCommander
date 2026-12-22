@@ -9,7 +9,10 @@ use std::{
 use rc_engine::{Command, Engine, EntryKind, Outcome, PanelId, VfsPath, archive_file};
 use rmcp::model::CallToolResult;
 
-use super::is_local;
+use super::{
+    is_local,
+    links::{Tree, Walk},
+};
 use crate::answer::error_result;
 
 /// Where `at` really is on the local backend: its longest existing part with links and junctions
@@ -81,7 +84,7 @@ impl RealFolders {
     }
 }
 
-/// The paths of every entry below `source`, relative to it: a local folder's, and an archive's
+/// The entries below `source`: a local folder's with its links as `walk` reads them, an archive's
 /// folder's as the panel showing the archive lists it. Nothing below a file, and nothing of a
 /// folder on a server or a device, which is judged by its own name (R-INJECT in
 /// `docs/security/mcp.md`). An archive that cannot be listed is answered with the engine's
@@ -89,12 +92,13 @@ impl RealFolders {
 pub(super) async fn source_tree(
     engine: &Engine,
     source: &VfsPath,
-) -> Result<Vec<PathBuf>, CallToolResult> {
+    walk: &Walk<'_>,
+) -> Result<Tree, CallToolResult> {
     if is_local(source) {
-        return Ok(local_tree(&source.path).await);
+        return Ok(walk.of(&source.path).await);
     }
     if archive_file(source).is_none() {
-        return Ok(Vec::new());
+        return Ok(Tree::default());
     }
     // Only a panel inside an archive leads to a source there.
     let Some(panel) = PanelId::BOTH
@@ -103,7 +107,11 @@ pub(super) async fn source_tree(
     else {
         return Err(panel_changed());
     };
-    archive_tree(engine, Some(panel), Archive::Shown(source)).await
+    let own = archive_tree(engine, Some(panel), Archive::Shown(source)).await?;
+    Ok(Tree {
+        own,
+        ..Tree::default()
+    })
 }
 
 /// The refusal of a copy out of an archive no panel shows any more.

@@ -266,6 +266,10 @@ async fn test_reports_the_method_and_leaves_no_session() {
     };
     assert_eq!(report.login, AuthUsed::Password);
     assert_eq!(report.host_key.fingerprint, fingerprint(&host_key_a()));
+    assert_eq!(
+        report.key_exchange.as_deref(),
+        Some("mlkem768x25519-sha256")
+    );
     assert!(report.duration_ms < 10_000);
     assert_eq!(harness.engine.ssh_session(harness.id), None);
 }

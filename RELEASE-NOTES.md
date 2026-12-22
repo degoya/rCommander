@@ -12,6 +12,14 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.45.0
+
+- Find files also looks into the archives an installed packer plugin reads, by name and by content.
+- Test connection names the key exchange an SSH or FTPS server negotiated. A post-quantum one is preferred; servers without it are still reached.
+- Starting a very large batch of transfers is much quicker.
+- Security: the rules for what an AI assistant may write to are stricter. Updating is recommended.
+- Security: on Windows, rCommander looks for system libraries in fewer places. Updating is recommended.
+
 ## 0.44.0
 
 - Moving a file onto itself through a second connection, a link or another drive letter no longer deletes it; the job names it and leaves it in place.

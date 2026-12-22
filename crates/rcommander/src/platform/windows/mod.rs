@@ -5,6 +5,7 @@ pub mod clipboard;
 pub mod colour_picker;
 pub mod context_menu;
 pub mod dialog_window;
+pub mod dll_search;
 pub mod drag_out;
 pub mod file_dialog;
 pub mod gdi;

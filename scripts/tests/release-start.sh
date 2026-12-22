@@ -5,7 +5,9 @@
 # changelog without the version's entries, the release notes without its section - naming each;
 # a complete tree starts the pipeline detached, which writes its PID and, at the end, its exit
 # code; --resume starts without the preconditions; a chain still running is not started twice;
-# the chain finds the tools in ~/.local/bin without a profile having put it on PATH.
+# the chain finds the tools in ~/.local/bin and ~/.cargo/bin without a profile having put them on
+# PATH; public clones without the last release's identity and another account behind `gh` are
+# refused (RC-120-98).
 # The pipeline is a stand-in that records its arguments, so no real chain can start from here.
 #
 #   scripts/tests/release-start.sh
@@ -17,17 +19,25 @@ SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 # shellcheck source=lib/expect.sh
 source "$ROOT/scripts/tests/lib/expect.sh"
+# shellcheck source=lib/public-side.sh
+source "$ROOT/scripts/tests/lib/public-side.sh"
+fake_gh "$SCRATCH/bin"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test \
     GIT_COMMITTER_EMAIL=test@example.invalid GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset RC_RELEASE_BRANCH RC_RELEASE_REMOTE_TIMEOUT
-# No public clone unless a case makes one: the real one would be asked over the network.
-export RC_PUBLIC_DIR="$SCRATCH/no-public"
+# The public clones, with an identity and no release; never the real ones.
+export RC_PUBLIC_DIR="$SCRATCH/clone" RC_PUBLIC_WIKI_DIR="$SCRATCH/clone.wiki"
+git init -q --bare "$SCRATCH/clone.git"
+for clone in "$RC_PUBLIC_DIR" "$RC_PUBLIC_WIKI_DIR"; do
+    git clone -q "$SCRATCH/clone.git" "$clone" 2> /dev/null
+    public_identity "$clone"
+done
 
 BASE="$SCRATCH/base"
 mkdir -p "$BASE/scripts/lib"
 cp "$ROOT/scripts/release-start.sh" "$BASE/scripts/"
 cp "$ROOT/scripts/lib/release-tag.sh" "$ROOT/scripts/lib/release-docs.sh" "$ROOT/scripts/lib/changelog.sh" \
-    "$ROOT/scripts/lib/tool-versions.sh" "$ROOT/scripts/lib/common.sh" "$BASE/scripts/lib/"
+    "$ROOT/scripts/lib/tool-versions.sh" "$ROOT/scripts/lib/common.sh" "$ROOT/scripts/lib/public-identity.sh" "$BASE/scripts/lib/"
 cat > "$BASE/scripts/release-pipeline.sh" << 'EOF'
 #!/usr/bin/env bash
 echo "$*" > "$RC_RELEASE_RUN_DIR/pipeline-args"
@@ -81,6 +91,7 @@ mkdir -p "$SCRATCH/home"
 HOME="$SCRATCH/home" PATH="/usr/local/bin:/usr/bin:/bin" start_case no-profile ':' 9.9.9
 expect "a PATH without ~/.local/bin: the chain gets it first" "$SCRATCH/home/.local/bin" \
     "$(chain_exit > /dev/null; cut -d: -f1 "$RC_RELEASE_RUN_DIR/pipeline-path")"
+expect_true "and ~/.cargo/bin last" 'grep -q ":$SCRATCH/home/.cargo/bin$" "$RC_RELEASE_RUN_DIR/pipeline-path"'
 HOME="$SCRATCH/home" PATH="$SCRATCH/home/.local/bin:/usr/bin:/bin" start_case on-path ':' 9.9.9
 expect "already on PATH: not added twice" 1 \
     "$(chain_exit > /dev/null; tr : '\n' < "$RC_RELEASE_RUN_DIR/pipeline-path" | grep -cxF "$SCRATCH/home/.local/bin")"
@@ -117,6 +128,7 @@ expect_output "saying so" "origin already has tag v9.9.9"
 git -C "$BASE" tag -d v9.9.9 > /dev/null
 git init -q --bare "$SCRATCH/public.git"
 git clone -q "$SCRATCH/public.git" "$SCRATCH/public" 2> /dev/null
+public_identity "$SCRATCH/public" test test@example.invalid
 git -C "$SCRATCH/public" commit -q --allow-empty -m "Release 9.9.9"
 git -C "$SCRATCH/public" tag v9.9.9
 git -C "$SCRATCH/public" push -q origin v9.9.9
@@ -127,6 +139,37 @@ RC_PUBLIC_DIR="$SCRATCH/public" start_case public-free ':' 9.9.8-beta.1 --push
 expect_true "a public repository without the tag does not refuse" \
     '! grep -qF "the public repository" <<< "$output"'
 chain_exit > /dev/null
+
+# A notice of ssh or git beside the listing is no tag (RC-120-98), and still in the error message.
+REAL_GIT="$(command -v git)"
+mkdir -p "$SCRATCH/noisy"
+printf '#!/usr/bin/env bash\n[[ " $* " != *" ls-remote "* ]] || echo "a notice from ssh" >&2\nexec "%s" "$@"\n' \
+    "$REAL_GIT" > "$SCRATCH/noisy/git"
+chmod +x "$SCRATCH/noisy/git"
+PATH="$SCRATCH/noisy:$PATH" start_case notice ':' 9.9.9 --push
+expect_status "a notice on stderr is not taken for the tag" 0
+chain_exit > /dev/null
+PATH="$SCRATCH/noisy:$PATH" start_case notice-gone 'git remote set-url origin "$PWD/gone.git"' 9.9.9 --push
+expect_true "and is shown when the remote does not answer" \
+    '[[ $status -eq 1 ]] && grep -qF "    a notice from ssh" <<< "$output"'
+
+# Who writes in public (RC-120-98), before anything detaches.
+RC_PUBLIC_WIKI_DIR="$SCRATCH/none" start_case no-wiki-clone ':' 9.9.9
+expect_status "no clone of the public wiki: refused, also without --push" 1
+expect_output "naming it" "there is no public clone at $SCRATCH/none"
+expect_true "and nothing started" '[[ ! -e "$RC_RELEASE_RUN_DIR/pipeline-args" ]]'
+git -C "$SCRATCH/public" tag -d v9.9.9 > /dev/null
+git -C "$SCRATCH/public" tag v9.9.7
+public_identity "$SCRATCH/public" "Somebody Else"
+RC_PUBLIC_DIR="$SCRATCH/public" start_case identity ':' 9.9.9
+expect_status "another identity than the last public release's: refused" 1
+expect_output "naming both" "the author of v9.9.7 is 'test', the identity of $SCRATCH/public is 'Somebody Else'"
+FAKE_LOGIN=somebody start_case account ':' 9.9.9 --push
+expect_status "--push while gh is somebody else's: refused" 1
+expect_output "with both logins" "signed in as 'somebody', but only 'degoya' writes"
+expect_true "and nothing started" '[[ ! -e "$RC_RELEASE_RUN_DIR/pipeline-args" ]]'
+FAKE_LOGIN=somebody start_case account-resume ':' 9.9.9 --push --resume
+expect_status "a --resume that pushes as well" 1
 
 start_case notes 'printf "# Release notes\n" > RELEASE-NOTES.md' 9.9.9
 expect_status "no release notes for the version: refused" 1
@@ -141,7 +184,7 @@ expect_status "entries beside an existing version section: refused" 1
 expect_output "asking to move them" "move them into the version's section"
 
 start_case resume 'echo x > stray.txt; git() { :; }' 9.9.9 --resume
-expect_status "--resume starts without the preconditions" 0
+expect_status "--resume starts without the tree's preconditions" 0
 expect "and hands --resume on" "9.9.9 --resume" "$(chain_exit > /dev/null; cat "$RC_RELEASE_RUN_DIR/pipeline-args")"
 
 export RC_RELEASE_RUN_DIR="$SCRATCH/run-busy"

@@ -49,3 +49,7 @@ tokio-util.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+# The loader portable-pty opens its libraries with, as the workspace patches it (RC-120-81).
+shared_library = "0.1.9"

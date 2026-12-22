@@ -114,6 +114,10 @@ mod unix {
     async fn outside_a_repository_nothing_starts() {
         let (root, engine) = test_support::engine_with_db(&[("a.txt", "a")]).await;
         if crate::git::discover::repository_root(root.path()).is_some() {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "CI needs a temporary folder outside a repository"
+            );
             eprintln!("the temporary folder lies in a repository: skipped");
             return;
         }
@@ -165,6 +169,7 @@ mod unix {
     #[tokio::test]
     async fn the_marks_arrive_and_go() {
         let Some(program) = run::search_system() else {
+            assert!(std::env::var_os("CI").is_none(), "CI needs git");
             eprintln!("no git on the PATH: skipped");
             return;
         };
@@ -175,6 +180,10 @@ mod unix {
             .flatten()
             .is_some_and(|found| found >= MIN_VERSION)
         {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "CI needs git {MIN_VERSION}"
+            );
             eprintln!("git older than {MIN_VERSION}: skipped");
             return;
         }

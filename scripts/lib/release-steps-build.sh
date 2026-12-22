@@ -87,11 +87,15 @@ step_package_linux_x64() {
     RC_REPACK=1 scripts/package-linux.sh --profile release --plugins artifacts/plugins --arch x64
 }
 
-# The archives of version $1, as the asset names of release.yml spell them: where the package
-# scripts write them, or with $2 wherever below that folder a download put them.
+# The archives of version $1, as the asset names of release.yml spell them: the two the package
+# scripts write here, or with $2 all five of the candidate's run (RC-120-92), wherever below that
+# folder the download put them.
 rc_release_archives() {
     local name found
-    for name in "windows/rcommander-$1-windows-x64.zip" "linux/rcommander-$1-linux-x64.tar.gz"; do
+    local -a names=("windows/rcommander-$1-windows-x64.zip" "linux/rcommander-$1-linux-x64.tar.gz")
+    [[ -z "${2:-}" ]] || names+=("linux/rcommander-$1-linux-arm64.tar.gz"
+        "macos/rcommander-$1-macos-aarch64.zip" "macos/rcommander-$1-macos-x86_64.zip")
+    for name in "${names[@]}"; do
         if [[ -z "${2:-}" ]]; then
             printf 'artifacts/%s\n' "$name"
             continue
@@ -101,12 +105,13 @@ rc_release_archives() {
     done
 }
 
-# The two archives the `package` job of the public CI run of the release commit built
-# (RC-120-02), downloaded into artifacts/ci-packages-<version>/; prints that folder. Waits for the
+# The archives the `package` job of the public CI run of the release commit built (RC-120-02),
+# which release.yml publishes (RC-120-92), downloaded into artifacts/ci-packages-<version>/; prints that folder. Waits for the
 # run public-ci-start began and takes its packages only when it is green: its log names the run.
 # A red result is left as it is, for the --resume that starts the CI again (RC-120-50).
 rc_release_ci_packages() {
-    local base code run="" url="" repo="" dir="artifacts/ci-packages-$VERSION"
+    local base code run="" url="" repo="" dir="artifacts/ci-packages-$VERSION" artifact
+    local -a wanted=()
     base="$(rc_release_ci_await)" || {
         echo "no public CI run of the release commit to take the packages from (--local builds them here)" >&2
         return 1
@@ -129,8 +134,9 @@ rc_release_ci_packages() {
     rm -rf "$dir"
     mkdir -p "$dir"
     echo "the packages of run $run ($url)" >&2
-    gh run download "$run" --repo "$repo" --name package-windows-x64 \
-        --name package-linux-x64 --dir "$dir" >&2 || return 1
+    while IFS= read -r artifact; do wanted+=(--name "$artifact"); done \
+        < <(scripts/release-candidate-run.sh --packages)
+    gh run download "$run" --repo "$repo" "${wanted[@]}" --dir "$dir" >&2 || return 1
     printf '%s\n' "$dir"
 }
 
@@ -150,6 +156,8 @@ step_verify_artifacts() {
         stem="$(basename "$archive")"
         stem="${stem%.zip}"
         stem="${stem%.tar.gz}"
+        # A bundle keeps them among its resources (scripts/package-macos.sh).
+        [[ "$stem" != *-macos-* ]] || stem="rCommander.app/Contents/Resources"
         # VERSION.txt through the package scripts' own reader (lib/package.sh); empty when it
         # cannot be read.
         version_txt="$(rc_package_version_txt "$archive" "$stem/VERSION.txt" || true)"

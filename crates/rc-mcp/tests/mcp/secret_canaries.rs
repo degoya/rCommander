@@ -13,7 +13,7 @@ use std::{
 
 use rc_db::{DB_FILE, Db};
 use rc_engine::{
-    Command, ConnectionId, ConnectionPatch, Engine, Outcome, SecretKind, SecretParam, SecretRef,
+    Command, ConnectionPatch, Engine, Outcome, SecretKind, SecretParam, SecretRef,
     SecretSource as _,
 };
 
@@ -169,16 +169,12 @@ async fn no_canary_leaks_into_logs_answers_events_or_the_database_file() {
     let mut events = engine.subscribe();
     let client = connect(&context).await;
 
-    // An agent adds the connection; the person stores its secrets in the window.
-    let created = body(
-        &call(
-            &client,
-            "connections_create",
-            json!({ "name": "web", "host": "example.org", "auth_method": "key" }),
-        )
-        .await,
-    );
-    let web = ConnectionId(created["id"].as_i64().expect("an id"));
+    // The person adds the connection and stores its secrets in the window.
+    let draft = rc_engine::ConnectionDraft {
+        auth_method: rc_engine::AuthMethod::Key,
+        ..rc_engine::ConnectionDraft::new("web", "example.org")
+    };
+    let web = db.create_connection(None, &draft).await.expect("saved").id;
     dispatch(
         &engine,
         Command::CreateVault {
@@ -351,19 +347,12 @@ async fn a_stored_secret_pasted_elsewhere_is_scrubbed_from_answers() {
     let Built {
         root: _dir,
         engine,
+        db,
         context,
-        ..
     } = Fixture::new().with_vault().build().await;
     let client = connect(&context).await;
-    let created = body(
-        &call(
-            &client,
-            "connections_create",
-            json!({ "name": "web", "host": "example.org" }),
-        )
-        .await,
-    );
-    let web = ConnectionId(created["id"].as_i64().expect("an id"));
+    let draft = rc_engine::ConnectionDraft::new("web", "example.org");
+    let web = db.create_connection(None, &draft).await.expect("saved").id;
     dispatch(
         &engine,
         Command::CreateVault {

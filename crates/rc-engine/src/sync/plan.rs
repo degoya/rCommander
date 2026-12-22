@@ -159,12 +159,19 @@ impl Walker<'_> {
         let (mut skipped, mut partial) = (0, false);
         let mut children = Vec::new();
         for (name, l, r) in self.names.pair(left_entries, right_entries) {
-            let (l, r) = (l.as_ref().and_then(item), r.as_ref().and_then(item));
-            if l.is_none() && r.is_none() {
+            // A name one side has but cannot compare (a link to a directory, a link the server
+            // does not resolve) is left out on both: the other side's entry has a counterpart,
+            // so it is no `RightOnly` a mirror would delete (RC-120-87). No row, as for such a
+            // name on one side only: a row with one item would offer that delete by hand.
+            let incomparable =
+                |entry: &Option<Entry>, item: &Option<SyncItem>| entry.is_some() && item.is_none();
+            let (left_item, right_item) = (l.as_ref().and_then(item), r.as_ref().and_then(item));
+            if incomparable(&l, &left_item) || incomparable(&r, &right_item) {
                 skipped += 1;
                 partial = true;
                 continue;
             }
+            let (l, r) = (left_item, right_item);
             let kinds = (l.as_ref().map(|i| i.kind), r.as_ref().map(|i| i.kind));
             let dir = matches!(
                 kinds,
@@ -271,7 +278,8 @@ async fn list(side: Side<'_>, path: &Path, exists: bool) -> Result<Vec<Entry>, E
 
 /// An entry as a side of a row: files and links to files as files, directories as
 /// directories. A link to a directory is not followed (it could loop), and devices, sockets
-/// and dangling links have nothing to synchronize: `None`, counted as skipped.
+/// and dangling links have nothing to synchronize: `None`, counted as skipped and left out on
+/// both sides.
 fn item(entry: &Entry) -> Option<SyncItem> {
     let kind = match entry.kind {
         EntryKind::File

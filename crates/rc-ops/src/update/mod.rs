@@ -264,10 +264,12 @@ pub(crate) fn scan(kind: Kind, path: &Path, limits: &ArchiveLimits) -> io::Resul
 
 /// Writes the new archive into `job.temp`, flushed to disk, and reads it back when `verify`.
 pub(crate) fn rewrite(job: &Rewrite, feed: &Feed) -> io::Result<Stats> {
-    let file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&job.temp)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    // Its owner's alone until it takes the old archive's rights and place (`run.rs`).
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(&job.temp)?;
     let out = BufWriter::with_capacity(BUFFER, file);
     let (file, stats) = match job.kind {
         Kind::Zip => zip::rewrite(job, feed, out)?,

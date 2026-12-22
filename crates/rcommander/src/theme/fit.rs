@@ -32,12 +32,13 @@ pub fn line<'a>(content: impl text::IntoFragment<'a>) -> text::Text<'a> {
         .wrapping(text::Wrapping::None)
 }
 
-/// Prose - an explanation, a note, an error: wraps by word in the width it has.
+/// Prose - an explanation, a note, an error: wraps by word in the width it has, a word wider
+/// than the line - a path - between glyphs.
 pub fn prose<'a>(content: impl text::IntoFragment<'a>) -> text::Text<'a> {
     text(shown(content))
         .size(TEXT_SIZE)
         .font(UI_FONT)
-        .wrapping(text::Wrapping::Word)
+        .wrapping(text::Wrapping::WordOrGlyph)
         .width(Length::Fill)
 }
 

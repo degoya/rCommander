@@ -41,7 +41,8 @@ pub enum OpsError {
     /// A directory would be copied or moved into itself.
     #[error("{}: the target lies inside the source", path.display())]
     TargetInsideSource { path: PathBuf },
-    /// An entry would be copied or moved onto itself.
+    /// An entry would be copied or moved onto itself, also found out by a move whose source and
+    /// target are one file over two paths or two connections (`same_place.rs`, RC-120-87).
     #[error("{}: source and target are the same", path.display())]
     SameLocation { path: PathBuf },
     /// The backend has no recycle bin; deleting needs the permanent mode.
@@ -157,6 +158,10 @@ pub enum OpsError {
     /// job keeps them (RC-120-26). The copy stands.
     #[error("{}: copied without its time stamp or permissions", path.display())]
     AttributesNotKept { path: PathBuf },
+    /// A file was copied, but its source ended before the size it states, before and after the
+    /// copy (RC-120-95). The copy stands; a move keeps its source instead (`verify_failed`).
+    #[error("{}: the source ended early, the copy may be incomplete", path.display())]
+    SourceShort { path: PathBuf },
 }
 
 impl OpsError {
@@ -203,6 +208,7 @@ impl OpsError {
         "device_busy",
         "zone_not_kept",
         "attributes_not_kept",
+        "source_short",
     ];
 
     /// The stable code.
@@ -250,6 +256,7 @@ impl OpsError {
             Self::DeviceBusy => "device_busy",
             Self::ZoneNotKept { .. } => "zone_not_kept",
             Self::AttributesNotKept { .. } => "attributes_not_kept",
+            Self::SourceShort { .. } => "source_short",
         }
     }
 

@@ -95,10 +95,22 @@ pub async fn replace_by_rename(vfs: &dyn Vfs, from: &Path, to: &Path) -> Result<
         target_gone: false,
     };
     match vfs.rename_replacing(from, to).await {
-        Err(VfsError::AlreadyExists { .. }) => {}
-        renamed => return renamed.map_err(kept),
+        Err(VfsError::AlreadyExists { .. }) => replace_by_removing(vfs, from, to).await,
+        renamed => renamed.map_err(kept),
     }
-    vfs.remove_file(to).await.map_err(kept)?;
+}
+
+/// The second half of [`replace_by_rename`], for a backend whose rename does not replace: the
+/// file `to` is removed, then `from` renamed. The caller knows that they are two files.
+pub(crate) async fn replace_by_removing(
+    vfs: &dyn Vfs,
+    from: &Path,
+    to: &Path,
+) -> Result<(), Unreplaced> {
+    vfs.remove_file(to).await.map_err(|error| Unreplaced {
+        error,
+        target_gone: false,
+    })?;
     vfs.rename(from, to).await.map_err(|error| Unreplaced {
         error,
         target_gone: true,
@@ -291,12 +303,19 @@ impl Runner {
     /// source's rights as [`Runner::preserve`] keeps them, and its time.
     pub(crate) fn settled<'a>(&self, item: &Item, dest: &'a Path, mode: WriteMode) -> Settled<'a> {
         let keep = self.options.keep_attributes;
-        let bits = item.entry.attributes.mode.filter(|_| keep);
         Settled {
             replaces: (mode == WriteMode::Truncate).then_some(dest),
-            mode: bits.map(|bits| kept_mode(bits, &self.src_id)),
+            mode: self.settled_mode(item),
             modified: item.entry.modified.filter(|_| keep),
         }
+    }
+
+    /// The rights the copy of `item` keeps of its source; `None` where the job keeps none or the
+    /// source has none.
+    pub(crate) fn settled_mode(&self, item: &Item) -> Option<u32> {
+        let bits = item.entry.attributes.mode;
+        bits.filter(|_| self.options.keep_attributes)
+            .map(|bits| kept_mode(bits, &self.src_id))
     }
 
     /// Carries the modification time and the attributes of `item` over to `dest`, where the

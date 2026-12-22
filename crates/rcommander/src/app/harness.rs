@@ -114,7 +114,9 @@ impl DocumentSource for FakeSource {
 }
 
 pub struct Harness {
-    pub app: App,
+    /// On the heap: a test's futures hold the harness and move it, and a test thread has 2 MiB of
+    /// stack where the window's has 8.
+    pub app: Box<App>,
     events: broadcast::Receiver<EngineEvent>,
     /// The panels whose terminal the app asked to show; no shell starts in a test.
     pub terminals_shown: Vec<PanelId>,
@@ -127,7 +129,7 @@ impl Harness {
     pub fn new(engine: Engine) -> Self {
         let events = engine.subscribe();
         Self {
-            app: App::new(engine, Keymap::standard()),
+            app: Box::new(App::new(engine, Keymap::standard())),
             events,
             terminals_shown: Vec::new(),
             fields_walked: Vec::new(),
@@ -246,7 +248,10 @@ impl Harness {
                     Effect::VaultPassword(change) => {
                         queue.push_back(change.run(self.app.engine().clone()).await);
                     }
-                    Effect::FocusTerminal(_) | Effect::Task(_) => {}
+                    Effect::FocusTerminal(_)
+                    | Effect::FollowRing(_)
+                    | Effect::FocusHere(_)
+                    | Effect::Task(_) => {}
                 }
             }
             queue.extend(self.pending());

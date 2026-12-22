@@ -12,8 +12,8 @@
 # Stand-ins read FAKE_FAIL_CHECK (check.sh --full exits 3 while the file exists), FAKE_STRAY
 # (check.sh --full leaves stray.txt in the tree), FAKE_SNEAK (package-windows.sh commits a change
 # of its own), FAKE_FAIL_PUBLIC_CI (public-ci.sh exits 1 while it exists), FAKE_NO_PACKAGES (the
-# gh stand-in's `run download` writes no Linux tarball) and FAKE_FAIL_PUBLISH (export-public.sh
-# --push exits 1); every call of a publishing script, and of `gh run download`, is appended to
+# gh stand-in's `run download` writes no Linux tarball), FAKE_REFUSE_SITE (update-website.sh
+# --push exits 4: its push alone was refused) and FAKE_FAIL_PUBLISH (export-public.sh --push exits 1); every call of a publishing script, and of `gh run download`, is appended to
 # $FAKE_CALLS.
 # shellcheck disable=SC2016  # the stand-ins' bodies are single-quoted on purpose: they expand when run
 
@@ -30,14 +30,15 @@ fake() {
 release_fixture() {
     local dir="$1" tree="$1/tree" bin="$1/bin" file
     mkdir -p "$tree/scripts/lib" "$bin"
-    cp "$ROOT/scripts/release-pipeline.sh" "$ROOT/scripts/tag-release.sh" "$tree/scripts/"
+    cp "$ROOT/scripts/release-pipeline.sh" "$ROOT/scripts/tag-release.sh" \
+        "$ROOT/scripts/release-candidate-run.sh" "$tree/scripts/"
     for file in common lock release-tag release-plan release-evidence release-docs release-steps-build \
         release-steps-publish changelog package workspace-version; do
         cp "$ROOT/scripts/lib/$file.sh" "$tree/scripts/lib/"
     done
     export FAKE_CALLS="$dir/calls" FAKE_FAIL_CHECK="$dir/fail-check" FAKE_FAIL_PUBLIC_CI="$dir/fail-ci"
     export FAKE_STRAY="$dir/stray" FAKE_SNEAK="$dir/sneak" FAKE_FAIL_PUBLISH="$dir/fail-publish"
-    export FAKE_NO_PACKAGES="$dir/no-packages"
+    export FAKE_NO_PACKAGES="$dir/no-packages" FAKE_REFUSE_SITE="$dir/refuse-site"
 
     # The tools the preflight asks for, and a pgrep that sees no other cargo job.
     fake "$bin/cargo" 'case "$*" in "xwin --version") echo "cargo-xwin 0.0.0" ;; *) echo "cargo 0.0.0" ;; esac'
@@ -49,6 +50,7 @@ import io, sys, tarfile, zipfile
 from pathlib import Path
 path, version = Path(sys.argv[1]), sys.argv[2]
 stem = path.name.removesuffix(".zip").removesuffix(".tar.gz")
+if "-macos-" in stem: stem = "rCommander.app/Contents/Resources"
 files = {f"{stem}/VERSION.txt": f"rCommander {version}\ncommit 1234abcd-dirty\nbuilt now\ntarget t, profile release\n",
          f"{stem}/README.md": "r", f"{stem}/LICENSE": "l", f"{stem}/NOTICE": "n", f"{stem}/THIRD-PARTY-LICENSES": "t",
          f"{stem}/plugins/a-1.0.0.rcplug": "a", f"{stem}/plugins/b-1.0.0.rcplug": "b"}
@@ -63,12 +65,16 @@ else:
 print(f"wrote {path}")
 PY'
 
-    # `gh run download <id> ... --dir <dir>`: the two packages of the CI's `package` job, each in
+    # `gh run download <id> ... --dir <dir>`: the packages of the candidate's `package` job, each in
     # a folder of its artifact's name as gh lays them out; anything else passes.
     fake "$bin/gh" '[[ "${1:-} ${2:-}" == "run download" ]] || exit 0
 echo "gh run download $3" >> "$FAKE_CALLS"
 dir="${!#}" v="$(scripts/set-version.sh)"
 fake-package "$dir/package-windows-x64/windows/rcommander-$v-windows-x64.zip" "$v"
+fake-package "$dir/package-linux-arm64/linux/rcommander-$v-linux-arm64.tar.gz" "$v"
+for arch in aarch64 x86_64; do
+    fake-package "$dir/package-macos-$arch/macos/rcommander-$v-macos-$arch.zip" "$v"
+done
 [[ -e "$FAKE_NO_PACKAGES" ]] || fake-package "$dir/package-linux-x64/linux/rcommander-$v-linux-x64.tar.gz" "$v"'
     fake "$tree/scripts/set-version.sh" 'cd "$(dirname "$0")/.."
 source scripts/lib/changelog.sh
@@ -97,7 +103,8 @@ fake-package "artifacts/linux/rcommander-$v-linux-${!#}.tar.gz" "$v"'
 echo "  12:00:00 run 42 completed success https://github.com/o/r/actions/runs/42 CI"'
     for file in export-public export-wiki update-website; do
         fake "$tree/scripts/$file.sh" "echo \"$file \$*\" >> \"\$FAKE_CALLS\"; echo \"$file \$*\"
-[[ ! -e \"\$FAKE_FAIL_PUBLISH\" || \"\$*\" != *--push* ]] || { echo \"the push was refused\"; exit 1; }"
+[[ ! -e \"\$FAKE_FAIL_PUBLISH\" || \"\$*\" != *--push* ]] || { echo \"the push was refused\"; exit 1; }
+[[ $file != update-website || ! -e \"\$FAKE_REFUSE_SITE\" || \"\$*\" != *--push* ]] || exit 4"
     done
 
     printf '/artifacts/\n' > "$tree/.gitignore"

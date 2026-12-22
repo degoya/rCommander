@@ -181,6 +181,24 @@ pub struct Db {
     vault_key: Arc<SyncMutex<Option<Vec<u8>>>>,
 }
 
+/// Brings the database up to this build; one a newer build migrated further is
+/// [`DbError::Newer`] and stays as it is.
+async fn migrate(writer: &mut SqliteConnection) -> Result<()> {
+    let Err(error) = MIGRATOR.run(&mut *writer).await else {
+        return Ok(());
+    };
+    let known = MIGRATOR.iter().map(|m| m.version).max().unwrap_or(0);
+    if let sqlx::migrate::MigrateError::VersionMissing(_) = error {
+        let found: Option<i64> = sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations")
+            .fetch_one(&mut *writer)
+            .await?;
+        if let Some(found) = found.filter(|found| *found > known) {
+            return Err(DbError::Newer { found, known });
+        }
+    }
+    Err(error.into())
+}
+
 impl Db {
     /// Opens (or creates) the database file at `path`, creating its directory - owner-only on
     /// Unix, and the platform's data folder made so when it is there already (RC-080-42) - and
@@ -272,7 +290,7 @@ impl Db {
             .pragma("secure_delete", "ON");
         let mut writer = SqliteConnection::connect_with(&options).await?;
         switch_to_incremental_vacuum(&mut writer).await;
-        MIGRATOR.run(&mut writer).await?;
+        migrate(&mut writer).await?;
         let readers = SqlitePoolOptions::new()
             .max_connections(READERS)
             .min_connections(1)

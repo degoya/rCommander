@@ -22,8 +22,8 @@ use crate::{
 };
 
 /// The codes of a failure that is a note: the file was copied, only something the copy should
-/// have carried was not kept (RC-110-56, RC-120-26).
-const NOTES: [&str; 2] = ["zone_not_kept", "attributes_not_kept"];
+/// have carried was not kept (RC-110-56, RC-120-26), or its source ended early (RC-120-95).
+const NOTES: [&str; 3] = ["zone_not_kept", "attributes_not_kept", "source_short"];
 
 /// The commands that follow a finished operation of `panel`; `done` when it went through, so
 /// the cursor may go to what it made.
@@ -155,16 +155,19 @@ impl App {
 
     /// A change of a job the queue announced.
     pub(in crate::app) fn on_job(&mut self, job: JobId, change: JobChange) -> Vec<Effect> {
-        match change {
+        let mut effects = match change {
             // Progress moves no job in the queue's order: the bar's and the window's row of the
             // job take its progress, the queue is not read again (RC-080-45).
-            JobChange::Progress { .. } => self.progress_rows(job),
-            _ => self.refresh_queue_window(),
-        }
+            JobChange::Progress { .. } => {
+                self.progress_rows(job);
+                Vec::new()
+            }
+            _ => self.queue_moved(),
+        };
         let ended = self.file_ops.jobs.apply(job, change);
         // A panel on a device says what it takes, as far as it is; over, no longer (RC-110-16).
         self.show_device_hints();
-        match ended {
+        effects.extend(match ended {
             Some(mut done) => {
                 // The events carry no failures: the queue's own snapshot of the ended job has
                 // them, for the status line.
@@ -174,7 +177,8 @@ impl App {
                 self.job_finished(done, false)
             }
             None => self.skip_if_asked(job),
-        }
+        });
+        effects
     }
 
     /// A failing file of a job that was told "skip all" is skipped without asking.

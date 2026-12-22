@@ -244,7 +244,11 @@ pub fn warning_window_body<'a, Message: 'a>(
 /// Which card - a container marked [`DIALOG_ID`] - an operation over the widget tree is in:
 /// cards are numbered from 1 as they are entered, so the last is the one on top (a question
 /// over a dialog, or inside it). An operation reports each container to [`Cards::container`] and
-/// calls [`Cards::enter`] in its `traverse`, before the children.
+/// calls [`Cards::enter`] in its `traverse`, before the children, and [`Cards::leave`] after them.
+///
+/// iced runs an operation over the widget trees of all windows, one after the other in no fixed
+/// order (RC-120-85), so the last card of all is any window's. [`Cards::of`] counts the cards of
+/// one window only, by the marker `theme::mnemonic::Scope::window` puts round its content.
 #[derive(Debug, Default)]
 pub struct Cards {
     /// The cards entered so far: the number of the last one.
@@ -253,23 +257,63 @@ pub struct Cards {
     pub inside: Option<usize>,
     /// The container just reported is a marked card; its children come next.
     entering: bool,
+    /// The marker of the window looked at; `None` takes every window.
+    window: Option<Id>,
+    /// The traversal is in another window, or in none yet.
+    elsewhere: bool,
+    /// The container just reported is the window's marker.
+    opening: bool,
+}
+
+/// Where the traversal was before a container's children, for [`Cards::leave`].
+#[derive(Debug, Clone, Copy)]
+pub struct Outer {
+    inside: Option<usize>,
+    elsewhere: bool,
 }
 
 impl Cards {
-    pub fn container(&mut self, id: Option<&Id>) {
-        self.entering = id == Some(&Id::new(DIALOG_ID));
+    /// The cards of the window marked `window`; `None`: of every window.
+    pub fn of(window: Option<Id>) -> Self {
+        Self {
+            elsewhere: window.is_some(),
+            window,
+            ..Self::default()
+        }
     }
 
-    /// Before the children of a container: a marked card's get its number. Returns the card
-    /// the traversal was in, to go back to after the children, and whether this is a card.
-    pub fn enter(&mut self) -> (Option<usize>, bool) {
-        let outer = self.inside;
+    /// Whether the traversal is in the window looked at.
+    pub fn here(&self) -> bool {
+        !self.elsewhere
+    }
+
+    pub fn container(&mut self, id: Option<&Id>) {
+        self.opening = id.is_some() && id == self.window.as_ref();
+        self.entering = self.here() && id == Some(&Id::new(DIALOG_ID));
+    }
+
+    /// Before the children of a container: a marked card's get its number. Returns where the
+    /// traversal was, to go back to after the children, and whether this is a card.
+    pub fn enter(&mut self) -> (Outer, bool) {
+        let outer = Outer {
+            inside: self.inside,
+            elsewhere: self.elsewhere,
+        };
+        if std::mem::take(&mut self.opening) {
+            self.elsewhere = false;
+        }
         let card = std::mem::take(&mut self.entering);
         if card {
             self.entered += 1;
             self.inside = Some(self.entered);
         }
         (outer, card)
+    }
+
+    /// After the children: back to where [`Cards::enter`] found the traversal.
+    pub fn leave(&mut self, outer: Outer) {
+        self.inside = outer.inside;
+        self.elsewhere = outer.elsewhere;
     }
 }
 
@@ -308,6 +352,17 @@ pub fn secondary_icon_button<'a, Message: Clone + 'a>(
     dialog_button(icon, label, button::secondary, on_press)
 }
 
+/// [`secondary_button`] with the id `id`: the answer a question opens with the ring on.
+pub fn secondary_button_with_id<'a, Message: Clone + 'a>(
+    id: &'static str,
+    label: &'a str,
+    on_press: Option<Message>,
+) -> Element<'a, Message> {
+    dialog_stop(None, label, button::secondary, on_press)
+        .id(id)
+        .into()
+}
+
 /// A small secondary button that shows only `icon`, with `label` in a tooltip and as the name of
 /// its stop: a move repeated per row (a login script's Up and Down, RC-050-13), where a label
 /// would take the room the row needs.
@@ -341,15 +396,22 @@ fn dialog_button<'a, Message: Clone + 'a>(
     style: fn(&iced::Theme, button::Status) -> button::Style,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
+    dialog_stop(icon, label, style, on_press).into()
+}
+
+fn dialog_stop<'a, Message: Clone + 'a>(
+    icon: impl Into<Option<Icon>>,
+    label: &'a str,
+    style: fn(&iced::Theme, button::Status) -> button::Style,
+    on_press: Option<Message>,
+) -> focus::Stop<'a, Message> {
     let marked = Label::parse(label);
     let letter = marked.letter;
     let control = button(face(icon, marked_label(marked, mnemonic::shown())))
         .padding(BUTTON_PADDING)
         .style(style)
         .on_press_maybe(on_press.clone());
-    focus::Stop::button(control, label, on_press)
-        .letter(letter)
-        .into()
+    focus::Stop::button(control, label, on_press).letter(letter)
 }
 
 /// A button's face: `icon`, then `label`; the label alone without one. The icon is a glyph

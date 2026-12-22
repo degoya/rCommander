@@ -336,7 +336,8 @@ pub config rc-export.handbook "$VERSION $SOURCE_COMMIT"
 
 if [[ "$DO_PUSH" -eq 1 ]]; then
     rc_public_verify_push HEAD
-    pub push origin "$WIKI_BRANCH"
+    # 4 is a refused push alone, everything before it green: the release chain hands it over.
+    pub push origin "$WIKI_BRANCH" || { echo "!! the push of $WIKI_BRANCH was refused" >&2; exit 4; }
     echo "==> pushed $WIKI_BRANCH to $WIKI_REMOTE"
 else
     echo "==> not pushed. Publish with: git -C $WIKI_DIR push origin $WIKI_BRANCH"

@@ -31,6 +31,18 @@ async fn a_job_is_kept_marked_and_forgotten() {
 }
 
 #[tokio::test]
+async fn a_job_is_claimed_once() {
+    let db = db().await;
+    let id = db.save_transfer("{\"owner\":1}").await.expect("save");
+    let claim = |to| db.claim_transfer(id, "{\"owner\":1}", to);
+    assert!(claim("{\"owner\":2}").await.expect("claimed"));
+    assert!(!claim("{\"owner\":3}").await.expect("too late"));
+    assert_eq!(db.transfers().await.expect("read")[0].spec, "{\"owner\":2}");
+    db.forget_transfer(id).await.expect("forget");
+    assert!(!claim("{}").await.expect("a gone row"));
+}
+
+#[tokio::test]
 async fn the_migration_refuses_what_is_not_json() {
     let db = db().await;
     assert!(db.save_transfer("not json").await.is_err());

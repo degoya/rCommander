@@ -5,8 +5,9 @@
 # a deploy key (`ssh-key:`) for a push; a gate - `release-channels.sh gate`,
 # `release-repositories.sh gate`, `release-publish.sh require-key` - sees only whether its secret
 # is set (`secrets.X != ''`), never the secret; a secret is named, never computed
-# (`secrets[...]` or `toJSON(secrets)` hands the runner every secret, RC-120-84); and the package job is defined once, in
-# package.yml, which ci.yml and release.yml call.
+# (`secrets[...]` or `toJSON(secrets)` hands the runner every secret, RC-120-84); the package job is
+# defined once, in package.yml, which ci.yml and release.yml call; and ci-cache.yml warms the cache
+# ci.yml reads - the same images, the same variables in the key (RC-120-93).
 #
 # Python's standard library over the lines of the files, no YAML parser: it runs at once.
 # check.sh --preflight runs it.
@@ -86,5 +87,20 @@ expect "the package job is package.yml's, called by ci.yml and release.yml" \
     "$(grep -l 'uses: \./\.github/workflows/package\.yml' .github/workflows/*.yml | tr '\n' ' ')"
 expect "and neither writes out a package matrix of its own" "" \
     "$(grep -nE 'package: scripts/package-(windows|linux|macos)\.sh' .github/workflows/ci.yml .github/workflows/release.yml || true)"
+
+# rust-cache hashes every variable named CARGO*, CC*, CFLAGS*, CXX*, CMAKE* or RUST* into the key.
+key_variables() {
+    sed -n '/^env:$/,/^[a-z]/p' "$1" | grep -E '^  (CARGO|CC|CFLAGS|CXX|CMAKE|RUST)' | sort
+}
+# shellcheck disable=SC2016  # the pattern has GitHub's ${{ }}, not the shell's
+images="$(sed -n "s/^ *PLATFORMS: [$]{{ inputs.platforms || '\\(.*\\)' }}$/\\1/p" .github/workflows/ci.yml)"
+# shellcheck disable=SC2016  # expect_true evaluates the condition
+expect_true "ci.yml's default images are one list" '[[ "$images" == "["*"]" ]]'
+expect "the input's default is that list" "$images" \
+    "$(sed -n "s/^ *default: '\\(\[\"ubuntu.*\)'$/\\1/p" .github/workflows/ci.yml)"
+expect "ci-cache.yml warms the cache of each of them" "$images" \
+    "$(sed -n 's/^ *os: \(\[.*\]\)$/\1/p' .github/workflows/ci-cache.yml)"
+expect "with the cache key's variables of ci.yml" "$(key_variables .github/workflows/ci.yml)" \
+    "$(key_variables .github/workflows/ci-cache.yml)"
 
 finish_tests workflows

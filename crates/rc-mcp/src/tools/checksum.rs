@@ -241,7 +241,9 @@ impl RcMcpServer {
                 if params.per_file {
                     for name in &params.names {
                         let at = folder.join(name);
-                        if let Some(refusal) = guard.refuse_copy(&at, &at).await {
+                        if let Some(refusal) =
+                            guard.refuse_copy(&self.context.engine, &at, &at).await
+                        {
                             return Ok(refusal);
                         }
                     }
@@ -280,7 +282,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Split a file into parts of part_size bytes: <stem>.001, <stem>.002, ... and <stem>.crc (original name, size, CRC32, in the format Total Commander's Combine files reads), e.g. disk.iso -> disk.001 ... disk.crc. Never overwrites: an existing part fails with already_exists before anything is written; a failed or cancelled run removes its parts. Errors: split_part_size_invalid, split_too_many_parts (over 999). Keys and credential files are refused with sensitive_path; a target_dir in rCommander's data folder, an SSH folder or an autostart folder with protected_target."
+        description = "Split a file into parts of part_size bytes: <stem>.001, <stem>.002, ... and <stem>.crc (original name, size, CRC32, in the format Total Commander's Combine files reads), e.g. disk.iso -> disk.001 ... disk.crc. A target_dir on a server the file does not lie on asks the person first. Never overwrites: an existing part fails with already_exists before anything is written; a failed or cancelled run removes its parts. Errors: split_part_size_invalid, split_too_many_parts (over 999). Keys and credential files are refused with sensitive_path; a target_dir in rCommander's data folder, an SSH folder or an autostart folder with protected_target."
     )]
     pub(crate) async fn files_split(
         &self,
@@ -318,7 +320,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Combine split parts back into one new file: path is the .001 part or the .crc file. Every part must be there (combine_part_missing names the first gap, nothing is written); with a .crc file the size and CRC32 are checked (combine_size_mismatch, combine_crc_mismatch - the result is removed). Never overwrites (already_exists). Answers the target name, the parts, size, crc32 and whether the CRC was checked. Keys and credential files are refused with sensitive_path; a target in rCommander's data folder, an SSH folder or an autostart folder, or a name of rCommander's own files or of a shell's start-up file (given, or from the .crc file), with protected_target."
+        description = "Combine split parts back into one new file: path is the .001 part or the .crc file. Every part must be there (combine_part_missing names the first gap, nothing is written); with a .crc file the size and CRC32 are checked (combine_size_mismatch, combine_crc_mismatch - the result is removed). Never overwrites (already_exists). A target_dir on a server the parts do not lie on asks the person first. Answers the target name, the parts, size, crc32 and whether the CRC was checked. Keys and credential files are refused with sensitive_path; a target in rCommander's data folder, an SSH folder or an autostart folder, or a name of rCommander's own files or of a shell's start-up file (given, or from the .crc file), with protected_target."
     )]
     pub(crate) async fn files_combine(
         &self,

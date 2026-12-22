@@ -141,7 +141,8 @@ trap - EXIT
 
 if [[ "$DO_PUSH" -eq 1 ]]; then
     echo "==> pushing $SITE_BRANCH"
-    git push origin "$SITE_BRANCH"
+    # 4 is a refused push alone, everything before it green: the release chain hands it over.
+    git push origin "$SITE_BRANCH" || { echo "!! the push of $SITE_BRANCH was refused" >&2; exit 4; }
 else
     echo "==> not pushed; publish with: git -C $SITE push origin $SITE_BRANCH"
 fi

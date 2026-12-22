@@ -70,7 +70,11 @@ impl<'a> Screen<'a> {
 
     /// `scope` as the window's content.
     pub async fn in_scope(scope: mnemonic::Scope<'a, Message>) -> Self {
-        let mut element: Element<'a, Message> = scope.into();
+        Self::of(scope.into()).await
+    }
+
+    /// `element` as it is, such as a whole window's content (`App::window_root`).
+    pub async fn of(mut element: Element<'a, Message>) -> Self {
         let renderer =
             <iced::Renderer as Headless>::new(Font::DEFAULT, Pixels(13.0), Some("tiny-skia"))
                 .await
@@ -88,7 +92,7 @@ impl<'a> Screen<'a> {
         }
     }
 
-    fn run(&mut self, operation: &mut dyn Operation) {
+    pub fn run(&mut self, operation: &mut dyn Operation) {
         self.element.as_widget_mut().operate(
             &mut self.tree,
             Layout::new(&self.node),
@@ -109,12 +113,7 @@ impl<'a> Screen<'a> {
 
     /// Tab (`back`: Shift+Tab), as `Effect::WalkFields` runs it.
     pub fn tab(&mut self, back: bool) {
-        let mut survey = Survey {
-            back,
-            cards: Cards::default(),
-            fields: Vec::new(),
-            focused: None,
-        };
+        let mut survey = Survey::new(back, None);
         self.run(&mut survey);
         if let Outcome::Chain(mut next) = survey.finish() {
             self.run(next.as_mut());
@@ -123,10 +122,7 @@ impl<'a> Screen<'a> {
 
     /// The id of the stop that has the keyboard, as the connection manager asks for it.
     pub fn focused_id(&mut self) -> Option<Id> {
-        let mut focused = Focused {
-            cards: Cards::default(),
-            found: None,
-        };
+        let mut focused = Focused::new(None);
         {
             let mut blind = operation::black_box::<Option<Id>, ()>(&mut focused);
             self.run(&mut blind);
@@ -280,7 +276,7 @@ impl Operation for Probe {
             self.stops.push(Vec::new());
         }
         operate(self);
-        self.cards.inside = outer;
+        self.cards.leave(outer);
     }
 
     fn container(&mut self, id: Option<&Id>, _bounds: Rectangle) {

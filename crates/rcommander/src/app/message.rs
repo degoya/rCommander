@@ -229,6 +229,11 @@ pub enum Effect {
         back: bool,
         then: Option<fn(Option<iced::widget::Id>) -> Message>,
     },
+    /// Which stop of the ring has the keyboard now, as the message made of its id.
+    FollowRing(fn(Option<iced::widget::Id>) -> Message),
+    /// The keyboard to the stop or field with this id in the window that has it: several
+    /// windows may show one (a Lister's search bar, the symbol picker).
+    FocusHere(&'static str),
     /// A backup or a restore for the database dialog; its outcome comes back to the dialog.
     Database(Box<DatabaseJob>),
     /// An answer of a host-key dialog; the engine's reply comes back to the dialog.

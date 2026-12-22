@@ -75,6 +75,7 @@ mod recover;
 mod rename;
 mod resume;
 mod runner;
+mod same_place;
 mod staging;
 mod stream_pair;
 mod system_copy;

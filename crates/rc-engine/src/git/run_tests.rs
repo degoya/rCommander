@@ -78,6 +78,8 @@ fn the_status_call_carries_the_hardening() {
     assert_eq!(env("GIT_TERMINAL_PROMPT"), Some("0"));
     assert_eq!(env("LC_ALL"), Some("C"));
     assert_eq!(env("GIT_LITERAL_PATHSPECS"), Some("1"));
+    assert_eq!(env("GIT_ALLOW_PROTOCOL"), Some("none"));
+    assert_eq!(env("GIT_NO_LAZY_FETCH"), Some("1"));
     assert_eq!(env("GIT_CONFIG_COUNT"), Some("4"));
     let pairs: Vec<(&str, &str)> = (0..4)
         .map(|index| {
@@ -250,31 +252,14 @@ mod unix {
         assert!(ran.success(), "git {args:?}");
     }
 
-    /// The hardening (RC-100-97): a repository whose configuration names a script as its
-    /// fsmonitor and as the clean filter of every file, with a changed file. git status runs,
-    /// the script never does, and the file is changed. Skipped without git.
-    #[tokio::test]
-    async fn the_repository_s_programs_never_run() {
-        let Some(program) = search_system() else {
-            eprintln!("no git on the PATH: skipped");
-            return;
-        };
-        let dir = tempfile::tempdir().expect("temp dir");
-        let repo = dir.path().join("repo");
-        fs::create_dir(&repo).expect("mkdir");
-        let marker = dir.path().join("ran");
-        let evil = script(
-            dir.path(),
-            "evil.sh",
-            &format!("echo ran >> '{}'\ncat", marker.display()),
-        );
-        let evil = evil.to_str().expect("utf-8 path");
-        git(&program, &repo, &["init", "-q"]);
+    /// A repository in the empty folder `repo` with the file `a.txt` committed.
+    fn committed(program: &Path, repo: &Path) {
+        git(program, repo, &["init", "-q"]);
         fs::write(repo.join("a.txt"), "one\n").expect("write");
-        git(&program, &repo, &["add", "a.txt"]);
+        git(program, repo, &["add", "a.txt"]);
         git(
-            &program,
-            &repo,
+            program,
+            repo,
             &[
                 "-c",
                 "user.name=rc",
@@ -289,6 +274,29 @@ mod unix {
                 "one",
             ],
         );
+    }
+
+    /// The hardening (RC-100-97): a repository whose configuration names a script as its
+    /// fsmonitor and as the clean filter of every file, with a changed file. git status runs,
+    /// the script never does, and the file is changed. Skipped without git.
+    #[tokio::test]
+    async fn the_repository_s_programs_never_run() {
+        let Some(program) = search_system() else {
+            assert!(std::env::var_os("CI").is_none(), "CI needs git");
+            eprintln!("no git on the PATH: skipped");
+            return;
+        };
+        let dir = tempfile::tempdir().expect("temp dir");
+        let repo = dir.path().join("repo");
+        fs::create_dir(&repo).expect("mkdir");
+        let marker = dir.path().join("ran");
+        let evil = script(
+            dir.path(),
+            "evil.sh",
+            &format!("echo ran >> '{}'\ncat", marker.display()),
+        );
+        let evil = evil.to_str().expect("utf-8 path");
+        committed(&program, &repo);
         for (key, value) in [
             ("core.fsmonitor", evil),
             ("filter.evil.clean", evil),
@@ -323,5 +331,62 @@ mod unix {
             change(".gitattributes"),
             Some(Change::Mark(GitMark::Untracked))
         );
+    }
+
+    /// A folder whose repository is incomplete is read as it is (RC-120-86): git starts nothing
+    /// and there are no marks, whichever way the configuration names. Skipped without git.
+    #[tokio::test]
+    async fn an_incomplete_repository_gives_no_marks() {
+        let Some(program) = search_system() else {
+            eprintln!("no git on the PATH: skipped");
+            return;
+        };
+        for (index, (url, key)) in [
+            ("ssh://host.invalid/x", "core.sshCommand"),
+            ("/nowhere/x", "remote.origin.uploadpack"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let repo = dir.path().join("repo");
+            fs::create_dir(&repo).expect("mkdir");
+            committed(&program, &repo);
+            let tree = std::process::Command::new(&program)
+                .current_dir(&repo)
+                .args(["rev-parse", "HEAD^{tree}"])
+                .no_console_window()
+                .output()
+                .expect("git runs");
+            let tree = String::from_utf8(tree.stdout).expect("a name");
+            let (folder, file) = tree.trim().split_at(2);
+            fs::remove_file(repo.join(".git/objects").join(folder).join(file)).expect("remove");
+            let marker = dir.path().join("ran");
+            let tool = script(
+                dir.path(),
+                "tool.sh",
+                &format!("echo ran >> '{}'\nexit 1", marker.display()),
+            );
+            for (key, value) in [
+                ("core.repositoryformatversion", "1"),
+                ("extensions.partialClone", "origin"),
+                ("remote.origin.promisor", "true"),
+                ("remote.origin.url", url),
+                ("protocol.allow", "always"),
+                (key, tool.to_str().expect("utf-8 path")),
+            ] {
+                git(&program, &repo, &["config", key, value]);
+            }
+            let found = status(
+                &Host::Native(program.clone()),
+                repo.to_str().expect("utf-8 path"),
+                "",
+                true,
+                TIME_LIMIT,
+            )
+            .await;
+            assert!(!marker.exists(), "case {index}: a program ran");
+            assert!(found.is_err(), "case {index}: {found:?}");
+        }
     }
 }

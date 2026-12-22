@@ -27,8 +27,7 @@ impl App {
             if let Some(at) = unheard.iter().position(|ended| *ended == job) {
                 // Ended already after missed events; the late event only shows the queue anew.
                 unheard.swap_remove(at);
-                self.refresh_queue_window();
-                return Vec::new();
+                return self.queue_moved();
             }
         }
         self.archive_test_result(job, &change);

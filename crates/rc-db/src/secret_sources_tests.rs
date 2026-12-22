@@ -124,3 +124,84 @@ async fn a_code_reference_is_a_plugin_s_alone() {
         Some(SOURCE.to_owned())
     );
 }
+
+/// RC-120-95: a database filled at schema 33 keeps every row through the later migrations; 34
+/// rebuilds the table of the references to a password manager.
+#[tokio::test]
+async fn a_filled_database_keeps_its_rows_through_the_later_migrations() {
+    use sqlx::{Connection as _, SqliteConnection, sqlite::SqliteConnectOptions};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("rcommander.db");
+    let options = SqliteConnectOptions::new()
+        .filename(&path)
+        .create_if_missing(true)
+        .foreign_keys(true);
+    let mut old = SqliteConnection::connect_with(&options)
+        .await
+        .expect("connect");
+    crate::MIGRATOR
+        .run_to(33, &mut old)
+        .await
+        .expect("schema 33");
+    let plugin = format!("plugin:{}", "k".repeat(36));
+    for sql in [
+        "INSERT INTO settings (key, value) VALUES ('theme', '\"dark\"')".to_owned(),
+        "INSERT INTO connection_folders (id, name) VALUES (7, 'prod')".to_owned(),
+        "INSERT INTO credentials (id, folder_id, name, username, password_enc) \
+         VALUES (3, 7, 'login', 'me', x'010203')"
+            .to_owned(),
+        "INSERT INTO connections (id, folder_id, name, kind, host, port, auth_method, credential_id) \
+         VALUES (5, 7, 'web', 'ssh', 'example.org', 22, 'password', 3)"
+            .to_owned(),
+        "INSERT INTO secret_sources (connection_id, kind, source, entry_id, entry_label) \
+         VALUES (5, 'password', 'wincred', 'rc:web', 'web')"
+            .to_owned(),
+        format!(
+            "INSERT INTO secret_sources (connection_id, kind, source, entry_id, entry_label) \
+             VALUES (5, 'passphrase', '{plugin}', 'id-1', 'key of web')"
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
+            .execute(&mut old)
+            .await
+            .unwrap_or_else(|error| panic!("{sql}: {error}"));
+    }
+    let mut before = Vec::new();
+    for table in FILLED {
+        before.push(rows(&mut old, table).await);
+    }
+    old.close().await.expect("close");
+
+    crate::Db::open(&path)
+        .await
+        .expect("migrates")
+        .close()
+        .await;
+    let mut new = SqliteConnection::connect_with(&options)
+        .await
+        .expect("connect");
+    for (table, before) in FILLED.iter().zip(before) {
+        assert!(!before.is_empty(), "{table} was filled");
+        assert_eq!(rows(&mut new, table).await, before, "{table}");
+    }
+}
+
+/// The filled tables, each with the columns it had at schema 33 that must not change.
+const FILLED: [&str; 5] = [
+    "SELECT key || '|' || value FROM settings ORDER BY key",
+    "SELECT id || '|' || name FROM connection_folders ORDER BY id",
+    "SELECT id || '|' || folder_id || '|' || name || '|' || username || '|' || hex(password_enc) \
+     FROM credentials ORDER BY id",
+    "SELECT id || '|' || folder_id || '|' || name || '|' || host || '|' || credential_id \
+     FROM connections ORDER BY id",
+    "SELECT connection_id || '|' || kind || '|' || source || '|' || entry_id || '|' || \
+     entry_label || '|' || updated_at FROM secret_sources ORDER BY kind",
+];
+
+async fn rows(connection: &mut sqlx::SqliteConnection, sql: &'static str) -> Vec<String> {
+    sqlx::query_scalar(sql)
+        .fetch_all(connection)
+        .await
+        .expect("rows")
+}

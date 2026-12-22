@@ -104,3 +104,11 @@ async fn the_answer_names_each_parked_entry() {
     let held = fs::read_to_string(root.path().join(temp)).expect("parked");
     assert_eq!(held, old, "the parked entry holds its old name's file");
 }
+
+/// An undo leads every name an entry had on its way back to its first one (RC-120-89).
+#[test]
+fn an_undo_leads_back_to_the_first_names() {
+    let swap = [("a", "t"), ("b", "a"), ("t", "b")];
+    assert_eq!(super::reversed(&swap), [("t", "a"), ("a", "b"), ("b", "a")]);
+    assert_eq!(super::reversed(&[("x", "y")]), [("y", "x")]);
+}

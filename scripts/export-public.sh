@@ -31,6 +31,8 @@
 #                                                      # committed to that branch and pushed there
 #   scripts/export-public.sh 0.9.0 --branch ci/0.9.0 --skip-push-ci
 #                                                      # ... with no CI started by the push itself
+#   scripts/export-public.sh 0.9.0 --branch ci/0.9.0 --candidate
+#                                                      # ... as the very commit the release will be
 #
 # A pre-release (`X.Y.Z-beta.N`) is exported like a release: the commit "Release <version>" on
 # main, tagged there; the public main and its README show the beta until the stable release
@@ -46,6 +48,13 @@
 #
 # --skip-push-ci puts `[skip ci]` into that commit's message, which GitHub honours for push
 # events only: for a run started by hand for fewer platforms, so the push does not start a second.
+#
+# --candidate (RC-120-92, as rDownloader's) makes the branch's commit the one the release export
+# makes afterwards: the same parent (the public main), tree, message, author and time - the time
+# is the release commit's, never the clock's (rc_public_release_time). release.yml then finds the
+# candidate's run on its own commit and publishes the packages that run built
+# (scripts/release-candidate-run.sh). No `[skip ci]` in it, which would skip the tag's release.yml
+# as well; ci.yml leaves such a push to the run that is dispatched on it.
 #
 # Environment:
 #   RC_PUBLIC_DIR     the local clone (default: ~/projects/rCommander-public)
@@ -72,6 +81,7 @@ REF=""
 BRANCH=""
 DO_PUSH=0
 SKIP_PUSH_CI=0
+CANDIDATE=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -79,6 +89,7 @@ while [[ $# -gt 0 ]]; do
         --ref) REF="${2:?--ref needs a ref}"; shift 2 ;;
         --branch) BRANCH="${2:?--branch needs a branch name}"; shift 2 ;;
         --skip-push-ci) SKIP_PUSH_CI=1; shift ;;
+        --candidate) CANDIDATE=1; shift ;;
         -h|--help) rc_help_from_header "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; exit 2 ;;
         *)
@@ -88,15 +99,19 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$VERSION" ]]; then
-    echo "usage: scripts/export-public.sh <version> [--push] [--ref <ref>] [--branch ci/<name> [--skip-push-ci]]" >&2
+    echo "usage: scripts/export-public.sh <version> [--push] [--ref <ref>] [--branch ci/<name> [--skip-push-ci | --candidate]]" >&2
     exit 2
 fi
 if ! rc_release_version "$VERSION"; then
     echo "not a release version: $VERSION (X.Y.Z, or X.Y.Z-beta.N for a pre-release)" >&2
     exit 2
 fi
-if [[ "$SKIP_PUSH_CI" -eq 1 && -z "$BRANCH" ]]; then
-    echo "--skip-push-ci goes with --branch" >&2
+if [[ $((SKIP_PUSH_CI + CANDIDATE)) -gt 0 && -z "$BRANCH" ]]; then
+    echo "--skip-push-ci and --candidate go with --branch" >&2
+    exit 2
+fi
+if [[ "$SKIP_PUSH_CI" -eq 1 && "$CANDIDATE" -eq 1 ]]; then
+    echo "--candidate cannot carry [skip ci]: the release's tag would skip release.yml" >&2
     exit 2
 fi
 if [[ -n "$BRANCH" ]]; then
@@ -180,6 +195,25 @@ commit_as() {
     pub -c user.name="$AUTHOR_NAME" -c user.email="$AUTHOR_EMAIL" "$@"
 }
 
+# The commit "Release <version>", as the candidate's branch and as main have it: the same objects
+# and the same time give the same commit. Extra arguments go to `git commit`.
+release_commit() {
+    local when
+    when="$(rc_public_release_time "$ROOT" "$COMMIT")" || return 1
+    GIT_AUTHOR_DATE="$when" GIT_COMMITTER_DATE="$when" \
+        commit_as commit --quiet --allow-empty -m "Release $VERSION" "$@"
+}
+
+if [[ -n "$BRANCH" && "$CANDIDATE" -eq 1 ]]; then
+    release_commit
+    echo "==> committed $(pub rev-parse --short HEAD) on $BRANCH, the commit release $VERSION will be; pushing it"
+    rc_public_verify_push HEAD
+    pub push --force origin "$BRANCH"
+    pub checkout --quiet "$PUBLIC_MAIN" 2> /dev/null || true
+    echo "==> pushed $BRANCH"
+    exit 0
+fi
+
 if [[ -n "$BRANCH" ]]; then
     message="Unreleased export of ${COMMIT:0:12} (towards $VERSION)"
     [[ "$SKIP_PUSH_CI" -eq 0 ]] || message+=" [skip ci]"
@@ -202,7 +236,8 @@ if pub rev-parse --verify --quiet "refs/tags/$TAG" > /dev/null; then
         # Staged before the release's tag, then the release's tree changed: the staged commit
         # never left this machine, so it is replaced, not followed by a second "Release".
         pub tag -d "$TAG" > /dev/null
-        commit_as commit --quiet --amend --allow-empty -m "Release $VERSION"
+        # `--date` as well: an amended commit keeps its author date otherwise.
+        release_commit --amend --date "$(rc_public_release_time "$ROOT" "$COMMIT")"
         commit_as tag -a "$TAG" -m "Release $VERSION"
         echo "==> $TAG was staged here with another tree and never pushed; replaced by $(pub rev-parse --short HEAD)"
     else
@@ -211,7 +246,7 @@ if pub rev-parse --verify --quiet "refs/tags/$TAG" > /dev/null; then
         exit 1
     fi
 else
-    commit_as commit --quiet --allow-empty -m "Release $VERSION"
+    release_commit
     commit_as tag -a "$TAG" -m "Release $VERSION"
     echo "==> committed $(pub rev-parse --short HEAD) on $PUBLIC_MAIN and tagged $TAG"
 fi

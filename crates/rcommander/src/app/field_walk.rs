@@ -3,7 +3,9 @@
 //! reading order, round the end, as in a native Windows dialog. iced moves the keyboard between
 //! them only when told to. A dialog marks its card with `theme::DIALOG_ID`; the walk goes round
 //! the stops of the card marked last in the window's tree - the top layer, or a question inside
-//! a dialog - so it never reaches the panels or a dialog beneath. A text field keeps iced's own
+//! a dialog - so it never reaches the panels or a dialog beneath. iced runs an operation over every
+//! window in no fixed order: each window's content is marked ([`window_marker`]), and the walk
+//! stays in the window that has the keyboard (`DialogWindows::keyboard`, RC-120-85). A text field keeps iced's own
 //! focus; a stop draws the ring. A dialog that drives its own keys by where the keyboard is (the
 //! connection manager) asks after a walk which stop has it ([`focused`]). The host-key and
 //! certificate questions keep their own walk over their buttons; multi-rename keeps its own Tab.
@@ -14,6 +16,7 @@ use iced::{
         Id, Operation, operate,
         operation::{Focusable, Outcome},
     },
+    window,
 };
 use rc_engine::Chord;
 
@@ -92,30 +95,33 @@ impl<M> KeyAction<M> {
                 back,
                 then: Some(moved),
             }],
-            Self::Follow => vec![Effect::Task(focused().map(moved))],
+            Self::Follow => vec![Effect::FollowRing(moved)],
             Self::Run(message) => run(message),
         }
     }
 }
 
-/// The task behind [`Effect::WalkFields`].
-pub fn walk(back: bool) -> Task<Message> {
-    operate(Survey {
-        back,
-        cards: Cards::default(),
-        fields: Vec::new(),
-        focused: None,
-    })
-    .discard()
+/// The id that marks the content of window `id` in its widget tree.
+pub fn window_marker(id: window::Id) -> Id {
+    Id::from(format!("rcommander.window.{id}"))
 }
 
-/// The id of the stop or field of the top card that has the keyboard; `None` for one without an
-/// id or when none has it.
-pub fn focused() -> Task<Option<Id>> {
-    operate(Focused {
-        cards: Cards::default(),
-        found: None,
-    })
+/// The task behind [`Effect::WalkFields`], in `window`; `None`, before the main window is known:
+/// in any.
+pub fn walk(back: bool, window: Option<window::Id>) -> Task<Message> {
+    operate(Survey::new(back, window)).discard()
+}
+
+/// The id of the stop or field of `window`'s top card that has the keyboard; `None` for one
+/// without an id or when none has it. The task behind [`Effect::FollowRing`].
+pub fn focused(window: Option<window::Id>) -> Task<Option<Id>> {
+    operate(Focused::new(window))
+}
+
+/// The keyboard to the stop or field `id` of `window`, away from every other one: for an id that
+/// several windows may show at once. The task behind [`Effect::FocusHere`].
+pub fn focus_in(window: Option<window::Id>, id: &'static str) -> Task<Message> {
+    operate(FocusIn::new(window, id)).discard()
 }
 
 /// The field after (`back`: before) `focused` among `total`, round the end; the first (last)
@@ -136,10 +142,23 @@ pub fn next(total: usize, focused: Option<usize>, back: bool) -> Option<usize> {
 struct Survey {
     back: bool,
     cards: Cards,
+    window: Option<window::Id>,
     /// The fields of card `n` at `n - 1`.
     fields: Vec<usize>,
     /// The field with the keyboard: its card and its place in it.
     focused: Option<(usize, usize)>,
+}
+
+impl Survey {
+    pub(super) fn new(back: bool, window: Option<window::Id>) -> Self {
+        Self {
+            back,
+            cards: Cards::of(window.map(window_marker)),
+            window,
+            fields: Vec::new(),
+            focused: None,
+        }
+    }
 }
 
 impl Operation for Survey {
@@ -149,7 +168,7 @@ impl Operation for Survey {
             self.fields.push(0);
         }
         operate(self);
-        self.cards.inside = outer;
+        self.cards.leave(outer);
     }
 
     fn container(&mut self, id: Option<&Id>, _bounds: Rectangle) {
@@ -180,7 +199,7 @@ impl Operation for Survey {
             .map(|(_, field)| field);
         match next(total, focused, self.back) {
             Some(to) => Outcome::Chain(Box::new(Move {
-                cards: Cards::default(),
+                cards: Cards::of(self.window.map(window_marker)),
                 card,
                 to,
                 seen: 0,
@@ -202,7 +221,7 @@ impl Operation for Move {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
         let (outer, _) = self.cards.enter();
         operate(self);
-        self.cards.inside = outer;
+        self.cards.leave(outer);
     }
 
     fn container(&mut self, id: Option<&Id>, _bounds: Rectangle) {
@@ -230,11 +249,20 @@ struct Focused {
     found: Option<(usize, Option<Id>)>,
 }
 
+impl Focused {
+    fn new(window: Option<window::Id>) -> Self {
+        Self {
+            cards: Cards::of(window.map(window_marker)),
+            found: None,
+        }
+    }
+}
+
 impl Operation<Option<Id>> for Focused {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Option<Id>>)) {
         let (outer, _) = self.cards.enter();
         operate(self);
-        self.cards.inside = outer;
+        self.cards.leave(outer);
     }
 
     fn container(&mut self, id: Option<&Id>, _bounds: Rectangle) {
@@ -260,13 +288,52 @@ impl Operation<Option<Id>> for Focused {
     }
 }
 
+/// The operation behind [`focus_in`].
+struct FocusIn {
+    cards: Cards,
+    id: Id,
+}
+
+impl FocusIn {
+    fn new(window: Option<window::Id>, id: &'static str) -> Self {
+        Self {
+            cards: Cards::of(window.map(window_marker)),
+            id: Id::new(id),
+        }
+    }
+}
+
+impl Operation for FocusIn {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        let (outer, _) = self.cards.enter();
+        operate(self);
+        self.cards.leave(outer);
+    }
+
+    fn container(&mut self, id: Option<&Id>, _bounds: Rectangle) {
+        self.cards.container(id);
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        if self.cards.here() && id == Some(&self.id) {
+            state.focus();
+        } else {
+            state.unfocus();
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "field_walk_tests.rs"]
 mod tests;
 
 #[cfg(test)]
 #[path = "focus_probe.rs"]
-mod probe;
+pub(super) mod probe;
+
+#[cfg(test)]
+#[path = "focus_ring_beside_tests.rs"]
+pub(super) mod ring_beside_tests;
 
 #[cfg(test)]
 #[path = "focus_ring_tests.rs"]

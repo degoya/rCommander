@@ -23,7 +23,7 @@ Crates: 688. Distinct licence texts: 389.
 ab_glyph 0.2.33 (Apache-2.0): LICENSE
 ab_glyph_rasterizer 0.1.10 (Apache-2.0): LICENSE
 fdeflate 0.3.7 (MIT OR Apache-2.0): LICENSE-APACHE
-fearless_simd 1.3.0 (Apache-2.0 OR MIT): LICENSE-APACHE
+fearless_simd 1.4.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 filtra 0.1.1 (Apache-2.0 OR MIT): LICENSE-APACHE
 filtra_core 0.1.1 (Apache-2.0 OR MIT): LICENSE-APACHE
 filtra_kernels 0.1.1 (Apache-2.0 OR MIT): LICENSE-APACHE
@@ -468,7 +468,7 @@ allocator-api2 0.2.22 (MIT OR Apache-2.0): LICENSE-MIT
 anyhow 1.0.105 (MIT OR Apache-2.0): LICENSE-MIT
 async-channel 2.5.0 (Apache-2.0 OR MIT): LICENSE-MIT
 async-executor 1.14.1 (Apache-2.0 OR MIT): LICENSE-MIT
-async-io 2.6.0 (Apache-2.0 OR MIT): LICENSE-MIT
+async-io 2.7.0 (Apache-2.0 OR MIT): LICENSE-MIT
 async-lock 3.5.0 (Apache-2.0 OR MIT): LICENSE-MIT
 async-process 2.6.0 (Apache-2.0 OR MIT): LICENSE-MIT
 async-signal 0.2.15 (Apache-2.0 OR MIT): LICENSE-MIT
@@ -496,7 +496,7 @@ linux-raw-sys 0.12.1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICE
 linux-raw-sys 0.4.15 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-MIT
 minimal-lexical 0.2.1 (MIT/Apache-2.0): LICENSE-MIT
 once_cell 1.21.4 (MIT OR Apache-2.0): LICENSE-MIT
-ordered-stream 0.2.0 (MIT OR Apache-2.0): LICENSE-MIT
+ordered-stream 0.2.1 (MIT OR Apache-2.0): LICENSE-MIT
 parking 2.2.1 (Apache-2.0 OR MIT): LICENSE-MIT
 pin-project 1.2.0 (Apache-2.0 OR MIT): LICENSE-MIT
 pin-project-lite 0.2.19 (Apache-2.0 OR MIT): LICENSE-MIT
@@ -507,9 +507,9 @@ quote 1.0.47 (MIT OR Apache-2.0): LICENSE-MIT
 ref-cast 1.0.27 (MIT OR Apache-2.0): LICENSE-MIT
 rsa 0.10.0 (MIT OR Apache-2.0): LICENSE-MIT
 rustc-hash 1.1.0 (Apache-2.0/MIT): LICENSE-MIT
-rustc-hash 2.1.4 (Apache-2.0 OR MIT): LICENSE-MIT
+rustc-hash 2.1.5 (Apache-2.0 OR MIT): LICENSE-MIT
 rustix 0.38.44 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-MIT
-rustix 1.1.6 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-MIT
+rustix 1.1.7 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-MIT
 rustix-openpty 0.2.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-MIT
 semver 1.0.28 (MIT OR Apache-2.0): LICENSE-MIT
 serde 1.0.230 (MIT OR Apache-2.0): LICENSE-MIT
@@ -564,13 +564,13 @@ base16ct 1.0.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 base64ct 1.8.3 (Apache-2.0 OR MIT): LICENSE-APACHE
 blake2 0.11.0 (MIT OR Apache-2.0): LICENSE-APACHE
 block-buffer 0.10.4 (MIT OR Apache-2.0): LICENSE-APACHE
-block-buffer 0.12.2 (MIT OR Apache-2.0): LICENSE-APACHE
+block-buffer 0.12.3 (MIT OR Apache-2.0): LICENSE-APACHE
 block-padding 0.4.2 (MIT OR Apache-2.0): LICENSE-APACHE
 blowfish 0.10.0 (MIT OR Apache-2.0): LICENSE-APACHE
 cbc 0.2.1 (MIT OR Apache-2.0): LICENSE-APACHE
 chacha20 0.10.2 (MIT OR Apache-2.0): LICENSE-APACHE
 chacha20poly1305 0.11.0 (Apache-2.0 OR MIT): LICENSE-APACHE
-cipher 0.5.2 (MIT OR Apache-2.0): LICENSE-APACHE
+cipher 0.5.3 (MIT OR Apache-2.0): LICENSE-APACHE
 const-oid 0.10.3 (Apache-2.0 OR MIT): LICENSE-APACHE
 cpubits 0.1.1 (MIT OR Apache-2.0): LICENSE-APACHE
 cpufeatures 0.2.17 (MIT OR Apache-2.0): LICENSE-APACHE
@@ -589,7 +589,7 @@ hkdf 0.13.0 (MIT OR Apache-2.0): LICENSE-APACHE
 hmac 0.13.0 (MIT OR Apache-2.0): LICENSE-APACHE
 hybrid-array 0.4.16 (MIT OR Apache-2.0): LICENSE-APACHE
 inout 0.2.6 (MIT OR Apache-2.0): LICENSE-APACHE
-keccak 0.2.3 (Apache-2.0 OR MIT): LICENSE-APACHE
+keccak 0.2.4 (Apache-2.0 OR MIT): LICENSE-APACHE
 md-5 0.11.0 (MIT OR Apache-2.0): LICENSE-APACHE
 ml-kem 0.3.8 (Apache-2.0 OR MIT): LICENSE-APACHE
 module-lattice 0.2.7 (Apache-2.0 OR MIT): LICENSE-APACHE
@@ -616,9 +616,9 @@ shake 0.1.0 (MIT OR Apache-2.0): LICENSE-APACHE
 signature 3.0.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 spki 0.8.1 (Apache-2.0 OR MIT): LICENSE-APACHE
 sponge-cursor 0.1.0 (MIT OR Apache-2.0): LICENSE-APACHE
-ssh-cipher 0.4.0-rc.0 (Apache-2.0 OR MIT): LICENSE-APACHE
-ssh-encoding 0.4.0-rc.2 (Apache-2.0 OR MIT): LICENSE-APACHE
-ssh-key 0.7.0-rc.13 (Apache-2.0 OR MIT): LICENSE-APACHE
+ssh-cipher 0.4.0 (Apache-2.0 OR MIT): LICENSE-APACHE
+ssh-encoding 0.4.2 (Apache-2.0 OR MIT): LICENSE-APACHE
+ssh-key 0.7.1 (Apache-2.0 OR MIT): LICENSE-APACHE
 universal-hash 0.6.1 (MIT OR Apache-2.0): LICENSE-APACHE
 wnaf 0.14.1 (Apache-2.0 OR MIT): LICENSE-APACHE
 --- Text -----------------------------------------------------------------------
@@ -924,7 +924,7 @@ arrayvec 0.7.9 (MIT OR Apache-2.0): LICENSE-APACHE
 asn1-rs 0.7.2 (MIT OR Apache-2.0): LICENSE-APACHE
 async-channel 2.5.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 async-executor 1.14.1 (Apache-2.0 OR MIT): LICENSE-APACHE
-async-io 2.6.0 (Apache-2.0 OR MIT): LICENSE-APACHE
+async-io 2.7.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 async-lock 3.5.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 async-process 2.6.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 async-signal 0.2.15 (Apache-2.0 OR MIT): LICENSE-APACHE
@@ -979,7 +979,7 @@ hashbrown 0.15.5 (MIT OR Apache-2.0): LICENSE-APACHE
 hashbrown 0.16.1 (MIT OR Apache-2.0): LICENSE-APACHE
 hashbrown 0.17.2 (MIT OR Apache-2.0): LICENSE-APACHE
 httparse 1.10.1 (MIT OR Apache-2.0): LICENSE-APACHE
-hyper-rustls 0.27.10 (Apache-2.0 OR ISC OR MIT): LICENSE-APACHE
+hyper-rustls 0.27.11 (Apache-2.0 OR ISC OR MIT): LICENSE-APACHE
 idna 1.1.0 (MIT OR Apache-2.0): LICENSE-APACHE
 idna_adapter 1.2.2 (Apache-2.0 OR MIT): LICENSE-APACHE
 indexmap 2.15.0 (Apache-2.0 OR MIT): LICENSE-APACHE
@@ -996,7 +996,7 @@ log 0.4.35 (MIT OR Apache-2.0): LICENSE-APACHE
 metal 0.32.0 (MIT OR Apache-2.0): LICENSE-APACHE
 mime 0.3.18 (MIT OR Apache-2.0): LICENSE-APACHE
 miow 0.6.1 (MIT OR Apache-2.0): LICENSE-APACHE
-muda 0.22.2 (Apache-2.0 OR MIT): LICENSE-APACHE
+muda 0.22.3 (Apache-2.0 OR MIT): LICENSE-APACHE
 num-bigint 0.4.8 (MIT OR Apache-2.0): LICENSE-APACHE
 num-bigint 0.5.1 (MIT OR Apache-2.0): LICENSE-APACHE
 num-integer 0.1.47 (MIT OR Apache-2.0): LICENSE-APACHE
@@ -1005,7 +1005,7 @@ object 0.40.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 oid-registry 0.8.1 (MIT OR Apache-2.0): LICENSE-APACHE
 once_cell 1.21.4 (MIT OR Apache-2.0): LICENSE-APACHE
 openssl-probe 0.2.2 (MIT OR Apache-2.0): LICENSE-APACHE
-ordered-stream 0.2.0 (MIT OR Apache-2.0): LICENSE-APACHE
+ordered-stream 0.2.1 (MIT OR Apache-2.0): LICENSE-APACHE
 parking 2.2.1 (Apache-2.0 OR MIT): LICENSE-APACHE
 parking_lot 0.12.5 (MIT OR Apache-2.0): LICENSE-APACHE
 parking_lot_core 0.9.12 (MIT OR Apache-2.0): LICENSE-APACHE
@@ -1025,7 +1025,7 @@ rsa 0.10.0 (MIT OR Apache-2.0): LICENSE-APACHE
 rustc-hash 1.1.0 (Apache-2.0/MIT): LICENSE-APACHE
 rusticata-macros 4.1.0 (MIT/Apache-2.0): LICENSE-APACHE
 rustix 0.38.44 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-APACHE
-rustix 1.1.6 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-APACHE
+rustix 1.1.7 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-APACHE
 rustix-openpty 0.2.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-APACHE
 rustls 0.23.49 (Apache-2.0 OR ISC OR MIT): LICENSE-APACHE
 rustls-native-certs 0.8.5 (Apache-2.0 OR ISC OR MIT): LICENSE-APACHE
@@ -1037,7 +1037,7 @@ signal-hook 0.4.6 (MIT OR Apache-2.0): LICENSE-APACHE
 signal-hook-registry 1.4.9 (MIT OR Apache-2.0): LICENSE-APACHE
 similar 3.3.0 (Apache-2.0): LICENSE
 simplecss 0.2.2 (Apache-2.0 OR MIT): LICENSE-APACHE
-smallvec 1.16.6 (MIT OR Apache-2.0): LICENSE-APACHE
+smallvec 1.16.7 (MIT OR Apache-2.0): LICENSE-APACHE
 smol_str 0.2.2 (MIT OR Apache-2.0): LICENSE-APACHE
 socket2 0.6.7 (MIT OR Apache-2.0): LICENSE-APACHE
 stable_deref_trait 1.2.1 (MIT OR Apache-2.0): LICENSE-APACHE
@@ -1621,7 +1621,7 @@ gpu-alloc-types 0.3.1 (MIT OR Apache-2.0): the standard Apache-2.0 text, the cra
 gpu-descriptor 0.3.2 (MIT OR Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 gpu-descriptor-types 0.2.0 (MIT OR Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 itoa 1.0.19 (MIT OR Apache-2.0): LICENSE-APACHE
-libc 0.2.191 (MIT OR Apache-2.0): LICENSE-APACHE
+libc 0.2.192 (MIT OR Apache-2.0): LICENSE-APACHE
 lofty 0.26.0 (MIT OR Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 lyon 1.0.19 (MIT OR Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 lyon_algorithms 1.0.22 (MIT OR Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
@@ -1640,10 +1640,10 @@ proc-macro2 1.0.107 (MIT OR Apache-2.0): LICENSE-APACHE
 profiling 1.0.18 (MIT OR Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 quote 1.0.47 (MIT OR Apache-2.0): LICENSE-APACHE
 ref-cast 1.0.27 (MIT OR Apache-2.0): LICENSE-APACHE
-russh 0.66.1 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
-russh-cryptovec 0.66.0 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
+russh 0.66.2 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
+russh-cryptovec 0.66.2 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 russh-util 0.66.0 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
-rustc-hash 2.1.4 (Apache-2.0 OR MIT): LICENSE-APACHE
+rustc-hash 2.1.5 (Apache-2.0 OR MIT): LICENSE-APACHE
 semver 1.0.28 (MIT OR Apache-2.0): LICENSE-APACHE
 serde 1.0.230 (MIT OR Apache-2.0): LICENSE-APACHE
 serde_bytes 0.11.19 (MIT OR Apache-2.0): LICENSE-APACHE
@@ -2348,8 +2348,8 @@ pkcs5 0.8.1 (Apache-2.0 OR MIT): LICENSE-MIT
 scrypt 0.12.0 (MIT OR Apache-2.0): LICENSE-MIT
 sec1 0.8.1 (Apache-2.0 OR MIT): LICENSE-MIT
 spki 0.8.1 (Apache-2.0 OR MIT): LICENSE-MIT
-ssh-encoding 0.4.0-rc.2 (Apache-2.0 OR MIT): LICENSE-MIT
-ssh-key 0.7.0-rc.13 (Apache-2.0 OR MIT): LICENSE-MIT
+ssh-encoding 0.4.2 (Apache-2.0 OR MIT): LICENSE-MIT
+ssh-key 0.7.1 (Apache-2.0 OR MIT): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) 2021-2026 The RustCrypto Project Developers
 
@@ -2444,7 +2444,7 @@ crypto-primes 0.7.2 (Apache-2.0 OR MIT): LICENSE-APACHE
 ctutils 0.4.9 (Apache-2.0 OR MIT): LICENSE-APACHE
 encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause): LICENSE-APACHE
 kurbo 0.10.4 (MIT OR Apache-2.0): LICENSE-APACHE
-kurbo 0.13.1 (Apache-2.0 OR MIT): LICENSE-APACHE
+kurbo 0.13.2 (Apache-2.0 OR MIT): LICENSE-APACHE
 lzma-rust2 0.26.1 (Apache-2.0): LICENSE
 memfd 0.6.6 (MIT OR Apache-2.0): LICENSE-APACHE
 mundy 0.2.3 (Apache-2.0): license.txt
@@ -2467,8 +2467,8 @@ x11rb 0.14.0 (MIT OR Apache-2.0): LICENSE-APACHE
 x11rb-protocol 0.13.2 (MIT OR Apache-2.0): LICENSE-APACHE
 x11rb-protocol 0.14.0 (MIT OR Apache-2.0): LICENSE-APACHE
 zeroize 1.9.2 (Apache-2.0 OR MIT): LICENSE-APACHE
-zune-core 0.5.4 (MIT OR Apache-2.0 OR Zlib): LICENSE-APACHE
-zune-jpeg 0.5.15 (MIT OR Apache-2.0 OR Zlib): LICENSE-APACHE
+zune-core 0.5.5 (MIT OR Apache-2.0 OR Zlib): LICENSE-APACHE
+zune-jpeg 0.5.17 (MIT OR Apache-2.0 OR Zlib): LICENSE-APACHE
 --- Text -----------------------------------------------------------------------
                                  Apache License
                            Version 2.0, January 2004
@@ -4781,7 +4781,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 === Licence ====================================================================
-block-buffer 0.12.2 (MIT OR Apache-2.0): LICENSE-MIT
+block-buffer 0.12.3 (MIT OR Apache-2.0): LICENSE-MIT
 block-padding 0.4.2 (MIT OR Apache-2.0): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) 2018-2025 The RustCrypto Project Developers
@@ -5189,7 +5189,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 === Licence ====================================================================
-cipher 0.5.2 (MIT OR Apache-2.0): LICENSE-MIT
+cipher 0.5.3 (MIT OR Apache-2.0): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) 2016-2025 RustCrypto Developers
 
@@ -5925,7 +5925,7 @@ SOFTWARE.
 
 === Licence ====================================================================
 cpubits 0.1.1 (MIT OR Apache-2.0): LICENSE-MIT
-ssh-cipher 0.4.0-rc.0 (Apache-2.0 OR MIT): LICENSE-MIT
+ssh-cipher 0.4.0 (Apache-2.0 OR MIT): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) 2023-2026 The RustCrypto Project Developers
 
@@ -5983,35 +5983,35 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 === Licence ====================================================================
-cranelift-assembler-x64 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE of cranelift-codegen 0.138.1, the crate's archive carries none
-cranelift-bforest 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-bitset 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE of cranelift-codegen 0.138.1, the crate's archive carries none
-cranelift-codegen 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-codegen-shared 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-control 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-entity 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-frontend 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-native 0.138.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-assembler-x64 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE of cranelift-codegen 0.138.2, the crate's archive carries none
+cranelift-bforest 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-bitset 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE of cranelift-codegen 0.138.2, the crate's archive carries none
+cranelift-codegen 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-codegen-shared 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-control 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-entity 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-frontend 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-native 0.138.2 (Apache-2.0 WITH LLVM-exception): LICENSE
 linux-raw-sys 0.12.1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 linux-raw-sys 0.4.15 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
-pulley-interpreter 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 51.0.1, the crate's archive carries none
+pulley-interpreter 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 51.0.2, the crate's archive carries none
 regalloc2 0.15.4 (Apache-2.0 WITH LLVM-exception): LICENSE
 rustix 0.38.44 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
-rustix 1.1.6 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
+rustix 1.1.7 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 rustix-openpty 0.2.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 target-lexicon 0.13.6 (Apache-2.0 WITH LLVM-exception): LICENSE
 wasm-encoder 0.263.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 wasmparser 0.263.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 wasmprinter 0.263.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
-wasmtime 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-environ 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-internal-cache 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-internal-component-util 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 51.0.1, the crate's archive carries none
-wasmtime-internal-core 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 51.0.1, the crate's archive carries none
-wasmtime-internal-cranelift 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-internal-fiber 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-internal-jit-icache-coherence 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 51.0.1, the crate's archive carries none
-wasmtime-internal-unwinder 51.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-environ 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-internal-cache 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-internal-component-util 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 51.0.2, the crate's archive carries none
+wasmtime-internal-core 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 51.0.2, the crate's archive carries none
+wasmtime-internal-cranelift 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-internal-fiber 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-internal-jit-icache-coherence 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 51.0.2, the crate's archive carries none
+wasmtime-internal-unwinder 51.0.2 (Apache-2.0 WITH LLVM-exception): LICENSE
 wit-bindgen 0.64.1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 --- Text -----------------------------------------------------------------------
                                  Apache License
@@ -9134,9 +9134,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 === Licence ====================================================================
-fearless_simd 1.3.0 (Apache-2.0 OR MIT): LICENSE-MIT
+fearless_simd 1.4.0 (Apache-2.0 OR MIT): LICENSE-MIT
 kurbo 0.10.4 (MIT OR Apache-2.0): LICENSE-MIT
-kurbo 0.13.1 (Apache-2.0 OR MIT): LICENSE-MIT
+kurbo 0.13.2 (Apache-2.0 OR MIT): LICENSE-MIT
 polycool 0.4.0 (MIT OR Apache-2.0): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) 2018 Raph Levien
@@ -12167,7 +12167,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 === Licence ====================================================================
-hyper-rustls 0.27.10 (Apache-2.0 OR ISC OR MIT): LICENSE-ISC
+hyper-rustls 0.27.11 (Apache-2.0 OR ISC OR MIT): LICENSE-ISC
 rustls 0.23.49 (Apache-2.0 OR ISC OR MIT): LICENSE-ISC
 rustls-native-certs 0.8.5 (Apache-2.0 OR ISC OR MIT): LICENSE-ISC
 --- Text -----------------------------------------------------------------------
@@ -12188,7 +12188,7 @@ ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 === Licence ====================================================================
-hyper-rustls 0.27.10 (Apache-2.0 OR ISC OR MIT): LICENSE-MIT
+hyper-rustls 0.27.11 (Apache-2.0 OR ISC OR MIT): LICENSE-MIT
 rustls 0.23.49 (Apache-2.0 OR ISC OR MIT): LICENSE-MIT
 rustls-native-certs 0.8.5 (Apache-2.0 OR ISC OR MIT): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
@@ -12764,7 +12764,7 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 
 === Licence ====================================================================
-keccak 0.2.3 (Apache-2.0 OR MIT): LICENSE-MIT
+keccak 0.2.4 (Apache-2.0 OR MIT): LICENSE-MIT
 zeroize 1.9.2 (Apache-2.0 OR MIT): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) 2018-2026 The RustCrypto Project Developers
@@ -12859,7 +12859,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 === Licence ====================================================================
-libbz2-rs-sys 0.2.7 (bzip2-1.0.6): LICENSE
+libbz2-rs-sys 0.2.8 (bzip2-1.0.6): LICENSE
 --- Text -----------------------------------------------------------------------
 --------------------------------------------------------------------------
 
@@ -12910,7 +12910,7 @@ bzip2/libbzip2 version 1.1.0 of 6 September 2010
 --------------------------------------------------------------------------
 
 === Licence ====================================================================
-libc 0.2.191 (MIT OR Apache-2.0): LICENSE-MIT
+libc 0.2.192 (MIT OR Apache-2.0): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) The Rust Project Developers
 
@@ -14527,7 +14527,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 === Licence ====================================================================
-muda 0.22.2 (Apache-2.0 OR MIT): LICENSE-MIT
+muda 0.22.3 (Apache-2.0 OR MIT): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 MIT License
 
@@ -14552,7 +14552,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 === Licence ====================================================================
-muda 0.22.2 (Apache-2.0 OR MIT): LICENSE.spdx
+muda 0.22.3 (Apache-2.0 OR MIT): LICENSE.spdx
 --- Text -----------------------------------------------------------------------
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
@@ -14684,7 +14684,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 === Licence ====================================================================
-notify 9.0.0 (CC0-1.0): LICENSE-CC0
+notify 9.0.1 (CC0-1.0): LICENSE-CC0
 --- Text -----------------------------------------------------------------------
 Creative Commons CC0 1.0 Universal
 
@@ -16760,7 +16760,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 === Licence ====================================================================
-rangemap 1.9.0 (MIT/Apache-2.0): LICENSE-APACHE
+rangemap 1.10.0 (MIT/Apache-2.0): LICENSE-APACHE
 --- Text -----------------------------------------------------------------------
                                  Apache License
                            Version 2.0, January 2004
@@ -16954,7 +16954,7 @@ rangemap 1.9.0 (MIT/Apache-2.0): LICENSE-APACHE
    limitations under the License.
 
 === Licence ====================================================================
-rangemap 1.9.0 (MIT/Apache-2.0): LICENSE-MIT
+rangemap 1.10.0 (MIT/Apache-2.0): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright 2019 Jeffrey Parsons
 
@@ -17317,7 +17317,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 === Licence ====================================================================
-rmcp 3.14.0 (Apache-2.0): LICENSE
+rmcp 3.16.0 (Apache-2.0): LICENSE
 --- Text -----------------------------------------------------------------------
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
 
@@ -17619,7 +17619,7 @@ THE SOFTWARE.
 
 === Licence ====================================================================
 rustix 0.38.44 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): COPYRIGHT
-rustix 1.1.6 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): COPYRIGHT
+rustix 1.1.7 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): COPYRIGHT
 --- Text -----------------------------------------------------------------------
 Short version for non-lawyers:
 
@@ -18533,7 +18533,7 @@ library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.
 
 === Licence ====================================================================
-serial2 0.2.40 (BSD-2-Clause OR Apache-2.0): LICENSE-APACHE
+serial2 0.2.41 (BSD-2-Clause OR Apache-2.0): LICENSE-APACHE
 --- Text -----------------------------------------------------------------------
 Copyright 2021, Maarten de Vries <maarten@de-vri.es>
 
@@ -18550,7 +18550,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 === Licence ====================================================================
-serial2 0.2.40 (BSD-2-Clause OR Apache-2.0): LICENSE-BSD
+serial2 0.2.41 (BSD-2-Clause OR Apache-2.0): LICENSE-BSD
 --- Text -----------------------------------------------------------------------
 BSD 2-Clause License
 
@@ -19123,7 +19123,7 @@ the following restrictions:
  3. This notice may not be removed or altered from any source distribution.
 
 === Licence ====================================================================
-smallvec 1.16.6 (MIT OR Apache-2.0): LICENSE-MIT
+smallvec 1.16.7 (MIT OR Apache-2.0): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) 2018 The Servo Project Developers
 
@@ -19199,7 +19199,7 @@ SOFTWARE.
 
 === Licence ====================================================================
 spin 0.9.9 (MIT): LICENSE
-zip 9.9.0 (MIT): LICENSE
+zip 9.10.0 (MIT): LICENSE
 --- Text -----------------------------------------------------------------------
 The MIT License (MIT)
 
@@ -19894,7 +19894,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 === Licence ====================================================================
-tokio 1.54.2 (MIT): LICENSE
+tokio 1.55.0 (MIT): LICENSE
 tokio-stream 0.1.19 (MIT): LICENSE
 tokio-util 0.7.20 (MIT): LICENSE
 --- Text -----------------------------------------------------------------------
@@ -22414,7 +22414,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 === Licence ====================================================================
-zlib-rs 0.6.9 (Zlib): LICENSE
+zlib-rs 0.6.10 (Zlib): LICENSE
 --- Text -----------------------------------------------------------------------
 (C) 2024 Trifecta Tech Foundation
 
@@ -22540,8 +22540,8 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 === Licence ====================================================================
-zune-core 0.5.4 (MIT OR Apache-2.0 OR Zlib): LICENSE-MIT
-zune-jpeg 0.5.15 (MIT OR Apache-2.0 OR Zlib): LICENSE-MIT
+zune-core 0.5.5 (MIT OR Apache-2.0 OR Zlib): LICENSE-MIT
+zune-jpeg 0.5.17 (MIT OR Apache-2.0 OR Zlib): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 MIT License
 
@@ -22566,8 +22566,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 === Licence ====================================================================
-zune-core 0.5.4 (MIT OR Apache-2.0 OR Zlib): LICENSE-ZLIB
-zune-jpeg 0.5.15 (MIT OR Apache-2.0 OR Zlib): LICENSE-ZLIB
+zune-core 0.5.5 (MIT OR Apache-2.0 OR Zlib): LICENSE-ZLIB
+zune-jpeg 0.5.17 (MIT OR Apache-2.0 OR Zlib): LICENSE-ZLIB
 --- Text -----------------------------------------------------------------------
 zlib License
 

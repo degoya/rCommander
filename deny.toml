@@ -10,6 +10,9 @@ targets = [
 
 [advisories]
 yanked = "warn"
+# Every crate of the tree, not only the direct dependencies (RC-120-95).
+unmaintained = "all"
+unsound = "all"
 # Every ignored advisory names its reason and the condition under which it leaves the list
 # (reviewed in RC-080-03, docs/security/). RUSTSEC-2026-0344 (ruzstd decompression bomb) was
 # never ignored: .zst files are untrusted input; ruzstd 0.9.1 fixes it (RC-080-13).
@@ -24,6 +27,10 @@ ignore = [
   # release on zbus 6.
   { id = "RUSTSEC-2026-0370", reason = "unmaintained zbus part under iced_winit; no vulnerability" },
   { id = "RUSTSEC-2026-0371", reason = "unmaintained zbus part under iced_winit; no vulnerability" },
+  # Unsound only where dropping a key panics and the panic is caught: cryoglyph's keys (iced's
+  # text on the GPU) are plain numbers without a Drop. Leaves with the iced release whose
+  # cryoglyph takes lru 0.18.2 (RC-120-95).
+  { id = "RUSTSEC-2026-0253", reason = "lru under iced_wgpu's cryoglyph; its keys have no Drop that could panic" },
   { id = "RUSTSEC-2026-0372", reason = "unmaintained zbus part under iced_winit; no vulnerability" },
 ]
 

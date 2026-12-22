@@ -5,6 +5,7 @@
 use std::{
     fs::{File, OpenOptions},
     io,
+    os::unix::fs::OpenOptionsExt as _,
     path::Path,
 };
 
@@ -20,8 +21,12 @@ pub(super) const PIECE: usize = 4 << 20;
 /// See [`super::copy`].
 pub(super) fn copy(from: &Path, to: &Path, watch: &CopyWatch) -> io::Result<u64> {
     let source = File::open(from)?;
-    // Made as a stream makes it (`LocalFs::open_write`): new, with the default mode.
-    let target = OpenOptions::new().write(true).create_new(true).open(to)?;
+    // Made as a stream makes it (`LocalFs::open_settled`): new, with the watch's mode at most.
+    let target = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(watch.new_file_mode())
+        .open(to)?;
     let copied = pieces(&source, &target, watch);
     if copied.is_err() {
         drop(target);

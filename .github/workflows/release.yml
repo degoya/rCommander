@@ -2,8 +2,9 @@ name: Release
 
 # A version tag builds, packages and publishes rCommander (RC-100-31, RC-100-44, adapted from
 # rDownloader's release.yml): the bundled plugins signed once, the packages of every system with
-# them - Windows natively with MSVC, Linux natively on x64 and arm64, macOS for Apple Silicon and
-# Intel on the Apple Silicon runner - and the CycloneDX SBOMs of the application and the plugins
+# them - the ones the candidate's run of ci.yml built and tested from this very commit (RC-120-92),
+# or, without such a run, built here: Windows natively with MSVC, Linux natively on x64 and arm64,
+# macOS for Apple Silicon and Intel on the Apple Silicon runner - and the CycloneDX SBOMs of the application and the plugins
 # (RC-110-73), then SHA256SUMS over them, its keyless Sigstore signature, the signed update
 # manifests and the GitHub release, whose text is the version's section of RELEASE-NOTES.md. The deb and rpm packages are built from the two Linux tarballs (RC-100-54).
 # After the release the package channels follow it (RC-100-52 ... RC-100-54): the Homebrew tap,
@@ -106,10 +107,47 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # RC-120-92: the green candidate run of ci.yml on exactly this commit that still holds the
+  # package of every system. With one, `adopt` publishes what was checked; without one, `packages`
+  # builds, as every release did before.
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: find
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release-candidate-run.sh "${GITHUB_REPOSITORY}" "${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
+
+  # The candidate's packages with the plugins signed above; compiles nothing (adopt.yml). A failure
+  # here stops the release: a candidate that cannot be taken over is looked at, not built around.
+  adopt:
+    needs: [plugins, candidate]
+    if: ${{ needs.candidate.outputs.run-id != '' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/adopt.yml
+    with:
+      run-id: ${{ needs.candidate.outputs.run-id }}
+      plugins-artifact: plugins
+      prefix: package
+      retention: 3
+
   # One package per system and architecture, each from the signed plugins above: package.yml, the
-  # job ci.yml builds its two packages with (RC-120-37).
+  # job ci.yml builds its packages with (RC-120-37). Only without a candidate.
   packages:
-    needs: plugins
+    needs: [plugins, candidate]
+    if: ${{ needs.candidate.outputs.run-id == '' }}
     uses: ./.github/workflows/package.yml
     with:
       plugins-artifact: plugins
@@ -119,7 +157,9 @@ jobs:
   # exactly their files (scripts/package-deb-rpm.sh); nfpm packs both architectures on one runner
   # and runs nothing it packs.
   distribution:
-    needs: packages
+    needs: [packages, adopt]
+    # One of the two was skipped, which would skip this job and every one after it by default.
+    if: ${{ !cancelled() && (needs.packages.result == 'success' || needs.adopt.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -193,7 +233,11 @@ jobs:
           retention-days: 3
 
   publish:
-    needs: [plugins, packages, distribution, sbom]
+    needs: [plugins, packages, adopt, distribution, sbom]
+    if: >-
+      ${{ !cancelled() && needs.plugins.result == 'success' && needs.distribution.result == 'success'
+      && needs.sbom.result == 'success'
+      && (needs.packages.result == 'success' || needs.adopt.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -287,6 +331,7 @@ jobs:
   # clones with it and leaves the SSH remote for the push.
   tap:
     needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     name: channel (tap)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -327,6 +372,7 @@ jobs:
 
   bucket:
     needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     name: channel (bucket)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -372,6 +418,7 @@ jobs:
   # open pull requests for an older version are then closed as superseded.
   winget:
     needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     name: channel (winget)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -422,6 +469,7 @@ jobs:
   # address than its Pages site.
   apt-dnf:
     needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     continue-on-error: true

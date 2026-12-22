@@ -149,9 +149,10 @@ set to that code. The question names what the call acts on (arguments, the panel
 cursor entry written out), and the code runs exactly that; a call allowed for the session runs
 with the panels as they stood when it came. Both fail with panel_changed if that panel shows
 another folder by then. Where writing is allowed, a copy, move, pack, unpack or synchronisation
-into a folder on a server or a portable device (sftp://, ftp://, ftps://, device://, or the other
-panel showing one) and `connections_save` for a host and port no saved connection has ask the
-person all the same: the question names the server (remote_host) and how many entries go
+into a folder on a server or a portable device (sftp://, ftp://, ftps://, device://, or the panel
+showing one), a comment set there, a file split, combined or merged onto a server it does not lie
+on, and `connections_save`, `connections_create`, `connections_update` or an import of connections
+for a host and port no saved connection has ask the person all the same: the question names the server (remote_host) and how many entries go
 (entries), and allowing it for the session holds for that server only. A copy from a server to
 this machine or between local folders does not ask.
 

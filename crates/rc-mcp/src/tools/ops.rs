@@ -261,13 +261,22 @@ impl RcMcpServer {
                         Ok(from) => from,
                         Err(error) => return respond::<View>(Err(error)),
                     };
-                    let Some(name) = from.path.file_name() else {
+                    let archive = rc_engine::archive_file(&from);
+                    let named = from.path.file_name();
+                    // An archive's root goes under the archive file's name.
+                    let Some(name) = named.or_else(|| archive?.path.file_name()) else {
                         // A root lands under no name, but a move would take what it holds.
                         if moving && let Some(refusal) = guard.refuse_taking(&from).await {
                             return Ok(refusal);
                         }
                         continue;
                     };
+                    // A root's entries are judged in the target itself as well.
+                    if named.is_none()
+                        && let Some(refusal) = guard.refuse_copy(engine, &from, &target).await
+                    {
+                        return Ok(refusal);
+                    }
                     // The guard judges the name the entry gets there, its mask applied.
                     let name: std::ffi::OsString = match params.rename_mask.as_deref() {
                         Some(mask) => {
@@ -277,9 +286,9 @@ impl RcMcpServer {
                     };
                     let place = target.join(name);
                     let refusal = if moving {
-                        guard.refuse_move(&from, &place).await
+                        guard.refuse_move(engine, &from, &place).await
                     } else {
-                        guard.refuse_copy(&from, &place).await
+                        guard.refuse_copy(engine, &from, &place).await
                     };
                     if let Some(refusal) = refusal {
                         return Ok(refusal);

@@ -4,8 +4,8 @@
 //! extension without the dot, `%S` the marked names of the source (the name under the cursor when
 //! nothing is marked, nothing with `%Y`), `%R` those of the target, `%P%S` and `%T%R` each name
 //! with its folder, `%%` a percent sign, `%L %F %UL %UF %WL %WF` the list files
-//! (`list_files.rs`). On Windows `%S`, `%P%S` and `%R` put each name holding a blank in double
-//! quotes ("Do NOT put quotes around %P%S yourself!"), which `%Q` switches off. The 8.3 variants
+//! (`list_files.rs`). On Windows `%S`, `%P%S` and `%R` put each name holding a blank or one of
+//! `& , ; = ( ) ^` in double quotes ([`needs_quotes`]; "Do NOT put quotes around %P%S yourself!"), which `%Q` switches off. The 8.3 variants
 //! (`%n %p %t ...`) are not offered: a lower-case letter stays as written, as any `%` that names
 //! nothing does.
 //!
@@ -130,7 +130,7 @@ enum Piece {
 /// The switches the parameters set anywhere in them.
 #[derive(Debug, Clone, Copy, Default)]
 struct Switches {
-    /// `%Q`: no quotes around names with blanks.
+    /// `%Q`: no quotes around names.
     no_quotes: bool,
     /// `%Y`: `%S`, `%R` and the lists are empty when nothing is marked.
     empty_when_unmarked: bool,
@@ -288,8 +288,15 @@ fn no_quote(value: &str) -> Result<(), UserCommandError> {
     Ok(())
 }
 
-/// `params` as one text for a Windows program: each value put in, names with a blank in double
-/// quotes unless `%Q`. A local Windows name holds no double quote; a value that does (from
+/// Whether a name goes into a Windows command line in double quotes: with a blank, and - as Total
+/// Commander does for `cmd.exe` and batch files, which part a line at these - with one of
+/// `& , ; = ( ) ^`. Any other program reads the quoted name as the same one argument.
+fn needs_quotes(name: &str) -> bool {
+    name.contains(|c: char| c.is_whitespace() || "&,;=()^".contains(c))
+}
+
+/// `params` as one text for a Windows program: each value put in, names that need it
+/// ([`needs_quotes`]) in double quotes unless `%Q`. A local Windows name holds no double quote; a value that does (from
 /// anywhere) would end the quotes around it and add arguments of its own, so it refuses the
 /// start.
 ///
@@ -310,7 +317,7 @@ pub fn expand_windows(params: &str, context: &ParamContext) -> Result<Expanded, 
                 let quoted: Vec<String> = names
                     .iter()
                     .map(|name| {
-                        if !switches.no_quotes && name.contains(char::is_whitespace) {
+                        if !switches.no_quotes && needs_quotes(name) {
                             format!("\"{name}\"")
                         } else {
                             name.clone()

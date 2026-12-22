@@ -154,7 +154,7 @@ impl Queue {
     /// Forgets every finished job.
     #[must_use]
     pub fn clear_finished(&self) -> Vec<QueueEntry> {
-        lock(&self.inner.jobs).retain(|_, job| !job.snapshot().state.is_finished());
+        lock(&self.inner.jobs).retain(|_, job| !job.is_finished());
         self.entries()
     }
 
@@ -168,8 +168,6 @@ impl Queue {
     /// Every unfinished job, the ones run at once among them.
     fn open_jobs(&self) -> Vec<std::sync::Arc<super::JobShared>> {
         let jobs: Vec<_> = lock(&self.inner.jobs).values().cloned().collect();
-        jobs.into_iter()
-            .filter(|job| !job.snapshot().state.is_finished())
-            .collect()
+        jobs.into_iter().filter(|job| !job.is_finished()).collect()
     }
 }

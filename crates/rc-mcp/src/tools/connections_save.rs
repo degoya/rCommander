@@ -181,18 +181,49 @@ impl SaveParams {
     }
 }
 
-/// The tool whose call for a new host asks.
-pub(crate) const SAVE_TOOL: &str = "connections_save";
+/// The tools whose call for a new host asks: every one that takes an address (RC-110-59, the
+/// owner's decision of 2026-12-22 for the last two, RC-120-89).
+pub(crate) const HOST_TOOLS: &[&str] = &[
+    "connections_save",
+    "connections_create",
+    "connections_update",
+];
 
-/// The host and port a `connections_save` call would save, as `host:port`, when no stored
+/// Where a call of [`HOST_TOOLS`] points a connection: the fields all of them take.
+struct Endpoint {
+    id: Option<i64>,
+    host: Option<String>,
+    port: Option<i64>,
+    kind: Option<KindArg>,
+}
+
+impl Endpoint {
+    /// These fields of a call; its others are the tool's own to check. `None` when one does not
+    /// read.
+    fn of(arguments: Option<&Map<String, Value>>) -> Option<Self> {
+        fn field<T: serde::de::DeserializeOwned>(
+            arguments: Option<&Map<String, Value>>,
+            name: &str,
+        ) -> Option<Option<T>> {
+            let value = arguments.and_then(|arguments| arguments.get(name));
+            serde_json::from_value(value.cloned().unwrap_or_default()).ok()
+        }
+        Some(Self {
+            id: field(arguments, "id")?,
+            host: field(arguments, "host")?,
+            port: field(arguments, "port")?,
+            kind: field(arguments, "kind")?,
+        })
+    }
+}
+
+/// The host and port a call of [`HOST_TOOLS`] would save, as `host:port`, when no stored
 /// connection has them yet: a new connection's, or a stored one's moved to another host or port.
 /// `None` for a known one, and for a call the tool refuses itself (arguments that do not read,
 /// no host, a port out of range, a connection that is not there). A database that cannot be read
 /// counts as a new host: the call asks.
 pub(crate) async fn new_host(db: &Db, arguments: Option<&Map<String, Value>>) -> Option<String> {
-    let mut arguments = arguments.cloned().unwrap_or_default();
-    arguments.remove(crate::confirm::CODE_ARGUMENT);
-    let params: SaveParams = serde_json::from_value(Value::Object(arguments)).ok()?;
+    let params = Endpoint::of(arguments)?;
     let valid = |port: i64| u16::try_from(port).ok().filter(|port| *port != 0);
     let (host, port) = match params.id {
         None => {

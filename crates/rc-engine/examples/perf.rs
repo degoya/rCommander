@@ -44,6 +44,8 @@
 //! <component> <manifest> <defaults> <MiB>` opens a large file with a bundled viewer plugin
 //! (RC-100-12, `perf_cases/plugin_viewer.rs`, `scripts/perf.sh --plugins`), since wave 120-w10
 //! also the Python, SQL, Makefile and server configuration viewers (RC-100-81).
+//! The case of RC-120-88: `perf queue-batch <files>` puts a copy of many files into the queue, one
+//! job per file, and reads it as the queue window does (`perf_cases/queue_batch.rs`).
 //! The case of RC-110-65: `perf system-copy <work folder> <MiB> <files>` copies one large file
 //! and many files of 2 MiB from disk to disk, once streamed and once through the operating
 //! system's own copy (`perf_cases/system_copy.rs`, `scripts/perf.sh --copy`).
@@ -81,6 +83,8 @@ mod git_folders;
 mod listing_flush;
 #[path = "perf_cases/plugin_viewer.rs"]
 mod plugin_viewer;
+#[path = "perf_cases/queue_batch.rs"]
+mod queue_batch;
 #[path = "perf_cases/sftp_small.rs"]
 mod sftp_small;
 #[path = "perf_cases/stall.rs"]
@@ -156,6 +160,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .ok_or("usage: perf dir-sizes <work folder> <folders>")?;
         let folders = usize::try_from(number(args.next())?)?;
         return dir_sizes::run(&dir, folders).await;
+    }
+    if folder.as_os_str() == "queue-batch" {
+        return queue_batch::run(usize::try_from(number(args.next())?)?);
     }
     if folder.as_os_str() == "git-folders" {
         let dir = args

@@ -173,6 +173,8 @@ pub(crate) struct Runner {
     pub(crate) zone: crate::zone_keep::ZoneState,
     /// A time or rights the target did not take was listed (`staging.rs`, RC-120-26).
     pub(crate) attributes_listed: bool,
+    /// Whether the folders a move last looked at are one (`same_place.rs`, RC-120-87).
+    pub(crate) folders: Option<crate::same_place::SeenFolders>,
     meter: Meter,
     throttle: Throttle,
     /// The progress moved since the snapshot last took it (RC-080-45).
@@ -212,6 +214,7 @@ impl Runner {
             ignore: setup.ignore,
             zone: crate::zone_keep::ZoneState::default(),
             attributes_listed: false,
+            folders: None,
             meter: Meter::default(),
             throttle: Throttle::new(setup.progress_interval),
             unpublished: false,

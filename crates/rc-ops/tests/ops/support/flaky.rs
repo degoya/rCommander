@@ -38,6 +38,8 @@ pub struct Link {
     pub refuse_writes: bool,
     /// A rename is refused, as a folder that takes files but no renames does.
     pub refuse_renames: bool,
+    /// A rename happens but its answer is lost with the link, this many times (RC-120-95).
+    pub rename_breaks: u32,
 }
 
 /// The refusal of a folder that may not be changed.
@@ -183,7 +185,16 @@ impl rc_vfs::testing::Forward for Flaky {
         if self.link().refuse_renames {
             return Err(denied(to));
         }
-        self.fs.rename(from, to).await
+        self.fs.rename(from, to).await?;
+        let mut link = self.link();
+        if link.rename_breaks > 0 {
+            link.rename_breaks -= 1;
+            return Err(VfsError::from_io(
+                broken(io::ErrorKind::ConnectionReset, None),
+                from,
+            ));
+        }
+        Ok(())
     }
 }
 

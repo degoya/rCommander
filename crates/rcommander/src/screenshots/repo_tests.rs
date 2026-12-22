@@ -47,6 +47,7 @@ fn the_repository_holds_every_kind_of_mark() {
         .status()
         .is_ok_and(|status| status.success());
     if !runs {
+        assert!(std::env::var_os("CI").is_none(), "CI needs git");
         eprintln!("no git here: the demo repository is not tried");
         return;
     }

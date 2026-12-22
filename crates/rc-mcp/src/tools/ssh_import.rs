@@ -14,6 +14,7 @@ use crate::{RcMcpServer, answer::ToolResult};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(transform = crate::confirm::argument)]
 pub(crate) struct ImportSshConfigParams {
     /// Omit it for the user's `~/.ssh/config`. Otherwise only that file, a file in
     /// `~/.ssh/config.d/`, or the same of a WSL distribution's home
@@ -39,22 +40,28 @@ enum View {
     Other(Box<Outcome>),
 }
 
+impl ImportSshConfigParams {
+    /// The `connections.import_ssh_config` command of the call.
+    pub(super) fn command(self) -> Command {
+        Command::ImportSshConfig(rc_engine::SshConfigImportRequest {
+            path: self.path,
+            dry_run: self.dry_run.unwrap_or(true),
+            hosts: self.hosts,
+            folder_id: self.folder_id.map(FolderId),
+        })
+    }
+}
+
 #[tool_router(router = ssh_import_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Import the hosts of an OpenSSH client config into the connection tree. dry_run defaults to true: the answer is the preview and nothing changes; call again with dry_run=false to import. Answers path, dry_run, folder_id, folder_created, hosts (alias, host, port, user, identity_files as paths, proxy_jump as written, jump_id (the jump host set: a ProxyJump naming one host of this or an earlier ssh_config import; a list stays a note), local_forwards (LocalForward lines as labels; forwards_gui_only: an agent's import creates none, the person adds them in rCommander), ignored_options as keywords, file, line, selected, status: new, created, update, updated, unchanged or refused with a code), skipped (pattern or negated Host names) and warnings (code, file, line, detail). A host imported before is updated, never added twice; its name, folder, auth method and notes stay; one with a stored secret is not updated (refused, code endpoint_change_needs_gui). Keys stay paths and are never read. Reads only ~/.ssh/config and ~/.ssh/config.d/* (by canonical path, also a WSL distribution's); a key file, or a file holding a key, stops the import. Warnings name keywords and lines, never text of the file. Errors: ssh_config_path_refused, ssh_config_key_material, ssh_config_unreadable, ssh_config_host_unknown, folder_not_found."
+        description = "Import the hosts of an OpenSSH client config into the connection tree. dry_run defaults to true: the answer is the preview and nothing changes; call again with dry_run=false to import. An import that would save a host and port no saved connection has asks the person first, naming them. Answers path, dry_run, folder_id, folder_created, hosts (alias, host, port, user, identity_files as paths, proxy_jump as written, jump_id (the jump host set: a ProxyJump naming one host of this or an earlier ssh_config import; a list stays a note), local_forwards (LocalForward lines as labels; forwards_gui_only: an agent's import creates none, the person adds them in rCommander), ignored_options as keywords, file, line, selected, status: new, created, update, updated, unchanged or refused with a code), skipped (pattern or negated Host names) and warnings (code, file, line, detail). A host imported before is updated, never added twice; its name, folder, auth method and notes stay; one with a stored secret is not updated (refused, code endpoint_change_needs_gui). Keys stay paths and are never read. Reads only ~/.ssh/config and ~/.ssh/config.d/* (by canonical path, also a WSL distribution's); a key file, or a file holding a key, stops the import. Warnings name keywords and lines, never text of the file. Errors: ssh_config_path_refused, ssh_config_key_material, ssh_config_unreadable, ssh_config_host_unknown, folder_not_found."
     )]
     pub(crate) async fn connections_import_ssh_config(
         &self,
         Parameters(params): Parameters<ImportSshConfigParams>,
     ) -> ToolResult {
-        let command = Command::ImportSshConfig(rc_engine::SshConfigImportRequest {
-            path: params.path,
-            dry_run: params.dry_run.unwrap_or(true),
-            hosts: params.hosts,
-            folder_id: params.folder_id.map(FolderId),
-        });
-        self.dispatch_as(command, |outcome| match outcome {
+        self.dispatch_as(params.command(), |outcome| match outcome {
             Outcome::SshConfigImported(report) => View::Report(report),
             other => View::Other(Box::new(other)),
         })

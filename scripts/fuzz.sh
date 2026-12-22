@@ -161,6 +161,7 @@ seeds() {
         tc_ini) find crates/rc-engine/tests/fixtures/total_commander -type f -iname '*.ini' ;;
         git_porcelain) find crates/rc-engine/tests/fixtures/git_porcelain -type f ;;
         cert_viewer) find crates/rc-cert/tests/fixtures -type f ;;
+        private_key) find crates/rc-remote/tests/fixtures -maxdepth 1 -type f -name '*_key_*' ! -name '*.pub' ;;
         ssh_config) find crates/rc-engine/tests/fixtures/ssh_config -type f ;;
         rar_listing) find crates/rc-vfs/tests/fixtures/rar -type f ;;
     esac 2> /dev/null | sort

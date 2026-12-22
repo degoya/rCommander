@@ -8,16 +8,11 @@
 //! (`scaffold.rs`), the result lines in `locales/en.json`. Like `backup`, it attaches to the
 //! caller's console on Windows.
 
-use std::{
-    path::{Path, PathBuf},
-    process::ExitCode,
-};
+use std::{path::PathBuf, process::ExitCode};
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Subcommand};
-use rc_plugin_host::{
-    MAX_COMPONENT_BYTES, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES, PluginVerifier, VerifyError,
-};
+use rc_plugin_host::{MAX_PACKAGE_BYTES, PackageFiles, PluginVerifier, VerifyError, read_limited};
 
 use crate::{console, i18n::t};
 
@@ -145,9 +140,6 @@ fn new(args: &NewArgs) -> Result<()> {
 }
 
 fn package(args: &PackageArgs) -> Result<()> {
-    let source = String::from_utf8(read_limited(&args.manifest, MAX_MANIFEST_BYTES as u64)?)
-        .with_context(|| format!("{} is not UTF-8", args.manifest.display()))?;
-    let component = read_limited(&args.component, MAX_COMPONENT_BYTES)?;
     let key = if args.development {
         None
     } else {
@@ -160,30 +152,14 @@ fn package(args: &PackageArgs) -> Result<()> {
         };
         Some(rc_plugin_host::load_signing_key_pem(&pem)?)
     };
-    let locales = match &args.locales {
-        Some(directory) => read_locales(directory)?,
-        None => Vec::new(),
+    let files = PackageFiles {
+        manifest: &args.manifest,
+        defaults: args.defaults.as_deref(),
+        component: &args.component,
+        locales: args.locales.as_deref(),
+        output: &args.output,
     };
-    let defaults = args
-        .defaults
-        .as_deref()
-        .map(rc_plugin_host::ManifestDefaults::read)
-        .transpose()?;
-    // The public half comes from the key itself; its name is not in a PEM, so `key_id` is the
-    // manifest's or the shared file's.
-    let public_key = key.as_ref().map(rc_plugin_host::public_key_base64);
-    let manifest =
-        rc_plugin_host::complete_manifest(&source, defaults.as_ref(), public_key.as_deref())
-            .with_context(|| format!("complete the manifest {}", args.manifest.display()))?;
-    let archive =
-        rc_plugin_host::package_plugin(manifest.as_bytes(), &component, &locales, key.as_ref())?;
-    if let Some(parent) = args.output.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
-    }
-    std::fs::write(&args.output, &archive)
-        .with_context(|| format!("write {}", args.output.display()))?;
+    let size = rc_plugin_host::package_files(&files, key.as_ref())?;
     let signing = if key.is_some() {
         t!("cli.plugin_signed").to_owned()
     } else {
@@ -194,7 +170,7 @@ fn package(args: &PackageArgs) -> Result<()> {
         t!(
             "cli.plugin_packaged",
             path = args.output.display(),
-            size = archive.len(),
+            size = size,
             signing = signing
         )
     );
@@ -235,29 +211,12 @@ fn conformance(args: &ConformanceArgs) -> Result<()> {
     if args.json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
-        print!("{}", report_text(&report));
+        print!("{}", report.text());
     }
     if !report.passed {
         bail!("the package does not pass conformance");
     }
     Ok(())
-}
-
-/// The report as lines a person reads: the plugin, then one line per check and its detail.
-fn report_text(report: &rc_plugin_host::ConformanceReport) -> String {
-    let mut text = String::new();
-    if let (Some(name), Some(version)) = (&report.name, &report.version) {
-        let kind = report.plugin_type.as_deref().unwrap_or("?");
-        text.push_str(&format!("{name} {version} ({kind})\n"));
-    }
-    for check in &report.checks {
-        let mark = if check.passed { "ok  " } else { "FAIL" };
-        text.push_str(&format!("  [{mark}] {} - {}\n", check.id, check.about));
-        if let Some(detail) = &check.detail {
-            text.push_str(&format!("         {detail}\n"));
-        }
-    }
-    text
 }
 
 fn keygen(args: &KeygenArgs) -> Result<()> {
@@ -318,42 +277,6 @@ fn group_fingerprint(fingerprint: &str) -> String {
         .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// A file of at most `limit` bytes.
-fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>> {
-    let size = std::fs::metadata(path)
-        .with_context(|| format!("open {}", path.display()))?
-        .len();
-    if size > limit {
-        bail!("{} is larger than {limit} bytes", path.display());
-    }
-    std::fs::read(path).with_context(|| format!("read {}", path.display()))
-}
-
-/// `<folder>/<lang>.json`, sorted by language; any other file in the folder is refused.
-fn read_locales(directory: &Path) -> Result<Vec<(String, Vec<u8>)>> {
-    let mut locales = Vec::new();
-    let entries = std::fs::read_dir(directory)
-        .with_context(|| format!("read the locales folder {}", directory.display()))?;
-    for entry in entries {
-        let entry = entry?;
-        if !entry.file_type()?.is_file() {
-            continue;
-        }
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        let Some(language) = name
-            .strip_suffix(".json")
-            .filter(|tag| rc_plugin_host::valid_language(tag))
-        else {
-            bail!("{name} is not a `<lang>.json` locale file");
-        };
-        let bytes = read_limited(&entry.path(), rc_plugin_host::MAX_LOCALE_BYTES)?;
-        locales.push((language.to_owned(), bytes));
-    }
-    locales.sort_by(|left, right| left.0.cmp(&right.0));
-    Ok(locales)
 }
 
 #[cfg(test)]

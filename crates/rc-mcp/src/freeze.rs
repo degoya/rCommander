@@ -35,7 +35,8 @@ struct Takes {
 }
 
 /// The tools that read a panel's selection, cursor or folder when they run: every destructive
-/// and executing one, and those an argument makes destructive (an overwrite, deleted sources).
+/// and executing one, those an argument makes destructive (an overwrite, deleted sources), and
+/// those that ask because they write to a server (`remote_ask/destinations.rs`).
 fn takes(tool: &str) -> Option<Takes> {
     let names = |argument, other| Takes {
         names: Some(argument),
@@ -63,7 +64,9 @@ fn takes(tool: &str) -> Option<Takes> {
         "terminal_open" => folder(true, false),
         // An own command's placeholders read both panels' folders (%P, %T).
         "user_commands_run" | "start_menu_run" | "button_bars_run" => folder(true, true),
-        "dirs_sync_apply" => folder(false, true),
+        // What the question about a server judged (`remote_ask.rs`, RC-120-89).
+        "files_split" | "files_combine" | "files_set_comment" => folder(true, false),
+        "dirs_sync_apply" | "files_compare_apply" => folder(false, true),
         _ => return None,
     })
 }

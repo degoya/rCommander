@@ -215,6 +215,21 @@ pub(crate) async fn call(
     serde_json::from_str(&text).expect("json")
 }
 
+/// [`call`], the person agreeing: a call that answers with a question (a new host, RC-120-89) is
+/// sent again with its code. Needs [`Fixture::with_codes`].
+pub(crate) async fn call_confirmed(
+    client: &RunningService<RoleClient, ()>,
+    tool: &str,
+    mut arguments: Value,
+) -> Value {
+    let asked = call(client, tool, arguments.clone()).await;
+    if asked["confirmation_required"] != true {
+        return asked;
+    }
+    arguments["confirmation"] = asked["confirmation"].clone();
+    call(client, tool, arguments).await
+}
+
 /// Every write tool aimed at the protected `folder` or `file` (a path below a folder): the list
 /// the write guard's acceptance (RC-080-09) and Code Mode's parity test (RC-120-10) both call.
 pub(crate) fn write_guard_calls(folder: &str, file: &str) -> Vec<(&'static str, Value)> {

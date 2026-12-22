@@ -13,18 +13,18 @@ use super::{Place, file_name, placement, quoted, sweep};
 use crate::ConnectionId;
 
 #[test]
-fn a_local_shell_reads_the_temp_folder_and_a_server_its_tmp() {
-    let temp = Path::new("/var/tmp");
+fn a_local_shell_reads_the_users_folder_and_a_server_its_tmp() {
+    let folder = Path::new("/run/user/1000/rcommander/unpacked");
     let name = file_name(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef);
     assert_eq!(name, "rcommander-clip-0123456789abcdef0123456789abcdef.png");
     let name = "rcommander-clip-7-3.png";
 
-    let local = placement(Place::Local, temp, name);
-    let file = temp.join("rcommander").join(name);
+    let local = placement(Place::Local, folder, name);
+    let file = folder.join(name);
     assert_eq!(local.file, VfsPath::local(file.clone()));
     assert_eq!(local.shown, file.display().to_string());
 
-    let server = placement(Place::Server(ConnectionId(4)), temp, name);
+    let server = placement(Place::Server(ConnectionId(4)), folder, name);
     assert_eq!(server.file.backend, BackendId::sftp(4));
     assert_eq!(
         server.file.path,
@@ -35,7 +35,7 @@ fn a_local_shell_reads_the_temp_folder_and_a_server_its_tmp() {
 
 #[test]
 fn wsl_reads_the_windows_file_under_mnt() {
-    let temp = Path::new(r"C:\Users\Ann Lee\AppData\Local\Temp");
+    let temp = Path::new(r"C:\Users\Ann Lee\AppData\Local\Temp\rcommander");
     let wsl = placement(Place::Wsl, temp, "rcommander-clip-1-1.png");
     assert_eq!(wsl.file.backend, BackendId::Local);
     if cfg!(windows) {
@@ -83,7 +83,7 @@ mod with_a_shell {
     use crate::test_support::{self, expect_terminal};
     use crate::{Command, EngineEvent};
 
-    /// The image lands in the temp folder under the path answered, `terminal.paste_image`
+    /// The image lands in the user's folder under the path answered, `terminal.paste_image`
     /// announces the paste for the panel's terminal, and closing the terminal removes the file.
     #[tokio::test]
     async fn an_image_is_written_announced_and_removed_with_its_terminal() {
@@ -114,6 +114,14 @@ mod with_a_shell {
             .expect("placed");
         let file = std::path::PathBuf::from(path.trim_matches('"'));
         assert_eq!(std::fs::read(&file).expect("written"), b"\x89PNG");
+        // RC-120-95: in a folder of the user's own, which nobody else reads.
+        let folder = file.parent().expect("a folder");
+        assert_eq!(Some(folder.to_path_buf()), crate::unpacked::root());
+        let mode = std::fs::metadata(folder).expect("folder").permissions();
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&mode) & 0o777,
+            0o700
+        );
 
         engine
             .dispatch(Command::CloseTerminal { terminal })

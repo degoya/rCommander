@@ -201,3 +201,36 @@ fn a_file_too_large_is_refused_from_disk() {
     assert_eq!(error.code(), "button_bar_import");
     std::fs::remove_dir_all(&dir).expect("removed");
 }
+
+/// RC-120-95: a symbol or a sub-bar on another machine's share is left out - showing it would
+/// make Windows sign in there; the share the imported file lies on is the person's own choice.
+#[test]
+fn symbols_and_sub_bars_on_another_machine_are_left_out() {
+    let bar = b"[Buttonbar]\r\nButtoncount=3\r\n\
+        button1=\\\\evil\\s\\a.ico,0\r\ncmd1=cm_Copy\r\n\
+        button2=\\\\NAS\\tc\\own.ico\r\ncmd2=cm_Copy\r\n\
+        button3=x.ico\r\ncmd3=\\\\evil\\s\\sub.bar\r\n";
+    let read = |path: &Path| {
+        assert!(
+            !path.to_string_lossy().contains("evil"),
+            "{} was opened",
+            path.display()
+        );
+        Ok(tc_ini::parse(&tc_ini::decode(bar)))
+    };
+    let icon = |folder: &str, at: usize| {
+        let preview = preview_with(&Path::new(folder).join("main.bar"), &read);
+        let items = preview.expect("read").bars[0].items.clone();
+        assert!(matches!(
+            items[2].result,
+            PreviewResult::Skipped {
+                skip: TcSkip::InvalidPath
+            }
+        ));
+        items[at].icon.clone().map(|icon| icon.path)
+    };
+    assert_eq!(icon("/tc", 0), None);
+    assert_eq!(icon("/tc", 1), None, "a share, from a file on this machine");
+    assert_eq!(icon(r"\\nas\tc", 0), None);
+    assert_eq!(icon(r"\\nas\tc", 1).as_deref(), Some(r"\\NAS\tc\own.ico"));
+}

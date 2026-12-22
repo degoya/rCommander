@@ -2,7 +2,7 @@
 //! (`thumbnails.disk_cache`, Total Commander's `ThumbsLocation`). One PNG per tile in the user's
 //! cache folder (`rcommander/thumbnails`), the folder the user's alone (0700 on Unix), each named
 //! by [`ThumbKey::disk_name`] - a hash, never a path. Not in `rcommander.db`: a cache is no
-//! durable state (AGENTS.md).
+//! durable state, and the database holds nothing else.
 //!
 //! A tile read back is a file anyone with the user's rights could have put there: it is decoded
 //! with the picture limits and must fit its tile, or it is deleted. The start, and every

@@ -161,7 +161,10 @@ async fn no_key_goes_into_the_vault_over_mcp() {
         .map(|properties| properties.keys().cloned().collect())
         .unwrap_or_default();
     arguments.sort();
-    assert_eq!(arguments, ["dry_run", "folder_id", "hosts", "path"]);
+    assert_eq!(
+        arguments,
+        ["confirmation", "dry_run", "folder_id", "hosts", "path"]
+    );
     let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
     assert!(
         !names

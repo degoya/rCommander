@@ -52,6 +52,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "private_key"
+path = "fuzz_targets/private_key.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "ftp_listing"
 path = "fuzz_targets/ftp_listing.rs"
 test = false

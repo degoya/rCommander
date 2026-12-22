@@ -7,7 +7,10 @@
 use std::fs;
 
 use crate::support::{Harness, servers::Sftp};
-use rc_ops::{Backend, JobKind, JobOptions, JobSpec, JobState, OpsError, PackSettings};
+use rc_ops::{
+    Backend, ConflictChoice, ErrorPolicy, JobKind, JobOptions, JobSpec, JobState, OpsError,
+    PackSettings,
+};
 use rc_vfs::{BackendId, Vfs, VfsPath};
 
 const SERVER: BackendId = BackendId::sftp(1);
@@ -104,4 +107,25 @@ async fn an_archive_is_not_packed_onto_the_server_so_never_into_itself() {
         fs::read(sftp.on_disk("/home/archive.zip")).expect("kept"),
         b"old"
     );
+}
+
+/// RC-120-87: this machine tells case apart, the server that serves the same folder does not:
+/// `A.TXT` there is the source `a.txt`, which stays.
+#[tokio::test]
+async fn a_move_onto_itself_in_another_case_through_the_server_is_refused() {
+    let (sftp, harness) = start().await;
+    let file = sftp.on_disk("/home/a.txt");
+    fs::write(&file, b"alpha").expect("file");
+    let mut spec = spec(JobKind::MoveAs {
+        source: VfsPath::local(&file),
+        target: on_server("/home/A.TXT"),
+    });
+    spec.options.on_conflict = Some(ConflictChoice::Overwrite);
+    spec.options.on_error = ErrorPolicy::Skip;
+    let done = harness.run(spec).await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert_eq!(done.failures.len(), 1, "{done:?}");
+    assert_eq!(done.failures[0].code, "same_location");
+    assert_eq!(names_on_disk(&sftp, "/home"), ["a.txt"]);
+    assert_eq!(fs::read(&file).expect("still there"), b"alpha");
 }

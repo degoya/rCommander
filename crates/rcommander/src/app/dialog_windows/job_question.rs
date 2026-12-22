@@ -110,8 +110,14 @@ impl App {
             .job_question_owner
             .filter(|(question, _)| *question == id)
             .map(|(_, owner)| owner);
+        // Each new question in the window opens with the ring on its safe answer (RC-120-85).
+        let focus = match self.question_window() {
+            Some(kind) => self.opening_focus(kind),
+            None => Task::none(),
+        };
         self.restored(owner)
             .chain(window::gain_focus(id))
+            .chain(focus)
             .chain(attention(id))
     }
 
@@ -149,3 +155,7 @@ pub(super) fn attention(id: window::Id) -> Task<Message> {
 #[cfg(test)]
 #[path = "job_question_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "job_question_keys_tests.rs"]
+mod keys_tests;

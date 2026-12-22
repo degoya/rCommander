@@ -151,8 +151,8 @@ async fn no_tool_call_unlocks_the_vault_or_trusts_a_key_or_certificate() {
     let Built {
         root: _work,
         engine,
+        db,
         context,
-        ..
     } = Fixture::new()
         .with_agent_sources(Vec::new())
         .with_vault()
@@ -164,13 +164,12 @@ async fn no_tool_call_unlocks_the_vault_or_trusts_a_key_or_certificate() {
     let server = TestServer::start(server_options).await;
 
     let client = connect(&context).await;
-    let created = json_of(
-        &client,
-        "connections_create",
-        json!({ "name": "web", "host": "127.0.0.1", "port": server.port, "username": "tester", "auth_method": "password" }),
-    )
-    .await;
-    let web = created["id"].as_i64().expect("an id");
+    // The person saves the connection: a new host asks over MCP (RC-120-89).
+    let mut draft = rc_engine::ConnectionDraft::new("web", "127.0.0.1");
+    draft.port = Some(i64::from(server.port));
+    draft.username = Some("tester".to_owned());
+    let saved = db.create_connection(None, &draft).await.expect("saved");
+    let web = saved.id.0;
     for command in [
         Command::CreateVault {
             password: SecretParam::from(MASTER),

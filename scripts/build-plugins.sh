@@ -16,10 +16,11 @@
 #   2. `wasm-tools component new` (the version scripts/lib/tool-versions.sh pins) makes the
 #      component - no WASI adapter, nothing is imported but the contract - and
 #      scripts/check-plugin-imports.sh reads its import section.
-#   3. `rcommander plugin package --defaults plugins/metadata.toml` writes the shared fields into
-#      the manifest it packages and signs, with the development key `rcommander-dev-v1` until the
-#      owner names the release key (docs/plugins.md, decision 7).
-#   4. `rcommander plugin conformance` verifies the package against the compiled-in roots and
+#   3. `rc-plugin-pack package --defaults plugins/metadata.toml` writes the shared fields into the
+#      manifest it packages and signs, with the development key `rcommander-dev-v1` until the
+#      owner names the release key (docs/plugins.md, decision 7). It is rc-plugin-host's small
+#      binary over the library calls of `rcommander plugin package` (RC-120-93): no iced to build.
+#   4. `rc-plugin-pack conformance` verifies the package against the compiled-in roots and
 #      asks the component its kind's question.
 #
 # The signing key is read from RC_PLUGIN_KEY, by default the release key's private half at
@@ -121,12 +122,13 @@ OUT="$ROOT/artifacts/plugins"
 [[ "$development" -eq 1 ]] && OUT="$ROOT/artifacts/dev-plugins"
 mkdir -p "$COMPONENTS" "$OUT"
 
-# The packager is the native rcommander in the dev profile, which the tests build anyway; the
-# plugin host's Wasmtime and Cranelift are optimised in it (Cargo.toml, [profile.dev.package.*]).
-PACKAGER="$TARGET_DIR/debug/rcommander"
+# The packager is rc-plugin-host's own binary in the dev profile (RC-120-93), not the whole
+# rcommander: the plugin host and its dependencies are all it needs. Wasmtime and Cranelift are
+# optimised in that profile (Cargo.toml, [profile.dev.package.*]).
+PACKAGER="$TARGET_DIR/debug/rc-plugin-pack"
 if [[ "$build" -eq 1 ]]; then
-    echo "==> building the packager (rcommander, dev profile, jobs: $JOBS)"
-    CARGO_BUILD_JOBS="$JOBS" cargo build --locked --quiet -j "$JOBS" -p rcommander
+    echo "==> building the packager (rc-plugin-pack, dev profile, jobs: $JOBS)"
+    CARGO_BUILD_JOBS="$JOBS" cargo build --locked --quiet -j "$JOBS" -p rc-plugin-host --bin rc-plugin-pack
 fi
 [[ -x "$PACKAGER" ]] || { echo "!! $PACKAGER was not produced" >&2; exit 1; }
 
@@ -163,11 +165,11 @@ for name in "${selected[@]}"; do
     [[ -f "$component" ]] || { echo "!! no component at $component: run --build-only first" >&2; exit 1; }
 
     output="$OUT/$name-$version.rcplug"
-    arguments=(plugin package --manifest "$directory/manifest.toml" --component "$component"
+    arguments=(package --manifest "$directory/manifest.toml" --component "$component"
         --output "$output")
     [[ -f plugins/metadata.toml ]] && arguments+=(--defaults plugins/metadata.toml)
     [[ -d "$directory/locales" ]] && arguments+=(--locales "$directory/locales")
-    checks=(plugin conformance "$output")
+    checks=(conformance "$output")
     if [[ "$development" -eq 1 ]]; then
         arguments+=(--development)
         checks+=(--development-mode)

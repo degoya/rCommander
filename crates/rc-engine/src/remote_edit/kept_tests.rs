@@ -2,7 +2,8 @@ use std::{fs, path::PathBuf};
 
 use crate::Command;
 use crate::remote_edit::{
-    RemoteEditQuestion, RemoteEditState, UploadChoice, folder, open::OpenRemote, test_support::Rig,
+    MAX_REMOTE_EDITS, RemoteEditQuestion, RemoteEditState, UploadChoice, folder, open::OpenRemote,
+    test_support::Rig,
 };
 
 /// A process id no process has.
@@ -70,7 +71,7 @@ async fn kept_at_quit(text: &str) -> Rig {
 #[tokio::test]
 async fn kept_edits_are_offered_at_the_next_start() {
     let rig = kept_at_quit("port=2").await;
-    assert_eq!(rig.engine.restore_remote_edits().await, 1);
+    assert_eq!(rig.engine.restore_remote_edits().await.offered, 1);
     let edit = rig.edit("app.conf");
     assert_eq!(edit.question, Some(RemoteEditQuestion::Kept));
     assert_eq!(edit.state, RemoteEditState::Changed);
@@ -112,7 +113,7 @@ async fn kept_edits_are_offered_at_the_next_start() {
 async fn a_kept_edit_still_detects_a_server_change() {
     let rig = kept_at_quit("port=2").await;
     rig.server.put("/etc/app.conf", "port=9 (theirs)").await;
-    assert_eq!(rig.engine.restore_remote_edits().await, 1);
+    assert_eq!(rig.engine.restore_remote_edits().await.offered, 1);
     let id = rig.edit("app.conf").id;
     rig.engine
         .dispatch(Command::UploadRemoteEdit {
@@ -166,9 +167,10 @@ async fn a_quit_without_a_change_leaves_nothing() {
     assert!(under_root(&rig).is_empty(), "{:?}", under_root(&rig));
 }
 
-/// A kept copy that turns out unchanged, or whose session does not read, goes without a word.
+/// A folder without a session file was never edited and goes; a copy whose session does not
+/// read may hold a change and is set aside (RC-120-90).
 #[tokio::test]
-async fn an_unchanged_or_unreadable_kept_folder_goes() {
+async fn a_copy_with_an_unreadable_session_is_set_aside() {
     let rig = Rig::new(&[]).await;
     let root = rig.edits.path();
     for random in ["broken", "nosession"] {
@@ -181,6 +183,53 @@ async fn an_unchanged_or_unreadable_kept_folder_goes() {
         b"not json",
     )
     .expect("session");
-    assert_eq!(rig.engine.restore_remote_edits().await, 0);
-    assert!(under_root(&rig).is_empty(), "{:?}", under_root(&rig));
+    let found = rig.engine.restore_remote_edits().await;
+    assert_eq!(found.offered, 0);
+    let aside = found.aside.expect("one set aside");
+    let copy = aside.join(format!("edit-{ENDED}-broken")).join("a.txt");
+    assert_eq!(fs::read(copy).expect("still there"), b"x");
+    assert_eq!(under_root(&rig), [aside], "nothing else is left");
+}
+
+/// A changed copy outlives a quit that cannot write its session (RC-120-90).
+#[tokio::test]
+async fn a_change_stays_when_the_session_cannot_be_written() {
+    let rig = Rig::new(&[("/etc/app.conf", "port=1")]).await;
+    rig.engine
+        .edit_remote(Rig::at("/etc/app.conf"), editor())
+        .await
+        .expect("opened");
+    let id = rig.edit("app.conf").id;
+    let dir = rig.copy(id).parent().expect("folder").to_path_buf();
+    rig.save(id, "port=2").await;
+    // A folder where the temporary session file goes, and no session of the opening.
+    let session = folder::session_path(&dir);
+    fs::remove_file(&session).expect("removed");
+    let mut temporary = session.into_os_string();
+    temporary.push(".tmp");
+    fs::create_dir(&temporary).expect("in the way");
+
+    assert_eq!(rig.engine.finish_remote_edits(), 1);
+    let kept = folder::aside(rig.edits.path()).expect("set aside");
+    let copy = kept.join(dir.file_name().expect("name")).join("app.conf");
+    assert_eq!(fs::read_to_string(copy).expect("still there"), "port=2");
+}
+
+/// More kept copies than can be edited at once: the rest waits for a later start (RC-120-90).
+#[tokio::test]
+async fn kept_copies_over_the_limit_stay() {
+    let rig = kept_at_quit("port=2").await;
+    let root = rig.edits.path();
+    let first = folder::folders(root, |_| true).remove(0);
+    for index in 0..MAX_REMOTE_EDITS {
+        let dir = root.join(format!("edit-{ENDED}-more{index}"));
+        fs::create_dir(&dir).expect("folder");
+        fs::copy(first.join("app.conf"), dir.join("app.conf")).expect("copy");
+        fs::copy(folder::session_path(&first), folder::session_path(&dir)).expect("session");
+    }
+    let found = rig.engine.restore_remote_edits().await;
+    assert_eq!(found.offered, MAX_REMOTE_EDITS);
+    let left = folder::folders(root, |_| true);
+    assert_eq!(left.len(), MAX_REMOTE_EDITS + 1, "none is lost");
+    assert!(left.iter().all(|dir| folder::read_session(dir).is_some()));
 }

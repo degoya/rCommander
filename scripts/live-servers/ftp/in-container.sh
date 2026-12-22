@@ -20,5 +20,12 @@ while IFS= read -r name; do
     env_args+=(-e "$name")
 done < <(compgen -e | grep -E '^(RC_LIVE_FTP_|NEXTEST|CARGO|RUST_)' || true)
 
+# A target folder that is a link out of the checkout (a build disk) at its own path too.
+target_mount=()
+target="$(readlink -f "$root/target" || true)"
+if [[ -n "$target" && "$target" != "$root/target" ]]; then
+    target_mount=(-v "$target:$target:ro")
+fi
+
 exec docker run --rm "${caps[@]}" --network "container:$container" --pid "container:$container" \
-    -v "$root:$root:ro" -w "$PWD" "${env_args[@]}" --entrypoint "$1" "$image" "${@:2}"
+    -v "$root:$root:ro" "${target_mount[@]}" -w "$PWD" "${env_args[@]}" --entrypoint "$1" "$image" "${@:2}"

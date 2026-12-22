@@ -354,7 +354,12 @@ impl RcMcpServer {
             .iter()
             .map(|step| (step.from.as_str(), step.to.as_str()))
             .collect();
-        self.refuse_sensitive_renames(&dir, &pairs).await
+        if let Some(refusal) = self.refuse_sensitive_renames(&dir, &pairs).await {
+            return Some(refusal);
+        }
+        // What a folder would become again under the name it had (RC-120-89).
+        let back = settled::reversed(&pairs);
+        self.write_guard().refuse_renamed(&dir, &back).await
     }
 }
 
@@ -374,7 +379,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Rename entries of one folder by masks (or a list of new_names), case, search and replace and counter, as a background job of the operations queue: the plan is made again from the folder as it is, and nothing is renamed when it has a conflict (rename_plan_conflicts - run multi_rename_preview to see which). Swaps, rings and case-only changes go through temporary names; no entry is ever overwritten. When a step fails while entries are under temporary names, the job reverses its own steps with the setting rename.undo_on_failure on (the default); the failed job's report says rename_stopped with rolled_back, or lists each parked entry (temp, old, new). Answers with the run and its job as it ended within five seconds (state, the rename_stopped report with rolled_back or the parked entries); a longer run answers queued - follow it with ops_list; the run is kept for multi_rename_undo. Keys and credential files, and new names that would look like one, are refused with sensitive_path; names in rCommander's data folder, an SSH folder or an autostart folder, or of a shell's start-up file, and a folder that holds rCommander's program or data folder, with protected_target. Each step is its own run: a second multi_rename_undo goes on to the run before. Errors also: rename_no_changes, rename_busy, database_unavailable."
+        description = "Rename entries of one folder by masks (or a list of new_names), case, search and replace and counter, as a background job of the operations queue: the plan is made again from the folder as it is, and nothing is renamed when it has a conflict (rename_plan_conflicts - run multi_rename_preview to see which). Swaps, rings and case-only changes go through temporary names; no entry is ever overwritten. When a step fails while entries are under temporary names, the job reverses its own steps with the setting rename.undo_on_failure on (the default); the failed job's report says rename_stopped with rolled_back, or lists each parked entry (temp, old, new). Answers with the run and its job as it ended within five seconds (state, the rename_stopped report with rolled_back or the parked entries); a longer run answers queued - follow it with ops_list; the run is kept for multi_rename_undo. Keys and credential files, and new names that would look like one, are refused with sensitive_path; names in rCommander's data folder, an SSH folder or an autostart folder, or of a shell's start-up file, a folder that holds rCommander's program or data folder, and a folder whose content would be protected under the new name (one with hooks/ renamed to .git), with protected_target. Each step is its own run: a second multi_rename_undo goes on to the run before. Errors also: rename_no_changes, rename_busy, database_unavailable."
     )]
     pub(crate) async fn multi_rename_apply(
         &self,
@@ -403,6 +408,9 @@ impl RcMcpServer {
         if let Some(refusal) = self.refuse_sensitive_renames(&dir, &pairs).await {
             return Ok(refusal);
         }
+        if let Some(refusal) = self.write_guard().refuse_renamed(&dir, &pairs).await {
+            return Ok(refusal);
+        }
         // Exactly the entries checked, whatever the panel's selection is by now.
         let checked = MultiRenameRequest {
             dir: Some(dir.path.to_string_lossy().into_owned()),
@@ -413,7 +421,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Reverse the latest multi-rename as far as it got (also one cancelled half way, or broken off by a crash), as a background job. Refused as a whole, renaming nothing, when an entry of it was renamed, removed or its old name taken since (rename_undo_mismatch names them). A run that renamed a key or credential file, or gave a file such a name, is refused with sensitive_path, one that renamed an entry in a protected place or a folder holding rCommander's program or data folder with protected_target. Errors also: rename_nothing_to_undo, rename_undo_incomplete, rename_busy."
+        description = "Reverse the latest multi-rename as far as it got (also one cancelled half way, or broken off by a crash), as a background job. Refused as a whole, renaming nothing, when an entry of it was renamed, removed or its old name taken since (rename_undo_mismatch names them). A run that renamed a key or credential file, or gave a file such a name, is refused with sensitive_path, one that renamed an entry in a protected place or a folder holding rCommander's program or data folder, or whose old name would make a folder's content protected, with protected_target. Errors also: rename_nothing_to_undo, rename_undo_incomplete, rename_busy."
     )]
     pub(crate) async fn multi_rename_undo(
         &self,

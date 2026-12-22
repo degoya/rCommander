@@ -330,3 +330,18 @@ async fn a_part_that_is_a_link_is_not_continued() {
     let landed = std::fs::symlink_metadata(dst.join("big.bin")).expect("stat");
     assert!(landed.file_type().is_file(), "a file, not the link");
 }
+
+/// RC-120-95: the connection breaks after the server renamed the complete part but before it
+/// answered. The file is there; it is not sent again, only to be in its own way.
+#[tokio::test]
+async fn a_rename_whose_answer_is_lost_counts_when_it_happened() {
+    let (harness, _local, server, data) = start(3, quick()).await;
+    server.link().rename_breaks = 1;
+    let job = harness.run(upload(JobOptions::default())).await;
+    assert_eq!(job.state, JobState::Completed, "{:?}", job.failures);
+    assert!(job.failures.is_empty(), "{:?}", job.failures);
+    assert_eq!(read(&server.fs, "/up/big.bin").await, data);
+    assert!(!exists(&server.fs, "/up/big.bin.rcpart").await);
+    assert_eq!(server.link().written, SIZE as u64, "sent once");
+    assert_eq!(job.progress.bytes_done, SIZE as u64);
+}

@@ -389,13 +389,30 @@ impl DialogWindows {
     /// Window `id` took the keyboard at `now`: the window on top to hand it back to while `id`
     /// lies under it (`front::under`), once per hand-back under way.
     pub fn hand_back(&mut self, id: window::Id, now: Instant) -> Option<window::Id> {
+        self.handing.hand(id, self.over(id), now)
+    }
+
+    /// The window on top that window `id` lies under and is locked by (`front::under`).
+    pub fn over(&self, id: window::Id) -> Option<window::Id> {
         let up = self.up();
         let owner = self
             .question_owner
             .filter(|(question, _)| up.iter().any(|up| up.id == *question))
             .map(|(_, owner)| owner);
-        let target = front::under(&up, owner, self.main, id);
-        self.handing.hand(id, target, now)
+        front::under(&up, owner, self.main, id)
+    }
+
+    /// The window the focus ring is walked in (RC-120-85): the one that has the keyboard, or the
+    /// one on top of it while it is locked; while the system has not said, the one on top, else
+    /// the main window.
+    pub fn keyboard(&self) -> Option<window::Id> {
+        let focused = self
+            .focused
+            .filter(|id| Some(*id) == self.main || self.kind_of(*id).is_some());
+        match focused {
+            Some(id) => self.over(id).or(focused),
+            None => self.top().or(self.main),
+        }
     }
 
     /// Where every open dialog window is: stored with the main window's place when the app ends.

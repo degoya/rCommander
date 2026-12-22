@@ -69,7 +69,9 @@ impl Queue {
     ///
     /// `unsupported` for a job that is no transfer to or from a server.
     pub fn restore(&self, saved: SavedJob) -> Result<JobSnapshot, OpsError> {
-        self.restore_in(saved, None)
+        let restored = self.restore_in(saved, None);
+        self.forget_finished();
+        restored
     }
 
     /// [`Queue::restore`] as one job of `batch` ([`Queue::restore_batch`]).
@@ -124,6 +126,7 @@ impl Queue {
             }));
         }
         let job = self.accept(&spec, list, None)?;
+        self.forget_finished();
         let resume = Resumption {
             store: self.hooks().store,
             ..Resumption::default()

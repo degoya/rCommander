@@ -124,6 +124,11 @@ impl Vfs for Share {
         tokio::time::sleep(self.listing).await;
         Ok(())
     }
+    async fn sync(&self, path: &Path) -> Result<()> {
+        answer(path, ()).await?;
+        tokio::time::sleep(self.listing).await;
+        Ok(())
+    }
     async fn set_mtime(&self, path: &Path, _modified: SystemTime) -> Result<()> {
         answer(path, ()).await
     }
@@ -199,6 +204,14 @@ async fn a_listing_whose_folder_answers_gets_the_listing_limit() {
     assert_eq!(code(fs.list(Path::new("/home")).await), "ok");
     assert_eq!(code(fs.list_details(Path::new("/home")).await), "ok");
     assert_eq!(code(fs.remove_dir(Path::new("/home/x"), true).await), "ok");
+
+    // RC-120-95: a slow stick flushes a large file for longer than a request may take.
+    assert_eq!(code(fs.sync(Path::new("/home/big")).await), "ok");
+    let silent = fs.sync(Path::new("/share/big")).await;
+    assert!(
+        matches!(&silent, Err(VfsError::TimedOut { seconds: 20, .. })),
+        "{silent:?}"
+    );
 
     let fs = share(Duration::from_secs(400));
     let error = fs.list(Path::new("/home")).await.expect_err("too long");

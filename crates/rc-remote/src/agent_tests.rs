@@ -270,7 +270,8 @@ impl Drop for Reap {
 }
 
 /// The acceptance test: a real `ssh-agent` with a key `ssh-add` gave it. Skipped, with a note,
-/// where OpenSSH's client tools are not installed.
+/// where OpenSSH's client tools are not installed - a failure in CI (`CI` set), as every test here
+/// that needs a program: a green run must have run it.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_running_ssh_agent_lists_the_key_ssh_add_gave_it() {
@@ -287,6 +288,7 @@ async fn a_running_ssh_agent_lists_the_key_ssh_add_gave_it() {
         .stderr(Stdio::null())
         .spawn()
     else {
+        assert!(std::env::var_os("CI").is_none(), "CI needs ssh-agent");
         eprintln!("skipped: ssh-agent is not installed");
         return;
     };
@@ -296,6 +298,7 @@ async fn a_running_ssh_agent_lists_the_key_ssh_add_gave_it() {
         .arg(&key)
         .status();
     if !made.is_ok_and(|status| status.success()) {
+        assert!(std::env::var_os("CI").is_none(), "CI needs ssh-keygen");
         eprintln!("skipped: ssh-keygen is not installed");
         return;
     }
@@ -312,6 +315,10 @@ async fn a_running_ssh_agent_lists_the_key_ssh_add_gave_it() {
         .stderr(Stdio::null())
         .status();
     if !added.is_ok_and(|status| status.success()) {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "CI needs ssh-add and a running agent"
+        );
         eprintln!("skipped: ssh-add is not installed or the agent did not start");
         return;
     }

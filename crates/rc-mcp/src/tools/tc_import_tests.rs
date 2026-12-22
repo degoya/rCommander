@@ -10,7 +10,7 @@ use rmcp::{RoleClient, model::CallToolRequestParams, service::RunningService};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use crate::test_support::{Fixture, connect};
+use crate::test_support::{Fixture, call_confirmed, connect};
 use crate::{McpContext, Policy, Rule};
 
 const FIXTURES: &str = concat!(
@@ -29,7 +29,7 @@ struct Setup {
 }
 
 async fn setup() -> Setup {
-    let fixture = Fixture::new();
+    let fixture = Fixture::new().with_codes();
     let wincmd = fixture.root().join("wincmd.ini");
     fs::copy(PathBuf::from(FIXTURES).join("wincmd_ansi.ini"), &wincmd).expect("wincmd");
     fs::copy(
@@ -137,11 +137,14 @@ async fn with_writes_denied_neither_the_preview_nor_the_import_runs() {
     assert_eq!(connection_count(&setup.context).await, 0);
 
     Policy::default().store(&setup.db).await.expect("stores");
-    let (text, done) = call(
+    // New hosts ask (RC-120-89); the person agrees.
+    let done = call_confirmed(
         &client,
+        "import_total_commander",
         json!({ "wincmd_ini": wincmd, "tabs": false, "hotlist": false, "dry_run": false }),
     )
     .await;
+    let text = done.to_string();
     assert_eq!(done["connections"][0]["status"], "created", "{done}");
     assert!(
         !text.contains(CANARY) && !text.contains(CANARY_HEX),

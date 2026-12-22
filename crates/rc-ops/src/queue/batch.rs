@@ -221,6 +221,7 @@ impl Queue {
             let setup = self.setup(&job, spec.options, backends, None, resume);
             tasks.push((job, spec.kind, lane, setup));
         }
+        self.forget_finished();
         // The store keeps them one after the other: a restart finds them in their order.
         tokio::spawn(async move {
             for (job, kind, lane, mut setup) in tasks {
@@ -235,10 +236,12 @@ impl Queue {
     /// siblings again; one job alone is no batch. Each job's result, in their order.
     pub fn restore_batch(&self, saved: Vec<SavedJob>) -> Vec<Result<JobSnapshot, OpsError>> {
         let batch = (saved.len() > 1).then(|| Batch::new(false));
-        saved
+        let restored = saved
             .into_iter()
             .map(|saved| self.restore_in(saved, batch.as_ref()))
-            .collect()
+            .collect();
+        self.forget_finished();
+        restored
     }
 }
 

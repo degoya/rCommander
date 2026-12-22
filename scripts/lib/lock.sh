@@ -59,8 +59,8 @@
 #   SCCACHE_CACHE_SIZE  the cache's ceiling (default 40G), read only by an sccache server this
 #                   run starts; a server already running keeps its size. The size that always
 #                   holds is `[cache.disk] size` in ~/.config/sccache/config
-#   SCCACHE_DIR     where that server keeps the cache. Unset, it becomes the build machine's
-#                   shared directory where that exists, else it stays unset
+#   SCCACHE_DIR     where that server keeps the cache. Unset, it becomes `[cache.disk] dir` of
+#                   sccache's config file where that directory exists, else it stays unset
 
 # Resolved while this file is sourced, which is before the caller does its `cd "$ROOT"`; after
 # that a relative "$0" would no longer name the script.
@@ -117,9 +117,10 @@ rc_use_sccache() {
     export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-40G}"
     # With the size in the environment sccache ignores the config file's [cache.disk], its `dir`
     # too, and falls back to ~/.cache/sccache on the system disk; so the directory goes with it.
-    local shared=/srv/samba/internal256/claude-build/sccache
-    if [[ -n "${SCCACHE_DIR:-}" || -d "$shared" ]]; then
-        export SCCACHE_DIR="${SCCACHE_DIR:-$shared}"
+    local config="${SCCACHE_CONF:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/sccache/config}" dir=""
+    if [[ -z "${SCCACHE_DIR:-}" && -r "$config" ]]; then
+        dir="$(sed -n '/^\[cache\.disk\]/,/^\[/ s/^[[:space:]]*dir[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$config")"
+        if [[ -d "$dir" ]]; then export SCCACHE_DIR="$dir"; fi
     fi
     # One cache entry for a crate in every checkout: without a base directory sccache hashes the
     # checkout's path with each of the workspace's own crates, and a second worktree compiles

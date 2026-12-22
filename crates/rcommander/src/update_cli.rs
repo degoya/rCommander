@@ -14,8 +14,15 @@
 
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::OnceLock;
 
-use rc_update::install::recover::{Recovery, recover_at_start};
+use rc_update::install::InstanceLock;
+use rc_update::install::recover::{Recovery, database_is_aside, recover_at_start};
+
+/// The instance lock's share of a start that still has to prove an update, taken before the
+/// database opens (RC-120-91) and freed by the system with the process. The window's own share
+/// follows in `Engine::start_updates`.
+static UNPROVEN_START: OnceLock<InstanceLock> = OnceLock::new();
 
 /// `rcommander apply-update --journal <path>`.
 pub fn apply(journal: &Path) -> ExitCode {
@@ -34,7 +41,8 @@ pub fn apply(journal: &Path) -> ExitCode {
 }
 
 /// Before the window opens and its database: ends or continues an update the journal records.
-/// `true` when this process started the restored previous program in its place and must end.
+/// `true` when this process must end: it started the restored previous program in its place, or
+/// the database is set aside and opening it would create an empty one.
 pub fn recover_before_window() -> bool {
     let Some(data) = rc_db::Db::default_path()
         .ok()
@@ -45,8 +53,13 @@ pub fn recover_before_window() -> bool {
     let Ok(executable) = std::env::current_exe() else {
         return false;
     };
-    match recover_at_start(&data, &executable, env!("CARGO_PKG_VERSION")) {
-        Ok(Recovery::Continue) => false,
+    let mut instance = None;
+    let recovered = recover_at_start(&data, &executable, env!("CARGO_PKG_VERSION"), &mut instance);
+    if let Some(lock) = instance {
+        let _ = UNPROVEN_START.set(lock);
+    }
+    match recovered {
+        Ok(Recovery::Continue) => ends_without_database(&data),
         Ok(Recovery::Restart(program)) => {
             // console-window: allow (rcommander is a GUI program and opens no console of its own)
             let started = std::process::Command::new(&program)
@@ -66,9 +79,21 @@ pub fn recover_before_window() -> bool {
             // The program folder may hold two versions: the manual recovery of
             // docs/development.md, "Taking an update back by hand".
             eprintln!("rcommander: the last update could not be taken back: {error:#}");
-            false
+            ends_without_database(&data)
         }
     }
+}
+
+/// Whether the database is set aside by a roll-back; says so.
+fn ends_without_database(data: &Path) -> bool {
+    let aside = database_is_aside(data);
+    if aside {
+        eprintln!(
+            "rcommander: the database is set aside while an update is taken back; start again in \
+             a moment"
+        );
+    }
+    aside
 }
 
 /// `rcommander install-kind`.

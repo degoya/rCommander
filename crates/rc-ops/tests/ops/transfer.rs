@@ -444,3 +444,45 @@ async fn times_the_target_refuses_are_listed_once() {
     assert_eq!(done.state, JobState::Completed, "{done:?}");
     assert!(done.failures.is_empty(), "{done:?}");
 }
+
+/// A backend whose streams end after four bytes without an error.
+struct Short(MemoryFs);
+
+#[async_trait::async_trait]
+impl rc_vfs::testing::Forward for Short {
+    fn inner(&self) -> &dyn Vfs {
+        &self.0
+    }
+    async fn open_read(&self, path: &Path) -> rc_vfs::Result<rc_vfs::ReadStream> {
+        use tokio::io::AsyncReadExt as _;
+        Ok(Box::new(self.0.open_read(path).await?.take(4)))
+    }
+}
+
+/// RC-120-95: a copy whose source ends before the size it states is listed; the copy stands.
+#[tokio::test]
+async fn a_source_that_ends_early_is_listed() {
+    let harness = Harness::start();
+    let source = MemoryFs::new();
+    harness.queue.register(
+        BackendId::Memory(1),
+        Backend::new(Arc::new(Short(source.clone()))),
+    );
+    let two = harness.memory(2);
+    write(&source, "/data/a.txt", b"0123456789").await;
+    write(&source, "/data/b.txt", b"0123").await;
+    let done = harness
+        .run(spec(JobKind::Copy {
+            sources: vec![mem(1, "/data")],
+            target: mem(2, "/backup"),
+        }))
+        .await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    let listed: Vec<_> = done
+        .failures
+        .iter()
+        .map(|f| (f.code.as_str(), f.path.path.clone()))
+        .collect();
+    assert_eq!(listed, [("source_short", "/data/a.txt".into())]);
+    assert_eq!(read(&two, "/backup/data/a.txt").await, b"0123");
+}

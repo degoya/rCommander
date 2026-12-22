@@ -5,7 +5,10 @@
 
 use std::time::{Duration, SystemTime};
 
-use rc_engine::{Command, JobOptions, JobState, Outcome, QuickConnectRequest, SecretParam};
+use rc_engine::{
+    Command, ConflictChoice, ErrorPolicy, JobOptions, JobState, Outcome, QuickConnectRequest,
+    SecretParam,
+};
 
 use crate::live::{
     completed, connect_trusting, connection, engine, finished, local_mtime, local_sha256,
@@ -204,4 +207,63 @@ async fn a_quick_connection_that_is_not_saved_takes_a_copy_both_ways() {
     .await;
     completed(&finished(&engine, down, LONG).await);
     assert_eq!(local_sha256(&back.join("small.bin")), digest);
+}
+
+/// RC-120-87: a file moved into its own folder stays - over a second connection to the same
+/// server, which the job names, and over a link to the folder within one, where OpenSSH's
+/// `posix-rename` of a file onto itself changes nothing and reports success.
+#[tokio::test]
+#[ignore = "needs the servers of scripts/live-servers/sftp/run.sh"]
+async fn a_file_moved_onto_itself_stays() {
+    let live = live_or_skip!();
+    let dir = workdir();
+    let (engine, _db) = engine(dir.path()).await;
+    let id = connection(&engine, &live, "live-a", "a").await;
+    connect_trusting(&engine, id).await;
+    // The same host and port: its key is known by now.
+    let id = connection(&engine, &live, "live-a-again", "a").await;
+    engine
+        .dispatch(Command::ConnectSession { id })
+        .await
+        .expect("connected");
+    let mine = live.remote_dir("a", "t-itself");
+    let link = format!("{mine}-link");
+    live.ctl(&[
+        "exec",
+        "a",
+        &format!("echo keep > '{mine}/keep.txt' && ln -sfn '{mine}' '{link}'"),
+    ]);
+    let digest = live.remote_sha256("a", &format!("{mine}/keep.txt"));
+    for (target, named) in [
+        (sftp("live-a-again", &mine), true),
+        (sftp("live-a", &link), false),
+    ] {
+        let moving = transfer(
+            &engine,
+            vec![sftp("live-a", &format!("{mine}/keep.txt"))],
+            target.clone(),
+            JobOptions {
+                on_conflict: Some(ConflictChoice::Overwrite),
+                on_error: ErrorPolicy::Skip,
+                ..JobOptions::default()
+            },
+            true,
+        )
+        .await;
+        let job = finished(&engine, moving, LONG).await;
+        assert_eq!(job.state, JobState::Completed, "{target}: {job:?}");
+        assert_eq!(live.remote_names("a", &mine), ["keep.txt"], "{target}");
+        assert_eq!(
+            live.remote_sha256("a", &format!("{mine}/keep.txt")),
+            digest,
+            "{target}"
+        );
+        let codes: Vec<&str> = job
+            .failures
+            .iter()
+            .map(|failure| failure.code.as_str())
+            .collect();
+        let expected: &[&str] = if named { &["same_location"] } else { &[] };
+        assert_eq!(codes, expected, "{target}");
+    }
 }

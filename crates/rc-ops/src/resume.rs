@@ -154,13 +154,23 @@ impl Runner {
         let mut retries = 0_u32;
         // The old target is gone and the part is the only copy on the server: it stays.
         let mut keep_part = false;
+        // The complete part's length while its rename is not known to have happened.
+        let mut renaming = None;
         loop {
+            if let Some(length) = renaming.take()
+                && self.took_its_name(&part, &placement.dest, length).await
+            {
+                self.keep_zone(item, &placement.dest).await;
+                self.preserve(item, &placement.dest).await;
+                return Ok(Moved::Copied);
+            }
             self.progress.restart_file(start);
             let attempt = match self.write_part(item, &part, resume).await {
                 Ok(()) => match self.settle(&part, &placement.dest, placement.mode).await {
                     Ok(()) => Ok(()),
                     Err(unsettled) => {
                         keep_part |= unsettled.keep_part;
+                        renaming = Some(self.progress.bytes_done.saturating_sub(start));
                         Err(unsettled.step)
                     }
                 },
@@ -194,6 +204,14 @@ impl Runner {
         }
     }
 
+    /// Whether the rename whose answer a lost connection took had happened (RC-120-95): the part
+    /// is gone and a file of its `length` has the target's name. The file is then not sent again,
+    /// only to find itself in the way.
+    async fn took_its_name(&self, part: &Path, dest: &Path, length: u64) -> bool {
+        matches!(self.dst.stat(part).await, Err(VfsError::NotFound { .. }))
+            && matches!(self.dst.stat(dest).await, Ok(there) if !there.is_dir_like() && there.size == length)
+    }
+
     /// Writes the part file whole: from the start, or from where it ends when that is safe.
     async fn write_part(&mut self, item: &Item, part: &Path, resume: bool) -> Result<(), Step> {
         self.failed_on = None;
@@ -220,7 +238,11 @@ impl Runner {
             Some(streams) => streams,
             None => {
                 let reader = self.src.open_read(&item.path).await?;
-                let writer = open_part(self.dst.as_ref(), part, Settled::default())
+                let settled = Settled {
+                    mode: self.settled_mode(item),
+                    ..Settled::default()
+                };
+                let writer = open_part(self.dst.as_ref(), part, settled)
                     .await
                     .map_err(|error| self.target_refused(error, part))?;
                 (reader, writer)

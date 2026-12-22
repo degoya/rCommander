@@ -242,6 +242,30 @@ expect "and pushes only that branch" \
 expect "the clone is back on main" "main" "$(in_clone branch --show-current)"
 expect "no tag for an unreleased export" "" "$(in_clone tag --list v1.0.1)"
 
+# The candidate is the release's own commit (RC-120-92): exported from the release commit, then the
+# release from the merge into main, which has the same tree and another time.
+printf 'pub fn four() {}\n' > "$PRIVATE/src/lib.rs"
+git -C "$PRIVATE" add -A
+git -C "$PRIVATE" switch -q -c release-side
+GIT_COMMITTER_DATE="2026-01-02T03:04:05+01:00" git -C "$PRIVATE" commit -q -m "chore(release): 1.0.4"
+release_commit="$(git -C "$PRIVATE" rev-parse HEAD)"
+git -C "$PRIVATE" switch -q -
+git -C "$PRIVATE" merge -q --no-ff release-side -m "Merge - release 1.0.4"
+export_public 1.0.4 --ref "$release_commit" --branch ci/1.0.4 --candidate
+expect_status "a candidate is exported" 0
+candidate="$(git -C "$RC_PUBLIC_REMOTE" rev-parse refs/heads/ci/1.0.4)"
+expect "as the release's commit" "Release 1.0.4" "$(in_clone log -1 --format=%s "$candidate")"
+expect "with the release commit's time" "2026-01-02T03:04:05+01:00" "$(in_clone log -1 --format=%cI "$candidate")"
+expect "and no tag" "" "$(in_clone tag --list v1.0.4)"
+sleep 1
+export_public 1.0.4 --ref HEAD
+expect_status "the release is staged from the merge" 0
+expect "and is the very commit of the candidate" "$candidate" "$(in_clone rev-parse 'v1.0.4^{commit}')"
+export_public 1.0.4 --candidate
+expect_status "--candidate without --branch is refused" 2
+export_public 1.0.4 --branch ci/1.0.4 --candidate --skip-push-ci
+expect_status "--candidate with [skip ci] is refused" 2
+
 export_public 1.0.1 --branch main
 expect_status "--branch main is refused" 2
 expect_output "saying which branches it takes" "--branch takes a ci/ branch: main"

@@ -326,19 +326,19 @@ async fn headless_mcp_lists_and_copies_both_ways_and_refuses_an_untrusted_server
 
     // A connection the agent saves itself, to a server whose key nobody trusted: no question
     // can be answered over MCP, so the test is refused.
-    let created = ok(
-        &client,
-        "connections_create",
-        json!({
-            "name": "live-mcp-untrusted",
-            "host": live.host,
-            "port": live.port(UNTRUSTED),
-            "username": live.user,
-            "auth_method": "key",
-            "key_path": world.key.to_string_lossy(),
-        }),
-    )
-    .await;
+    let mut untrusted = json!({
+        "name": "live-mcp-untrusted",
+        "host": live.host,
+        "port": live.port(UNTRUSTED),
+        "username": live.user,
+        "auth_method": "key",
+        "key_path": world.key.to_string_lossy(),
+    });
+    // A new host asks (RC-120-89).
+    let question = ok(&client, "connections_create", untrusted.clone()).await;
+    assert_eq!(question["confirmation_required"], true, "{question}");
+    untrusted["confirmation"] = question["confirmation"].clone();
+    let created = ok(&client, "connections_create", untrusted).await;
     let id = created["connection"]["id"]
         .as_i64()
         .or_else(|| created["id"].as_i64())

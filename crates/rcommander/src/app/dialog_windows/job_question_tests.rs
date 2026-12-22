@@ -89,14 +89,14 @@ async fn asking_after(
     (root, harness, main, job)
 }
 
-async fn asking(
+pub(super) async fn asking(
     kind: DialogWindow,
     background: bool,
 ) -> (tempfile::TempDir, Harness, window::Id, JobId) {
     asking_after(None, kind, background).await
 }
 
-fn id_of(harness: &Harness, kind: DialogWindow) -> window::Id {
+pub(super) fn id_of(harness: &Harness, kind: DialogWindow) -> window::Id {
     harness
         .app
         .dialog_windows
@@ -105,7 +105,7 @@ fn id_of(harness: &Harness, kind: DialogWindow) -> window::Id {
 }
 
 /// The system's part for the window of `kind`: made ready and shown.
-async fn show(harness: &mut Harness, kind: DialogWindow) -> window::Id {
+pub(super) async fn show(harness: &mut Harness, kind: DialogWindow) -> window::Id {
     let id = id_of(harness, kind);
     let since = Instant::now();
     let reused = false;

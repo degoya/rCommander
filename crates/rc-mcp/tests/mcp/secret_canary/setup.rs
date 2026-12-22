@@ -78,12 +78,21 @@ impl Scene {
     }
 }
 
-/// The id a creating tool answered with.
-async fn create(client: &Client, tool: &str, arguments: Value) -> i64 {
-    let answer = transport::call(client, tool, &arguments).await;
+/// What `tool` answered, its text block as JSON.
+async fn answered(client: &Client, tool: &str, arguments: &Value) -> Value {
+    let answer = transport::call(client, tool, arguments).await;
     let answer: Value = serde_json::from_str(&answer.text).expect("json");
     let text = answer["content"][0]["text"].as_str().expect("a text block");
-    let body: Value = serde_json::from_str(text).expect("json");
+    serde_json::from_str(text).expect("json")
+}
+
+/// The id a creating tool answered with; a new host's question is agreed to (RC-120-89).
+async fn create(client: &Client, tool: &str, mut arguments: Value) -> i64 {
+    let mut body = answered(client, tool, &arguments).await;
+    if body["confirmation_required"] == true {
+        arguments["confirmation"] = body["confirmation"].clone();
+        body = answered(client, tool, &arguments).await;
+    }
     body["id"].as_i64().expect("an id")
 }
 

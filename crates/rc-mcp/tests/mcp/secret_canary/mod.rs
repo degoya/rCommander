@@ -91,7 +91,7 @@ fn on_test_server(tool: &str, arguments: &Value, targets: &Targets) -> bool {
 
 /// Whether a call writes to the sweep's file on the test server: its destination is there.
 fn onto_test_server(arguments: &Value) -> bool {
-    ["target", "left", "right"]
+    ["target", "target_dir", "path", "left", "right"]
         .iter()
         .any(|key| arguments[*key] == json!(args::REMOTE_FILE))
 }

@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+# The packager of the bundled plugins for `scripts/build-plugins.sh` (RC-120-93), so packaging them
+# does not build the iced program; in no package of a release.
+[[bin]]
+name = "rc-plugin-pack"
+path = "src/pack/main.rs"
+
 [features]
 # `test_support`: a working viewer component, one that imports what no viewer is granted, and
 # signed packages of them, for the tests of the crates above (rc-engine, rcommander). Switched on
@@ -21,6 +27,8 @@ anyhow.workspace = true
 async-trait.workspace = true
 # The manifest's `public_key`: 32 bytes of base64, checked by the verifier (RC-100-09).
 base64.workspace = true
+# The arguments of `rc-plugin-pack`.
+clap.workspace = true
 # Package signatures and `rcommander plugin keygen` (RC-100-09).
 ed25519-dalek.workspace = true
 # zip's `deflate-flate2` names no backend of its own; the workspace's flate2 brings miniz_oxide

@@ -17,7 +17,7 @@ rc_help_from_header() {
     sed -n '2,/^set -/p' "$1" | sed '$d; s/^# \{0,1\}//'
 }
 
-# A tool's directory below the session's scratch root (AGENTS.md): the one the variable named $1
+# A tool's directory below the session's scratch root: the one the variable named $1
 # holds, else /tmp/claude-<uid>/$2.
 rc_tmp_dir() {
     printf '%s\n' "${!1:-/tmp/claude-$(id -u)/$2}"

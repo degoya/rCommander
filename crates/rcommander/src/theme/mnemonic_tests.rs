@@ -115,3 +115,38 @@ fn the_catalogue_marks_one_letter_at_most() {
         assert_eq!(Label::parse(value).letter.is_some(), marks == 1, "{key}");
     }
 }
+
+/// The keys of the Save buttons that carry a letter: the editor windows' (`layout::editor_frame`),
+/// where Enter can belong to a field (`docs/design.md`, RC-120-94).
+const EDITOR_SAVES: [&str; 4] = [
+    "associations.save",
+    "button_bar.save",
+    "user_commands.save",
+    "workspaces.save",
+];
+
+/// In every language OK, Cancel and Close carry no letter - they have Enter and Escape - and
+/// Save carries one in an editor window alone.
+#[test]
+fn save_has_a_letter_in_an_editor_window_only_and_cancel_none() {
+    let read = |catalogue: &str| -> BTreeMap<String, String> {
+        serde_json::from_str(catalogue).expect("the catalogue")
+    };
+    let english = read(include_str!("../../locales/en.json"));
+    for (lang, catalogue) in [
+        ("en", include_str!("../../locales/en.json")),
+        ("de", include_str!("../../locales/de.json")),
+        ("fr", include_str!("../../locales/fr.json")),
+        ("es", include_str!("../../locales/es.json")),
+    ] {
+        let texts = read(catalogue);
+        for (key, value) in &english {
+            if !["Save", "OK", "Cancel", "Close"].contains(&&*Label::parse(value).text) {
+                continue;
+            }
+            let letter = Label::parse(&texts[key]).letter;
+            let editor = EDITOR_SAVES.contains(&key.as_str());
+            assert_eq!(letter.is_some(), editor, "{lang}, {key}: {letter:?}");
+        }
+    }
+}

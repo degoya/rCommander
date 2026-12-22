@@ -102,6 +102,16 @@ jobs:
         run: |
           read -r -a command <<< "${PACKAGE}"
           "${command[@]}" --plugins "${PLUGINS}"
+      # The one bundle this runner can start: its signature, and the binary's --version.
+      - name: Start the packaged binary
+        if: matrix.artifact == 'macos-aarch64'
+        shell: bash
+        run: |
+          unpacked="${RUNNER_TEMP}/unpacked"
+          mkdir -p "${unpacked}"
+          ditto -x -k artifacts/macos/rcommander-*-macos-aarch64.zip "${unpacked}"
+          codesign --verify --deep --strict "${unpacked}/rCommander.app"
+          "${unpacked}/rCommander.app/Contents/MacOS/rcommander" --version
       # The three patterns share artifacts/ as their root, so each package arrives in windows/,
       # linux/ or macos/ (release.yml's `publish` gathers them, scripts/lib/release-steps-build.sh
       # downloads ci.yml's two).

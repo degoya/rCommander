@@ -30,6 +30,12 @@ pub enum DbError {
     /// SQLite or the driver failed.
     #[error("database: {0}")]
     Sqlx(#[from] sqlx::Error),
+    /// The database was written by a newer rCommander: it holds the migration `found`, this
+    /// build knows none past `known` (RC-120-95). Nothing in it was changed.
+    #[error(
+        "the database was written by a newer rCommander (schema {found}, this version knows {known})"
+    )]
+    Newer { found: i64, known: i64 },
     /// A migration failed or the applied ones do not match this build.
     #[error("database migration: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),

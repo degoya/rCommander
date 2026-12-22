@@ -62,10 +62,18 @@ impl App {
             Effect::ShowTerminal(panel) => self.show_terminal(panel),
             Effect::FocusTerminal(panel) => self.focus_terminal(panel),
             Effect::Task(task) => task,
-            Effect::WalkFields { back, then } => match then {
-                Some(then) => field_walk::walk(back).chain(field_walk::focused().map(then)),
-                None => field_walk::walk(back),
-            },
+            Effect::WalkFields { back, then } => {
+                let window = self.dialog_windows.keyboard();
+                let walked = field_walk::walk(back, window);
+                match then {
+                    Some(then) => walked.chain(field_walk::focused(window).map(then)),
+                    None => walked,
+                }
+            }
+            Effect::FollowRing(then) => {
+                field_walk::focused(self.dialog_windows.keyboard()).map(then)
+            }
+            Effect::FocusHere(id) => field_walk::focus_in(self.dialog_windows.keyboard(), id),
             Effect::Database(job) => Task::perform(job.run(self.engine.clone()), |result| {
                 Message::Database(DatabaseMsg::Finished(Box::new(result)))
             }),

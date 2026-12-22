@@ -317,7 +317,7 @@ fn walk(back: bool) -> Effect {
 
 /// Which stop has the keyboard after an access key moved the ring.
 fn follow_ring() -> Effect {
-    Effect::Task(field_walk::focused().map(moved))
+    Effect::FollowRing(moved)
 }
 
 /// Rows a page key moves.

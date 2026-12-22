@@ -41,3 +41,12 @@ fn dropping_the_guard_cancels_and_done_does_not() {
     drop(StopOnDrop::new(&watch));
     assert!(watch.is_cancelled());
 }
+
+/// RC-120-95: a new file has no more rights than it is to get, and its owner can write it.
+#[test]
+fn a_new_file_is_made_with_the_rights_it_is_to_get_at_most() {
+    assert_eq!(CopyWatch::new().new_file_mode(), 0o666);
+    assert_eq!(CopyWatch::made_with(Some(0o600)).new_file_mode(), 0o600);
+    assert_eq!(CopyWatch::made_with(Some(0o400)).new_file_mode(), 0o600);
+    assert_eq!(CopyWatch::made_with(Some(0o4755)).new_file_mode(), 0o644);
+}

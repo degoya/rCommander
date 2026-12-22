@@ -1,5 +1,10 @@
 use std::{
-    sync::Arc,
+    io,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -8,7 +13,9 @@ use tokio::sync::broadcast;
 use super::DriveCatalog;
 use crate::{
     EngineEvent,
-    drives::{Drive, DriveKind, DriveSpace, DriveState, fake::FakeDrives},
+    drives::{
+        Details, Drive, DriveKind, DriveSource, DriveSpace, DriveState, RawDrive, fake::FakeDrives,
+    },
 };
 
 const LIMIT: Duration = Duration::from_millis(100);
@@ -180,4 +187,30 @@ async fn a_hanging_drive_list_is_asked_once_and_its_late_answer_is_announced() {
         "the question is closed: the next list asks"
     );
     assert_eq!(state(&late, "C:"), DriveState::Ready);
+}
+
+/// Drives whose list panics every time it is asked.
+#[derive(Default)]
+struct Panicking(AtomicUsize);
+
+impl DriveSource for Panicking {
+    fn drives(&self) -> Vec<RawDrive> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        panic!("the system's drive list fails hard");
+    }
+
+    fn details(&self, _root: &Path) -> io::Result<Details> {
+        Err(io::ErrorKind::NotFound.into())
+    }
+}
+
+/// RC-120-93: a panic of the source closes the question too, so the next list asks again.
+#[tokio::test]
+async fn a_drive_list_that_panics_is_asked_again() {
+    let source = Arc::new(Panicking::default());
+    let (events, _receiver) = broadcast::channel(4);
+    let catalog = DriveCatalog::new(source.clone(), Duration::from_secs(5), events);
+    assert!(catalog.list(false).await.is_empty());
+    assert!(catalog.list(false).await.is_empty());
+    assert_eq!(source.0.load(Ordering::SeqCst), 2);
 }

@@ -20,7 +20,7 @@ name: Package repository
 #   gh workflow run packages-repo.yml -f release=v1.0.0 -f upgrade_from=v0.12.0
 on:
   push:
-    branches: ["**", "!dependabot/**"]
+    branches: ["**", "!dependabot/**", "!ci/**"]
     paths:
       - ".github/workflows/packages-repo.yml"
       - "packaging/linux/**"

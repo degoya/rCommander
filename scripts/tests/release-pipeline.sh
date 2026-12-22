@@ -13,7 +13,8 @@
 # archives its run built, and a red run or a missing archive holds the tag (RC-120-02), a --resume
 # on the unchanged tree starting the CI again after a red or lost result and a fix running the
 # new commit's (RC-120-50); after the tag a --resume publishes the unchanged tree and refuses a
-# changed one; a pre-release is not merged into main and skips the wiki and the website.
+# changed one; --hold-push ends green before the push and --resume goes on once the refs are at
+# origin, a refused push of the website handed over (RC-120-92); a pre-release is not merged into main and skips the wiki and the website.
 #
 # Pure git, bash and python: it runs in seconds. check.sh --preflight runs it.
 #
@@ -194,7 +195,7 @@ expect_status "a red public CI stops the chain" 1
 expect_output "before the tag" "[public-ci] failed with exit 1"
 expect_output "its output in the evidence" "ci.yml: windows red"
 expect "the CI was started once, on the release commit, beside the checks" \
-    "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)" "$(paste -sd '|' "$FAKE_CALLS")"
+    "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development) --candidate" "$(paste -sd '|' "$FAKE_CALLS")"
 expect "right after the commit, its result read after the merge" \
     "preflight version-bump docs-gate archive-jobs commit public-ci-start test package-windows package-linux-x64 verify-artifacts merge-main" \
     "$(green_order 9.9.9)"
@@ -219,7 +220,7 @@ fresh green
 pipeline 9.9.9 --push --local
 expect_status "--push with a green public CI passes in one run" 0
 expect "the CI on the release commit, then on HEAD, which its green covers" \
-    "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)|public-ci ci/9.9.9" \
+    "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development) --candidate|public-ci ci/9.9.9" \
     "$(sed -n '1,2p' "$FAKE_CALLS" | paste -sd '|')"
 expect_output "the background run's output is in the evidence" "--- the run started after the commit"
 
@@ -255,7 +256,7 @@ expect "no test and no package here, the archives verified before the merge" \
     "preflight version-bump docs-gate archive-jobs commit public-ci-start verify-artifacts merge-main public-ci stage-public evidence-gate tag push publish-public" \
     "$(green_order 9.9.9)"
 expect "the archives of the run on the release commit, downloaded once" \
-    "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)|gh run download 42" \
+    "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development) --candidate|gh run download 42" \
     "$(sed -n '1,2p' "$FAKE_CALLS" | paste -sd '|')"
 expect_output "and verified there" "ok   artifacts/ci-packages-9.9.9/package-linux-x64/linux/rcommander-9.9.9-linux-x64.tar.gz"
 expect_true "none built here" '[[ ! -e "$T/artifacts/windows" && ! -e "$T/artifacts/linux" ]]'
@@ -273,7 +274,7 @@ touch "$FAKE_FAIL_PUBLIC_CI"
 pipeline 9.9.9 --push
 expect_status "a red public CI stops the chain before its packages are taken" 1
 expect_output "at verify-artifacts" "its packages are not taken"
-expect "and nothing was downloaded" "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)" \
+expect "and nothing was downloaded" "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development) --candidate" \
     "$(paste -sd '|' "$FAKE_CALLS")"
 
 # RC-120-50: the red result stands while nothing changed it - a missing runner, an aborted run.
@@ -287,7 +288,7 @@ pipeline 9.9.9 --resume --push
 expect_status "--resume while the run is still red stops again" 1
 expect_output "having started the CI again" \
     "[public-ci-start] green in this run, but the public CI it started is red (exit 1) - it runs again"
-expect "on the same commit, nothing downloaded" "public-ci ci/9.9.9 --ref $ci_commit" "$(paste -sd '|' "$FAKE_CALLS")"
+expect "on the same commit, nothing downloaded" "public-ci ci/9.9.9 --ref $ci_commit --candidate" "$(paste -sd '|' "$FAKE_CALLS")"
 expect_true "the earlier red log is kept" 'grep -q "windows red" "$ci_base.previous.log"'
 rm "$FAKE_FAIL_PUBLIC_CI"
 : > "$FAKE_CALLS"
@@ -295,7 +296,7 @@ pipeline 9.9.9 --resume --push
 expect_status "--resume once the run is green passes, the tree unchanged" 0
 expect_output "the commit standing" "[commit] already green in this run - skipped"
 expect "the CI on the release commit again, its packages, then HEAD's" \
-    "public-ci ci/9.9.9 --ref $ci_commit|gh run download 42|public-ci ci/9.9.9" \
+    "public-ci ci/9.9.9 --ref $ci_commit --candidate|gh run download 42|public-ci ci/9.9.9" \
     "$(sed -n '1,3p' "$FAKE_CALLS" | paste -sd '|')"
 expect "the release commit is the one the first run made" "$ci_commit" "$(git -C "$T" rev-parse development)"
 expect_true "and it is tagged" 'git -C "$T" rev-parse -q --verify refs/tags/v9.9.9 > /dev/null'
@@ -335,8 +336,34 @@ pipeline 9.9.9 --resume --push
 expect_status "--resume after a red CI and a fix passes" 0
 expect_output "saying the tree changed" "the tree changed since the last step"
 expect_true "on a new commit" '[[ "$(git -C "$T" rev-parse development)" != "$ci_commit" ]]'
-expect "whose CI run it is" "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development)|gh run download 42" \
+expect "whose CI run it is" "public-ci ci/9.9.9 --ref $(git -C "$T" rev-parse development) --candidate|gh run download 42" \
     "$(sed -n '1,2p' "$FAKE_CALLS" | paste -sd '|')"
+
+# --- --hold-push and what is handed over (RC-120-92) ---------------------------------------------------
+fresh hold
+pipeline 9.9.9 --hold-push
+expect_status "--hold-push without --push is refused" 2
+pipeline 9.9.9 --push --hold-push
+expect_status "--hold-push ends green before the push" 0
+expect_output "saying so" "[push] held (--hold-push): v9.9.9 is tagged here and nothing is pushed"
+for ref in refs/heads/main refs/heads/development refs/tags/v9.9.9; do
+    expect_output "and naming $ref" "$(git -C "$T" rev-parse "$ref") $ref"
+done
+expect_true "nothing reached origin" '[[ -z "$(git -C "$SCRATCH/hold/origin.git" for-each-ref)" ]]'
+expect_true "nor the public side" '! grep -q -- --push "$FAKE_CALLS"'
+expect_true "and no step is red" '! grep -q "^##RC-STEP .* exit=[1-9]" "$T/artifacts/release-evidence-9.9.9.log"'
+expect "the checkout is back on development" development "$(git -C "$T" rev-parse --abbrev-ref HEAD)"
+git -C "$T" push -q origin main development v9.9.9
+# Nobody but the holder may push from here on: the refs are there, so nothing is.
+printf '#!/bin/sh\nexit 1\n' > "$SCRATCH/hold/origin.git/hooks/pre-receive"
+chmod +x "$SCRATCH/hold/origin.git/hooks/pre-receive"
+touch "$FAKE_REFUSE_SITE"
+pipeline 9.9.9 --push --hold-push --resume
+expect_status "--resume after somebody pushed the refs passes, the website's push refused" 0
+expect_output "nothing left for push" "already; nothing to push"
+expect_output "the website handed over" "handed over: scripts/update-website.sh 9.9.9 --push"
+expect_output "and named at the end" "still to do: scripts/update-website.sh 9.9.9 --push"
+expect_true "publish-public is green" 'grep -q "^##RC-STEP id=publish-public .* exit=0 " "$T/artifacts/release-evidence-9.9.9.log"'
 
 # --- a pre-release -------------------------------------------------------------------------------------
 fresh beta

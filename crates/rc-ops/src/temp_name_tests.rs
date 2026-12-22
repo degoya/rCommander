@@ -84,6 +84,7 @@ fn every_scheme_is_known_as_a_temporary_name() {
         .map(|name| name.to_string_lossy().into_owned());
     for name in [
         "big.bin.rcpart",
+        super::probe_name().as_str(),
         ".site.zip.7.rcpart",
         case.as_deref().unwrap_or_default(),
         ".rc-rename-t-1",

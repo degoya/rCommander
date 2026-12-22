@@ -3,11 +3,12 @@ name: Live
 # The live suites against real servers in containers (RC-110-69): OpenSSH for SFTP, the SSH
 # terminal and `rcommander mcp` headless (scripts/live-servers/sftp/), vsftpd, pure-ftpd and
 # ProFTPD for plain FTP and FTPS, passive and active, and server to server with SFTP
-# (scripts/live-servers/ftp/). Their tests are #[ignore]d and need Docker, so ci.yml never runs
-# them; this workflow does - every week on main, which is the last release at its Cargo.lock, so a
+# (scripts/live-servers/ftp/); and the ignored tests that need no server (scripts/ignored-tests.sh,
+# RC-120-93: the plugins' 100 MiB documents, the archives against 7-Zip and GNU tar). All of them
+# are #[ignore]d, so ci.yml never runs them; this workflow does - every week on main, which is the last release at its Cargo.lock, so a
 # server-side or dependency change (suppaftp, russh, russh-sftp) that breaks a transfer shows up
 # without anyone remembering the suites - and by hand on any branch:
-#   gh workflow run live.yml --ref ci/<branch>                 # both suites
+#   gh workflow run live.yml --ref ci/<branch>                 # all three
 #   gh workflow run live.yml --ref ci/<branch> -f suite=ftp    # one
 # A ci/ branch comes from scripts/export-public.sh --branch ci/<name> --skip-push-ci.
 on:
@@ -20,8 +21,8 @@ on:
       suite:
         description: The suite to run
         type: choice
-        options: [both, sftp, ftp]
-        default: both
+        options: [all, sftp, ftp, ignored]
+        default: all
 
 # Nothing by default: the job reads the tree, and no step sees a secret. The servers' logins are
 # throw-away values of the images, bound to the runner's 127.0.0.1.
@@ -44,6 +45,7 @@ jobs:
   # times a person gets; the test profile for FTP), and the SFTP servers alone hold 2 GB of random
   # files beside 200 000 empty ones.
   live:
+    if: ${{ inputs.suite != 'ignored' }}
     name: live (${{ matrix.suite }})
     strategy:
       fail-fast: false
@@ -92,3 +94,25 @@ jobs:
           du -sh target 2> /dev/null || true
           free -m || true
           docker ps -a || true
+
+  # The release-test profile is not in the cache. 7-Zip and GNU tar are the image's; the script
+  # fails without them.
+  ignored:
+    if: ${{ inputs.suite != 'sftp' && inputs.suite != 'ftp' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free runner disk
+        uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/rust-tests-cache
+        with:
+          cache: false
+      - name: The ignored tests
+        env:
+          RC_JOBS: 4
+        run: scripts/ignored-tests.sh

@@ -11,9 +11,14 @@
 //! or UTF-16 with BOM), only split into text and never run. `%COMMANDER_PATH%` in a symbol or a
 //! sub-bar's path is the folder of the file imported, where Total Commander keeps its bars; in a
 //! program it stays as written and is rCommander's own folder when the button runs.
+//!
+//! A symbol or a sub-bar on another machine's share is left out (RC-120-95): showing it would
+//! make Windows sign in to a server the file names. The share the imported file itself lies on
+//! is the one the person opened, and stays.
 
 use std::path::{Path, PathBuf};
 
+use rc_vfs::{NetworkPath, network_path};
 use serde::{Deserialize, Serialize};
 
 use super::{ButtonBarError, IconRef, MAX_BUTTONS, MAX_SUB_BAR_DEPTH};
@@ -213,7 +218,14 @@ impl Loader<'_> {
 
     /// A sub-bar's file read and added, or why not.
     fn sub_bar(&mut self, cmd: &str, above: &mut Vec<String>) -> PreviewResult {
-        let path = self.resolve(unquote(cmd));
+        let written = unquote(cmd);
+        let path = self.resolve(written);
+        // As written too: off Windows a share's path is no absolute one and lands in the folder.
+        if self.elsewhere(&self.expanded(written)) || self.elsewhere(&path.to_string_lossy()) {
+            return PreviewResult::Skipped {
+                skip: TcSkip::InvalidPath,
+            };
+        }
         let key = file_key(&path);
         if above.contains(&key) || above.len() > MAX_SUB_BAR_DEPTH {
             return PreviewResult::Skipped {
@@ -238,15 +250,25 @@ impl Loader<'_> {
         }
     }
 
-    /// The symbol `buttonN` names, `%COMMANDER_PATH%` the imported file's folder; `None` for none
-    /// or one that does not fit.
+    /// Whether `path` lies on a share of another machine than the one the imported file is on.
+    fn elsewhere(&self, path: &str) -> bool {
+        network_path(path).is_some_and(|there| {
+            let here = network_path(&self.folder.to_string_lossy());
+            !matches!((there, here), (NetworkPath::Share(there), Some(NetworkPath::Share(here)))
+                if there.eq_ignore_ascii_case(&here))
+        })
+    }
+
+    /// The symbol `buttonN` names, `%COMMANDER_PATH%` the imported file's folder; `None` for
+    /// none, one that does not fit or one on another machine.
     fn icon(&self, symbol: &str) -> Option<IconRef> {
         if symbol.is_empty() {
             return None;
         }
         let (file, index) = icon_of(Some(symbol));
         let file = self.expanded(&file);
-        (!file.is_empty() && fits(&file, MAX_FIELD)).then_some(IconRef { path: file, index })
+        (!file.is_empty() && fits(&file, MAX_FIELD) && !self.elsewhere(&file))
+            .then_some(IconRef { path: file, index })
     }
 
     /// `text` with the known `%VAR%` filled in, `%COMMANDER_PATH%` the imported file's folder.

@@ -12,15 +12,24 @@ use rc_engine::{
 };
 
 use crate::{
-    app::{App, Effect, Message, file_ops::FileOpsMsg},
-    theme::mnemonic,
+    app::{App, Effect, Message, field_walk, file_ops::FileOpsMsg},
+    theme::mnemonic::{self, Locked},
 };
 
 impl App {
-    /// What window `id` shows ([`App::window_view`]), its dialogs answering to their access keys
-    /// - except while a shortcut is recorded, when every key is the recording's.
+    /// What window `id` shows ([`App::window_view`]), its dialogs answering to their access keys,
+    /// except while a shortcut is recorded, when every key is the recording's. The content is
+    /// marked as this window's for the focus ring, and takes no key while the window lies locked
+    /// under a question or a modal dialog (RC-120-85).
     pub(in crate::app) fn window_root(&self, id: window::Id) -> Element<'_, Message> {
+        let books = &self.dialog_windows;
+        let locked = books.over(id).map(|_| match books.kind_of(id) {
+            Some(_) => Locked::Dialog,
+            None => Locked::Main,
+        });
         mnemonic::Scope::new(self.window_view(id))
+            .window(field_walk::window_marker(id))
+            .locked(locked)
             .paused(self.records_shortcut())
             .into()
     }

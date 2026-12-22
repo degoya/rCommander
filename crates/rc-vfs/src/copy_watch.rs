@@ -22,12 +22,31 @@ pub struct CopyWatch {
     copied: AtomicU64,
     paused: AtomicBool,
     cancelled: AtomicBool,
+    /// The most the new file may be read by while it is written ([`CopyWatch::made_with`]).
+    mode: Option<u32>,
 }
 
 impl CopyWatch {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A watch whose copy makes its file with no more rights than `mode` (Unix; RC-120-95): a
+    /// file only its owner reads is not readable by others while it is copied. `None` leaves
+    /// those of any new file.
+    #[must_use]
+    pub fn made_with(mode: Option<u32>) -> Self {
+        Self {
+            mode,
+            ..Self::default()
+        }
+    }
+
+    /// The rights the new file is made with, the owner's own always among them.
+    #[must_use]
+    pub fn new_file_mode(&self) -> u32 {
+        new_file_mode(self.mode)
     }
 
     /// The bytes of the file's contents copied so far.
@@ -75,6 +94,12 @@ impl CopyWatch {
             std::thread::sleep(PAUSED_LOOK);
         }
     }
+}
+
+/// What a new file that is to get the rights `mode` is made with: those, without the special
+/// bits, and always writable by its owner, who writes it; `0666` for none. The umask applies.
+pub(crate) fn new_file_mode(mode: Option<u32>) -> u32 {
+    mode.map_or(0o666, |mode| (mode & 0o666) | 0o600)
 }
 
 /// Cancels its watch when dropped before [`StopOnDrop::done`]: a caller that lets go of the copy

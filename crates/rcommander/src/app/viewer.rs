@@ -60,10 +60,7 @@ mod views;
 mod walk;
 mod window;
 
-use iced::{
-    Size,
-    widget::{Id, operation, text_editor::Action},
-};
+use iced::{Size, widget::text_editor::Action};
 use rc_engine::{
     Chord, Command, EngineEvent, ListerFiles, PanelId, VfsPath, settings::VIEWER_TOKEN_COLORS_KEY,
 };
@@ -447,7 +444,7 @@ impl App {
             lister.find.bar.is_some() && matches!(key, ListerKey::Search | ListerKey::GoTo);
         let mut effects = self.run(id, requests);
         if bar_opened {
-            effects.push(Effect::Task(operation::focus(Id::new(draw::BAR_ID))));
+            effects.push(Effect::FocusHere(draw::BAR_ID));
         }
         effects
     }

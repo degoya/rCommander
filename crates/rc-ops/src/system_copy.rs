@@ -108,7 +108,7 @@ impl Runner {
     /// pause holds it, a cancel stops it - and waits until its thread removed what it wrote. A
     /// failure is the system copy's own: the stream tries the file then.
     async fn run_system_copy(&mut self, item: &Item, temp: &Path) -> Result<u64, Step> {
-        let watch = Arc::new(CopyWatch::new());
+        let watch = Arc::new(CopyWatch::made_with(self.settled_mode(item)));
         let dst = Arc::clone(&self.dst);
         let copy = dst.copy_file(&item.path, temp, Arc::clone(&watch));
         tokio::pin!(copy);

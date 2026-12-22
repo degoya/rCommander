@@ -1,11 +1,15 @@
-//! The two locks of an update (RC-100-06), released by the operating system with the process -
+//! The locks of an update (RC-100-06), released by the operating system with the process -
 //! never a process id that may have been reused.
 //!
 //! * [`UpdaterLock`] on `<data>/update/updater.lock`: held by the updater for its whole life;
 //!   whether an updater runs is whether it can be taken.
 //! * [`InstanceLock`] on `<data>/update/instance.lock`: every window holds it shared while it
 //!   runs (`rcommander mcp` does not, so a client's server never blocks an update); the updater
-//!   waits until it can take it alone, which is when the last window has ended.
+//!   waits until it can take it alone, which is when the last window has ended. A start of a
+//!   version still to be proven takes its share before it opens the database (`recover.rs`,
+//!   RC-120-91), so a second start tells one still at work from one that crashed.
+//! * [`RecoveryLock`] on `<data>/update/recovery.lock`: held by a start while it acts on the
+//!   journal; a second start waits its turn and then reads what the first one left.
 //! * [`DatabaseLock`] on `<data>/update/database.lock`: held shared by `rcommander mcp` while it
 //!   serves headless with the database open (RC-080-69). It never blocks the switch of the
 //!   program files; a roll-back puts the database copy back only once neither a window nor such
@@ -18,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use super::{DATABASE_LOCK_FILE, INSTANCE_LOCK_FILE, LOCK_FILE, update_dir};
+use super::{DATABASE_LOCK_FILE, INSTANCE_LOCK_FILE, LOCK_FILE, RECOVERY_LOCK_FILE, update_dir};
 
 fn open(data: &Path, name: &str) -> Result<fs::File> {
     let directory = update_dir(data);
@@ -62,6 +66,26 @@ pub fn updater_running(data: &Path) -> bool {
         return false;
     }
     matches!(UpdaterLock::acquire(data), Ok(None))
+}
+
+/// A start's turn at the journal, let go when it is dropped.
+#[derive(Debug)]
+pub(crate) struct RecoveryLock {
+    _file: fs::File,
+}
+
+impl RecoveryLock {
+    /// Waits for the turn. Without a limit: every step the holder takes has its own, and the
+    /// system frees the lock with the process.
+    ///
+    /// # Errors
+    ///
+    /// When the lock file cannot be opened or locked.
+    pub(crate) fn wait(data: &Path) -> Result<Self> {
+        let file = open(data, RECOVERY_LOCK_FILE)?;
+        file.lock().context("lock the recovery")?;
+        Ok(Self { _file: file })
+    }
 }
 
 /// A window's share of the instance lock, held for its life.

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::refuse_secrets;
-use crate::test_support::Fixture;
+use crate::test_support::{Fixture, call_confirmed};
 use crate::{McpContext, RcMcpServer};
 
 struct Setup {
@@ -80,7 +80,7 @@ async fn an_agent_builds_and_reads_the_tree() {
     )
     .await;
     let folder_id = folder["id"].as_i64().expect("folder id");
-    let created = call(
+    let created = call_confirmed(
         &client,
         "connections_create",
         json!({
@@ -105,7 +105,7 @@ async fn an_agent_builds_and_reads_the_tree() {
         "web.example.org"
     );
 
-    let updated = call(
+    let updated = call_confirmed(
         &client,
         "connections_update",
         json!({ "id": id, "port": 2222, "username": "" }),
@@ -124,27 +124,27 @@ async fn an_agent_builds_and_reads_the_tree() {
 async fn invalid_input_answers_the_same_codes_as_the_engine() {
     let setup = setup().await;
     let client = connect(&setup.context).await;
-    let empty = call(
+    let empty = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "web", "host": "" }),
     )
     .await;
     assert_eq!(empty["code"], "host_empty", "{empty}");
-    let port = call(
+    let port = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "web", "host": "h", "port": 0 }),
     )
     .await;
     assert_eq!(port["code"], "port_invalid", "{port}");
-    call(
+    call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "web", "host": "h" }),
     )
     .await;
-    let taken = call(
+    let taken = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "Web", "host": "h" }),
@@ -171,7 +171,7 @@ async fn invalid_input_answers_the_same_codes_as_the_engine() {
 async fn a_theme_of_each_mode_is_taken_one_of_the_other_refused() {
     let setup = setup().await;
     let client = connect(&setup.context).await;
-    let created = call(
+    let created = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "web", "host": "h", "theme_light": "nord-light", "theme_dark": "nord-dark" }),
@@ -179,28 +179,28 @@ async fn a_theme_of_each_mode_is_taken_one_of_the_other_refused() {
     .await;
     assert_eq!(created["theme_light"], "nord-light", "{created}");
     assert_eq!(created["theme_dark"], "nord-dark", "{created}");
-    let wrong = call(
+    let wrong = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "db", "host": "h", "theme_light": "nord-dark" }),
     )
     .await;
     assert_eq!(wrong["code"], "theme_wrong_mode", "{wrong}");
-    let unknown = call(
+    let unknown = call_confirmed(
         &client,
         "connections_update",
         json!({ "id": created["id"], "theme_dark": "no-such-theme" }),
     )
     .await;
     assert_eq!(unknown["code"], "theme_unknown", "{unknown}");
-    let wrong = call(
+    let wrong = call_confirmed(
         &client,
         "connections_save",
         json!({ "id": created["id"], "theme_dark": "classic-light" }),
     )
     .await;
     assert_eq!(wrong["code"], "theme_wrong_mode", "{wrong}");
-    let cleared = call(
+    let cleared = call_confirmed(
         &client,
         "connections_update",
         json!({ "id": created["id"], "theme_light": "", "theme_dark": "solarized-dark" }),
@@ -208,7 +208,7 @@ async fn a_theme_of_each_mode_is_taken_one_of_the_other_refused() {
     .await;
     assert_eq!(cleared["theme_light"], Value::Null, "{cleared}");
     assert_eq!(cleared["theme_dark"], "solarized-dark", "{cleared}");
-    let saved = call(
+    let saved = call_confirmed(
         &client,
         "connections_save",
         json!({ "name": "new", "host": "h", "theme_light": "classic-light" }),
@@ -221,7 +221,7 @@ async fn a_theme_of_each_mode_is_taken_one_of_the_other_refused() {
 async fn a_password_in_a_call_is_refused_not_ignored() {
     let setup = setup().await;
     let client = connect(&setup.context).await;
-    let refused = call(
+    let refused = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "web", "host": "h", "password": "hunter2-canary" }),
@@ -234,7 +234,7 @@ async fn a_password_in_a_call_is_refused_not_ignored() {
     );
     assert_eq!(connection_count(&setup.context).await, 0);
 
-    let created = call(
+    let created = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "web", "host": "h" }),
@@ -249,7 +249,7 @@ async fn a_password_in_a_call_is_refused_not_ignored() {
     ] {
         let mut arguments = json!({ "id": created["id"], "notes": "n" });
         arguments[name] = value;
-        let refused = call(&client, "connections_update", arguments).await;
+        let refused = call_confirmed(&client, "connections_update", arguments).await;
         assert_eq!(refused["code"], "secret_not_accepted", "{name}: {refused}");
     }
     let unchanged = call(&client, "connections_get", json!({ "id": created["id"] })).await;
@@ -260,7 +260,7 @@ async fn a_password_in_a_call_is_refused_not_ignored() {
 async fn connections_delete_without_a_code_deletes_nothing() {
     let setup = setup().await;
     let client = connect(&setup.context).await;
-    let created = call(
+    let created = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "web", "host": "h" }),
@@ -307,7 +307,7 @@ async fn a_folder_delete_wants_a_code_and_recursive_for_content() {
         json!({ "name": "prod" }),
     )
     .await;
-    call(
+    call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "web", "host": "h", "folder_id": folder["id"] }),

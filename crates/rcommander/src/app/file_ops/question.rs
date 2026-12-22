@@ -10,7 +10,7 @@ use iced::{
 };
 use rc_engine::{ConflictChoice, EntryInfo, ErrorChoice, Question};
 
-use super::{FileOpsMsg, PROPOSAL_ID, jobs::Tracked, wrap};
+use super::{FileOpsMsg, PROPOSAL_ID, SAFE_ID, jobs::Tracked, wrap};
 use crate::{
     app::Message,
     format,
@@ -19,9 +19,15 @@ use crate::{
         self, Tokens,
         fit::{self, line},
         icon::Icon,
-        layout::{button_row, secondary_button, secondary_icon_button},
+        layout::{button_row, secondary_button, secondary_button_with_id, secondary_icon_button},
     },
 };
+
+/// The answer that loses nothing when a key meant for another window lands on it ([`SAFE_ID`]):
+/// Skip for a target that exists, Retry for a failing file.
+fn safe_button<'a>(label: &'static str, message: FileOpsMsg) -> Element<'a, Message> {
+    secondary_button_with_id(SAFE_ID, label, Some(wrap(message)))
+}
 
 /// A button of a question: an answer, or Cancel.
 fn button<'a>(label: &'static str, message: FileOpsMsg) -> Element<'a, Message> {
@@ -64,11 +70,11 @@ pub(super) fn card<'a>(job: &'a Tracked, tokens: &'static Tokens) -> Card<'a> {
                 choice,
                 all,
             };
-            // Enter answers nothing here: no primary.
+            // No primary: Enter is the answer's that has the ring.
             let buttons = button_row(
                 None,
                 [
-                    button(t!("ops.error.retry"), error(ErrorChoice::Retry, false)),
+                    safe_button(t!("ops.error.retry"), error(ErrorChoice::Retry, false)),
                     button(t!("ops.error.skip"), error(ErrorChoice::Skip, false)),
                     button(t!("ops.error.skip_all"), error(ErrorChoice::Skip, true)),
                     secondary_icon_button(
@@ -164,7 +170,14 @@ fn conflict_card<'a>(
             ConflictChoice::Overwrite,
             true,
         ))
-        .push(answer(t!("ops.conflict.skip"), ConflictChoice::Skip, false))
+        .push(safe_button(
+            t!("ops.conflict.skip"),
+            FileOpsMsg::Conflict {
+                job: id,
+                choice: ConflictChoice::Skip,
+                for_all: false,
+            },
+        ))
         .push(answer(
             t!("ops.conflict.skip_all"),
             ConflictChoice::Skip,

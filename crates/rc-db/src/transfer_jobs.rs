@@ -67,6 +67,23 @@ impl Db {
         Ok(())
     }
 
+    /// Replaces the job `from` of row `id` by `to`; whether this call did. `false` when the row is
+    /// gone or holds another text by now: of two that take a job over only one gets it.
+    ///
+    /// # Errors
+    ///
+    /// The write fails, or `to` is not JSON.
+    pub async fn claim_transfer(&self, id: i64, from: &str, to: &str) -> Result<bool> {
+        let mut writer = self.writer().await;
+        let done = sqlx::query("UPDATE transfer_jobs SET spec = ? WHERE id = ? AND spec = ?")
+            .bind(to)
+            .bind(id)
+            .bind(from)
+            .execute(&mut *writer)
+            .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
     /// Every kept job, oldest first.
     ///
     /// # Errors

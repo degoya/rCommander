@@ -22,8 +22,9 @@
 //! falls back to copying when the backend reports another device. Otherwise each copied file's
 //! size is checked on the target - and against the source where the stream ended early - and only
 //! then is its source removed, and each source directory once it is empty. A restored move
-//! removes the source of a file it finds complete at its target. Modification times and
-//! attributes are kept where the target can hold them (`staging.rs`).
+//! removes the source of a file it finds complete at its target. A target that is the source
+//! itself, over another path or backend, fails the file instead (`same_place.rs`). Modification
+//! times and attributes are kept where the target can hold them (`staging.rs`).
 //!
 //! A link to a folder goes by `ops.copy_links` (`links.rs`, RC-080-63): renamed by a move
 //! within one backend, else copied as the folder's contents, made anew as a link, or skipped;
@@ -44,7 +45,7 @@ use crate::{
     name::{check_target, keeps_windows_rules},
     resume::Placement,
     runner::{Runner, Step, Stop, attempt},
-    staging::{Resolved, is_resumable, is_staged, open_part, remove_leftover, replace_by_rename},
+    staging::{Resolved, is_resumable, is_staged, open_part, remove_leftover},
     temp_name::part_path,
     walk::{Item, Subtrees},
 };
@@ -218,7 +219,7 @@ impl Runner {
                 let outcome = attempt!(
                     self,
                     &on_target(&to),
-                    self.transfer_dir(item, &to, !mark.below).await
+                    self.transfer_dir(item, &to, mark).await
                 );
                 let made = match outcome {
                     Some(DirOutcome::Created) => true,
@@ -304,8 +305,8 @@ impl Runner {
                 }
                 // A restored job's file is there already: a move still owes its source's removal.
                 Some(Resolved::Complete) if moving => {
-                    let dest = target.path.clone();
-                    if self.sync_target(&dest).await? {
+                    let there = Placement::new(target.path.clone(), WriteMode::Truncate);
+                    if self.may_remove(item, &source, &there).await? {
                         self.remove_source(item, &source).await?;
                     }
                     self.count_done(1, size);
@@ -327,8 +328,7 @@ impl Runner {
                 // Judged again right before it is opened, a restored job's file too (RC-080-42).
                 match self.admit(&item.path).await {
                     Err(refused) => Err(refused.into()),
-                    Ok(()) if self.resumable => self.copy_resuming(item, &placement).await,
-                    Ok(()) => self.copy_one(item, &placement.dest, placement.mode).await,
+                    Ok(()) => self.copy_placed(item, &placement, moving).await,
                 }
             });
             self.progress.bytes_done = start;
@@ -343,7 +343,7 @@ impl Runner {
                     self.job.update(|snapshot| snapshot.failures.push(failure));
                     break (None, None);
                 }
-                moved => break (moved, Some(placement.dest)),
+                moved => break (moved, Some(placement)),
             }
         };
         if moved == Some(Moved::Renamed) {
@@ -352,8 +352,8 @@ impl Runner {
         }
         if moving
             && moved == Some(Moved::Copied)
-            && let Some(dest) = landed
-            && self.sync_target(&dest).await?
+            && let Some(placement) = landed
+            && self.may_remove(item, &source, &placement).await?
         {
             self.remove_source(item, &source).await?;
         }
@@ -364,7 +364,7 @@ impl Runner {
     /// Makes a moved file's copy at `dest` durable before its source goes: on the target's disk,
     /// not only in the page cache, which a crash or a pulled drive would lose with the source
     /// already removed. Whether it is (a failure the person skipped keeps the source).
-    async fn sync_target(&mut self, dest: &Path) -> Result<bool, Stop> {
+    pub(crate) async fn sync_target(&mut self, dest: &Path) -> Result<bool, Stop> {
         let dst = Arc::clone(&self.dst);
         let shown = VfsPath {
             backend: self.dst_id.clone().unwrap_or(BackendId::Local),
@@ -410,11 +410,7 @@ impl Runner {
         if self.rename_ok {
             let renamed = match mode {
                 WriteMode::CreateNew => self.src.rename_no_replace(&item.path, dest).await,
-                // A backend whose rename does not replace: the target goes first, and the
-                // source stays where it is when the rename after it fails.
-                WriteMode::Truncate => replace_by_rename(self.src.as_ref(), &item.path, dest)
-                    .await
-                    .map_err(|unreplaced| unreplaced.error),
+                WriteMode::Truncate => self.rename_over(item, dest).await?,
                 WriteMode::Append => self.src.rename(&item.path, dest).await,
             };
             match renamed {
@@ -424,6 +420,9 @@ impl Runner {
                 }
                 Err(error) if falls_back(&error) => self.rename_ok = false,
                 Err(error) => return Err(error.into()),
+            }
+            if mode == WriteMode::Truncate {
+                self.apart(item, dest).await?;
             }
             // A move to another disk: the system's copy where it can (RC-110-65).
             let placement = Placement::new(dest.to_path_buf(), mode);

@@ -370,6 +370,7 @@ async fn the_system_tar_reads_them() {
             .arg(&out)
             .status()
         else {
+            assert!(std::env::var_os("CI").is_none(), "CI needs tar");
             eprintln!("no tar on this machine: skipped");
             return;
         };

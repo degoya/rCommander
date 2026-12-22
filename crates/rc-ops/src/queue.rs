@@ -37,8 +37,8 @@ use lanes::{Lanes, Turn};
 pub use lists::{AT_ONCE, DEFAULT_LIST, MAX_LIST_NAME, QueueList, QueueListId, check_list_name};
 pub use order::QueueEntry;
 pub(crate) use placement::fold;
-pub(crate) use placement::one_backend;
 use placement::{check_placement, check_placement_as};
+pub(crate) use placement::{one_backend, same_files};
 pub use restore::is_saveable;
 pub(crate) use shared::JobShared;
 use task::run;
@@ -196,6 +196,7 @@ impl Queue {
         let spec = self.marked(spec);
         let (setup_src, setup_dst) = self.check(&spec.kind)?;
         let job = self.accept(&spec, list, None)?;
+        self.forget_finished();
         let snapshot = job.snapshot();
         let lane = self.enter_lane(&job, &spec.kind);
         let resume = Resumption {
@@ -208,14 +209,14 @@ impl Queue {
     }
 
     /// A new job of `spec` in the list `list` - held while the list is stopped -, one of `batch`,
-    /// listed and announced as queued.
+    /// listed and announced as queued. The caller forgets the oldest finished jobs once for all
+    /// it accepts ([`Queue::forget_finished`]).
     fn accept(
         &self,
         spec: &JobSpec,
         list: QueueListId,
         batch: Option<&Arc<batch::Batch>>,
     ) -> Result<Arc<JobShared>, OpsError> {
-        let keep = self.config().keep_finished;
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let sink = Arc::clone(&self.inner.sink);
         let job = Arc::new(JobShared::new(id, spec, sink, batch));
@@ -224,9 +225,7 @@ impl Queue {
             let lists = lock(&self.inner.lists);
             job.set_list(list);
             job.control.hold(!lists.started(list)?);
-            let mut jobs = lock(&self.inner.jobs);
-            jobs.insert(id, Arc::clone(&job));
-            forget_finished(&mut jobs, keep);
+            lock(&self.inner.jobs).insert(id, Arc::clone(&job));
         }
         job.emit(JobChange::Queued);
         Ok(job)
@@ -265,7 +264,7 @@ impl Queue {
                 let source_id = one_backend(sources)?;
                 let source = self.backend(&source_id)?;
                 let destination = self.backend(&target.backend)?;
-                if source_id == target.backend {
+                if same_files(&source_id, &target.backend) {
                     let case_sensitive = source.vfs.capabilities().case_sensitive;
                     for source in sources {
                         check_placement(&source.path, &target.path, case_sensitive)?;
@@ -305,7 +304,7 @@ impl Queue {
                 crate::check_name(&name)?;
                 let source_backend = self.backend(&source.backend)?;
                 let destination = self.backend(&target.backend)?;
-                if source.backend == target.backend {
+                if same_files(&source.backend, &target.backend) {
                     let case_sensitive = source_backend.vfs.capabilities().case_sensitive;
                     let moving = matches!(kind, JobKind::MoveAs { .. });
                     check_placement_as(&source.path, &target.path, case_sensitive, moving)?;
@@ -461,10 +460,17 @@ impl Queue {
 
     fn running(&self, id: JobId) -> Result<Arc<JobShared>, OpsError> {
         let job = self.shared(id)?;
-        if job.snapshot().state.is_finished() {
+        if job.is_finished() {
             return Err(OpsError::JobFinished { job: id });
         }
         Ok(job)
+    }
+
+    /// Drops the oldest finished jobs beyond [`QueueConfig::keep_finished`]: a look at every
+    /// job, so once per operation and not once per job of it (RC-120-88).
+    fn forget_finished(&self) {
+        let keep = self.config().keep_finished;
+        forget_finished(&mut lock(&self.inner.jobs), keep);
     }
 }
 
@@ -472,7 +478,7 @@ impl Queue {
 fn forget_finished(jobs: &mut BTreeMap<JobId, Arc<JobShared>>, keep: usize) {
     let finished: Vec<JobId> = jobs
         .iter()
-        .filter(|(_, job)| job.snapshot().state.is_finished())
+        .filter(|(_, job)| job.is_finished())
         .map(|(id, _)| *id)
         .collect();
     for id in finished.iter().take(finished.len().saturating_sub(keep)) {

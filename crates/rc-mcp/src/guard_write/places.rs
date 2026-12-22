@@ -147,6 +147,22 @@ fn above_any(parts: &[String], dirs: &[PathBuf]) -> bool {
         .any(|dir| !dir.is_empty() && dir.starts_with(parts))
 }
 
+/// Whether a name in `path`, as given or as Windows opens it, is one of a protected chain of
+/// folders and files. A folder renamed to any other name protects nothing below it that was not
+/// protected before: such a chain would have to run through the new name.
+pub(super) fn in_a_chain(path: &Path) -> bool {
+    let named = |path: &Path| {
+        lowered(path).iter().any(|name| {
+            AUTOSTART
+                .iter()
+                .copied()
+                .chain(RUN_BY_TOOLS.iter().map(|(chain, _)| *chain))
+                .any(|chain| chain.contains(&name.as_str()))
+        })
+    };
+    named(path) || as_windows_opens(path).is_some_and(|opened| named(&opened))
+}
+
 /// [`protected_target`] with the data folders given.
 pub(super) fn judge(path: &Path, data_dirs: &[PathBuf]) -> Option<&'static str> {
     let parts = lowered(path);

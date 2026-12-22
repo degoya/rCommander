@@ -113,29 +113,32 @@ impl Runner {
         }
     }
 
-    /// Makes or merges the directory `item` at `to`; moving within one backend with `may_rename`
-    /// it is renamed there, contents and all.
+    /// Makes or merges the directory `item` at `to`; moving within one backend, and not below a
+    /// link walked into (`mark`), it is renamed there, contents and all. A move never merges a
+    /// directory into itself ([`Runner::merged`]).
     pub(crate) async fn transfer_dir(
         &mut self,
         item: &Item,
         to: &Path,
-        may_rename: bool,
+        mark: Mark,
     ) -> Result<DirOutcome, Step> {
         match self.dst.stat(to).await {
-            Ok(existing) if existing.is_dir_like() => Ok(DirOutcome::Merged),
+            Ok(existing) if existing.is_dir_like() => self.merged(item, to, mark).await,
             Ok(_) => Err(OpsError::KindMismatch {
                 path: to.to_path_buf(),
             }
             .into()),
             Err(VfsError::NotFound { .. }) => {
-                if self.rename_ok && may_rename {
+                if self.rename_ok && !mark.below {
                     match self.src.rename_no_replace(&item.path, to).await {
                         Ok(()) => return Ok(DirOutcome::Renamed),
                         // A folder that took the name meanwhile is merged into, as one found
                         // first; never replaced (RC-080-56).
                         Err(VfsError::AlreadyExists { .. }) => {
                             return match self.dst.stat(to).await {
-                                Ok(existing) if existing.is_dir_like() => Ok(DirOutcome::Merged),
+                                Ok(existing) if existing.is_dir_like() => {
+                                    self.merged(item, to, mark).await
+                                }
                                 Ok(_) => Err(OpsError::KindMismatch {
                                     path: to.to_path_buf(),
                                 }

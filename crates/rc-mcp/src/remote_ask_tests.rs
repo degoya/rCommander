@@ -7,7 +7,7 @@ use std::fs;
 use rc_engine::{AuthMethod, BackendId, CommandClass, ConnectionDraft, ConnectionKind};
 use serde_json::{Value, json};
 
-use super::{Remote, address, backend_server, names_a_drive, remote, scheme_of};
+use super::{Remote, address, backend_server, remote, scheme_of};
 use crate::ask::{Gate, ask};
 use crate::gate_settings::GateSettings;
 use crate::test_support::{Built, Fixture, call};
@@ -90,6 +90,41 @@ async fn a_new_host_asks_and_a_known_one_does_not() {
         json!({ "id": srv, "notes": "x" }),
     )
     .await;
+    assert_eq!(changed["notes"], "x", "{changed}");
+}
+
+/// RC-120-89: the tools for single fields ask as `connections_save` does.
+#[tokio::test]
+async fn create_and_update_ask_for_a_new_host_or_port_only() {
+    let (built, srv) = setup(true).await;
+    let agent = built.client().await;
+    let ftp = |host: &str| json!({ "name": "drop", "host": host, "kind": "ftp", "auth_method": "anonymous" });
+    for (tool, arguments, host) in [
+        ("connections_create", ftp("new.example"), "new.example:21"),
+        (
+            "connections_update",
+            json!({ "id": srv, "host": "new.example" }),
+            "new.example:21",
+        ),
+        (
+            "connections_update",
+            json!({ "id": srv, "port": 2121 }),
+            "files.example:2121",
+        ),
+    ] {
+        let asked = call(&agent, tool, arguments).await;
+        code_of(&asked, tool);
+        assert_eq!(named(&asked, "remote_host"), Some(host), "{asked}");
+    }
+    let stored = call(&agent, "connections_get", json!({ "id": srv })).await;
+    assert_eq!(stored["host"], "files.example", "{stored}");
+    assert_eq!(stored["port"], 21, "{stored}");
+
+    // The address the person saved: no question.
+    let known = call(&agent, "connections_create", ftp("files.example")).await;
+    assert_eq!(known["name"], "drop", "{known}");
+    let same = json!({ "id": srv, "host": "files.example", "port": 21, "notes": "x" });
+    let changed = call(&agent, "connections_update", same).await;
     assert_eq!(changed["notes"], "x", "{changed}");
 }
 
@@ -267,8 +302,6 @@ fn locations_are_read_by_their_scheme() {
     );
     assert_eq!(scheme_of("docs/ftp://x"), None);
     assert_eq!(scheme_of("smb://server/share"), None);
-    assert!(!names_a_drive("/tmp"));
-    assert!(!names_a_drive("docs"));
     assert_eq!(address("example.org", 22), "example.org:22");
     assert_eq!(address("::1", 21), "[::1]:21");
 }

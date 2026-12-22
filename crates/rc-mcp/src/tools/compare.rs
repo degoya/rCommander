@@ -273,7 +273,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Copy blocks of differing lines between two text files compared with files_compare (Copy -> and Copy <- in the edit mode of Compare by content) and save the file they land on. blocks are places from 0 among the text changes of that answer, counted under the same ignore options; direction left_to_right replaces the right file's lines of each block with the left file's, right_to_left the other way. expect_left_size, expect_left_modified_unix, expect_right_size and expect_right_modified_unix are left_size, left_modified_unix, right_size and right_modified_unix of that answer: when either file changed since, nothing is written (compare_changed). Only text up to 4 MiB that writes back as it was read, outside archives, is changed; its encoding, byte order mark and line endings stay. Answers the comparison afterwards, as files_compare does. A target in rCommander's data folder, an SSH folder or an autostart folder, or a shell's start-up file, is refused with protected_target; keys and credential files with sensitive_path. Errors: compare_changed, compare_block_not_found, compare_not_editable, archive_read_only, protected_target, sensitive_path, is_a_directory, not_found, permission_denied."
+        description = "Copy blocks of differing lines between two text files compared with files_compare (Copy -> and Copy <- in the edit mode of Compare by content) and save the file they land on. blocks are places from 0 among the text changes of that answer, counted under the same ignore options; direction left_to_right replaces the right file's lines of each block with the left file's, right_to_left the other way. expect_left_size, expect_left_modified_unix, expect_right_size and expect_right_modified_unix are left_size, left_modified_unix, right_size and right_modified_unix of that answer: when either file changed since, nothing is written (compare_changed). A target on a server the other file does not lie on asks the person first. Only text up to 4 MiB that writes back as it was read, outside archives, is changed; its encoding, byte order mark and line endings stay. Answers the comparison afterwards, as files_compare does. A target in rCommander's data folder, an SSH folder or an autostart folder, or a shell's start-up file, is refused with protected_target; keys and credential files with sensitive_path. Errors: compare_changed, compare_block_not_found, compare_not_editable, archive_read_only, protected_target, sensitive_path, is_a_directory, not_found, permission_denied."
     )]
     pub(crate) async fn files_compare_apply(
         &self,
@@ -386,7 +386,7 @@ impl RcMcpServer {
                 let right = root(PanelId::Right, params.right.as_deref());
                 let guard = self.write_guard();
                 for (from, to) in [(&left, &right), (&right, &left)] {
-                    if let Some(refusal) = guard.refuse_copy(from, to).await {
+                    if let Some(refusal) = guard.refuse_copy(engine, from, to).await {
                         return Ok(refusal);
                     }
                 }

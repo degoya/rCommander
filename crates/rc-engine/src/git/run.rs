@@ -15,6 +15,9 @@
 //!   driver's name may hold any character. `safe.directory` is never bypassed: a repository of
 //!   another owner shows nothing. `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and their kin are
 //!   removed from the environment; `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`.
+//! - **No transport** (RC-120-86): git reads what is in the folder and fetches nothing
+//!   (`GIT_ALLOW_PROTOCOL=none`, `GIT_NO_LAZY_FETCH=1`); a status that would need more gives no
+//!   marks.
 //! - **The limits**: [`TIME_LIMIT`] per call, then the process is killed; at most
 //!   [`OUTPUT_LIMIT`] of output, else no marks.
 //!
@@ -178,6 +181,10 @@ fn environment(filters: &[String]) -> Vec<(String, String)> {
         ("LC_ALL".to_owned(), "C".to_owned()),
         ("GIT_OPTIONAL_LOCKS".to_owned(), "0".to_owned()),
         ("GIT_LITERAL_PATHSPECS".to_owned(), "1".to_owned()),
+        // Every version from `MIN_VERSION` on knows the first, whatever the configuration
+        // allows; the second, newer one stops git before it starts anything.
+        ("GIT_ALLOW_PROTOCOL".to_owned(), "none".to_owned()),
+        ("GIT_NO_LAZY_FETCH".to_owned(), "1".to_owned()),
     ];
     let mut pairs = Vec::new();
     for name in filters {

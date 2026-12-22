@@ -1,30 +1,34 @@
 //! A new host and a copy onto a server ask a person (RC-110-59).
 //!
 //! The default policy lets reading and writing run unasked, so an agent could save an anonymous
-//! FTP connection to any host with `connections_save` and copy files there with `ops_copy`: data
-//! out of the machine with nobody seeing it (the audit of 2026-11-25, Security #3). Where the
-//! write rule would let such a call run, the gate asks instead ([`remote`]):
-//! - `connections_save` for a host and port no stored connection has yet (`tools::new_host`);
-//! - a copy or move, a pack or an unpack into a server's or a portable device's folder - written
-//!   as `sftp://`, `ftp://`, `ftps://` or `device://`, or a folder below the other panel while it
-//!   shows one - and a synchronisation with a side there. A copy or move into
-//!   `file:///<path>` is one to this machine, also while the other panel shows a server
-//!   (RC-120-51).
+//! FTP connection to any host and copy files there with `ops_copy`: data out of the machine with
+//! nobody seeing it (the audit of 2026-11-25, Security #3). Where the write rule would let such
+//! a call run, the gate asks instead ([`remote`]):
+//! - a tool that saves a connection, for a host and port no stored connection has yet
+//!   (`tools::HOST_TOOLS`, `tools::new_host`), and an import that would save such hosts
+//!   (`tools::IMPORT_TOOLS`, `tools::imported_hosts`; RC-120-89);
+//! - a tool that writes contents into a server's or a portable device's folder
+//!   (`remote_ask/destinations.rs` has every writing tool with its places). The place is the one
+//!   the command resolves: a location (`sftp://`, `ftp://`, `ftps://`, `device://`), or a path
+//!   below a panel's folder while that panel shows a server. A path with a drive is this
+//!   machine's, and so is a copy or move into `file:///<path>` (RC-120-51).
 //!
-//! A copy from a server to this machine and one between two local folders run as before. The
+//! A copy from a server to this machine and one between two local folders run as before, and so
+//! does splitting, combining or merging a file into the server it lies on: nothing leaves this
+//! machine. A copy or a synchronisation onto a server asks wherever its sources are. The
 //! question names the server (`remote_host`) and, for a copy, how many entries go (`entries`,
 //! counted in the call as it runs, its selection frozen, `freeze.rs`); "allow for this session"
 //! is bound to that server, so a grant for one host is none for another. Nothing here connects:
 //! a location is read from what the call writes and what the panels show, a server's address
 //! from its stored connection.
 
-use std::path::{Component, Path};
-
 use rc_db::Db;
-use rc_engine::{BackendId, ConnectionId, Engine, McpArgument, PanelId};
+use rc_engine::{BackendId, ConnectionId, Engine, McpArgument, PanelId, VfsPath};
 use serde_json::{Map, Value};
 
 use crate::server::McpContext;
+
+mod destinations;
 
 /// The argument the question shows the server under.
 pub(crate) const HOST_ARGUMENT: &str = "remote_host";
@@ -54,33 +58,18 @@ impl Remote {
     }
 }
 
-/// The panel a destination is read against when the call names none or a relative one.
-#[derive(Debug, Clone, Copy)]
-enum Side {
-    /// The panel other than the call's (`panel`, the active one when omitted).
-    Other,
-    Left,
-    Right,
-}
-
-/// The arguments of `tool` that name where it writes, each with the panel it is read against.
-fn destinations(tool: &str) -> &'static [(&'static str, Side)] {
-    match tool {
-        "ops_copy" | "ops_move" | "archives_extract" | "archives_pack" => {
-            &[("target", Side::Other)]
-        }
-        "dirs_sync_apply" => &[("left", Side::Left), ("right", Side::Right)],
-        _ => &[],
-    }
-}
-
 /// The argument whose entries a copy of `tool` sends.
 fn names_argument(tool: &str) -> Option<&'static str> {
     match tool {
-        "ops_copy" | "ops_move" | "archives_pack" => Some("sources"),
+        "ops_copy" | "ops_move" | "archives_add" | "archives_pack" => Some("sources"),
         "archives_extract" => Some("archives"),
         _ => None,
     }
+}
+
+/// The text of the argument `name`.
+fn text<'a>(arguments: Option<&'a Map<String, Value>>, name: &str) -> Option<&'a str> {
+    arguments?.get(name)?.as_str()
 }
 
 /// The server a call of `tool` writes to, or the new host it saves; `None` for any other call.
@@ -89,59 +78,102 @@ pub(crate) async fn remote(
     tool: &str,
     arguments: Option<&Map<String, Value>>,
 ) -> Option<Remote> {
-    if tool == crate::tools::SAVE_TOOL {
+    if crate::tools::HOST_TOOLS.contains(&tool) {
         let host = crate::tools::new_host(&context.db, arguments).await?;
         return Some(Remote { host, root: None });
     }
-    let destinations = destinations(tool);
-    if destinations.is_empty() {
+    let engine = &context.engine;
+    if crate::tools::IMPORT_TOOLS.contains(&tool) {
+        let host = crate::tools::imported_hosts(engine, &context.db, tool, arguments).await?;
+        return Some(Remote { host, root: None });
+    }
+    let places = destinations::places(tool);
+    if places.is_empty() {
         return None;
     }
-    let engine = &context.engine;
     let panel = arguments
         .and_then(|arguments| arguments.get("panel"))
         .and_then(|panel| serde_json::from_value::<PanelId>(panel.clone()).ok())
         .unwrap_or_else(|| engine.active_panel());
-    for (argument, side) in destinations {
-        let read_against = match side {
-            Side::Other => panel.other(),
-            Side::Left => PanelId::Left,
-            Side::Right => PanelId::Right,
-        };
-        let written = arguments
-            .and_then(|arguments| arguments.get(*argument))
-            .and_then(Value::as_str);
+    for place in places {
+        if place
+            .when
+            .is_some_and(|(name, value)| text(arguments, name) != Some(value))
+        {
+            continue;
+        }
+        let written = text(arguments, place.argument);
         // A `file://` location is this machine's whatever the panel shows - for a tool that
         // locates its target; any other reads the same text below the panel's folder
         // (`written.rs`, RC-120-51).
-        if crate::written::locates(tool, argument)
+        if crate::written::locates(tool, place.argument)
             && written.is_some_and(|written| crate::written::url_place(written).is_some())
         {
             continue;
         }
-        if let Some(host) = server_of(engine, &context.db, read_against, written).await {
+        // The file the contents come from, as the command resolves it: a plain path.
+        let source = place.from.and_then(|(name, side)| {
+            text(arguments, name).map(|source| engine.resolve_target(Some(side.of(panel)), source))
+        });
+        // Without its own argument such a tool writes beside that file.
+        if written.is_none() && source.is_some() {
+            continue;
+        }
+        let against = place.side.of(panel);
+        if let Some(host) = server_of(engine, &context.db, against, written, source.as_ref()).await
+        {
             return Some(Remote { host, root: None });
         }
     }
     None
 }
 
-/// The server a destination `written` (none: the panel's folder) lies on, read against `panel`.
+/// The server a destination `written` (none: the panel's folder) lies on, read against `panel`;
+/// `None` also where its contents come from `source` on that very server.
 async fn server_of(
     engine: &Engine,
     db: &Db,
     panel: PanelId,
     written: Option<&str>,
+    source: Option<&VfsPath>,
 ) -> Option<String> {
     if let Some((scheme, name)) = written.and_then(scheme_of) {
         return Some(named_server(db, scheme, name).await);
     }
-    let folder = engine.mcp_folder(panel);
-    // A drive letter leaves a server's folder for this machine (`resolve_path`).
-    if written.is_some_and(names_a_drive) && !matches!(folder.backend, BackendId::Archive { .. }) {
+    // As the command resolves it: a drive letter leaves a server's folder for this machine.
+    let at = match written {
+        Some(written) => engine.resolve_target(Some(panel), written),
+        None => engine.mcp_folder(panel),
+    };
+    if source.is_some_and(|source| same_server(&source.backend, &at.backend)) {
         return None;
     }
-    backend_server(db, &folder.backend).await
+    backend_server(db, &at.backend).await
+}
+
+/// The backend a folder's files lie on: an archive's inside where its file lies.
+fn outermost(mut backend: &BackendId) -> &BackendId {
+    while let BackendId::Archive { outer, .. } = backend {
+        backend = &outer.backend;
+    }
+    backend
+}
+
+/// Whether both lie on one server or device; this machine is none.
+fn same_server(a: &BackendId, b: &BackendId) -> bool {
+    match (outermost(a), outermost(b)) {
+        (
+            BackendId::Sftp {
+                connection_id: a, ..
+            },
+            BackendId::Sftp {
+                connection_id: b, ..
+            },
+        )
+        | (BackendId::Ftp { connection_id: a }, BackendId::Ftp { connection_id: b }) => a == b,
+        (BackendId::Device { device: a }, BackendId::Device { device: b }) => a == b,
+        _ => false,
+    }
 }
 
 /// The scheme of a written location and the name after it; `None` for a path.
@@ -152,14 +184,6 @@ fn scheme_of(written: &str) -> Option<(&'static str, &str)> {
         head.eq_ignore_ascii_case(scheme)
             .then(|| (scheme, rest.split_once('/').map_or(rest, |(name, _)| name)))
     })
-}
-
-/// Whether `written` starts with a drive (`C:`), as a Windows path can.
-fn names_a_drive(written: &str) -> bool {
-    matches!(
-        Path::new(written).components().next(),
-        Some(Component::Prefix(_))
-    )
 }
 
 /// The server a written location names: its scheme and name, with the address of the one
@@ -183,13 +207,9 @@ async fn named_server(db: &Db, scheme: &str, name: &str) -> String {
     }
 }
 
-/// The server a folder's backend lies on: an archive's inside where its file lies.
+/// The server a folder's backend lies on ([`outermost`]).
 async fn backend_server(db: &Db, backend: &BackendId) -> Option<String> {
-    let mut backend = backend;
-    while let BackendId::Archive { outer, .. } = backend {
-        backend = &outer.backend;
-    }
-    match backend {
+    match outermost(backend) {
         BackendId::Local => None,
         BackendId::Sftp { connection_id, .. } | BackendId::Ftp { connection_id } => {
             Some(stored_server(db, *connection_id).await)
@@ -260,3 +280,7 @@ pub(crate) fn shown(
 #[cfg(test)]
 #[path = "remote_ask_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "remote_ask/destinations_tests.rs"]
+mod destinations_tests;

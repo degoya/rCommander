@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.44.0
+
+- Moving a file onto itself through a second connection, a link or another drive letter no longer deletes it; the job names it and leaves it in place.
+- Copying, moving or deleting thousands of selected files starts much sooner and no longer freezes the window.
+- Changes to server files that you kept when quitting are no longer lost after a logout on Linux or when the disk is full.
+- A mirror no longer deletes what stands opposite a link, and adding to an archive replaces only the entry of exactly that name.
+- Taking back an update keeps the database even when the disk is full, and a second window no longer takes back an update that just started.
+- The Tab key stays in the question about an existing file, and a second window no longer shows the first one's transfers as paused.
+- Security: an AI assistant now needs your consent before it saves a connection to a new server, and the rules for protected places are stricter.
+- Security: the Git marks in the file lists are read more carefully in folders from other people. Updating is recommended.
+
 ## 0.43.0
 
 - Ctrl+Ö in an SSH terminal shows the files of that server, in the folder the shell is in, and goes back to the same running shell.

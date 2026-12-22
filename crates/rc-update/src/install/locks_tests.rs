@@ -51,3 +51,17 @@ fn the_database_is_free_only_without_a_window_and_a_headless_server() {
     drop(second);
     assert!(database_free(data.path(), Duration::ZERO).expect("wait"));
 }
+
+/// Starts act on the journal one at a time (RC-120-91).
+#[test]
+fn a_second_start_waits_for_its_turn() {
+    let data = tempfile::tempdir().expect("tempdir");
+    let turn = RecoveryLock::wait(data.path()).expect("turn");
+    let probe = open(data.path(), RECOVERY_LOCK_FILE).expect("open");
+    assert!(matches!(
+        probe.try_lock(),
+        Err(fs::TryLockError::WouldBlock)
+    ));
+    drop(turn);
+    drop(RecoveryLock::wait(data.path()).expect("free again"));
+}

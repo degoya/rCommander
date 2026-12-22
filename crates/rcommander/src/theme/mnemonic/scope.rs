@@ -12,6 +12,10 @@
 //!
 //! A key the scope took is captured: the app gets it as `Message::KeyCaptured`. Without a card
 //! in the window nothing changes for any key.
+//!
+//! The scope also marks its content as one window's ([`Scope::window`]), for the operations iced
+//! runs over every window (`theme::layout::Cards`), and keeps the keys from the content of a
+//! window that lies locked under another one ([`Scope::locked`], RC-120-85).
 
 use std::any::Any;
 
@@ -30,10 +34,22 @@ use crate::theme::{
     layout::Cards,
 };
 
+/// A window that a question or a modal dialog's window lies over and locks. Windows gives it no
+/// key; Linux and macOS may for a moment, until the window on top has the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Locked {
+    /// The main window: its keys go on to the app, which gives them to the modal dialog.
+    Main,
+    /// A dialog's window: Enter and Space are taken, so they do not press its default button.
+    Dialog,
+}
+
 /// A window's content whose top dialog card presses its access keys.
 pub struct Scope<'a, Message, Renderer = iced::Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     paused: bool,
+    window: Option<Id>,
+    locked: Option<Locked>,
 }
 
 impl<'a, Message, Renderer> Scope<'a, Message, Renderer> {
@@ -41,7 +57,23 @@ impl<'a, Message, Renderer> Scope<'a, Message, Renderer> {
         Self {
             content: content.into(),
             paused: false,
+            window: None,
+            locked: None,
         }
+    }
+
+    /// The content is the window's that `marker` names.
+    #[must_use]
+    pub fn window(mut self, marker: Id) -> Self {
+        self.window = Some(marker);
+        self
+    }
+
+    /// While the window is locked no control of it takes a key.
+    #[must_use]
+    pub fn locked(mut self, locked: Option<Locked>) -> Self {
+        self.locked = locked;
+        self
     }
 
     /// Whether the scope lets every key through untouched - while a shortcut is recorded, the
@@ -136,7 +168,7 @@ impl Operation for Find {
             self.seen.push(Seen::default());
         }
         operate(self);
-        self.cards.inside = outer;
+        self.cards.leave(outer);
     }
 
     fn container(&mut self, id: Option<&Id>, _bounds: Rectangle) {
@@ -195,7 +227,7 @@ impl Operation for Arm {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
         let (outer, _) = self.cards.enter();
         operate(self);
-        self.cards.inside = outer;
+        self.cards.leave(outer);
     }
 
     fn container(&mut self, id: Option<&Id>, _bounds: Rectangle) {
@@ -236,6 +268,25 @@ impl Operation for Disarm {
             stop.arm(false);
         }
     }
+}
+
+/// Whether `event` is a key press or an input method's text.
+fn typing(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(keyboard::Event::KeyPressed { .. }) | Event::InputMethod(_)
+    )
+}
+
+/// Whether `event` is Enter or Space, which press a button.
+fn presses(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Enter | keyboard::key::Named::Space),
+            ..
+        })
+    )
 }
 
 /// `event` without the text it types.
@@ -300,9 +351,24 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        self.content
-            .as_widget_mut()
-            .operate(&mut tree.children[0], layout, renderer, operation);
+        let Some(marker) = &self.window else {
+            self.content.as_widget_mut().operate(
+                &mut tree.children[0],
+                layout,
+                renderer,
+                operation,
+            );
+            return;
+        };
+        operation.container(Some(marker), layout.bounds());
+        operation.traverse(&mut |operation| {
+            self.content.as_widget_mut().operate(
+                &mut tree.children[0],
+                layout,
+                renderer,
+                operation,
+            );
+        });
     }
 
     fn update(
@@ -316,6 +382,14 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        if let Some(locked) = self.locked
+            && typing(event)
+        {
+            if locked == Locked::Dialog && presses(event) {
+                shell.capture_event();
+            }
+            return;
+        }
         let content = &mut tree.children[0];
         let mut target = None;
         if !self.paused

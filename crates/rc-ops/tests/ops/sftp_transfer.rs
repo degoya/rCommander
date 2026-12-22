@@ -10,7 +10,9 @@ use std::{
 };
 
 use crate::support::{Harness, payload};
-use rc_ops::{Backend, ConflictChoice, JobChange, JobKind, JobOptions, JobSpec, JobState};
+use rc_ops::{
+    Backend, ConflictChoice, ErrorPolicy, JobChange, JobKind, JobOptions, JobSpec, JobState,
+};
 use rc_remote::{
     SftpVfs, SshSession,
     sftp::SftpLimits,
@@ -253,4 +255,100 @@ async fn a_move_to_the_server_removes_the_source_once_it_is_there() {
         payload(BIG, 7)
     );
     assert!(!source.exists(), "the source went after the copy");
+}
+
+/// Skip what fails, overwrite what is there.
+fn overwriting() -> JobOptions {
+    JobOptions {
+        on_conflict: Some(ConflictChoice::Overwrite),
+        on_error: ErrorPolicy::Skip,
+        ..JobOptions::default()
+    }
+}
+
+/// RC-120-87: the server serves a folder of this very machine. A file moved from there to the
+/// server, or back, is its own target; this server's rename does not replace, so the target
+/// would even be removed first.
+#[tokio::test]
+async fn a_file_moved_onto_itself_through_the_server_stays() {
+    let fixture = Fixture::start().await;
+    let file = fixture.on_disk("/a.txt");
+    fs::write(&file, b"alpha").expect("write");
+    let here = VfsPath::local(&file);
+    let folder = VfsPath::local(fixture.served.path());
+    for (source, target) in [(here, on_server("/")), (on_server("/a.txt"), folder)] {
+        let done = fixture
+            .run(
+                JobKind::Move {
+                    sources: vec![source],
+                    target,
+                },
+                overwriting(),
+            )
+            .await;
+        assert_eq!(done.state, JobState::Completed, "{done:?}");
+        assert_eq!(done.failures.len(), 1, "{done:?}");
+        assert_eq!(done.failures[0].code, "same_location");
+        assert_eq!(fs::read(&file).expect("still there"), b"alpha");
+        assert_eq!(files(fixture.served.path()).len(), 1, "nothing beside it");
+    }
+}
+
+/// Within one server, through a linked folder: without `posix-rename` the old target is removed
+/// before the rename, which here is the source.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_moved_onto_itself_through_a_link_on_the_server_stays() {
+    let fixture = Fixture::start().await;
+    fs::create_dir(fixture.on_disk("/dir")).expect("mkdir");
+    fs::write(fixture.on_disk("/dir/a.txt"), b"alpha").expect("write");
+    std::os::unix::fs::symlink("dir", fixture.on_disk("/link")).expect("link");
+    let done = fixture
+        .run(
+            JobKind::Move {
+                sources: vec![on_server("/dir/a.txt")],
+                target: on_server("/link"),
+            },
+            overwriting(),
+        )
+        .await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert_eq!(done.failures.len(), 1, "{done:?}");
+    assert_eq!(done.failures[0].code, "same_location");
+    assert_eq!(
+        fs::read(fixture.on_disk("/dir/a.txt")).expect("still there"),
+        b"alpha"
+    );
+}
+
+/// Another file of the same size and time on the server is replaced, and the source goes.
+#[tokio::test]
+async fn a_move_over_a_file_that_looks_alike_on_the_server_replaces_it() {
+    let fixture = Fixture::start().await;
+    let source = fixture.here("a.txt");
+    let there = fixture.on_disk("/up/a.txt");
+    fs::create_dir(fixture.on_disk("/up")).expect("mkdir");
+    let when = SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    for (path, text) in [(&source, b"one"), (&there, b"two")] {
+        fs::write(path, text).expect("write");
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .and_then(|file| file.set_modified(when))
+            .expect("set mtime");
+    }
+    let done = fixture
+        .run(
+            JobKind::Move {
+                sources: vec![VfsPath::local(&source)],
+                target: on_server("/up"),
+            },
+            overwriting(),
+        )
+        .await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert!(done.failures.is_empty(), "{done:?}");
+    assert_eq!(fs::read(&there).expect("read"), b"one");
+    assert!(!source.exists(), "moved");
+    assert_eq!(files(&fixture.on_disk("/up")).len(), 1, "nothing beside it");
 }

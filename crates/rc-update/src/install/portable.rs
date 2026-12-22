@@ -60,6 +60,8 @@ pub fn stage(journal: &mut Journal) -> Result<()> {
     ] {
         trash::discard(&leftover, &install)?;
     }
+    // What an earlier update's roll-back set aside is not this one's original (`steps.rs`).
+    remove_any(&steps::replaced_dir(&journal.plan.data_dir))?;
     let archive = steps::open_artifact(&journal.plan)?;
     fs::create_dir_all(&unpacking).with_context(|| format!("create {}", unpacking.display()))?;
     unpack(&journal.plan.artifact, archive, &unpacking)?;

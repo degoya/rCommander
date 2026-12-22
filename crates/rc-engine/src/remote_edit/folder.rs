@@ -1,10 +1,11 @@
-//! Where the copies live: one folder per edited file, `<root>/edit-<pid>-<random>`, under the
-//! root of the unpacked copies (`unpacked.rs`: the user's own, mode 0700), named by `tempfile`
+//! Where the copies live: one folder per edited file, `<root>/edit-<pid>-<random>`, under a root
+//! in the data folder (`unpacked::edits_root`: the user's own, mode 0700), named by `tempfile`
 //! so no other process guesses it. Beside each folder, `edit-<pid>-<random>.json` holds what
 //! the copy is held against - the server file, its baseline, the stamp of the copy when it was
 //! last in step - and no content and no secret. With it the folder outlives a quit that keeps
 //! a change, and the next start offers it (`kept.rs`); `unpacked::remove_stale` spares a folder
-//! with one.
+//! with one. A copy that may hold a change but cannot be offered goes to `<root>/kept`
+//! ([`set_aside`]), which nothing sweeps: only its user removes it.
 
 use std::{
     fs, io,
@@ -127,6 +128,42 @@ pub(crate) fn remove(dir: &Path) {
     #[cfg(windows)]
     clear_read_only(dir);
     let _ = fs::remove_dir_all(dir);
+}
+
+/// The folder under `root` of the copies nobody can offer again.
+pub(crate) fn aside_root(root: &Path) -> PathBuf {
+    root.join("kept")
+}
+
+/// Moves the folder `dir` with its copy, and its session file if there is one, to
+/// [`aside_root`], where no sweep looks; a rename, so a full disk is no reason to lose the
+/// change. Where it is now: `dir` itself when it could not be moved. An empty folder goes.
+/// Blocking.
+pub(crate) fn set_aside(dir: &Path) -> Option<PathBuf> {
+    if fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none()) {
+        remove(dir);
+        return None;
+    }
+    let (Some(root), Some(name)) = (dir.parent(), dir.file_name()) else {
+        return Some(dir.to_path_buf());
+    };
+    let aside = aside_root(root);
+    let moved = aside.join(name);
+    let done = crate::unpacked::own_root(&aside).and_then(|()| fs::rename(dir, &moved));
+    if let Err(error) = done {
+        tracing::warn!(folder = %dir.display(), %error, "a kept server copy stays where it is");
+        return Some(dir.to_path_buf());
+    }
+    let _ = fs::rename(session_path(dir), session_path(&moved));
+    tracing::warn!(folder = %moved.display(), "a server copy that cannot be offered again is kept");
+    Some(moved)
+}
+
+/// The folder of the copies set aside under `root`, while it holds one. Blocking.
+pub(crate) fn aside(root: &Path) -> Option<PathBuf> {
+    let aside = aside_root(root);
+    let holds = fs::read_dir(&aside).is_ok_and(|mut entries| entries.next().is_some());
+    holds.then_some(aside)
 }
 
 /// Clears a read-only attribute an editor left on the copy, so its folder goes.

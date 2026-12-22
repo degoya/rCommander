@@ -2,8 +2,7 @@
 //! moves from the active panel into the other one - `*.*` after the folder, a mask such as
 //! `*.bak` renames (RC-110-04) -, Shift+F5 copies beside the file, Shift+F6 renames in the list
 //! (several selected entries in a dialog with a mask), F7 makes a folder, F8 and Delete delete
-//! (into the recycle bin; with Shift for good), Shift+F4 makes a text file; F3 and F4 open the
-//! external viewer and editor.
+//! (recycle bin; with Shift for good), Shift+F4 makes a text file; F3 and F4 open other programs.
 //!
 //! Every key runs a registry command. The dialog keys run `ops.dialog`, which the engine
 //! announces ([`rc_engine::EngineEvent::FileDialog`]); the dialog opens here (`dialog.rs`), and
@@ -45,6 +44,8 @@ use crate::i18n::error_text;
 
 /// The id of the open dialog's text field.
 pub(in crate::app) const FIELD_ID: &str = "rcommander.file_ops.field";
+/// The answer a job's question opens with the ring on, which loses nothing (RC-120-85).
+pub(in crate::app) const SAFE_ID: &str = "rcommander.ops.question.safe";
 /// The id of the rename editor in the list.
 const RENAME_ID: &str = "rcommander.file_ops.rename";
 /// The id of the "rename to" field of the conflict dialog.
@@ -68,6 +69,8 @@ pub struct FileOps {
     pub strip_rows: Option<usize>,
     /// The background bar's jobs, the queue window's order (RC-010-25, `strip.rs`).
     pub bar: Vec<rc_engine::QueueEntry>,
+    /// When the queue was read last (RC-120-88).
+    pub paced: super::queue_window::Paced,
     /// `queue.show_at_once` is off: the queue window lists the queue's lists alone.
     pub hide_at_once: bool,
     /// `queue.total_speed` off: the queue window shows the selected job's speed alone.
@@ -84,8 +87,7 @@ pub struct FileOps {
     pub rename_inline: bool,
     /// `panels.device_transfer_hint` is off: no panel says that a device takes a transfer.
     pub hide_device_hint: bool,
-    /// The jobs whose archive password was answered, until they take the answer: their prompt
-    /// does not open again meanwhile (`archive_ops/password.rs`, RC-080-44).
+    /// The jobs whose archive password was answered, until they take it: no second prompt.
     pub passwords_answered: Vec<JobId>,
     /// The jobs ended after missed events whose `Finished` may still arrive (`resync.rs`).
     pub ended_unheard: Vec<JobId>,

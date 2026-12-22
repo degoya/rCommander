@@ -1,9 +1,13 @@
 //! Carrying a plan out: the actions a caller chose ([`SyncPlan::assign`]) and the `rc-ops` jobs
 //! that run them ([`SyncPlan::jobs`]), with what `sync.apply` (`dirs_sync_apply`) is asked.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 use rc_ops::{ConflictChoice, DeleteMode, ErrorPolicy, JobKind, JobOptions, JobSpec};
+use rc_vfs::BackendId;
 use serde::{Deserialize, Serialize};
 
 use super::{SyncAction, SyncOperation, SyncOptions, SyncPlan};
@@ -116,13 +120,17 @@ impl SyncPlan {
     /// `sync_deletes_unconfirmed` as [`SyncPlan::operations`]: no job at all.
     pub fn jobs(&self, run: &SyncRun) -> Result<Vec<JobSpec>, EngineError> {
         let operations = self.operations(run.deletes_confirmed)?;
-        let filled: Vec<_> = operations
-            .iter()
-            .filter_map(|operation| match operation {
-                SyncOperation::Copy { target, .. } => Some(target.clone()),
-                _ => None,
-            })
-            .collect();
+        // Every folder a copy goes into or below.
+        let mut filled: HashSet<(BackendId, PathBuf)> = HashSet::new();
+        for operation in &operations {
+            if let SyncOperation::Copy { target, .. } = operation {
+                for folder in target.path.ancestors() {
+                    if !filled.insert((target.backend.clone(), folder.to_path_buf())) {
+                        break;
+                    }
+                }
+            }
+        }
         let plain = JobOptions {
             on_error: run.on_error,
             ..JobOptions::default()
@@ -137,9 +145,7 @@ impl SyncPlan {
             .into_iter()
             .filter_map(|operation| match operation {
                 SyncOperation::Mkdir { path }
-                    if filled.iter().any(|target| {
-                        target.backend == path.backend && target.path.starts_with(&path.path)
-                    }) =>
+                    if filled.contains(&(path.backend.clone(), path.path.clone())) =>
                 {
                     None
                 }

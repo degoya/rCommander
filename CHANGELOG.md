@@ -5,6 +5,104 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-22
+
+### Changed
+
+- **Own commands and buttons quote more names** (RC-120-96): on Windows `%S`, `%R`, `%P%S` and `%T%R` put a
+  name in double quotes also when it holds one of `& , ; = ( ) ^`, not only a blank, so `cmd /c` and
+  batch files get it whole. `%Q` still turns the quotes off.
+- **A release publishes the packages that were tested** (RC-120-92): the public CI of the release
+  candidate builds the packages of all five systems, and `release.yml` publishes them with the signed
+  plugins put in when the tag is on exactly the candidate's commit; without such a run it builds them
+  as before. `--hold-push` ends the release chain before the push, and a push of the wiki or the
+  website that is refused is handed over instead of turning the chain red.
+- **Faster checks on GitHub, steadier tests** (RC-120-93): the bundled plugins are packaged by the
+  small binary `rc-plugin-pack` instead of the whole program, beside the other checks; a push to
+  `main` runs no test again that a green run ran for the same tree (`scripts/ci-gate.sh`), and
+  `ci-cache.yml` keeps the caches warm and one generation of each. The ignored tests run every week
+  (`live.yml`, `scripts/ignored-tests.sh`); a test that misses its program fails in CI instead of
+  skipping; `scripts/prune-target.sh` clears old builds out of `target/`.
+- **Code scanning leaves out test code** (RC-120-84): CodeQL runs from `.github/workflows/codeql.yml`
+  with `.github/codeql/codeql-config.yml` instead of GitHub's default setup.
+- **wasmtime 51.0.2** (RC-120-83): the fixes for RUSTSEC-2026-0691, -0692 and -0693. The plugin host
+  runs with the default stack sizes and without Winch and the garbage collector, so none of the three
+  reached it.
+- **Dependencies brought up to date** (RC-120-83, RC-110-98): among them russh 0.66.2 with the final
+  ssh-key 0.7, ssh-encoding and ssh-cipher 0.4, rmcp 3.16, tokio 1.55, zip 9.10.
+- **Access keys on Save and Cancel** (RC-120-94): Save carries its underlined letter only in the editor
+  windows (associations, button bars, own commands, workspaces), where Enter can belong to a field;
+  gone from the hotlist, the file filter, the comparison and its question. Cancel and Close carry none
+  any more (button bars, portable copy). The same in all four languages, held by a test.
+- **sccache's directory comes from its own config file** (RC-120-94): `scripts/lib/lock.sh` reads
+  `[cache.disk] dir` instead of naming one machine's folder.
+
+### Fixed
+
+- Pasting an image into a terminal on Linux and macOS writes it into a folder of the user's own, no longer under
+  the shared `/tmp`; a button bar imported from Total Commander leaves out symbols and sub-bars on another machine's
+  share (RC-120-95).
+- A copy whose source ends before its stated size is listed as such; a file whose rename succeeded just as the
+  connection broke is no longer sent again; the flush at the end of a large move to a slow medium has up to five
+  minutes; the part file of a local copy has no more rights than its source; an updated archive keeps its rights, and
+  one reached by a link is changed where it lies (RC-120-95).
+- A database written by a newer rCommander is named as such at the start, in the user's language (RC-120-95).
+- **MCP asks and refuses in the places it left out** (RC-120-89): `connections_create`,
+  `connections_update` and the three imports of connections ask before a host and port no saved
+  connection has, as `connections_save` does; `files_split`, `files_combine`, `files_compare_apply`
+  and `files_set_comment` ask before they write onto a server or a portable device (the first three
+  not where the file already lies there). `protected_target` now also covers a folder copied or
+  moved out of an archive, a link below the target that leads into a protected place, and a folder
+  renamed - or renamed back by `multi_rename_undo` - so that its content would be protected.
+  Contract: `connections_create`, `connections_update`, `connections_import_ssh_config`,
+  `import_total_commander`, `import_remote_desktop_manager` and `files_compare_apply` take
+  `confirmation`.
+- **A long path no longer runs out of a dialog's note** (RC-120-94): `theme::fit::prose` breaks a word
+  wider than its line between glyphs (`Wrapping::WordOrGlyph`), as the design guidelines say.
+- **A drive or device list that comes late is asked again at once** (RC-120-93): its question is
+  closed before the change is announced, not after.
+- **A release job gets its own secret only** (RC-120-84): the Homebrew tap, the Scoop bucket and
+  winget are three jobs of `release.yml` instead of one matrix over `secrets[matrix.secret]`, for
+  which GitHub hands the runner every secret of the repository. `scripts/tests/workflows.sh` refuses
+  a computed secret.
+- **The Git marks' call of git is hardened further** (RC-120-86); marks in an ordinary repository are
+  unchanged.
+- **Thousands of files at once keep the window responsive** (RC-120-88): putting them into the queue
+  no longer looks at every earlier job for each new one, the queue window reads a long queue at most
+  every 100 ms, and a folder synchronization finds a file's target folder at once.
+  `scripts/perf.sh --cases` measures the queue (`perf queue-batch`).
+- **A second window leaves the first one's transfers alone** (RC-120-90): a kept transfer names the
+  process it runs in, and a window that starts takes over only those of an ended one, each by one
+  window. Until now it showed the running ones as paused, and Cancel there deleted the file being
+  written.
+- **A kept change of a server file is not lost** (RC-120-90): when quitting cannot write its session
+  file, or the next start cannot read it, the copy goes to `remote-edits/kept` and the status line
+  names the folder; copies over the limit of 32 wait for a later start. The copies live in the data
+  folder (mode 0700) instead of `$XDG_RUNTIME_DIR` or the temporary folder, so on Linux they outlive
+  a logout.
+- **Tab stays in the window that has the keyboard** (RC-120-85): iced runs a widget operation over
+  every window in no fixed order, so with a job's question over its progress window Tab could walk
+  the buttons behind it. The focus ring, the question which stop has it, and the fields that
+  several windows show under one id now keep to one window (`DialogWindows::keyboard`,
+  `Cards::of`); a window locked under another one gives its controls no key. A job's question opens
+  with the ring on Skip, a failing file's on Retry.
+- **Taking an update back keeps the database** (RC-120-91): the copy from before the update is
+  written, synced and checked beside the database before the live files move, a step that fails
+  puts them back, and a start never opens an empty database while the original is set aside. A
+  second window opened while the first start of a new version still migrates the database no longer
+  takes the update back. The updater's failed switch, failed start, timeout and failed roll-back
+  have tests.
+- **Moving, mirroring and adding to an archive lose no file** (RC-120-87):
+  - A move whose source and target are one file over two connections, a linked folder or a second
+    mount keeps it and reports `same_location`; "Overwrite" replaced the file with its copy and then
+    removed it as the source. `rc-ops` asks the folders themselves (`same_place.rs`), only where a
+    move replaces a file or merges a folder. One SFTP connection as its login and as root counts as
+    one place.
+  - Synchronize dirs leaves out a name that is a link or a special file on one side on both sides and
+    counts it as skipped; a mirror proposed to delete the real folder opposite a link.
+  - Adding to an archive replaces the entry of exactly the file's name; one that differs only in case
+    stays.
+
 ## [0.43.0] - 2026-12-16
 
 ### Added

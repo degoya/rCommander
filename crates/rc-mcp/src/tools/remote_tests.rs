@@ -6,10 +6,11 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::McpContext;
-use crate::test_support::{Fixture, call, connect};
+use crate::test_support::{Fixture, call, call_confirmed, connect};
 
 async fn setup() -> (TempDir, McpContext) {
-    let fixture = Fixture::new();
+    // A new host asks (RC-120-89): the person allows codes and agrees.
+    let fixture = Fixture::new().with_codes();
     std::fs::write(fixture.root().join("notes.txt"), b"twelve bytes").expect("write");
     let built = fixture.build().await;
     (built.root, built.context)
@@ -28,7 +29,7 @@ async fn an_agent_adds_ftp_connections_and_reaches_them_by_name() {
     let (_root, context) = setup().await;
     let client = connect(&context).await;
 
-    let implicit = call(
+    let implicit = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "nas", "host": "127.0.0.1", "kind": "ftps_implicit", "auth_method": "anonymous",
@@ -41,7 +42,7 @@ async fn an_agent_adds_ftp_connections_and_reaches_them_by_name() {
     assert_eq!(implicit["ftp_encoding"], "utf8", "{implicit}");
 
     let port = closed_port().await;
-    let plain = call(
+    let plain = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "gone", "host": "127.0.0.1", "port": port, "kind": "ftp", "auth_method": "anonymous" }),
@@ -56,14 +57,14 @@ async fn an_agent_adds_ftp_connections_and_reaches_them_by_name() {
     assert_eq!(unreachable["code"], "ftp_connect_failed", "{unreachable}");
 
     // FTP with a password needs a user; SSH cannot log in anonymously.
-    let no_user = call(
+    let no_user = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "x", "host": "h", "kind": "ftp" }),
     )
     .await;
     assert_eq!(no_user["code"], "username_empty", "{no_user}");
-    let anonymous_ssh = call(
+    let anonymous_ssh = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "y", "host": "h", "auth_method": "anonymous" }),

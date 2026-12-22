@@ -389,3 +389,76 @@ async fn the_next_update_removes_an_earlier_runs_temporary_archive() {
     expected.sort();
     assert_eq!(left, expected, "only the archive's own leftovers are gone");
 }
+
+/// RC-120-87: an archive may hold names that differ only in case; replacing one keeps the other.
+#[tokio::test]
+async fn replacing_an_entry_keeps_the_one_that_differs_in_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = dir.path().join("a.zip");
+    let mut zip = ZipWriter::new(fs::File::create(&archive).expect("create"));
+    for (name, text) in [("Makefile", b"upper"), ("makefile", b"lower")] {
+        zip.start_file(name, SimpleFileOptions::default())
+            .expect("start");
+        zip.write_all(text).expect("write");
+    }
+    zip.finish().expect("finish");
+    let source = dir.path().join("Makefile");
+    fs::write(&source, b"new").expect("write");
+    let harness = Harness::start();
+    harness.local();
+    let mut spec = update(&archive, vec![VfsPath::local(&source)], "", &[]);
+    spec.options.on_conflict = Some(ConflictChoice::Overwrite);
+    let done = harness.run(spec).await;
+    assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
+    let mut zip = zip::ZipArchive::new(fs::File::open(&archive).expect("open")).expect("a zip");
+    let mut found = Vec::new();
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index).expect("entry");
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut entry, &mut text).expect("read");
+        found.push((entry.name().expect("name").into_owned(), text));
+    }
+    found.sort();
+    let entry = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+    assert_eq!(
+        found,
+        [entry("Makefile", "new"), entry("makefile", "lower")]
+    );
+}
+
+/// RC-120-95: the changed archive keeps the rights of the old one, and one reached by a link is
+/// changed where it lies.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_changed_archive_keeps_its_rights_and_the_link_to_it() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let harness = Harness::start();
+    harness.local();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (real, seen) = (dir.path().join("real"), dir.path().join("seen"));
+    fs::create_dir(&real).expect("real");
+    fs::create_dir(&seen).expect("seen");
+    let archive = real.join("private.zip");
+    small_zip(&archive);
+    fs::set_permissions(&archive, fs::Permissions::from_mode(0o600)).expect("mode");
+    let link = seen.join("link.zip");
+    symlink(&archive, &link).expect("link");
+    let new = dir.path().join("new.txt");
+    fs::write(&new, b"new").expect("write");
+
+    let job = harness
+        .run(update(&link, vec![VfsPath::local(&new)], "", &[]))
+        .await;
+    assert_eq!(job.state, JobState::Completed, "{job:?}");
+    let kind = fs::symlink_metadata(&link).expect("link").file_type();
+    assert!(kind.is_symlink(), "the link stays a link");
+    assert_eq!(inside(&archive, "/new.txt").await, b"new");
+    let mode = fs::metadata(&archive)
+        .expect("archive")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert!(others(&real, "private.zip").is_empty());
+    assert!(others(&seen, "link.zip").is_empty());
+}

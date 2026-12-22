@@ -17,6 +17,23 @@ pub(crate) fn one_backend(sources: &[VfsPath]) -> Result<BackendId, OpsError> {
     Ok(first.backend.clone())
 }
 
+/// Whether a path names the same file on `a` and on `b`: one backend, or one SFTP connection as
+/// its login and as root (RC-120-87). Two connections to one server are not known as such here;
+/// a move finds that out where it matters (`same_place.rs`).
+pub(crate) fn same_files(a: &BackendId, b: &BackendId) -> bool {
+    match (a, b) {
+        (
+            BackendId::Sftp {
+                connection_id: a, ..
+            },
+            BackendId::Sftp {
+                connection_id: b, ..
+            },
+        ) => a == b,
+        _ => a == b,
+    }
+}
+
 /// Refuses copying `source` into the directory `target` of the same backend when that puts it
 /// onto itself or into itself. `case_sensitive` is the backend's word; the source's path may
 /// overrule it.

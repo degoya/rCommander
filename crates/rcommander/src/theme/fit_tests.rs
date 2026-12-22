@@ -1,6 +1,12 @@
 use std::borrow::Cow;
 
-use super::{overflows, shortened, shown, status_parts};
+use iced::{
+    Element, Font, Pixels, Size,
+    advanced::{layout, renderer::Headless, widget::Tree},
+    widget::text::Wrapping,
+};
+
+use super::{overflows, prose, shortened, shown, status_parts};
 use crate::theme::{
     STATUS_SIZE, TEXT_SIZE,
     ellipsis::{ELLIPSIS, estimate_width},
@@ -101,4 +107,29 @@ fn a_dialog_text_spells_out_what_cannot_be_seen() {
         overflows("a\u{202e}", 3.0 * estimate_width("a", TEXT_SIZE)),
         "measured as shown"
     );
+}
+
+/// The height `text` is laid out at in 200 px of width, by the software renderer.
+fn height(renderer: &iced::Renderer, text: iced::widget::Text<'_>) -> f32 {
+    let mut element: Element<'_, ()> = text.into();
+    let mut tree = Tree::new(element.as_widget());
+    let limits = layout::Limits::new(Size::ZERO, Size::new(200.0, 2000.0));
+    let node = element.as_widget_mut().layout(&mut tree, renderer, &limits);
+    node.size().height
+}
+
+/// RC-120-94: an error with a long path in it stays in its dialog. A word wider than the line
+/// goes on in the next one, where wrapping by word alone leaves it on one line, over the edge.
+#[tokio::test]
+async fn prose_breaks_a_word_wider_than_its_line() {
+    let renderer =
+        <iced::Renderer as Headless>::new(Font::DEFAULT, Pixels(TEXT_SIZE), Some("tiny-skia"))
+            .await
+            .expect("the software renderer");
+    let word = "a".repeat(200);
+    let line = height(&renderer, prose("a"));
+    let by_word = height(&renderer, prose(word.clone()).wrapping(Wrapping::Word));
+    assert!(by_word < 1.5 * line, "one line: {by_word} of {line}");
+    let broken = height(&renderer, prose(word));
+    assert!(broken > 2.5 * line, "several lines: {broken} of {line}");
 }

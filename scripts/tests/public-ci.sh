@@ -289,4 +289,22 @@ expect_status "an unknown platform is a wrong call" 2
 public_ci integration/none --platforms windows
 expect_status "an unknown branch is a wrong call" 2
 
+# RC-120-92: a release candidate runs on every image whatever is recorded, exported as the
+# release's commit and dispatched as a candidate; a run that is none is not taken for it.
+git -C "$PUBLIC" push -q origin HEAD:refs/heads/ci/0.9.0
+mark "$(public_head ci/0.9.0) $TREE_ID ubuntu-24.04 ubuntu-24.04-arm windows-2025 macos-15 macos-15-intel"
+printf '%s\n' "106 completed success https://github.com/x/y/actions/runs/106 CI" > "$FAKE/runs"
+public_ci ci/0.9.0 --candidate
+expect_status "a green candidate passes" 0
+expect "exported as the release's commit" "0.9.0 --ref $(git -C "$TREE" rev-parse HEAD) --branch ci/0.9.0 --candidate" \
+    "$(cat "$FAKE/export.log")"
+expect_true "dispatched with every package, for every image" \
+    'grep -qF -- "\"windows-2025\",\"macos-15\",\"macos-15-intel\"] -f candidate=true" "$FAKE/dispatch.log"'
+public_ci ci/0.9.0 --candidate
+expect_true "a second one runs again: a recorded green has no packages" '[[ -e "$FAKE/dispatch.log" ]]'
+public_ci ci/0.9.0 --candidate --platforms windows
+expect_status "a candidate for fewer systems is refused" 2
+public_ci some-branch --candidate
+expect_status "and one that is no ci/ name" 2
+
 finish_tests public-ci

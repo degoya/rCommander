@@ -5,7 +5,7 @@
 //! automatic undo was on. A run that outlasts the wait answers as queued, to follow with
 //! ops_list.
 
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use rc_engine::{Command, JobSnapshot, MultiRenameRequest, Outcome};
 
@@ -18,6 +18,21 @@ use crate::{
 /// How long the answer waits for its job: a local run of thousands of names ends well within
 /// it; a slow server's answers as queued.
 const SETTLE: Duration = Duration::from_secs(5);
+
+/// What an undo of `steps` (each: the name before, the name after) puts back: per step a name
+/// an entry has after it, and the name that entry had before the run. A cancelled run can have
+/// stopped at any of them, so every name on the way is paired, a temporary one included.
+pub(super) fn reversed<'a>(steps: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    let mut pairs = Vec::new();
+    // The name an entry has now, and the one it had first.
+    let mut first_names: HashMap<&str, &str> = HashMap::new();
+    for &(from, to) in steps {
+        let first = first_names.remove(from).unwrap_or(from);
+        first_names.insert(to, first);
+        pairs.push((to, first));
+    }
+    pairs
+}
 
 impl RcMcpServer {
     /// `request` applied as MCP; the answer carries the job as it ended, when it ended within

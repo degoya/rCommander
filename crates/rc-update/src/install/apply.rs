@@ -30,6 +30,16 @@ use super::{
 
 /// The shortest wait for the new version's proof, whatever the plan says.
 const MIN_CONFIRM_SECS: u64 = 5;
+
+/// How long the updater waits; the tests wait less.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Waits {
+    /// For the old window to end, at most.
+    pub instance: Duration,
+    /// For the new version's proof, at least.
+    pub least_confirm: Duration,
+}
+
 /// How often the journal is read while the updater waits.
 const POLL: Duration = Duration::from_millis(500);
 
@@ -46,15 +56,18 @@ pub fn run(journal_path: &Path, free_space: &dyn Fn(&Path) -> Option<u64>) -> Re
     run_with(
         journal_path,
         free_space,
-        Duration::from_secs(INSTANCE_WAIT_SECS),
+        Waits {
+            instance: Duration::from_secs(INSTANCE_WAIT_SECS),
+            least_confirm: Duration::from_secs(MIN_CONFIRM_SECS),
+        },
     )
 }
 
-/// [`run`] with the wait for the old window given, for the tests.
+/// [`run`] with its waits given, for the tests.
 pub(crate) fn run_with(
     journal_path: &Path,
     free_space: &dyn Fn(&Path) -> Option<u64>,
-    instance_wait: Duration,
+    waits: Waits,
 ) -> Result<i32> {
     let data = journal_path
         .parent()
@@ -70,7 +83,7 @@ pub(crate) fn run_with(
         "the update is {} already; only a handed-over one is applied",
         journal.phase.as_str()
     );
-    apply(&mut journal, &data, free_space, instance_wait)?;
+    apply(&mut journal, &data, free_space, waits)?;
     tracing::info!(
         phase = journal.phase.as_str(),
         reason = journal.reason.as_deref().unwrap_or(""),
@@ -88,19 +101,19 @@ fn apply(
     journal: &mut Journal,
     data: &Path,
     free_space: &dyn Fn(&Path) -> Option<u64>,
-    instance_wait: Duration,
+    waits: Waits,
 ) -> Result<()> {
     if let Err(error) = journal.plan.validate() {
         return journal.end(Phase::Failed, error.code, error.detail);
     }
-    if !InstanceLock::wait_until_free(data, instance_wait)? {
+    if !InstanceLock::wait_until_free(data, waits.instance)? {
         // The old window still runs: nothing changed, and nothing is started.
         return journal.end(
             Phase::Failed,
             "update.app_did_not_end",
             format!(
                 "a window still ran after {} seconds",
-                instance_wait.as_secs()
+                waits.instance.as_secs()
             ),
         );
     }
@@ -133,7 +146,7 @@ fn apply(
             return take_back(journal, None, "update.start_failed", format!("{error:#}"));
         }
     };
-    match await_confirmation(data, journal, &mut child) {
+    match await_confirmation(data, journal, &mut child, waits.least_confirm) {
         Ok(()) => {
             if let Some(read) = Journal::read(data)? {
                 *journal = read;
@@ -146,8 +159,13 @@ fn apply(
 }
 
 /// Waits until the started version writes `verified`, ends, or the plan's time is up.
-fn await_confirmation(data: &Path, journal: &Journal, child: &mut Child) -> Result<(), Failure> {
-    let limit = Duration::from_secs(journal.plan.confirm_timeout_secs.max(MIN_CONFIRM_SECS));
+fn await_confirmation(
+    data: &Path,
+    journal: &Journal,
+    child: &mut Child,
+    least: Duration,
+) -> Result<(), Failure> {
+    let limit = Duration::from_secs(journal.plan.confirm_timeout_secs).max(least);
     let started = Instant::now();
     loop {
         if Journal::read(data)

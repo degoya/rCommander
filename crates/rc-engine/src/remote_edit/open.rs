@@ -99,7 +99,16 @@ impl Engine {
             again: false,
             closed: tokio_util::sync::CancellationToken::new(),
         };
-        let id = self.adopt_edit(edit).await?;
+        let dir = edit.dir.clone();
+        let id = match self.adopt_edit(edit).await {
+            Ok(id) => id,
+            Err(error) => {
+                let _ = tokio::task::spawn_blocking(move || folder::remove(&dir))
+                    .await
+                    .log_panic("remote_edit.discard");
+                return Err(error);
+            }
+        };
         self.announce_edit(id, RemoteEditChange::Opened);
         start(file, how.program, name).await
     }
@@ -190,7 +199,8 @@ impl Engine {
         Ok(self.inner.ops.wait(job.id).await?)
     }
 
-    /// Takes `edit` into the desk, writes its session file and starts the watch; its id.
+    /// Takes `edit` into the desk, writes its session file and starts the watch; its id. With
+    /// the desk full its folder is the caller's to deal with.
     pub(super) async fn adopt_edit(&self, edit: Edit) -> Result<RemoteEditId, EngineError> {
         let dir = edit.dir.clone();
         let session = edit.session();
@@ -203,12 +213,7 @@ impl Engine {
                 id
             })
         };
-        let Some(id) = taken else {
-            let _ = tokio::task::spawn_blocking(move || folder::remove(&dir))
-                .await
-                .log_panic("remote_edit.discard");
-            return Err(RemoteEditError::TooMany.into());
-        };
+        let id = taken.ok_or(RemoteEditError::TooMany)?;
         // Without a session file the copy is still edited; only a kept change could not be
         // offered at the next start.
         let written = tokio::task::spawn_blocking(move || folder::write_session(&dir, &session))

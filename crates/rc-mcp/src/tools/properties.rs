@@ -234,7 +234,7 @@ impl RcMcpServer {
         for target in targets {
             let at = self.context.engine.resolve_target(panel, target);
             let refusal = if tree {
-                guard.refuse_copy(&at, &at).await
+                guard.refuse_copy(&self.context.engine, &at, &at).await
             } else {
                 guard.refuse(&at).await
             };
@@ -386,7 +386,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Set the comment of a file or folder in its folder's descript.ion, as Ctrl+Z does; an empty comment removes it, and an empty descript.ion is deleted. Only the comment's own line changes: every other line keeps its bytes, and the file keeps its encoding (UTF-8, UTF-16, or a code page read as Windows-1252); a comment with a character that encoding lacks is refused with comment_not_encodable and nothing is written. Answers the path and the comment now stored. files_properties reads comments. An entry in rCommander's data folder, an SSH folder or an autostart folder is refused with protected_target."
+        description = "Set the comment of a file or folder in its folder's descript.ion, as Ctrl+Z does; an empty comment removes it, and an empty descript.ion is deleted. Only the comment's own line changes: every other line keeps its bytes, and the file keeps its encoding (UTF-8, UTF-16, or a code page read as Windows-1252); a comment with a character that encoding lacks is refused with comment_not_encodable and nothing is written. An entry on a server or a portable device asks the person first. Answers the path and the comment now stored. files_properties reads comments. An entry in rCommander's data folder, an SSH folder or an autostart folder is refused with protected_target."
     )]
     pub(crate) async fn files_set_comment(
         &self,

@@ -2,6 +2,8 @@
 //! target directory, a directory to create, entries to delete). Running them is `rc-ops`'s work
 //! and arrives with it; this decides what to run.
 
+use std::collections::HashMap;
+
 use rc_vfs::VfsPath;
 use serde::{Deserialize, Serialize};
 
@@ -39,6 +41,8 @@ impl SyncPlan {
     pub fn operations(&self, deletes_confirmed: bool) -> Result<Vec<SyncOperation>, EngineError> {
         let mut mkdirs = Vec::new();
         let mut copies: Vec<(VfsPath, bool, Vec<VfsPath>)> = Vec::new();
+        // Where the copy into a folder stands in `copies`, by the folder and `overwrite`.
+        let mut into: HashMap<(VfsPath, bool), usize> = HashMap::new();
         let mut deletes = Vec::new();
         let mut index = 0;
         while index < self.rows.len() {
@@ -82,13 +86,11 @@ impl SyncPlan {
                     _ => row.left.is_some(),
                 };
                 let source = from.join(&row.path);
-                match copies
-                    .iter_mut()
-                    .find(|(t, o, _)| *t == target && *o == overwrite)
-                {
-                    Some((_, _, sources)) => sources.push(source),
-                    None => copies.push((target, overwrite, vec![source])),
-                }
+                let at = *into.entry((target.clone(), overwrite)).or_insert_with(|| {
+                    copies.push((target, overwrite, Vec::new()));
+                    copies.len() - 1
+                });
+                copies[at].2.push(source);
             }
             index += if whole { 1 + below } else { 1 };
         }

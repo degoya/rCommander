@@ -190,3 +190,24 @@ async fn every_connection_runs_with_secure_delete() {
     assert_eq!((reader, writer), (1, 1));
     db.close().await;
 }
+
+/// RC-120-95: a database a newer rCommander wrote is refused as such, and left as it is.
+#[tokio::test]
+async fn a_database_of_a_newer_version_is_refused_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("rcommander.db");
+    let db = Db::open(&path).await.expect("open");
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
+         VALUES (9999, 'later', 1, x'00', 0)",
+    )
+    .execute(&mut *db.writer().await)
+    .await
+    .expect("a later migration");
+    db.close().await;
+    let refused = Db::open(&path).await.map(|_| ());
+    assert!(
+        matches!(refused, Err(crate::DbError::Newer { found: 9999, known }) if known < 9999),
+        "{refused:?}"
+    );
+}

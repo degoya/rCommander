@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::test_support::{Fixture, call};
+use crate::test_support::{Fixture, call, call_confirmed};
 
 /// The names of the connections in `nodes`, depth first.
 fn names(nodes: &Value) -> Vec<String> {
@@ -19,7 +19,7 @@ fn names(nodes: &Value) -> Vec<String> {
 
 #[tokio::test]
 async fn the_tree_comes_in_pages_with_its_folders_around_each() {
-    let built = Fixture::new().build().await;
+    let built = Fixture::new().with_codes().build().await;
     let client = built.client().await;
     let folder = call(
         &client,
@@ -29,7 +29,7 @@ async fn the_tree_comes_in_pages_with_its_folders_around_each() {
     .await;
     let folder_id = folder["id"].as_i64().expect("folder id");
     for name in ["a", "b"] {
-        let created = call(
+        let created = call_confirmed(
             &client,
             "connections_create",
             json!({ "name": name, "host": "h.example", "folder_id": folder_id }),
@@ -37,7 +37,7 @@ async fn the_tree_comes_in_pages_with_its_folders_around_each() {
         .await;
         assert!(created["id"].is_i64(), "{created}");
     }
-    let created = call(
+    let created = call_confirmed(
         &client,
         "connections_create",
         json!({ "name": "c", "host": "h.example" }),

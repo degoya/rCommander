@@ -41,6 +41,7 @@ fn a_journal_pointing_out_of_its_folders_is_laid_aside_and_nothing_happens() {
             &fixture.data,
             &fixture.install.join("rcommander.exe"),
             "1.0.0",
+            &mut None,
         )
         .expect("recover");
         assert_eq!(recovery, recover::Recovery::Continue);

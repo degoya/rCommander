@@ -32,7 +32,7 @@ use super::{
 };
 use crate::{
     app::{
-        App, Effect, Message, field_walk,
+        App, Effect, Message,
         popup::{self, Key, Menu},
         settings::{Page, SettingsMessage, Tab, draft::Draft},
     },
@@ -294,9 +294,8 @@ impl App {
             }
             Some(MenuKey::Run(at)) => Some(self.run_theme_entry(at)),
             None if is_menu_key(chord) => {
-                let wanted = field_walk::focused()
-                    .map(|id| page_message(ThemesMsg::Menu(MenuMsg::Wanted(id))));
-                Some(vec![Effect::Task(wanted)])
+                let wanted = |id| page_message(ThemesMsg::Menu(MenuMsg::Wanted(id)));
+                Some(vec![Effect::FollowRing(wanted)])
             }
             None => None,
         }

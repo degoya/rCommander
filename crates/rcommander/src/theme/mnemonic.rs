@@ -22,7 +22,7 @@ use iced::{
     keyboard::{self, Modifiers},
 };
 
-pub use scope::Scope;
+pub use scope::{Locked, Scope};
 
 /// The setting `keys.underline_access_keys`, read at the start and on every change.
 static ALWAYS: AtomicBool = AtomicBool::new(false);

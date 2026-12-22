@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 #
 # What the package scripts share (RC-080-41): the version a package is named by, the commit it is
-# built from, and the owner's rule that one version never names two builds (AGENTS.md, "A new
-# package with a new feature is at least a new minor version").
+# built from, and the owner's rule that one version never names two builds: a new package
+# with a new feature is at least a new minor version.
 #
 #   source "$ROOT/scripts/lib/package.sh"
 #   version="$(rc_package_version "$ROOT")"   # fails on an empty or inconsistent version

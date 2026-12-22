@@ -139,7 +139,7 @@ rc_record_ci() {
 }
 
 # The marker of the run this machine started on public branch $1, in the public clone's git
-# directory: "<public commit> <tree> <image>...". A second public-ci.sh of the same tree - the
+# directory: "<public commit> <tree> <image>...", a candidate's with `candidate <commit>` behind. A second public-ci.sh of the same tree - the
 # release chain's step beside a run started ahead of it - waits for that run instead of exporting
 # again: the re-push would make GitHub's concurrency group cancel the run (0.10.0, 2026-10-30).
 rc_public_ci_marker() {
@@ -173,10 +173,13 @@ rc_public_ci_running() {
     printf '%s\n' "$sha"
 }
 
-# Starts ci.yml on public branch $1 for the platforms in JSON list $2.
+# Starts ci.yml on public branch $1 for the platforms in JSON list $2; as a release candidate's
+# run, with every package, when $3 is 1.
 rc_public_ci_dispatch() {
-    echo "starting ci.yml on $1 for $2"
-    gh workflow run ci.yml --repo "$PUBLIC_REPO" --ref "$1" -f platforms="$2"
+    local -a extra=()
+    [[ "${3:-0}" -eq 0 ]] || extra=(-f candidate=true)
+    echo "starting ci.yml on $1 for $2${extra[*]:+ as the release candidate}"
+    gh workflow run ci.yml --repo "$PUBLIC_REPO" --ref "$1" -f platforms="$2" "${extra[@]}"
 }
 
 # The clock the limits are read on: bash's SECONDS, or the number in RC_PUBLIC_CI_CLOCK.

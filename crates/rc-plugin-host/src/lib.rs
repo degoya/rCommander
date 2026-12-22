@@ -23,6 +23,9 @@
 //!
 //! RC-100-12 adds what a plugin author runs: the conformance run (`conformance`) and the
 //! completion of a bundled manifest from `plugins/metadata.toml` ([`complete_manifest`]).
+//!
+//! The binary `rc-plugin-pack` (`pack/main.rs`, RC-120-93) packages and checks the bundled plugins
+//! for `scripts/build-plugins.sh` through [`package_files()`], as `rcommander plugin` does.
 
 #![warn(unreachable_pub)]
 
@@ -47,6 +50,7 @@ mod locales;
 mod log_budget;
 mod manifest;
 mod package;
+mod package_files;
 mod packager;
 mod packer;
 mod preview;
@@ -121,6 +125,7 @@ pub use package::{
     COMPONENT_MEMBER, MANIFEST_MEMBER, MAX_COMPONENT_BYTES, MAX_PACKAGE_BYTES, MAX_SIGNATURE_BYTES,
     PACKAGE_EXTENSION, SIGNATURE_MEMBER, VerifiedPackage, VerifyError, package_digest,
 };
+pub use package_files::{PackageFiles, package_files, read_limited};
 pub use packager::{
     GeneratedKey, generate_signing_key, load_signing_key_pem, package_plugin, public_key_base64,
     verify_package,

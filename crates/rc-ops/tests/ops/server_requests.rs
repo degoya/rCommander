@@ -1,6 +1,7 @@
 //! What a file costs on a server (RC-120-27), counted by the in-process SFTP server: an upload
 //! gives its file time and rights in one `SETSTAT` without a look first, and unpacking looks at
-//! each target once.
+//! each target once; whether a moved file is its own target is asked once per folder, and only
+//! where a move replaces something (RC-120-87).
 
 use std::{
     fs,
@@ -11,7 +12,8 @@ use std::{
 
 use crate::support::{Harness, servers::Sftp};
 use rc_ops::{
-    Backend, ErrorPolicy, ExtractSettings, JobKind, JobOptions, JobSnapshot, JobSpec, JobState,
+    Backend, ConflictChoice, ErrorPolicy, ExtractSettings, JobKind, JobOptions, JobSnapshot,
+    JobSpec, JobState,
 };
 use rc_vfs::{BackendId, Vfs, VfsPath};
 
@@ -116,4 +118,49 @@ async fn unpacking_onto_a_server_looks_at_each_target_once() {
         2,
         "the link check's look serves the conflict check: {looks:?}"
     );
+}
+
+/// RC-120-87: two files that replace two others in one folder ask once whether the folders are
+/// one - an empty file made, looked for on this machine and removed; a copy asks nothing.
+#[tokio::test]
+async fn a_move_asks_about_its_folder_once_and_a_copy_never() {
+    let harness = Harness::start();
+    let sftp = server(&harness).await;
+    let here = tempfile::tempdir().expect("local");
+    let names = ["a.txt", "b.txt"];
+    fs::create_dir(sftp.on_disk("/up")).expect("mkdir");
+    for name in names {
+        fs::write(here.path().join(name), b"new").expect("file");
+        fs::write(sftp.on_disk("/up").join(name), b"old").expect("file");
+    }
+    let sources = || {
+        names
+            .iter()
+            .map(|name| VfsPath::local(here.path().join(name)))
+            .collect::<Vec<_>>()
+    };
+    let copying = JobKind::Copy {
+        sources: sources(),
+        target: on_server("/up"),
+    };
+    let moving = JobKind::Move {
+        sources: sources(),
+        target: on_server("/up"),
+    };
+    for (kind, asked) in [(copying, 0), (moving, 1)] {
+        sftp.requests.clear();
+        let options = JobOptions {
+            on_conflict: Some(ConflictChoice::Overwrite),
+            ..stopping()
+        };
+        completed(&harness.run(JobSpec { kind, options }).await);
+        let requests = sftp.requests.all();
+        for request in ["open /up/rc-", "remove /up/rc-"] {
+            let count = requests
+                .iter()
+                .filter(|line| line.starts_with(request))
+                .count();
+            assert_eq!(count, asked, "{request}: {requests:?}");
+        }
+    }
 }

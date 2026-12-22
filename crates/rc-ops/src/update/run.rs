@@ -3,7 +3,7 @@
 //! blocking task with its progress, and the new archive put in place of the old one.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -104,7 +104,9 @@ impl Runner {
             .map(|(member, _)| member.size)
             .sum();
         let needed = needed_space(stamp.size, added);
-        let dir = path.parent().unwrap_or(Path::new("/"));
+        // An archive reached by a link is replaced where it lies, the link stays (RC-120-95).
+        let old = real_place(long_path(path)).await;
+        let dir = old.parent().unwrap_or(Path::new("/"));
         if let Some(free) = self.dst.free_space(dir).await?
             && free < needed
         {
@@ -115,7 +117,6 @@ impl Runner {
             }
             .into());
         }
-        let old = long_path(path);
         let limits = self.archive.limits;
         let scanned = {
             let old = old.clone();
@@ -150,7 +151,10 @@ impl Runner {
         let failed = match written {
             Err(error) => Some(ops_error(error, path)),
             Ok(_) => match self.stamp(archive).await {
-                Ok(now) if now == stamp => self.replace(archive, &temp, &old).await.err(),
+                Ok(now) if now == stamp => match keep_rights(&old, &temp).await {
+                    Ok(()) => self.replace(archive, &temp, &old).await.err(),
+                    Err(error) => Some(OpsError::from_io(error, path)),
+                },
                 // Another job or program changed it: the new archive is thrown away.
                 _ => Some(OpsError::ArchiveChanged { path: path.clone() }),
             },
@@ -220,7 +224,8 @@ impl Runner {
 
     /// The new entries whose names exist in the archive: a file asks (overwrite drops the old
     /// one, skip leaves the new one out, cancel stops), a folder merges into the folder there,
-    /// a file meeting a folder (or the other way round) is a failure.
+    /// a file meeting a folder (or the other way round) is a failure. Which old entries a name
+    /// meets is [`met`]'s; only those of the name asked about go (RC-120-87).
     async fn settle_names(
         &mut self,
         archive: &VfsPath,
@@ -236,13 +241,18 @@ impl Runner {
                 .or_default()
                 .push(old);
         }
+        let new: HashSet<String> = named
+            .iter()
+            .map(|(member, _)| member.name.clone())
+            .collect();
         let mut members = Vec::with_capacity(named.len());
         let mut merged = Vec::new();
         for (member, item) in named {
-            let Some(found) = by_name.get(&member.name.to_lowercase()) else {
+            let found = met(&member.name, &by_name, &new, remove);
+            if found.is_empty() {
                 members.push((member, item));
                 continue;
-            };
+            }
             let is_dir = member.kind == MemberKind::Dir;
             if is_dir && found.iter().all(|old| old.dir) {
                 merged.push(item);
@@ -264,7 +274,8 @@ impl Runner {
                 .await?
             {
                 Decision::Overwrite => {
-                    remove.extend(found.iter().map(|old| old.index));
+                    let replaced = found.iter().filter(|other| other.name == old.name);
+                    remove.extend(replaced.map(|other| other.index));
                     members.push((member, item));
                 }
                 Decision::Cancel => return Err(Step::Stop(Stop::Cancelled)),
@@ -323,6 +334,30 @@ impl Runner {
     }
 }
 
+/// Where the archive `path` lies: a link's target, else `path` itself.
+async fn real_place(path: PathBuf) -> PathBuf {
+    match tokio::fs::symlink_metadata(&path).await {
+        Ok(found) if found.file_type().is_symlink() => {
+            tokio::fs::canonicalize(&path).await.unwrap_or(path)
+        }
+        _ => path,
+    }
+}
+
+/// Gives the new archive `temp`, written as its owner's alone, the rights of `old` (Unix;
+/// RC-120-95).
+#[cfg(unix)]
+async fn keep_rights(old: &Path, temp: &Path) -> io::Result<()> {
+    let rights = tokio::fs::metadata(old).await?.permissions();
+    tokio::fs::set_permissions(temp, rights).await
+}
+
+/// Windows gives a new file the rights of its folder.
+#[cfg(not(unix))]
+async fn keep_rights(_old: &Path, _temp: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 /// Removes every temporary archive an earlier update or pack of `archive` left beside it
 /// ([`crate::temp_name::is_pack_of`]), whatever its job number (RC-110-05, owner 2026-12-10: the
 /// next update of the archive cleans up, not the program's start).
@@ -368,6 +403,35 @@ fn in_use(error: &io::Error) -> bool {
             || error
                 .raw_os_error()
                 .is_some_and(|code| SHARING.contains(&code)))
+}
+
+/// The old entries the new entry `name` meets, `by_name` holding them by their names in lower
+/// case: those of exactly this name; only where there is none, those that differ from it in case.
+/// Of the latter an entry another new one is named exactly like is left to that one, and one that
+/// goes already (`remove`) is met no more. An archive can hold `Makefile` beside `makefile`;
+/// replacing one leaves the other (RC-120-87).
+fn met<'a>(
+    name: &str,
+    by_name: &HashMap<String, Vec<&'a Old>>,
+    new: &HashSet<String>,
+    remove: &BTreeSet<u64>,
+) -> Vec<&'a Old> {
+    let Some(found) = by_name.get(&name.to_lowercase()) else {
+        return Vec::new();
+    };
+    let exact: Vec<&Old> = found
+        .iter()
+        .copied()
+        .filter(|old| old.name == name)
+        .collect();
+    if !exact.is_empty() {
+        return exact;
+    }
+    found
+        .iter()
+        .copied()
+        .filter(|old| !new.contains(&old.name) && !remove.contains(&old.index))
+        .collect()
 }
 
 /// An old entry as the conflict question shows it.

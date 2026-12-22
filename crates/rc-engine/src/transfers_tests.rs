@@ -175,6 +175,42 @@ async fn the_jobs_of_a_kept_batch_come_back_as_siblings_in_their_order() {
     assert!(restored.iter().all(|job| job.state == JobState::Paused));
 }
 
+/// `spec` as a window of the process `pid` keeps it.
+fn owned_by(spec: &str, pid: u32) -> String {
+    let mut value: serde_json::Value = serde_json::from_str(spec).expect("json");
+    value["owner"] = pid.into();
+    value.to_string()
+}
+
+/// RC-120-90: a second window leaves the jobs of a running one alone, and an orphan is taken by
+/// one window only.
+#[tokio::test]
+async fn a_second_window_takes_only_the_jobs_of_an_ended_one() {
+    let db = Db::open_in_memory().await.expect("db");
+    // The parent of the test process runs; no process has the last number.
+    #[cfg(unix)]
+    let running = std::os::unix::process::parent_id();
+    #[cfg(windows)]
+    let running = 4; // "System"
+    let theirs = owned_by(&upload("/home/a.bin", server(5, "/up")), running);
+    let orphan = owned_by(&upload("/home/b.bin", server(5, "/up")), 3_999_999_999);
+    let theirs_row = db.save_transfer(&theirs).await.expect("save");
+    let orphan_row = db.save_transfer(&orphan).await.expect("save");
+
+    let (_root, engine) = start(&db).await;
+    let restored = engine.restore_transfers().await.expect("restore");
+    assert_eq!(restored.len(), 1, "the orphan alone: {restored:?}");
+    let rows = db.transfers().await.expect("rows");
+    assert_eq!(rows[0].id, theirs_row);
+    assert_eq!(
+        rows[0].spec, theirs,
+        "the running window's row is untouched"
+    );
+    assert_eq!(rows[1].id, orphan_row);
+    let now: serde_json::Value = serde_json::from_str(&rows[1].spec).expect("json");
+    assert_eq!(now["owner"], std::process::id(), "this window's now");
+}
+
 #[tokio::test]
 async fn without_a_database_nothing_is_restored() {
     let root = tempfile::tempdir().expect("temp dir");

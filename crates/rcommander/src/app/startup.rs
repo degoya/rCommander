@@ -133,7 +133,10 @@ async fn prepare() -> Result<Setup, EngineError> {
     let db = match open_db().await {
         Ok(db) => Some(db),
         Err(error) => {
-            notice = Some(t!("status.db_unavailable", error = error));
+            notice = Some(match &error {
+                rc_db::DbError::Newer { .. } => t!("status.db_newer").to_owned(),
+                _ => t!("status.db_unavailable", error = error),
+            });
             // A private database keeps the MCP server running; nothing of it is kept.
             Db::open_in_memory().await.ok()
         }
@@ -230,8 +233,14 @@ async fn prepare() -> Result<Setup, EngineError> {
         }
         // The server copies the last run kept with a change, each asked about (RC-110-01).
         let kept = engine.restore_remote_edits().await;
-        if kept > 0 {
-            tracing::info!(kept, "server copies kept at the last quit are offered");
+        if kept.offered > 0 {
+            tracing::info!(
+                kept = kept.offered,
+                "server copies kept at the last quit are offered"
+            );
+        }
+        if let Some(aside) = kept.aside {
+            info = Some(t!("remote_edit.kept_aside", folder = aside.display()));
         }
         // The saved transfer lists marked "restore at start", loaded and stopped (RC-010-15).
         match engine.restore_queue_lists().await {

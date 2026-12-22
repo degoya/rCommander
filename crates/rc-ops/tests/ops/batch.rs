@@ -359,3 +359,33 @@ async fn a_waiting_job_run_at_once_ends_when_cancelled_and_a_paused_one_waits_fo
     harness.queue.cancel(ids[1]).expect("cancel");
     harness.finish(ids[1]).await;
 }
+
+/// The queue keeps the last 100 finished jobs, whether one job or a batch comes after them
+/// (RC-120-88: looked at once per operation, not once per job of it).
+#[tokio::test]
+async fn the_oldest_finished_jobs_are_forgotten() {
+    let harness = Harness::start();
+    harness.memory(1);
+    let mkdir = |name: String| JobSpec {
+        kind: JobKind::Mkdir {
+            path: mem(1, &name),
+        },
+        options: JobOptions::default(),
+    };
+    let mut ended = Vec::new();
+    for index in 0..103 {
+        ended.push(harness.run(mkdir(format!("/done-{index}"))).await.id);
+    }
+    // Before the 102nd and the 103rd the first ones went.
+    assert_eq!(harness.queue.jobs().len(), 101);
+    let held = harness.queue.create_list("held").expect("made").id;
+    let batch = (0..3).map(|index| mkdir(format!("/new-{index}"))).collect();
+    let batch = harness.queue.submit_batch(batch, held).expect("accepted");
+    let known: Vec<_> = harness.queue.jobs().iter().map(|job| job.id).collect();
+    let expected: Vec<_> = ended[3..]
+        .iter()
+        .copied()
+        .chain(batch.iter().map(|job| job.id))
+        .collect();
+    assert_eq!(known, expected);
+}

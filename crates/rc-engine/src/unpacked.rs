@@ -10,10 +10,11 @@
 //! The app removes its own at exit ([`remove_own`]) and, at start, those of processes that have
 //! ended ([`remove_stale`]) - a copy a program still holds open stays until a later start. Only
 //! real folders named exactly `open-<digits>-<letters and digits>` are touched: no file, link or
-//! junction, and nothing else under the root. The copies of server files being edited live under
-//! the same root as `edit-<pid>-<random>` (RC-110-01, `remote_edit/folder.rs`): their own module
-//! removes them, and the sweep at start only those of ended processes without a session file -
-//! a folder with one holds a change kept at quit, which the next start offers.
+//! junction, and nothing else under the root. The copies of server files being edited live in the
+//! data folder as `remote-edits/edit-<pid>-<random>` ([`edits_root`], RC-110-01, RC-120-90,
+//! `remote_edit/folder.rs`): their own module removes them, and the sweep at start only those of
+//! ended processes without a session file - a folder with one holds a change kept at quit, which
+//! the next start offers.
 //!
 //! The list files of an own command's `%L`, `%UL`, ... (RC-100-86) live beside them in folders
 //! `list-<pid>-<random>` ([`new_list_folder`]) and go the same way: a program that hands its list
@@ -42,6 +43,13 @@ pub(crate) fn root() -> Option<PathBuf> {
     let dirs = directories::BaseDirs::new()?;
     let base = dirs.runtime_dir().unwrap_or_else(|| dirs.cache_dir());
     Some(base.join("rcommander").join("unpacked"))
+}
+
+/// The folder the copies of server files being edited live under (RC-120-90): in rCommander's
+/// data folder, since one kept with a change must outlive the session - `$XDG_RUNTIME_DIR` goes
+/// with the last login, and systems clean temporary folders.
+pub(crate) fn edits_root() -> Option<PathBuf> {
+    Some(rc_db::data_dir().ok()?.join("remote-edits"))
 }
 
 /// Creates `root` when it is missing, as a folder of this user's alone.
@@ -126,7 +134,13 @@ pub fn remove_own() -> usize {
 pub fn remove_stale() -> usize {
     let own = std::process::id();
     let stale = |pid| pid != own && !alive(pid);
-    root().map_or(0, |root| sweep(&root, stale) + sweep_edits(&root, stale))
+    // Up to 0.43 the edit folders lay beside the unpacked copies.
+    let edits: usize = [root(), edits_root()]
+        .into_iter()
+        .flatten()
+        .map(|root| sweep_edits(&root, stale))
+        .sum();
+    edits + root().map_or(0, |root| sweep(&root, stale))
 }
 
 /// Removes the edit folders under `root` whose owner `stale` picks and which have no session

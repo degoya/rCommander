@@ -169,6 +169,21 @@ impl Vfs for LocalFs {
         Ok(Box::new(file))
     }
 
+    /// On Unix the file is made with no more rights than `settled` names (RC-120-95): the part of
+    /// a file only its owner reads is not readable by others meanwhile. The rights themselves
+    /// and the time are the caller's to set.
+    #[cfg(unix)]
+    async fn open_settled(&self, path: &Path, settled: crate::Settled<'_>) -> Result<WriteStream> {
+        let file = tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(crate::copy_watch::new_file_mode(settled.mode))
+            .open(long_path(path))
+            .await
+            .map_err(io_err(path))?;
+        Ok(Box::new(file))
+    }
+
     /// The system's own copy on a blocking thread (`local/system_copy.rs`, RC-110-65). Dropped
     /// before its end, the call stops the copy, which removes what it wrote.
     async fn copy_file(&self, from: &Path, to: &Path, watch: Arc<CopyWatch>) -> Result<u64> {

@@ -341,7 +341,7 @@ pub fn follow(picker: &SymbolPicker) -> Effect {
 
 /// The keyboard to the search, as the picker opens.
 pub fn focus_search() -> Effect {
-    Effect::Task(iced::widget::operation::focus(Id::new(SEARCH_FIELD)))
+    Effect::FocusHere(SEARCH_FIELD)
 }
 
 impl App {

@@ -8,6 +8,8 @@
 //! [`Engine::restore_transfers`] puts the jobs the last run left back into the queue, paused. A
 //! job of a batch - one of the jobs per source of one operation, RC-010-14 - is stored with its
 //! batch (`"batch"` beside the spec's fields), and the jobs of one batch come back as siblings.
+//! `"owner"` is the process that runs it (RC-120-90): a second window leaves the jobs of a
+//! running one alone and takes those of an ended one over, each by one window only.
 //!
 //! A stored row is input like any other. One that does not read as a transfer on this machine or
 //! to or from a saved connection, with plain absolute paths, is logged by its id and dropped -
@@ -28,6 +30,7 @@ use rc_ops::{
 };
 use rc_vfs::{BackendId, Vfs, VfsError, VfsPath};
 use serde::Deserialize;
+use serde_json::{Map, Value};
 
 use crate::{Engine, EngineError, EngineEvent, Inner};
 
@@ -53,15 +56,20 @@ impl Engine {
     }
 
     /// Puts the transfer jobs the last run left in the middle back into the queue, paused and
-    /// resumable: `ops.resume` continues one, `ops.cancel` discards it. The window calls it once
-    /// at the start, after the database is attached; a headless `rcommander mcp` does not, so two
-    /// processes never run one job.
+    /// resumable: `ops.resume` continues one, `ops.cancel` discards it. The jobs of another window
+    /// that still runs stay its own. The window calls it once at the start, after the database is
+    /// attached and before it runs a job of its own; a headless `rcommander mcp` does not.
     ///
     /// # Errors
     ///
     /// No database is attached, or it cannot be read.
     pub async fn restore_transfers(&self) -> Result<Vec<JobSnapshot>, EngineError> {
-        let rows = self.db()?.transfers().await?;
+        let mut rows = Vec::new();
+        for row in self.db()?.transfers().await? {
+            if self.take_over(&row).await? {
+                rows.push(row);
+            }
+        }
         if rows.is_empty() {
             return Ok(Vec::new());
         }
@@ -103,9 +111,37 @@ impl Engine {
         }
         Ok(restored)
     }
+
+    /// Whether the job of `row` is this process's to put back: its own process has ended, or it
+    /// names none, and no other start took it first. A row that is no JSON object is taken as it
+    /// is, to be dropped.
+    async fn take_over(&self, row: &StoredTransfer) -> Result<bool, EngineError> {
+        let own = std::process::id();
+        let Ok(mut fields) = serde_json::from_str::<Map<String, Value>>(&row.spec) else {
+            return Ok(true);
+        };
+        let owner = fields.get(OWNER).and_then(Value::as_u64);
+        // This process's own number on a job it did not start: an ended one had it before.
+        let runs = owner
+            .and_then(|pid| u32::try_from(pid).ok())
+            .is_some_and(|pid| pid != own && crate::unpacked::alive(pid));
+        if runs {
+            return Ok(false);
+        }
+        fields.insert(OWNER.to_owned(), own.into());
+        let claimed = Value::Object(fields).to_string();
+        Ok(self
+            .db()?
+            .claim_transfer(row.id, &row.spec, &claimed)
+            .await?)
+    }
 }
 
-/// What a stored row holds beside the spec: the batch of the job, when it is one of several.
+/// The field of a stored row that names the process its job runs in.
+const OWNER: &str = "owner";
+
+/// What a stored row holds beside the spec and its owner: the batch of the job, when it is one of
+/// several.
 #[derive(Deserialize)]
 struct Kept {
     #[serde(default)]
@@ -186,8 +222,11 @@ impl TransferStore for Hooks {
         let engine = self.engine()?;
         let db = engine.db().ok()?;
         let mut value = serde_json::to_value(spec).ok()?;
-        if let (Some(batch), Some(fields)) = (batch, value.as_object_mut()) {
-            fields.insert("batch".to_owned(), batch.into());
+        if let Some(fields) = value.as_object_mut() {
+            fields.insert(OWNER.to_owned(), std::process::id().into());
+            if let Some(batch) = batch {
+                fields.insert("batch".to_owned(), batch.into());
+            }
         }
         let json = serde_json::to_string(&value).ok()?;
         match db.save_transfer(&json).await {

@@ -142,7 +142,7 @@ step_public_ci_start() {
     # shellcheck disable=SC2016  # expanded by the background shell
     RC_CI_BASE="$base" setsid bash -c 'printf "%s\n" "$$" > "$RC_CI_BASE.pid"
         status=0
-        scripts/public-ci.sh "$1" --ref "$2" > "$RC_CI_BASE.log" 2>&1 || status=$?
+        scripts/public-ci.sh "$1" --ref "$2" --candidate > "$RC_CI_BASE.log" 2>&1 || status=$?
         printf "%s\n" "$status" > "$RC_CI_BASE.exit"' _ "ci/$VERSION" "$commit" > /dev/null 2>&1 < /dev/null &
     # The run writes its own PID; setsid may fork, so `$!` is not guaranteed to be it.
     for _ in $(seq 1 50); do
@@ -151,7 +151,7 @@ step_public_ci_start() {
     done
     [[ -s "$base.pid" ]] || { echo "the public CI did not start; see $base.log" >&2; return 1; }
     echo "the public CI of ${commit:0:12} (tree $(git rev-parse --short=12 'HEAD^{tree}')) runs beside the checks:"
-    echo "    scripts/public-ci.sh ci/$VERSION --ref $commit, PID $(cat "$base.pid")"
+    echo "    scripts/public-ci.sh ci/$VERSION --ref $commit --candidate, PID $(cat "$base.pid")"
     echo "    log: $base.log; the public-ci step reads its result before the tag"
 }
 
@@ -225,10 +225,41 @@ step_tag() {
     git --no-pager show --stat --oneline "v$VERSION" | sed -n '1,20p'
 }
 
-# GitLab origin. A pre-release pushes no main: main keeps the last stable release.
+# The refs `push` sends: a pre-release pushes no main, which keeps the last stable release.
+rc_release_refs() {
+    [[ "$PRERELEASE" -eq 1 ]] || printf 'refs/heads/%s\n' "$MAIN_BRANCH"
+    printf '%s\n' "refs/heads/$RELEASE_BRANCH" "refs/tags/v$VERSION"
+}
+
+# Whether origin has every one of them as it is here.
+rc_release_pushed() {
+    local listed ref
+    listed="$(git ls-remote origin 2> /dev/null)" || return 1
+    while IFS= read -r ref; do
+        grep -qxF "$(git rev-parse --verify --quiet "$ref")"$'\t'"$ref" <<< "$listed" || return 1
+    done < <(rc_release_refs)
+}
+
+# --hold-push (RC-120-92): what whoever may push the protected refs is handed, and the way on.
+rc_release_hold() {
+    local ref
+    echo
+    echo "==> [push] held (--hold-push): v$VERSION is tagged here and nothing is pushed"
+    while IFS= read -r ref; do
+        echo "    $(git rev-parse "$ref") $ref"
+    done < <(rc_release_refs)
+    echo "    push them: git push origin $(rc_release_refs | paste -sd ' ')"
+    echo "    then:      scripts/release-start.sh $VERSION --push$([[ $LOCAL -eq 0 ]] || echo ' --local') --resume"
+}
+
+# GitLab origin; done already when somebody else pushed the refs after a --hold-push.
 step_push() {
-    local -a refs=("$RELEASE_BRANCH" "v$VERSION")
-    [[ "$PRERELEASE" -eq 1 ]] || refs=("$MAIN_BRANCH" "${refs[@]}")
+    local -a refs
+    if rc_release_pushed; then
+        echo "origin has $(rc_release_refs | paste -sd ' ') already; nothing to push"
+        return 0
+    fi
+    mapfile -t refs < <(rc_release_refs)
     git push origin "${refs[@]}" || return 1
     echo "pushed ${refs[*]} to origin"
 }
@@ -237,15 +268,31 @@ step_push() {
 # --push. The three scripts of stage-public again: each finds its tree staged and pushes it (the
 # export, now of the tag, is the same commit). The tag in the public repository starts its
 # release.yml. Nothing here needs the tree to change, so a --resume after the tag goes through.
+#
+# The wiki and the website may belong to another account than the one that runs the chain
+# (RC-120-92): a push refused there (exit 4 of the two scripts, everything before it green) is
+# handed over, named with its command, and leaves the step green. Any other failure is red.
 step_publish_public() {
+    local script status handed=0
     scripts/export-public.sh "$VERSION" --push || return 1
     if [[ "$PRERELEASE" -eq 1 ]]; then
         echo "pre-release: the public wiki and the website stay on the last stable release"
         return 0
     fi
-    scripts/export-wiki.sh "$VERSION" --push || return 1
-    scripts/update-website.sh "$VERSION" --push || return 1
-    echo "published $VERSION and pushed"
+    for script in export-wiki update-website; do
+        status=0
+        "scripts/$script.sh" "$VERSION" --push || status=$?
+        case "$status" in
+            0) ;;
+            4) handed=1; echo "handed over: scripts/$script.sh $VERSION --push" ;;
+            *) return "$status" ;;
+        esac
+    done
+    if [[ "$handed" -eq 1 ]]; then
+        echo "published $VERSION on GitHub; the pushes named above are still to be made by hand"
+    else
+        echo "published $VERSION and pushed"
+    fi
 }
 
 # From merge-main on the checkout stands on main (the gate and the tag need HEAD there); when the

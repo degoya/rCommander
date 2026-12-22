@@ -45,6 +45,8 @@ pub const JOURNAL_FILE: &str = "journal.json";
 pub const LOCK_FILE: &str = "updater.lock";
 /// Inside [`UPDATE_DIR`]: held, shared, by every window for as long as it runs.
 pub const INSTANCE_LOCK_FILE: &str = "instance.lock";
+/// Inside [`UPDATE_DIR`]: held by a start while it acts on the journal (RC-120-91).
+pub const RECOVERY_LOCK_FILE: &str = "recovery.lock";
 /// Inside [`UPDATE_DIR`]: held, shared, by `rcommander mcp` while it serves headless (RC-080-69).
 pub const DATABASE_LOCK_FILE: &str = "database.lock";
 /// How long a roll-back waits for the windows and headless servers to let go of the database

@@ -66,7 +66,13 @@ fn an_entry_no_installed_component_owns_goes_and_compiles_again_if_needed() {
     );
 
     let pruned = disk.prune(&only_first, CAP_BYTES, false);
-    assert_eq!(pruned, preview, "the pass does what its preview said");
+    // Entries, not bytes: Wasmtime's worker writes an entry's usage file on its own time, so it
+    // can appear between the two passes and count in the second one's bytes alone.
+    assert_eq!(
+        (pruned.kept_entries, pruned.removed_entries),
+        (preview.kept_entries, preview.removed_entries),
+        "the pass does what its preview said"
+    );
     assert!(pruned.removed_bytes > 0);
     assert_eq!(entry_paths(root.path()).len(), 1);
     drop(shared);

@@ -373,7 +373,7 @@ impl RcMcpServer {
         };
         let guard = self.write_guard();
         for (source, place) in &places {
-            if let Some(refusal) = guard.refuse_copy(source, place).await {
+            if let Some(refusal) = guard.refuse_copy(&self.context.engine, source, place).await {
                 return Ok(refusal);
             }
         }

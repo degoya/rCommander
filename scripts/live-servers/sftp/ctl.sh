@@ -106,7 +106,8 @@ create() {
     docker_cmd run -d --name "$name" --network "$NETWORK" --hostname "$role" \
         -e "SFTP_LOG=$log" -p "127.0.0.1:$port:22" "$IMAGE" > /dev/null
     wait_ready "$port"
-    docker_cmd exec "$name" sh -c "if [ $big -gt 0 ]; then \
+    # `docker exec` may start without a umask (0000 with newer runc); the tests expect 0644.
+    docker_cmd exec "$name" sh -c "umask 022; if [ $big -gt 0 ]; then \
             dd if=/dev/urandom of=/home/tester/big.bin bs=1M count=$big 2> /dev/null; fi \
         && mkdir -p /home/tester/docs && echo hello > /home/tester/docs/readme.txt \
         && if [ $many -gt 0 ]; then mkdir /home/tester/many && cd /home/tester/many \

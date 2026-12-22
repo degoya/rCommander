@@ -7,22 +7,36 @@ name: CI
 # profile, which the release chain takes for its candidate (RC-120-02). scripts/check.sh stays
 # the local gate; this is the same gate on the machines a workstation does not have.
 on:
-  # Branches only: a release tag has release.yml. main and the exports under ci/: a pull
+  # main only: a release tag has release.yml, and an export under ci/ is dispatched by
+  # scripts/public-ci.sh - a release candidate's push cannot say [skip ci], because its commit
+  # becomes the tag's (RC-120-92). A pull
   # request's branch in this repository - Dependabot's - is checked by `pull_request` alone, not
   # once more by its push (RC-110-33).
   push:
-    branches: [main, "ci/**"]
+    branches: [main]
   pull_request:
   # A re-check of one fix need not wait for platforms it cannot affect: dispatched by hand, the
   # `rust` job takes only the runner images named here, and `macos-package` runs only with a
   # macOS image among them.
   #   gh workflow run ci.yml --ref ci/<branch> -f platforms='["windows-2025"]'
+  # With `windows-codegen-units` the run only measures the Windows release build (RC-120-93, the
+  # job `windows-codegen`), on a ci/ branch of its own: no image, no plugins, no packages.
+  #   gh workflow run ci.yml --ref ci/<branch> -f windows-codegen-units='[1,4,16]'
   workflow_dispatch:
     inputs:
       platforms:
         description: JSON list of runner images for the rust job
         required: false
         default: '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]'
+      candidate:
+        description: A release candidate - every package in the release profile, for release.yml to publish
+        type: boolean
+        required: false
+        default: false
+      windows-codegen-units:
+        description: JSON list of codegen-units to measure the Windows release build with, instead of the checks
+        required: false
+        default: ""
 
 # Nothing by default; every job names what it needs, which is reading the tree. No job here sees
 # a secret: a run on ci/* or a pull request signs nothing (RC-100-31).
@@ -41,14 +55,39 @@ env:
   # shared workstation.
   RC_NO_LOCK: 1
   RC_MIN_FREE_MB: 0
-  # The default list, also for push and pull_request, which have no inputs.
-  PLATFORMS: ${{ inputs.platforms || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]' }}
 
 # Runner images are named, not `-latest`: a `-latest` label moves under a release without a
 # commit. Actions are pinned to a commit with the release as a comment - a tag can be moved, a
 # commit cannot (rDownloader's pins).
 
 jobs:
+  # What this run checks (scripts/ci-gate.sh, RC-120-93): the images of `rust` and whether `plugins`
+  # runs. A push to main leaves out what a green run already checked for the same tree - the
+  # release chain's ci/<version>, minutes before - and `checks` alone always runs. The cache such a
+  # push used to save is ci-cache.yml's.
+  gate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 5
+    outputs:
+      platforms: ${{ steps.gate.outputs.platforms }}
+      plugins: ${{ steps.gate.outputs.plugins }}
+      codegen-units: ${{ steps.gate.outputs.codegen-units }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: gate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The default list, also for push and pull_request, which have no inputs.
+          PLATFORMS: ${{ inputs.platforms || '["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]' }}
+          CODEGEN_UNITS: ${{ inputs.windows-codegen-units }}
+        run: scripts/ci-gate.sh >> "${GITHUB_OUTPUT}"
+
   # What needs no compiler: scripts/check.sh --preflight with shellcheck and gitleaks at their
   # pins, and cargo-deny against the current advisories.
   checks:
@@ -56,19 +95,10 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: 30
-    outputs:
-      platforms: ${{ steps.platforms.outputs.platforms }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The runner images of this run
-        id: platforms
-        shell: bash
-        run: |
-          python3 -I -c 'import json, sys; images = json.loads(sys.argv[1]); assert isinstance(images, list) and images and all(isinstance(image, str) for image in images)' "${PLATFORMS}" \
-            || { echo "::error::platforms is no JSON list of runner images: ${PLATFORMS}"; exit 1; }
-          echo "platforms=${PLATFORMS}" >> "${GITHUB_OUTPUT}"
       - uses: ./.github/actions/setup-rust
         with:
           components: rustfmt
@@ -97,11 +127,12 @@ jobs:
   # Windows with MSVC (the target the release cross-builds from WSL), macOS on Apple Silicon and
   # on Intel. Windows lints the libraries once more alone, as scripts/check.sh --windows does.
   rust:
-    needs: checks
+    needs: [gate, checks]
+    if: ${{ needs.gate.outputs.platforms != '[]' }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.checks.outputs.platforms) }}
+        os: ${{ fromJSON(needs.gate.outputs.platforms) }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -160,9 +191,12 @@ jobs:
 
   # The plugins' guest code for wasm32 - clippy over them and the crates they share, as
   # scripts/check.sh --rust does - and the bundled plugins built unsigned with their conformance
-  # check (scripts/build-plugins.sh --development), kept for `macos-package`.
+  # check (scripts/build-plugins.sh --development), kept for the packages. It starts beside `checks`,
+  # not after them, because the packages wait for it (RC-120-93), and frees no disk: the image has
+  # 85 GB left, and cleaning took a third of the job.
   plugins:
-    needs: checks
+    needs: gate
+    if: ${{ needs.gate.outputs.plugins == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -171,8 +205,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Free runner disk
-        uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/rust-tests-cache
         with:
           components: clippy
@@ -203,15 +235,32 @@ jobs:
   # before the tag. Only in a run of every system (a wave's Windows-only run leaves them out) and
   # not on a push to main, as `macos-package`.
   package:
-    needs: [checks, plugins]
-    if: ${{ contains(needs.checks.outputs.platforms, 'windows-2025') && contains(needs.checks.outputs.platforms, '"ubuntu-24.04"') && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    needs: [gate, checks, plugins]
+    if: ${{ contains(needs.gate.outputs.platforms, 'windows-2025') && contains(needs.gate.outputs.platforms, '"ubuntu-24.04"') && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     permissions:
       contents: read
     uses: ./.github/workflows/package.yml
     with:
-      artifacts: '["windows-x64","linux-x64"]'
+      # A release candidate's run builds all five (RC-120-92): release.yml publishes them when the
+      # tag is on this commit.
+      artifacts: ${{ inputs.candidate && '["windows-x64","linux-x64","linux-arm64","macos-aarch64","macos-x86_64"]' || '["windows-x64","linux-x64"]' }}
       plugins-artifact: dev-plugins
       retention: 7
+
+  # The way release.yml takes with these packages, walked before the tag with the unsigned plugins
+  # (RC-120-92).
+  adopt:
+    needs: package
+    if: ${{ inputs.candidate }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/adopt.yml
+    with:
+      run-id: ${{ github.run_id }}
+      plugins-artifact: dev-plugins
+      prefix: rehearsal
+      retention: 1
 
   # rCommander.app for both architectures, as release.yml builds it, with `plugins`' unsigned
   # packages (RC-100-44): the bundle's layout, Info.plist, the ad hoc signature and, on Apple Silicon, a
@@ -219,10 +268,11 @@ jobs:
   # week as an artifact of the run. Not on a push to main (RC-110-32): that push is a release's,
   # its tag starts release.yml at the same moment, and these two jobs then queue for the same
   # macOS runners as its two package jobs - which build the same bundles from a tree that was
-  # packaged here as ci/X.Y.Z before the tag.
+  # packaged here as ci/X.Y.Z before the tag. Nor in a candidate's run, whose
+  # `package` job builds both bundles in the release profile.
   macos-package:
-    needs: [checks, plugins]
-    if: ${{ contains(needs.checks.outputs.platforms, 'macos-') && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    needs: [gate, checks, plugins]
+    if: ${{ !inputs.candidate && contains(needs.gate.outputs.platforms, 'macos-') && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     strategy:
       fail-fast: false
       matrix:
@@ -261,5 +311,48 @@ jobs:
         with:
           name: macos-${{ matrix.arch }}
           path: artifacts/macos/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only when a dispatch asks for it (RC-120-93): what the Windows release build takes and weighs
+  # with each number of codegen-units - Cargo.toml has 1, which leaves one core busy at the end.
+  # Nothing here is shipped: a change is Cargo.toml's, after a look at these numbers and at the
+  # program's own speed.
+  windows-codegen:
+    needs: gate
+    if: ${{ needs.gate.outputs.codegen-units != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        units: ${{ fromJSON(needs.gate.outputs.codegen-units) }}
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.units }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Build rcommander.exe
+        shell: bash
+        env:
+          UNITS: ${{ matrix.units }}
+        run: |
+          started="$(date +%s)"
+          cargo build --locked --profile release --target x86_64-pc-windows-msvc -p rcommander --timings
+          seconds="$(( $(date +%s) - started ))"
+          bytes="$(stat -c %s target/x86_64-pc-windows-msvc/release/rcommander.exe)"
+          echo "codegen-units ${UNITS}: ${seconds} s, rcommander.exe ${bytes} bytes" | tee -a "${GITHUB_STEP_SUMMARY}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-codegen-${{ matrix.units }}
+          path: |
+            target/x86_64-pc-windows-msvc/release/rcommander.exe
+            target/cargo-timings/cargo-timing.html
           if-no-files-found: error
           retention-days: 7

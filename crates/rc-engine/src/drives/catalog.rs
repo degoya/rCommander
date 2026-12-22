@@ -171,7 +171,7 @@ impl DriveCatalog {
         let late_list = Arc::clone(&late);
         let asked = tokio::task::spawn_blocking(move || {
             // Closed however the question ends, a panic of the source included.
-            let _open = OpenQuestion(listing);
+            let open = OpenQuestion(listing);
             let drives = source.drives();
             {
                 let mut known = lock(&known);
@@ -180,6 +180,8 @@ impl DriveCatalog {
                     .retain(|id, slot| slot.waiting || drives.iter().any(|d| &d.id == id));
                 known.drives = drives;
             }
+            // Before the event: who lists again on it asks anew instead of finding this question.
+            drop(open);
             if late_list.load(Ordering::SeqCst) {
                 // No subscriber is not an error: a headless engine may have none.
                 let _ = events.send(EngineEvent::Drives);

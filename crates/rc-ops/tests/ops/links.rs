@@ -1,7 +1,7 @@
 //! Links to folders in a copy or a move (RC-080-63), as Total Commander's `CopyLinks` and
 //! `IgnoreLinks` have them: a move on one disk renames the link, else `ops.copy_links` copies
-//! the folder's contents, makes the link anew, or skips it. Real links on the local disk, so
-//! Unix only here; Windows' junctions go through the CI.
+//! the folder's contents, makes the link anew, or skips it. Real symbolic links on the local
+//! disk, so Unix only; Windows' junctions are `junctions.rs`'.
 #![cfg(unix)]
 
 use std::{

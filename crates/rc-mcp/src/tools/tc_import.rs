@@ -18,6 +18,7 @@ use crate::{RcMcpServer, answer::ToolResult};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(transform = crate::confirm::argument)]
 pub(crate) struct ImportTotalCommanderParams {
     /// Path of wincmd.ini; omit it for %APPDATA%\GHISLER\wincmd.ini or where Total Commander's
     /// registry key says. Only a file named wincmd.ini is read.
@@ -67,35 +68,41 @@ enum View {
     Other(Box<Outcome>),
 }
 
+impl ImportTotalCommanderParams {
+    /// The `import.total_commander` command of the call.
+    pub(super) fn command(self) -> Command {
+        let defaults = TcParts::default();
+        Command::ImportTotalCommander(TcImportRequest {
+            wincmd_ini: self.wincmd_ini,
+            ftp_ini: self.ftp_ini,
+            parts: TcParts {
+                hotlist: self.hotlist.unwrap_or(defaults.hotlist),
+                tabs: self.tabs.unwrap_or(defaults.tabs),
+                connections: self.connections.unwrap_or(defaults.connections),
+                look: self.look.unwrap_or(defaults.look),
+                commands: self.commands.unwrap_or(defaults.commands),
+            },
+            dry_run: self.dry_run.unwrap_or(true),
+            tabs_mode: if self.replace_tabs.unwrap_or(false) {
+                TcTabsMode::Replace
+            } else {
+                TcTabsMode::Append
+            },
+            only: self.only,
+        })
+    }
+}
+
 #[tool_router(router = tc_import_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Import Total Commander's directory hotlist, folder tabs and FTP connections (wincmd.ini, wcx_ftp.ini) into rCommander's hotlist, panels and connection tree, and its list colours, colours by file type and list font into the settings. dry_run defaults to true: the answer is the preview and nothing changes; call again with dry_run=false to import. A write tool, the preview included. Answers one list per kind (hotlist, tabs, connections, look, commands, start_menu), each item with a key, what it is, selected and a status (new, created, exists, update, updated, unchanged, missing, skipped with a reason, refused with a code), and warnings; the fields and reasons: the instructions. Own commands and the Start menu only the person imports, in rCommander (needs_gui). A folder on another machine's share is skipped with network_path, never opened. A second import adds nothing twice. Everything goes into folders named Imported from Total Commander. Passwords are never read or returned; connections come without one, and only the person can take them into the vault in the window. Errors: tc_ini_path_refused, tc_ini_unreadable, tc_ini_too_large, tc_ini_not_found."
+        description = "Import Total Commander's directory hotlist, folder tabs and FTP connections (wincmd.ini, wcx_ftp.ini) into rCommander's hotlist, panels and connection tree, and its list colours, colours by file type and list font into the settings. dry_run defaults to true: the answer is the preview and nothing changes; call again with dry_run=false to import. A write tool, the preview included; an import that would save a host and port no saved connection has asks the person first, naming them. Answers one list per kind (hotlist, tabs, connections, look, commands, start_menu), each item with a key, what it is, selected and a status (new, created, exists, update, updated, unchanged, missing, skipped with a reason, refused with a code), and warnings; the fields and reasons: the instructions. Own commands and the Start menu only the person imports, in rCommander (needs_gui). A folder on another machine's share is skipped with network_path, never opened. A second import adds nothing twice. Everything goes into folders named Imported from Total Commander. Passwords are never read or returned; connections come without one, and only the person can take them into the vault in the window. Errors: tc_ini_path_refused, tc_ini_unreadable, tc_ini_too_large, tc_ini_not_found."
     )]
     pub(crate) async fn import_total_commander(
         &self,
         Parameters(params): Parameters<ImportTotalCommanderParams>,
     ) -> ToolResult {
-        let defaults = TcParts::default();
-        let command = Command::ImportTotalCommander(TcImportRequest {
-            wincmd_ini: params.wincmd_ini,
-            ftp_ini: params.ftp_ini,
-            parts: TcParts {
-                hotlist: params.hotlist.unwrap_or(defaults.hotlist),
-                tabs: params.tabs.unwrap_or(defaults.tabs),
-                connections: params.connections.unwrap_or(defaults.connections),
-                look: params.look.unwrap_or(defaults.look),
-                commands: params.commands.unwrap_or(defaults.commands),
-            },
-            dry_run: params.dry_run.unwrap_or(true),
-            tabs_mode: if params.replace_tabs.unwrap_or(false) {
-                TcTabsMode::Replace
-            } else {
-                TcTabsMode::Append
-            },
-            only: params.only,
-        });
-        self.dispatch_as(command, |outcome| match outcome {
+        self.dispatch_as(params.command(), |outcome| match outcome {
             Outcome::TcImported(report) => View::Report(Box::new(report)),
             other => View::Other(Box::new(other)),
         })

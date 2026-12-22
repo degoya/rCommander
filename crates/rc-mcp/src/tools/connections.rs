@@ -36,6 +36,7 @@ pub(crate) struct IdParams {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(transform = crate::confirm::argument)]
 pub(crate) struct CreateParams {
     /// The name shown in the tree; unique in its folder, ignoring case.
     pub name: String,
@@ -88,6 +89,7 @@ pub(crate) struct CreateParams {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(transform = crate::confirm::argument)]
 pub(crate) struct UpdateParams {
     /// The connection's id.
     pub id: i64,
@@ -305,7 +307,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Add an SSH, FTP or FTPS connection to the tree, in a folder or at the root. Takes no secrets: a password, key or passphrase among the arguments is refused (secret_not_accepted); the person enters them in rCommander. Answers the new connection. Errors: name_empty, name_taken, host_empty, host_invalid, port_invalid, folder_not_found, auth_unsupported (FTP logs in with password or anonymous, SSH never anonymous), username_empty (FTP with a password), view_unsupported (FTP has no terminal view), control_character (a line break or other control character in the name, username or start_directory), text_too_long (a name, host or user over 255 characters), path_too_long (a key path or start directory over 4096 characters), theme_unknown, theme_wrong_mode (theme_light names a dark theme or theme_dark a light one), jump_cycle, jump_chain_too_long (more than 4 jump hosts), jump_needs_ssh (jump_id names no SSH connection, or the new one is not SSH)."
+        description = "Add an SSH, FTP or FTPS connection to the tree, in a folder or at the root. A host and port no stored connection has yet asks the person first. Takes no secrets: a password, key or passphrase among the arguments is refused (secret_not_accepted); the person enters them in rCommander. Answers the new connection. Errors: name_empty, name_taken, host_empty, host_invalid, port_invalid, folder_not_found, auth_unsupported (FTP logs in with password or anonymous, SSH never anonymous), username_empty (FTP with a password), view_unsupported (FTP has no terminal view), control_character (a line break or other control character in the name, username or start_directory), text_too_long (a name, host or user over 255 characters), path_too_long (a key path or start directory over 4096 characters), theme_unknown, theme_wrong_mode (theme_light names a dark theme or theme_dark a light one), jump_cycle, jump_chain_too_long (more than 4 jump hosts), jump_needs_ssh (jump_id names no SSH connection, or the new one is not SSH)."
     )]
     pub(crate) async fn connections_create(
         &self,
@@ -341,7 +343,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Change fields of a connection; omitted fields stay, an empty string clears username, key_path, start_directory, notes, theme_light or theme_dark, jump_id 0 the jump host. A change of the themes alone keeps an open session. Takes no secrets (secret_not_accepted). The host, port, kind and username of a connection with a stored password, key or passphrase are changed only in rCommander's window (endpoint_change_needs_gui): the secret would go to the new endpoint. Answers the changed connection. Errors: connection_not_found, name_empty, name_taken, host_empty, host_invalid, port_invalid, auth_unsupported, username_empty, view_unsupported, control_character, text_too_long, path_too_long, theme_unknown, theme_wrong_mode, endpoint_change_needs_gui (also for a new jump_id: the route decides which server answers under the name), jump_cycle, jump_chain_too_long, jump_needs_ssh."
+        description = "Change fields of a connection; omitted fields stay, an empty string clears username, key_path, start_directory, notes, theme_light or theme_dark, jump_id 0 the jump host. A change of the themes alone keeps an open session. A change to a host and port no stored connection has yet asks the person first. Takes no secrets (secret_not_accepted). The host, port, kind and username of a connection with a stored password, key or passphrase are changed only in rCommander's window (endpoint_change_needs_gui): the secret would go to the new endpoint. Answers the changed connection. Errors: connection_not_found, name_empty, name_taken, host_empty, host_invalid, port_invalid, auth_unsupported, username_empty, view_unsupported, control_character, text_too_long, path_too_long, theme_unknown, theme_wrong_mode, endpoint_change_needs_gui (also for a new jump_id: the route decides which server answers under the name), jump_cycle, jump_chain_too_long, jump_needs_ssh."
     )]
     pub(crate) async fn connections_update(
         &self,

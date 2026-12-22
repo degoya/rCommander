@@ -7,7 +7,7 @@
 //! It opens on `queue.window` (Ctrl+Shift+Q, a click on the background bar), which the engine
 //! announces ([`EngineEvent::QueueWindow`]); it is one layer under the file operations' dialogs,
 //! so a job's conflict question comes up over it and is answered there. What it shows is the
-//! queue's own list ([`rc_engine::QueueEntry`]), read again on every job event and on
+//! queue's own list ([`rc_engine::QueueEntry`]), read again as its jobs move (`paced.rs`) and on
 //! [`EngineEvent::QueueChanged`]; it lists the jobs run at once too, a group of their own, unless
 //! `queue.show_at_once` is off, and the background bar previews its order (`shown.rs`,
 //! RC-010-25). Every button and key runs a registry command. Drawing is `view.rs`.
@@ -34,17 +34,19 @@ mod lists_view;
 mod menu;
 mod menu_view;
 mod own;
+mod paced;
 mod rows;
 mod selection;
 mod shown;
 mod view;
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, time::Instant};
 
 pub use bulk::Confirm;
 pub use lists::{ListCall, ListChoice, ListMsg, answered, list_choices};
 use lists::{Naming, Note};
 pub use menu::{MenuMsg, QueueMenu};
+pub use paced::Paced;
 use rc_engine::{
     Chord, Command, DEFAULT_LIST, EngineEvent, JobId, JobState, PanelId, QueueEntry, QueueList,
     QueueListId, Reorder, SavedList,
@@ -182,6 +184,8 @@ pub enum QueueMsg {
     Own(bool),
     /// The list scrolled to this offset from its top.
     Scrolled(f32),
+    /// The later reading of a long queue is due (`paced.rs`).
+    Reread,
 }
 
 /// Whether the queue window takes `event`.
@@ -210,6 +214,7 @@ impl App {
     pub(super) fn refresh_queue_window(&mut self) {
         let ops = self.engine.ops();
         let entries = ops.entries();
+        self.file_ops.paced.read(Instant::now(), entries.len());
         self.file_ops.bar = shown(&entries, Shown::Bar).cloned().collect();
         let at_once = !self.file_ops.hide_at_once;
         let Some(window) = self.queue_window.as_mut() else {
@@ -335,6 +340,10 @@ impl App {
             }
             return Vec::new();
         }
+        if matches!(message, QueueMsg::Reread) {
+            self.queue_reread();
+            return Vec::new();
+        }
         if !matches!(message, QueueMsg::Menu(_) | QueueMsg::Focused(..)) {
             // Whatever else is done in the window closes its menu.
             if let Some(window) = self.queue_window.as_mut() {
@@ -412,7 +421,8 @@ impl App {
             | QueueMsg::Menu(_)
             | QueueMsg::Remove
             | QueueMsg::Confirm
-            | QueueMsg::Scrolled(_) => return Vec::new(),
+            | QueueMsg::Scrolled(_)
+            | QueueMsg::Reread => return Vec::new(),
         };
         vec![Effect::Dispatch(self.active, vec![command])]
     }

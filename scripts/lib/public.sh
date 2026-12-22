@@ -244,3 +244,18 @@ rc_public_unpublished() {
     ! pub rev-parse --verify --quiet "refs/remotes/origin/$branch" > /dev/null \
         || ! pub merge-base --is-ancestor HEAD "refs/remotes/origin/$branch"
 }
+
+# The time of the public release commit of commit $2 in checkout $1 (RC-120-92): the committer
+# time of $2 itself or, for a merge that brought exactly its second parent's tree, of that parent -
+# the release commit on development. The candidate is exported from that commit and the release from the merge into main,
+# which has the same tree and another time; both get this one, so the two exports are one commit.
+rc_public_release_time() {
+    local checkout="$1" commit="$2" tree parent
+    tree="$(git -C "$checkout" rev-parse "$commit^{tree}")" || return 1
+    # A merge that added nothing of its own has a parent with its tree: that one, down the line.
+    while parent="$(git -C "$checkout" rev-parse --verify --quiet "$commit^2")" \
+        && [[ "$(git -C "$checkout" rev-parse "$parent^{tree}")" == "$tree" ]]; do
+        commit="$parent"
+    done
+    git -C "$checkout" log -1 --format=%cI "$commit"
+}

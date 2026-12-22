@@ -2,13 +2,16 @@
 //! copy's part file `<name>.rcpart`, a packed archive's and a copy through the operating
 //! system's (RC-110-65) `.<name>.<job>.rcpart`, a case-only
 //! rename's `.rc-tmp-<process>-<time>-<n>`, the compare window's save `.rc-tmp-<process>-<time>-save`
-//! (RC-100-94) and a multi-rename's `.rc-rename-<tag>-<n>` - the last
+//! (RC-100-94), a move's look whether two folders are one `rc-<process>-<random>.rcpart`
+//! (RC-120-87) and a multi-rename's `.rc-rename-<tag>-<n>` - the last
 //! made by `rc_rename`, which this crate builds on, from its [`rc_rename::TEMP_PREFIX`].
 //! [`is_temp_name`] knows every one of them, for whatever sweeps or hides what a run left. A
 //! part or packing name that would pass 255 bytes is shortened (RC-120-12).
 
 use std::{
+    collections::hash_map::RandomState,
     ffi::{OsStr, OsString},
+    hash::BuildHasher as _,
     path::{Path, PathBuf},
 };
 
@@ -107,6 +110,14 @@ pub fn save_path(dest: &Path, nanos: u32) -> PathBuf {
         "{CASE_PREFIX}{:x}-{nanos:x}-save",
         std::process::id()
     ))
+}
+
+/// A name no other file has, for the empty file a move looks for in two folders
+/// (`same_place.rs`): plain, without a leading dot, which some servers refuse or hide.
+pub(crate) fn probe_name() -> String {
+    // Each `RandomState` hashes with keys of its own: random without a crate for it.
+    let random = RandomState::new().hash_one(std::process::id());
+    format!("rc-{:x}-{random:016x}{PART_SUFFIX}", std::process::id())
 }
 
 /// Whether the file name `name` is one of rCommander's temporary names.

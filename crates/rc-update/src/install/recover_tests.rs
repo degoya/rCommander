@@ -22,7 +22,8 @@ fn a_stop_before_the_switch_leaves_the_old_version_and_records_the_interruption(
         if staged {
             portable::stage(&mut fixture.journal).expect("stage");
         }
-        let recovery = recover_at_start(&fixture.data, &exe(&fixture), OLD).expect("recover");
+        let recovery =
+            recover_at_start(&fixture.data, &exe(&fixture), OLD, &mut None).expect("recover");
         assert_eq!(recovery, Recovery::Continue);
         assert_eq!(
             stored_phase(&fixture),
@@ -50,7 +51,8 @@ fn a_stop_during_the_switch_is_taken_back_and_the_newer_program_restarts_as_the_
         &program,
     )
     .expect("place");
-    let recovery = recover_at_start(&fixture.data, &exe(&fixture), NEW).expect("recover");
+    let recovery =
+        recover_at_start(&fixture.data, &exe(&fixture), NEW, &mut None).expect("recover");
     assert_eq!(recovery, Recovery::Restart(exe(&fixture)));
     assert_eq!(
         stored_phase(&fixture),
@@ -67,11 +69,11 @@ fn a_second_unproven_start_of_the_new_version_takes_it_back() {
     portable::stage(&mut fixture.journal).expect("stage");
     portable::switch(&mut fixture.journal).expect("switch");
     fs::write(fixture.data.join("rcommander.db"), "migrated").expect("db");
-    let first = recover_at_start(&fixture.data, &exe(&fixture), NEW).expect("first");
+    let first = recover_at_start(&fixture.data, &exe(&fixture), NEW, &mut None).expect("first");
     assert_eq!(first, Recovery::Continue);
     assert_eq!(fixture.stored().start_attempts, 1);
     fixture.assert_new();
-    let second = recover_at_start(&fixture.data, &exe(&fixture), NEW).expect("second");
+    let second = recover_at_start(&fixture.data, &exe(&fixture), NEW, &mut None).expect("second");
     assert_eq!(second, Recovery::Restart(exe(&fixture)));
     assert_eq!(
         stored_phase(&fixture),
@@ -84,13 +86,84 @@ fn a_second_unproven_start_of_the_new_version_takes_it_back() {
     );
 }
 
+/// RC-120-91: a second window while the first still migrates the database leaves the update
+/// alone; once the first is gone without its proof, the next start takes it back.
+#[test]
+fn a_second_start_takes_nothing_back_while_the_first_still_runs() {
+    let mut fixture = Fixture::zip();
+    portable::stage(&mut fixture.journal).expect("stage");
+    portable::switch(&mut fixture.journal).expect("switch");
+    let (mut first, mut second) = (None, None);
+    let start = |instance: &mut Option<InstanceLock>| {
+        recover_at_start(&fixture.data, &exe(&fixture), NEW, instance).expect("recover")
+    };
+    assert_eq!(start(&mut first), Recovery::Continue);
+    assert!(first.is_some(), "the first start is seen from now on");
+    assert_eq!(start(&mut second), Recovery::Continue);
+    assert!(second.is_some());
+    assert_eq!(fixture.stored().phase, Phase::Switched);
+    fixture.assert_new();
+    // The second window alone still is a window that may prove it.
+    drop(first);
+    assert_eq!(start(&mut None), Recovery::Continue);
+    assert_eq!(fixture.stored().phase, Phase::Switched);
+    // Both crashed.
+    drop(second);
+    assert_eq!(start(&mut None), Recovery::Restart(exe(&fixture)));
+    assert_eq!(
+        stored_phase(&fixture),
+        (Phase::RolledBack, Some("update.not_confirmed".to_owned()))
+    );
+    fixture.assert_old();
+}
+
+/// The start the updater made is seen too, should its updater be killed; a start with nothing to
+/// prove holds nothing the next updater would wait for.
+#[test]
+fn only_a_start_with_an_update_to_prove_holds_the_instance_lock() {
+    let mut fixture = Fixture::zip();
+    portable::stage(&mut fixture.journal).expect("stage");
+    portable::switch(&mut fixture.journal).expect("switch");
+    let updater = crate::install::UpdaterLock::acquire(&fixture.data)
+        .expect("lock")
+        .expect("free");
+    let mut started = None;
+    recover_at_start(&fixture.data, &exe(&fixture), NEW, &mut started).expect("recover");
+    assert!(started.is_some());
+    assert_eq!(
+        fixture.stored().start_attempts,
+        0,
+        "the updater still waits"
+    );
+    assert!(confirm_started(&fixture.data, NEW).expect("confirm"));
+    drop((updater, started));
+    let mut later = None;
+    recover_at_start(&fixture.data, &exe(&fixture), NEW, &mut later).expect("recover");
+    assert!(later.is_none());
+    assert!(InstanceLock::wait_until_free(&fixture.data, Duration::ZERO).expect("wait"));
+}
+
+/// A start that waited while another one took the update back runs the new program over the old
+/// files: it restarts. One that finds the roll-back finished goes on, whatever its version.
+#[test]
+fn a_start_that_waited_for_a_roll_back_restarts_as_the_old_version() {
+    let mut fixture = Fixture::zip();
+    fixture
+        .journal
+        .end(Phase::RolledBack, "update.not_confirmed", "")
+        .expect("journal");
+    let act = |seen| act_on(fixture.stored(), &fixture.data, NEW, seen, &mut None).expect("act");
+    assert_eq!(act(Phase::Switched), Recovery::Restart(exe(&fixture)));
+    assert_eq!(act(Phase::RolledBack), Recovery::Continue);
+}
+
 #[test]
 fn the_first_start_proves_the_update_and_a_later_one_cleans_up_once() {
     let mut fixture = Fixture::zip();
     portable::stage(&mut fixture.journal).expect("stage");
     portable::switch(&mut fixture.journal).expect("switch");
     assert_eq!(
-        recover_at_start(&fixture.data, &exe(&fixture), NEW).expect("recover"),
+        recover_at_start(&fixture.data, &exe(&fixture), NEW, &mut None).expect("recover"),
         Recovery::Continue
     );
     assert!(!confirm_started(&fixture.data, OLD).expect("other version"));
@@ -98,7 +171,7 @@ fn the_first_start_proves_the_update_and_a_later_one_cleans_up_once() {
     assert_eq!(fixture.stored().phase, Phase::Verified);
     assert!(update_proven(&fixture.data, NEW));
     assert!(!update_proven(&fixture.data, OLD));
-    recover_at_start(&fixture.data, &exe(&fixture), NEW).expect("clean");
+    recover_at_start(&fixture.data, &exe(&fixture), NEW, &mut None).expect("clean");
     let stored = fixture.stored();
     assert!(stored.cleaned);
     assert!(
@@ -141,14 +214,14 @@ fn nothing_happens_while_the_updater_runs_or_for_another_program() {
         .expect("lock")
         .expect("free");
     assert_eq!(
-        recover_at_start(&fixture.data, &exe(&fixture), OLD).expect("recover"),
+        recover_at_start(&fixture.data, &exe(&fixture), OLD, &mut None).expect("recover"),
         Recovery::Continue
     );
     assert_eq!(fixture.stored().phase, Phase::Staged);
     drop(held);
     let elsewhere = fixture.install.join("elsewhere").join("rcommander.exe");
     assert_eq!(
-        recover_at_start(&fixture.data, &elsewhere, OLD).expect("recover"),
+        recover_at_start(&fixture.data, &elsewhere, OLD, &mut None).expect("recover"),
         Recovery::Continue
     );
     assert_eq!(fixture.stored().phase, Phase::Staged);

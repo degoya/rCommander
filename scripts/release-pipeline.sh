@@ -16,6 +16,9 @@
 #   scripts/release-pipeline.sh 0.9.0 --push --local
 #                                                 # ... the test and the packages here as well,
 #                                                 # the public CI beside them
+#   scripts/release-pipeline.sh 0.9.0 --push --hold-push
+#                                                 # ... but ends green before the push, with the refs
+#                                                 # for whoever may push them; --resume goes on
 #   scripts/release-pipeline.sh 0.9.0 --resume    # continue the run the log started; after a
 #                                                 # change of the tree every step but preflight
 #                                                 # runs again - before the tag; after it only
@@ -53,6 +56,7 @@ MAIN_BRANCH="${RC_MAIN_BRANCH:-main}"
 VERSION=""
 DO_PUSH=0
 LOCAL=0
+HOLD_PUSH=0
 RESUME=0
 PLAN_ONLY=0
 # The parse shifts every argument away; the lock re-executes this script with the original ones.
@@ -61,6 +65,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --push) DO_PUSH=1 ;;
         --local) LOCAL=1 ;;
+        --hold-push) HOLD_PUSH=1 ;;
         --resume) RESUME=1 ;;
         --plan) PLAN_ONLY=1 ;;
         -h | --help) rc_help_from_header "$0"; exit 0 ;;
@@ -70,7 +75,11 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 if ! rc_release_version "$VERSION"; then
-    echo "usage: scripts/release-pipeline.sh <X.Y.Z | X.Y.Z-beta.N> [--push [--local]] [--resume] [--plan]" >&2
+    echo "usage: scripts/release-pipeline.sh <X.Y.Z | X.Y.Z-beta.N> [--push [--local] [--hold-push]] [--resume] [--plan]" >&2
+    exit 2
+fi
+if [[ "$HOLD_PUSH" -eq 1 && "$DO_PUSH" -eq 0 ]]; then
+    echo "--hold-push goes with --push" >&2
     exit 2
 fi
 # The push flag's three values: scripts/lib/release-plan.sh. Without --push everything is local.
@@ -144,6 +153,10 @@ for id in "${RC_RELEASE_STEPS[@]}"; do
             [[ $PRERELEASE -eq 0 ]] && echo "$MAIN_BRANCH ")$RELEASE_BRANCH v$VERSION"
         continue
     fi
+    if [[ "$id" == push && "$HOLD_PUSH" -eq 1 ]] && ! rc_release_pushed; then
+        rc_release_hold | tee -a "$LOG"
+        exit 0
+    fi
     if [[ "$id" == merge-main ]]; then
         trap return_to_release_branch EXIT
         if [[ "$RESUME" -eq 1 ]] && step_is_green merge-main \
@@ -157,4 +170,5 @@ done
 
 echo
 echo "==> $VERSION released$([[ $DO_PUSH -ne 0 ]] && echo " and pushed" || echo ", not pushed")"
+sed -n 's/^handed over: /    still to do: /p' "$LOG" | sort -u
 echo "    evidence: $LOG"

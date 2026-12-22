@@ -1,4 +1,4 @@
-//! At most 500 lines per file (AGENTS.md, Conventions), for every Rust source of the repository
+//! At most 500 lines per file (CONTRIBUTING.md), for every Rust source of the repository
 //! and every script under `scripts/`.
 //!
 //! A file over the limit is split - a module of its own, re-exported where the old path was
@@ -72,7 +72,7 @@ fn no_file_outgrows_the_limit() {
     }
     assert!(
         offenders.is_empty(),
-        "these files are over {LIMIT} lines (AGENTS.md, Conventions): split them into modules \
+        "these files are over {LIMIT} lines (CONTRIBUTING.md): split them into modules \
          of their own, re-exported where the old path was public\n  {}",
         offenders.join("\n  ")
     );

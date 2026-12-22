@@ -11,7 +11,7 @@ use rmcp::{RoleClient, model::CallToolRequestParams, service::RunningService};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use crate::test_support::{Fixture, connect};
+use crate::test_support::{Fixture, call_confirmed, connect};
 use crate::{McpContext, Policy, Rule};
 
 const FIXTURE: &str = concat!(
@@ -30,7 +30,7 @@ struct Setup {
 }
 
 async fn setup() -> Setup {
-    let fixture = Fixture::new();
+    let fixture = Fixture::new().with_codes();
     let export = fixture.root().join("export.rdm");
     fs::copy(FIXTURE, &export).expect("fixture");
     let built = fixture.build().await;
@@ -135,9 +135,11 @@ async fn with_writes_denied_neither_the_preview_nor_the_import_runs() {
     assert_eq!(connection_count(&setup.context).await, 0);
 
     Policy::default().store(&setup.db).await.expect("stores");
-    let (text, done) = call(&client, json!({ "path": path, "dry_run": false })).await;
+    // New hosts ask (RC-120-89); the person agrees.
+    let import = json!({ "path": path, "dry_run": false });
+    let done = call_confirmed(&client, "import_remote_desktop_manager", import).await;
     assert_eq!(done["entries"][0]["status"], "created", "{done}");
-    no_password(&text);
+    no_password(&done.to_string());
     assert_eq!(connection_count(&setup.context).await, 3);
 }
 

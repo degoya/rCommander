@@ -102,7 +102,7 @@ impl DeviceList {
             let late = Arc::new(AtomicBool::new(false));
             let late_list = Arc::clone(&late);
             let asked = tokio::task::spawn_blocking(move || {
-                let _open = open;
+                // `open` is this closure's own: a panic of the hub closes the question as well.
                 let devices = hub.devices();
                 let changed = {
                     let mut known = known.lock_or_recover("devices.known");
@@ -110,6 +110,8 @@ impl DeviceList {
                     *known = devices;
                     changed
                 };
+                // Before the event: who lists again on it asks anew instead of finding this question.
+                drop(open);
                 if changed && late_list.load(Ordering::SeqCst) {
                     // No subscriber is not an error: a headless engine may have none.
                     let _ = events.send(EngineEvent::Drives);

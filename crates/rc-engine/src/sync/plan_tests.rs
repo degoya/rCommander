@@ -364,3 +364,45 @@ fn names_pair_exactly_first_then_ignoring_case_on_a_case_insensitive_side() {
     .pair(vec![entry("x")], vec![entry("X")]);
     assert_eq!(exact.len(), 2);
 }
+
+/// RC-120-87: a name one side has as a link the comparison does not follow is no "only right"
+/// (or "only left") on the other: a mirror proposes neither to delete the real folder there nor
+/// anything in it, counts the name as skipped, and never takes the folder it lies in whole.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_counterpart_of_a_link_is_left_out_of_a_mirror() {
+    use std::os::unix::fs::symlink;
+
+    for mirror_right in [true, false] {
+        let (links, real) = trees();
+        let elsewhere = tempfile::tempdir().expect("temp dir");
+        fs::create_dir(links.path().join("sub")).expect("mkdir");
+        symlink(elsewhere.path(), links.path().join("sub/current")).expect("a folder's link");
+        // Dangling, so listed without its target's kind, as FTP lists every link.
+        symlink("nowhere", links.path().join("sub/file.txt")).expect("an unresolved link");
+        file(real.path(), "sub/current/keep.txt", "k", 0);
+        file(real.path(), "sub/file.txt", "f", 0);
+        file(real.path(), "sub/gone.txt", "g", 0);
+
+        let (left, right, mode) = if mirror_right {
+            (&links, &real, SyncMode::MirrorToRight)
+        } else {
+            (&real, &links, SyncMode::MirrorToLeft)
+        };
+        let options = SyncOptions {
+            mode,
+            ..SyncOptions::default()
+        };
+        let plan = run(left, right, &options).await;
+        let gone = if mirror_right {
+            "sub/gone.txt RightOnly DeleteRight"
+        } else {
+            "sub/gone.txt LeftOnly DeleteLeft"
+        };
+        assert_eq!(lines(&plan), ["sub Equal None", gone]);
+        assert_eq!(plan.skipped, 2, "the two links");
+        assert!(plan.rows[0].partial, "something in `sub` was left out");
+        let operations = plan.operations(true).expect("operations");
+        assert_eq!(operations.len(), 1, "one delete: {operations:?}");
+    }
+}

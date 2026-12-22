@@ -87,14 +87,26 @@ fn seven_zip() -> Option<String> {
     names.extend(["7zz".to_owned(), "7z".to_owned()]);
     let found = find_tool(&names, "i");
     if found.is_none() {
+        assert!(std::env::var_os("CI").is_none(), "CI needs 7-Zip");
         eprintln!("no 7-Zip ($RC_7ZIP, 7zz, 7z): its half is skipped");
     }
     found
 }
 
+/// Whether this 7-Zip reads Zstandard: `i` lists its formats, and older ones (23.01) have no `zst`.
+fn reads_zstd(seven: &str) -> bool {
+    let listed = run(seven, &[os("i")], None);
+    let zst = listed.split_whitespace().any(|word| word == "zst");
+    if !zst {
+        eprintln!("{seven} reads no Zstandard: tar.zst is left to GNU tar");
+    }
+    zst
+}
+
 fn tool(name: &str) -> Option<String> {
     let found = find_tool(&[name.to_owned()], "--version");
     if found.is_none() {
+        assert!(std::env::var_os("CI").is_none(), "CI needs {name}");
         eprintln!("no {name} on this machine: its half is skipped");
     }
     found
@@ -172,13 +184,15 @@ fn pack_spec(source: &Path, target: &Path, format: PackFormat, solid: bool) -> J
 
 /// Acceptance: every format rCommander packs (7z solid and not) passes 7-Zip's test, lists every
 /// name and unpacks byte for byte, umlauts, long paths and the empty folder included; GNU tar
-/// does the same for the tar family (tar.zst only with `zstd` installed).
+/// does the same for the tar family (tar.zst only with `zstd` installed, and with a 7-Zip that
+/// reads Zstandard).
 #[tokio::test]
 #[ignore = "needs 7-Zip and GNU tar; run with --run-ignored only"]
 async fn rcommander_archives_open_in_7zip_and_tar() {
     let root = tempfile::tempdir().expect("tempdir");
     let files_in = tree(root.path());
     let seven = seven_zip();
+    let seven_zst = seven.as_deref().is_some_and(reads_zstd);
     let tar = tool("tar");
     let zstd = tool("zstd");
     let harness = Harness::start();
@@ -200,7 +214,8 @@ async fn rcommander_archives_open_in_7zip_and_tar() {
                 done.failures
             );
             assert!(done.failures.is_empty(), "{name}: {:?}", done.failures);
-            if let Some(seven) = &seven {
+            let known = format != PackFormat::TarZst || seven_zst;
+            if let (Some(seven), true) = (&seven, known) {
                 let out = root.path().join(format!("{name}-7z"));
                 let listing = seven_zip_unpacks(seven, &archive, format, &out);
                 for (rel, _) in &files_in {

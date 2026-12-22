@@ -30,6 +30,7 @@ mod forwards;
 mod git_status;
 mod hostkeys;
 mod hotlist;
+mod import_hosts;
 mod inventory;
 mod login_scripts;
 mod multi_rename;
@@ -115,4 +116,5 @@ impl RcMcpServer {
 #[cfg(test)]
 pub(crate) use classify::class_of;
 pub(crate) use classify::effective_class;
-pub(crate) use connections_save::{SAVE_TOOL, new_host};
+pub(crate) use connections_save::{HOST_TOOLS, new_host};
+pub(crate) use import_hosts::{IMPORT_TOOLS, imported_hosts};

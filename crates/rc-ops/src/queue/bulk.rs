@@ -44,7 +44,7 @@ impl Queue {
             let started = board.target(list)?;
             for job in &shared {
                 job.set_list(list);
-                if !job.snapshot().state.is_finished() {
+                if !job.is_finished() {
                     job.control.hold(!started);
                 }
             }
@@ -119,7 +119,7 @@ impl Queue {
     /// Cancels the unfinished ones of `jobs` and forgets them all.
     fn take_off(&self, jobs: &[Arc<JobShared>]) {
         for job in jobs {
-            if !job.snapshot().state.is_finished() {
+            if !job.is_finished() {
                 job.control.cancel();
             }
         }

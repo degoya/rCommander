@@ -24,55 +24,44 @@
 //! A place is judged as written and as it really is on the local backend (the links and
 //! junctions of its existing part followed), names ignoring case and as Windows opens them
 //! (`guard.rs`). What a copy or an unpack writes below its target is judged entry by entry: a
-//! local folder's tree ([`WriteGuard::refuse_copy`]) and an archive's entries
-//! ([`WriteGuard::refuse_unpack`]); a folder on a server is judged by its own name.
+//! local folder's tree and a folder's in an archive ([`WriteGuard::refuse_copy`], RC-120-89) and
+//! an archive's entries ([`WriteGuard::refuse_unpack`]); a folder on a server is judged by its
+//! own name. A folder already below the target is judged where it really is as well: a link
+//! there leads the copy elsewhere (RC-120-89). Between this look and the job's writing a link
+//! can still be put there (R-INJECT in `docs/security/mcp.md`).
 //!
 //! The same places are no source of a move or a rename (RC-110-19): taking the program, a file
 //! of the data folder, an autostart entry or a shell's start-up file away breaks or changes the
 //! next start as writing there does, and makes room for another file under the old name. A
 //! folder that holds such a place is refused as well ([`WriteGuard::refuse_taking`]); a rename
 //! is judged by names alone ([`WriteGuard::refuse_renaming`]: the entry, and a folder above the
-//! program's or the data folder), a move also by the entries below a local folder. Deleting
-//! is not judged here: every deleting tool is `destructive`, so a person is asked and the
+//! program's or the data folder), and a local folder that takes a name of a protected chain by
+//! what it would bring there ([`WriteGuard::refuse_renamed`], RC-120-89); a move also by the
+//! entries below a local folder. Deleting is not judged here: every deleting tool is `destructive`, so a person is asked and the
 //! question names the entries; copying and reading are the read guard's (`guard.rs`).
 
 use std::path::{Path, PathBuf};
 
 use rc_db::Db;
-use rc_engine::{Command, Engine, EntryKind, Outcome, PanelId, VfsPath, shown_path};
+use rc_engine::{Engine, PanelId, VfsPath, shown_path};
 use rmcp::model::CallToolResult;
 
 use crate::{RcMcpServer, answer::error_result};
 
 mod places;
+mod renamed;
+mod trees;
 
 pub(crate) use places::program_dirs;
 pub use places::protected_target;
 use places::{default_data_dirs, judge_all, judge_holding, with_real};
 #[cfg(test)]
 use places::{judge, program_dirs_of};
+use trees::{Archive, RealFolders, archive_tree, local_tree, real_path, source_tree};
 
 /// Whether `at` is on the local backend.
 fn is_local(at: &VfsPath) -> bool {
     at.backend == VfsPath::local(PathBuf::new()).backend
-}
-
-/// Where `at` really is on the local backend: its longest existing part with links and junctions
-/// resolved, the rest appended; `None` on another backend, on another machine (never opened,
-/// [`crate::guard::on_another_machine`]) or when no part of it exists.
-async fn real_path(at: &VfsPath) -> Option<PathBuf> {
-    if !is_local(at) || crate::guard::on_another_machine(&at.path) {
-        return None;
-    }
-    let mut existing = at.path.as_path();
-    let mut rest = Vec::new();
-    loop {
-        if let Ok(real) = tokio::fs::canonicalize(existing).await {
-            return Some(rest.iter().rev().fold(real, |path, name| path.join(name)));
-        }
-        rest.push(existing.file_name()?);
-        existing = existing.parent()?;
-    }
 }
 
 /// The refusal of a write at `at`.
@@ -175,28 +164,31 @@ impl WriteGuard {
     }
 
     /// [`WriteGuard::refuse`] for `dest`, the copy of `source`, and for every entry below a
-    /// local folder `source` as it lands below `dest`. Links are not entered, as the read guard
-    /// does not enter them.
+    /// folder `source`, local or in an archive, as it lands below `dest`. Links are not entered,
+    /// as the read guard does not enter them.
     pub(crate) async fn refuse_copy(
         &self,
+        engine: &Engine,
         source: &VfsPath,
         dest: &VfsPath,
     ) -> Option<CallToolResult> {
-        self.refuse_transfer(source, dest, false).await
+        self.refuse_transfer(engine, source, dest, false).await
     }
 
     /// [`WriteGuard::refuse_copy`] for a move, which also takes `source` away
     /// ([`WriteGuard::refuse_taking`]); the source's tree is read once for both.
     pub(crate) async fn refuse_move(
         &self,
+        engine: &Engine,
         source: &VfsPath,
         dest: &VfsPath,
     ) -> Option<CallToolResult> {
-        self.refuse_transfer(source, dest, true).await
+        self.refuse_transfer(engine, source, dest, true).await
     }
 
     async fn refuse_transfer(
         &self,
+        engine: &Engine,
         source: &VfsPath,
         dest: &VfsPath,
         moving: bool,
@@ -207,14 +199,14 @@ impl WriteGuard {
         if moving && let Some(refusal) = self.refuse_renaming(source).await {
             return Some(refusal);
         }
-        if !is_local(source) {
-            return None;
-        }
-        let rels = local_tree(&source.path).await;
+        let rels = match source_tree(engine, source).await {
+            Ok(rels) => rels,
+            Err(answer) => return Some(answer),
+        };
         if let Some(refusal) = self.refuse_below(dest, &rels).await {
             return Some(refusal);
         }
-        if moving {
+        if moving && is_local(source) {
             return self.refuse_taking_below(source, &rels).await;
         }
         None
@@ -240,7 +232,8 @@ impl WriteGuard {
     /// [`WriteGuard::refuse_taking`] by the name of `at` alone: in a protected place, or a
     /// folder above the program's or the data folder. All a rename is judged by: what lies
     /// below a renamed folder stays in it, so its tree is not read - a folder with a Git
-    /// repository in it is renamed like any other.
+    /// repository in it is renamed like any other. What the new name makes of the entries is
+    /// [`WriteGuard::refuse_renamed`]'s.
     pub(crate) async fn refuse_renaming(&self, at: &VfsPath) -> Option<CallToolResult> {
         if let Some(reason) = self.refuses(at).await {
             return Some(refusal_taken(at, reason, false));
@@ -277,7 +270,7 @@ impl WriteGuard {
         archive: &str,
         unpack: Unpack<'_>,
     ) -> Option<CallToolResult> {
-        let rels = match archive_tree(engine, panel, archive).await {
+        let rels = match archive_tree(engine, panel, Archive::File(archive)).await {
             Ok(rels) => rels,
             Err(answer) => return Some(answer),
         };
@@ -311,13 +304,25 @@ impl WriteGuard {
         None
     }
 
-    /// The refusal for the first of `rels` below `root` that is protected; `root`'s real place
-    /// is resolved once and the entries are judged by name.
+    /// The refusal for the first of `rels` below `root` that is protected: judged as written,
+    /// below `root` as it really is, and in its own folder as that really is - a folder already
+    /// there can be a link into a protected place (RC-120-89, [`RealFolders`]).
     async fn refuse_below(&self, root: &VfsPath, rels: &[PathBuf]) -> Option<CallToolResult> {
         let real = real_path(root).await;
+        let mut folders = real.clone().map(RealFolders::new);
         for rel in rels {
             for base in std::iter::once(&root.path).chain(real.as_ref()) {
                 if let Some(reason) = self.judge(&base.join(rel)) {
+                    return Some(refusal(&root.join(rel), reason));
+                }
+            }
+            if let (Some(folders), Some(real)) = (folders.as_mut(), real.as_ref())
+                && let (Some(dir), Some(name)) = (rel.parent(), rel.file_name())
+            {
+                let folder = folders.of(dir).await;
+                if folder != real.join(dir)
+                    && let Some(reason) = self.judge(&folder.join(name))
+                {
                     return Some(refusal(&root.join(rel), reason));
                 }
             }
@@ -349,63 +354,6 @@ fn folder_names(file: &str) -> Vec<String> {
     names
 }
 
-/// The paths of every entry below the local folder `dir`, relative to it; nothing when it is
-/// no folder. Links are listed, not entered.
-async fn local_tree(dir: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut stack = vec![PathBuf::new()];
-    while let Some(rel) = stack.pop() {
-        let Ok(mut entries) = tokio::fs::read_dir(dir.join(&rel)).await else {
-            continue;
-        };
-        while let Ok(Some(entry)) = entries.next_entry().await {
-            let path = rel.join(entry.file_name());
-            if entry.file_type().await.is_ok_and(|kind| kind.is_dir()) {
-                stack.push(path.clone());
-            }
-            found.push(path);
-        }
-    }
-    found
-}
-
-/// The paths of every entry of the archive `archive` (relative to `panel`), relative to its
-/// root, listed as `archives_list` lists them.
-async fn archive_tree(
-    engine: &Engine,
-    panel: Option<PanelId>,
-    archive: &str,
-) -> Result<Vec<PathBuf>, CallToolResult> {
-    let mut found = Vec::new();
-    let mut stack: Vec<Option<PathBuf>> = vec![None];
-    while let Some(dir) = stack.pop() {
-        let listed = engine
-            .dispatch_mcp(Command::ArchiveList {
-                panel,
-                path: Some(archive.to_owned()),
-                dir: dir.as_ref().map(|dir| dir.to_string_lossy().into_owned()),
-            })
-            .await;
-        let entries = match listed {
-            Ok(Outcome::ArchiveListing { entries, .. }) => entries,
-            Ok(_) => break,
-            // As `respond` answers an engine error.
-            Err(error) => return Err(error_result(error.code(), &error.to_string())),
-        };
-        for item in entries {
-            let path = dir
-                .as_deref()
-                .unwrap_or(Path::new(""))
-                .join(&item.entry.name);
-            if item.entry.kind == EntryKind::Dir {
-                stack.push(Some(path.clone()));
-            }
-            found.push(path);
-        }
-    }
-    Ok(found)
-}
-
 impl RcMcpServer {
     /// The write guard of a call.
     pub(crate) fn write_guard(&self) -> WriteGuard {
@@ -424,6 +372,10 @@ mod program_tests;
 #[cfg(test)]
 #[path = "guard_write_source_tests.rs"]
 mod source_tests;
+
+#[cfg(test)]
+#[path = "guard_write_trees_tests.rs"]
+mod trees_tests;
 
 #[cfg(test)]
 #[path = "guard_write_places_tests.rs"]

@@ -158,6 +158,22 @@ fn names_of_a_panel_without_a_local_folder_are_refused() {
     }
 }
 
+/// `cmd.exe` and batch files part a line at these characters, so a name with one is quoted as one
+/// with a blank is; `%Q` leaves it to the user.
+#[test]
+fn a_name_with_a_character_cmd_reads_is_quoted() {
+    for special in ['&', ',', ';', '=', '(', ')', '^', ' '] {
+        let name = format!("a{special}b.txt");
+        let context = context_with_marked(&["plain.txt", &name]);
+        assert_eq!(windows("%S", &context), format!("plain.txt \"{name}\""));
+        assert_eq!(
+            windows("%P%S", &context),
+            format!("C:\\Work\\plain.txt \"C:\\Work\\{name}\"")
+        );
+        assert_eq!(windows("%Q%S", &context), format!("plain.txt {name}"));
+    }
+}
+
 /// A value with a double quote would end the quotes around it in a Windows command line and
 /// add arguments of its own (`a" --evil "b`): the start is refused. Elsewhere each value is one
 /// argument anyway.

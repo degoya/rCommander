@@ -75,6 +75,24 @@ impl ConformanceReport {
             detail,
         });
     }
+
+    /// The report as lines a person reads: the plugin, then one line per check and its detail.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let mut text = String::new();
+        if let (Some(name), Some(version)) = (&self.name, &self.version) {
+            let kind = self.plugin_type.as_deref().unwrap_or("?");
+            text.push_str(&format!("{name} {version} ({kind})\n"));
+        }
+        for check in &self.checks {
+            let mark = if check.passed { "ok  " } else { "FAIL" };
+            text.push_str(&format!("  [{mark}] {} - {}\n", check.id, check.about));
+            if let Some(detail) = &check.detail {
+                text.push_str(&format!("         {detail}\n"));
+            }
+        }
+        text
+    }
 }
 
 /// Checks one `.rcplug` and reports every property separately.

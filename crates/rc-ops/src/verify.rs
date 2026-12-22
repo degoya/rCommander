@@ -3,7 +3,8 @@
 //! removes its source (RC-060-05): the target's against the bytes written, and where those are
 //! not the size the job saw, against the source as it is now - a stream that ended early without
 //! an error never costs the source (RC-080-37). A link whose backend states the link's own size
-//! is the exception: there is no size of its target to hold the stream against.
+//! is the exception: there is no size of its target to hold the stream against. A copy whose
+//! source ended early keeps what it has and is listed ([`Runner::note_short`], RC-120-95).
 
 use std::path::Path;
 
@@ -11,7 +12,7 @@ use rc_vfs::EntryKind;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::{
-    OpsError,
+    Failure, OpsError,
     runner::{Runner, Step},
     walk::Item,
 };
@@ -31,6 +32,7 @@ impl Runner {
             self.verify(dest, expected).await?;
         }
         if !self.moving {
+            self.note_short(item, bytes).await;
             return Ok(());
         }
         if self.dst.stat(dest).await?.size != bytes {
@@ -53,6 +55,26 @@ impl Runner {
             }
         }
         Ok(())
+    }
+
+    /// A copy of `bytes` bytes whose source stated more and still does is listed (`source_short`,
+    /// RC-120-95): the stream ended early without an error. The copy stands - a file that states
+    /// a size it never gives (Linux' `/sys`) is copied as far as it reads.
+    async fn note_short(&mut self, item: &Item, bytes: u64) {
+        if bytes >= item.entry.size {
+            return;
+        }
+        let Ok(now) = self.src.stat(&item.path).await else {
+            return;
+        };
+        if matches!(now.kind, EntryKind::Symlink { .. }) || now.size <= bytes {
+            return;
+        }
+        let error = OpsError::SourceShort {
+            path: item.path.clone(),
+        };
+        let failure = Failure::new(&self.src_path(&item.path), &error);
+        self.job.update(|snapshot| snapshot.failures.push(failure));
     }
 
     /// Reads `dest` back; `verify_failed` when its checksum is not `expected`.

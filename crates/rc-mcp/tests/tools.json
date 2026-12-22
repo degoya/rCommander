@@ -874,6 +874,13 @@
             }
           ]
         },
+        "confirmation": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "default_view": {
           "anyOf": [
             {
@@ -1164,6 +1171,13 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "confirmation": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "dry_run": {
           "default": null,
           "type": [
@@ -1672,6 +1686,13 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "confirmation": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
           ]
         },
         "default_view": {
@@ -2718,6 +2739,13 @@
             "type": "integer"
           },
           "type": "array"
+        },
+        "confirmation": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "direction": {
           "$ref": "#/$defs/DirectionArg"
@@ -4449,6 +4477,13 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
+        "confirmation": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "dry_run": {
           "default": null,
           "type": [
@@ -4486,6 +4521,13 @@
           "default": null,
           "type": [
             "boolean",
+            "null"
+          ]
+        },
+        "confirmation": {
+          "default": null,
+          "type": [
+            "string",
             "null"
           ]
         },

@@ -103,7 +103,7 @@ pub use crate::associations::{AssociationVerb, Associations, FileAssociation};
 pub use crate::commands::viewer_window::ListerFiles;
 
 pub use crate::remote_edit::{
-    RemoteEditChange, RemoteEditError, RemoteEditId, RemoteEditInfo, RemoteEditQuestion,
+    KeptEdits, RemoteEditChange, RemoteEditError, RemoteEditId, RemoteEditInfo, RemoteEditQuestion,
     RemoteEditState, UploadChoice,
 };
 pub use crate::search::{SearchCancel, SearchEvent, SearchHit, SearchQuery, SearchStats};

@@ -2,16 +2,18 @@
 //! terminal carries text, not pictures, but Claude Code and others read an image from a path.
 //! The window reads the clipboard (`terminal.paste_image` announces [`EngineEvent::PasteImage`])
 //! and hands the PNG to [`Engine::place_terminal_image`], which puts it where the terminal's
-//! program can read it - the temp folder for a local shell, the same file under `/mnt/...` for
+//! program can read it - the folder unpacked copies have (`unpacked::root`) for a local shell, the same file under `/mnt/...` for
 //! WSL, `/tmp` on the server over SFTP for an SSH shell, uploaded without asking - and answers
 //! the path to paste. The files go when the terminal closes or its program ends; local ones a
 //! crash left behind go a day later.
 //!
 //! `/tmp` is shared on a server, so an image's name holds 128 random bits, the file is made
 //! exclusively (a file or link someone put there first stops it) and is the owner's alone
-//! (`0600`) before a byte of the picture is in it.
+//! (`0600`) before a byte of the picture is in it. On this machine the folder is the user's own
+//! (`0700`), never one under a shared `/tmp` that another user may have made first (RC-120-95).
 
 use std::{
+    io,
     path::{Path, PathBuf},
     sync::OnceLock,
     time::{Duration, SystemTime},
@@ -22,10 +24,10 @@ use rc_vfs::{BackendId, SetAttributes, VfsError, VfsPath, WriteMode};
 use tokio::io::AsyncWriteExt;
 
 use super::terminal::Terminal;
-use crate::{ConnectionId, Engine, EngineError, EngineEvent, Outcome};
+use crate::{
+    ConnectionId, Engine, EngineError, EngineEvent, Outcome, recover::LogPanic as _, unpacked,
+};
 
-/// The folder under the temp folder that holds the local images.
-const FOLDER: &str = "rcommander";
 /// What every image's name starts with.
 const PREFIX: &str = "rcommander-clip-";
 /// Where an image goes on a server.
@@ -57,9 +59,9 @@ pub(crate) fn file_name(random: u128) -> String {
     format!("{PREFIX}{random:032x}.png")
 }
 
-/// Where image `name` goes for a program at `place`; `temp` is the local temp folder.
-pub(crate) fn placement(place: Place, temp: &Path, name: &str) -> Placement {
-    let local = temp.join(FOLDER).join(name);
+/// Where image `name` goes for a program at `place`; `folder` holds the local images.
+pub(crate) fn placement(place: Place, folder: &Path, name: &str) -> Placement {
+    let local = folder.join(name);
     match place {
         Place::Local => Placement {
             shown: local.display().to_string(),
@@ -132,10 +134,10 @@ impl Engine {
             .get(&terminal)
             .map(place_of)
             .ok_or(TermError::NotFound(terminal))?;
-        let temp = std::env::temp_dir();
-        sweep_once(&temp);
+        let folder = unpacked::root().unwrap_or_default();
+        sweep_once(&folder);
         let name = file_name(rand::random());
-        let placement = placement(place, &temp, &name);
+        let placement = placement(place, &folder, &name);
         self.write_image(&placement.file, &png).await?;
         let kept = match self.terminals().get_mut(&terminal) {
             Some(entry) => {
@@ -154,11 +156,9 @@ impl Engine {
 
     async fn write_image(&self, file: &VfsPath, png: &[u8]) -> Result<(), EngineError> {
         if file.backend == BackendId::Local {
-            if let Some(folder) = file.path.parent() {
-                tokio::fs::create_dir_all(folder)
-                    .await
-                    .map_err(|error| VfsError::from_io(error, folder))?;
-            }
+            own_folder(&file.path)
+                .await
+                .map_err(|error| VfsError::from_io(error, &file.path))?;
             let mut options = tokio::fs::OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]
@@ -224,10 +224,25 @@ impl Engine {
     }
 }
 
+/// Makes the folder of the local image `file` when it is missing, as the user's alone; a
+/// machine without a folder of the user's own is refused.
+async fn own_folder(file: &Path) -> io::Result<()> {
+    let Some(folder) = file.parent().filter(|folder| folder.is_absolute()) else {
+        return Err(io::Error::other(
+            "no folder of the user's own for the image",
+        ));
+    };
+    let folder = folder.to_path_buf();
+    tokio::task::spawn_blocking(move || unpacked::own_root(&folder))
+        .await
+        .log_panic("engine.terminal_image_folder")
+        .map_err(io::Error::other)?
+}
+
 /// Removes, once per run, the local images a crash left behind more than [`STALE`] ago.
-fn sweep_once(temp: &Path) {
+fn sweep_once(folder: &Path) {
     static SWEPT: OnceLock<()> = OnceLock::new();
-    let folder = temp.join(FOLDER);
+    let folder = folder.to_path_buf();
     SWEPT.get_or_init(|| {
         tokio::spawn(async move { sweep(&folder, SystemTime::now()).await });
     });

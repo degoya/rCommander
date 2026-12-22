@@ -14,8 +14,9 @@ use anyhow::{Context, Result};
 const RETRY_INTERVAL: Duration = Duration::from_millis(50);
 
 /// How long a rename waits for a handle that is still being closed (Windows): a process that just
-/// ended, or a virus scanner looking at a new executable, holds its files a moment longer.
-pub(crate) const RELEASE_WAIT: Duration = Duration::from_secs(20);
+/// ended, or a virus scanner looking at a new executable, holds its files a moment longer. The
+/// tests hold a file for good and wait less.
+pub(crate) const RELEASE_WAIT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 20 });
 
 /// Whether anything is at `path`, a dangling link included.
 #[must_use]

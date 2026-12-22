@@ -1,0 +1,96 @@
+name: CI cache
+
+# The test caches on main (RC-120-93, after rDownloader's ci-warm-cache.yml and
+# ci-cache-prune.yml). ci.yml's push to main leaves out the images a green run already checked, and
+# with them the save of their cache; ci/* branches and pull requests read main's cache and save
+# none. So after a release `warm` builds what the `rust` job builds, tests not run, for every image
+# whose cache is not there for this Cargo.lock and toolchain - after the Release workflow, not
+# beside it: the two would queue for the same macOS runners. Then `prune` leaves one generation of
+# each cache (scripts/ci-cache.sh): two of them fill the repository's 10 GB, and GitHub then drops
+# what the next run needs.
+#
+#   gh workflow run ci-cache.yml --ref main    # by hand, both jobs
+on:
+  # Always the workflow and the tree of the default branch, never those of the run that ended.
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+# One group per workflow it follows: a CI run that ends meanwhile must not push a waiting `warm` out.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.name || 'dispatch' }}
+  cancel-in-progress: false
+
+env:
+  # The variables named CARGO* and RUST* are part of the cache's key: the same as in ci.yml
+  # (scripts/tests/workflows.sh).
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # A runner runs one job: the build lock and the memory gate of scripts/lib/lock.sh are for a
+  # shared workstation.
+  RC_NO_LOCK: 1
+  RC_MIN_FREE_MB: 0
+
+jobs:
+  warm:
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.name == 'Release' && github.event.workflow_run.conclusion == 'success')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # ci.yml's default list (scripts/tests/workflows.sh).
+        os: ["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-15","macos-15-intel"]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: ./.github/actions/rust-tests-cache
+        with:
+          components: clippy
+          save: true
+      - name: Free runner disk
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os != 'Windows'
+        uses: ./.github/actions/free-runner-disk
+      # What the `rust` job compiles, by the same commands; the cache keeps the dependencies.
+      - name: Clippy
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          RC_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
+          RC_CLIPPY_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
+        run: scripts/check.sh --stage clippy
+      - name: Clippy, the libraries as they ship
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        run: cargo clippy --locked --workspace -- -D warnings
+      - name: Build the tests
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          CARGO_BUILD_JOBS: 2
+        run: cargo nextest run --locked --workspace --no-run
+
+  prune:
+    needs: warm
+    # Also when `warm` had nothing to do or an image failed: what is there is still too much. After
+    # CI only for main, whose push alone saves a cache.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.name == 'Release' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: One generation of each cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-cache.sh prune "${GITHUB_REPOSITORY}" refs/heads/main

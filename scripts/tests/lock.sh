@@ -189,13 +189,21 @@ expect_output "sccache is put in front of rustc" "wrapper: [$SCRATCH/bin/sccache
 expect_output "its base directory is the checkout, the manifest directory verbatim" \
     "basedirs: [$repo] verbatim: [CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH]"
 expect_output "and the run names it" "base directory $repo)"
-# The cache's directory goes with its size: the shared one where this machine has it.
-shared=/srv/samba/internal256/claude-build/sccache
-[[ -d "$shared" ]] || shared="unset"
+# The cache's directory goes with its size: the one sccache's config file names, where it exists.
+export SCCACHE_CONF="$SCRATCH/sccache.conf"
+mkdir -p "$SCRATCH/cache"
+printf '%s\n' '[cache.redis]' 'dir = "/other"' '[cache.disk]' "dir = \"$SCRATCH/cache\"" \
+    'size = 1' '[dist]' 'dir = "/other"' > "$SCCACHE_CONF"
 PATH="$SCRATCH/bin:$PATH" run_status env -u SCCACHE_DIR "$IN_REPO"
-expect_output "the cache directory is the machine's shared one, or left alone" "cache dir: [$shared]"
+expect_output "the cache directory is the config file's" "cache dir: [$SCRATCH/cache]"
 PATH="$SCRATCH/bin:$PATH" SCCACHE_DIR=/elsewhere run_status "$IN_REPO"
 expect_output "a caller's cache directory is theirs" "cache dir: [/elsewhere]"
+printf '%s\n' '[cache.disk]' 'dir = "/no/such/folder"' > "$SCCACHE_CONF"
+PATH="$SCRATCH/bin:$PATH" run_status env -u SCCACHE_DIR "$IN_REPO"
+expect_output "a directory that is not there is left alone" "cache dir: [unset]"
+rm "$SCCACHE_CONF"
+PATH="$SCRATCH/bin:$PATH" run_status env -u SCCACHE_DIR "$IN_REPO"
+expect_output "without a config file it is left alone too" "cache dir: [unset]"
 PATH="$SCRATCH/bin:$PATH" run_status "$LOCKED"
 expect_output "a script outside a checkout gets no base directory" "basedirs: [unset] verbatim: [unset]"
 PATH="$SCRATCH/bin:$PATH" SCCACHE_BASEDIRS=/elsewhere run_status "$IN_REPO"

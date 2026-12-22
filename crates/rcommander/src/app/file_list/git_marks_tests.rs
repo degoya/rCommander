@@ -159,6 +159,7 @@ mod window {
     #[tokio::test]
     async fn the_marks_reach_the_rows_and_the_status_line() {
         let Some(program) = system_git() else {
+            assert!(std::env::var_os("CI").is_none(), "CI needs git");
             eprintln!("no git on the PATH: skipped");
             return;
         };
@@ -169,6 +170,10 @@ mod window {
         ]);
         let repo = root.path();
         if !recent(&program, repo) {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "CI needs git {MIN_VERSION}"
+            );
             eprintln!("git older than {MIN_VERSION}: skipped");
             return;
         }

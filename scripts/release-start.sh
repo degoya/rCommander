@@ -21,6 +21,8 @@
 #                                               # public CI checks and packages the release
 #   scripts/release-start.sh 0.9.0 --push --local
 #                                               # ... the checks and packages here as well
+#   scripts/release-start.sh 0.9.0 --push --hold-push
+#                                               # ... and end before the push, the refs named
 #   scripts/release-start.sh 0.9.0 --resume     # continue the stopped run, detached
 #   scripts/release-start.sh 0.9.0-beta.1       # a pre-release
 #
@@ -48,14 +50,14 @@ flags=()
 for argument in "$@"; do
     case "$argument" in
         --chain) chain=1 ;;
-        --push | --local | --resume) flags+=("$argument") ;;
+        --push | --local | --hold-push | --resume) flags+=("$argument") ;;
         -h | --help) rc_help_from_header "$0"; exit 0 ;;
         -*) echo "unknown argument: $argument" >&2; exit 2 ;;
         *) version="$argument" ;;
     esac
 done
 if ! rc_release_version "$version"; then
-    echo "usage: scripts/release-start.sh <X.Y.Z | X.Y.Z-beta.N> [--push [--local]] [--resume]" >&2
+    echo "usage: scripts/release-start.sh <X.Y.Z | X.Y.Z-beta.N> [--push [--local] [--hold-push]] [--resume]" >&2
     exit 2
 fi
 

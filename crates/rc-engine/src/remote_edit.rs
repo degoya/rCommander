@@ -30,6 +30,7 @@ mod upload;
 mod watch;
 
 pub use error::RemoteEditError;
+pub use kept::KeptEdits;
 pub(crate) use open::OpenRemote;
 pub use types::{
     Baseline, RemoteEditChange, RemoteEditId, RemoteEditInfo, RemoteEditQuestion, RemoteEditState,
@@ -123,7 +124,10 @@ impl Engine {
 
     /// The root the edit folders go under; `None` without a folder of the user's own.
     fn edit_root(&self) -> Option<PathBuf> {
-        self.edits().root.clone().or_else(crate::unpacked::root)
+        self.edits()
+            .root
+            .clone()
+            .or_else(crate::unpacked::edits_root)
     }
 
     /// The server files being edited, oldest first; never their content.

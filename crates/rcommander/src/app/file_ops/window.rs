@@ -11,7 +11,7 @@ use iced::{
 };
 use rc_engine::{FileDialog, Question};
 
-use super::{FIELD_ID, question, view};
+use super::{FIELD_ID, SAFE_ID, question, view};
 use crate::{
     app::{App, Message, dialog_windows::DialogWindow},
     i18n::t,
@@ -109,9 +109,12 @@ impl App {
     }
 
     /// The field the dialog's window of `kind` gives the keyboard when it shows, with the part
-    /// of it selected the card selects (Shift+F5: the name without its extension); nothing for
-    /// a question, the progress window and a delete.
+    /// of it selected the card selects (Shift+F5: the name without its extension); a job's
+    /// question gives the ring to its safe answer; nothing for the progress window and a delete.
     pub(in crate::app) fn file_ops_focus(&self, kind: DialogWindow) -> Task<Message> {
+        if kind.asks() {
+            return operation::focus(Id::new(SAFE_ID));
+        }
         match &self.file_ops.dialog {
             Some(dialog) if dialog.has_field() && dialog_window(dialog.kind) == Some(kind) => {
                 focus_task(FIELD_ID, dialog.selection())

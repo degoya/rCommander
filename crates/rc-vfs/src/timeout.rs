@@ -62,7 +62,7 @@ pub const DEFAULT_LISTING_TIMEOUT: Duration = Duration::from_secs(300);
 pub struct Timeouts {
     /// The longest wait for a call on one path, and for one step of a stream.
     pub request: Duration,
-    /// The longest a listing or a recursive removal may take once its folder has answered.
+    /// The longest a listing, a recursive removal or a flush to the disk may take once its folder has answered.
     pub listing: Duration,
 }
 
@@ -244,7 +244,9 @@ impl Vfs for TimeoutFs {
     }
 
     async fn sync(&self, path: &Path) -> Result<()> {
-        self.request(path, self.inner.sync(path)).await
+        // A slow stick flushes a large file for minutes (RC-120-95): the file answers first, then
+        // the flush has the long limit.
+        self.long(path, self.inner.sync(path)).await
     }
 
     async fn remove_dir(&self, path: &Path, recursive: bool) -> Result<()> {

@@ -89,6 +89,11 @@ impl JobShared {
         snapshot
     }
 
+    /// Whether the job is over, without a copy of its snapshot.
+    pub(crate) fn is_finished(&self) -> bool {
+        self.held().snapshot.state.is_finished()
+    }
+
     /// The state and the progress of [`JobShared::snapshot`], without a copy of the rest - the
     /// sources, the failures, the report (RC-080-45).
     pub(crate) fn progress(&self) -> (JobState, Progress) {

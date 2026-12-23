@@ -40,6 +40,7 @@ fn pane(cursor: usize, selected: &[&str], page: usize) -> Pane {
         columns: Default::default(),
         listing: None,
         git: None,
+        unconnected: false,
     };
     let mut pane = Pane::new(state);
     pane.set_page_rows(page);

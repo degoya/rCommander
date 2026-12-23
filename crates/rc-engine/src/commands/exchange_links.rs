@@ -91,8 +91,10 @@ impl Engine {
             jump_id: Some(jump.0),
             ..ConnectionPatch::default()
         };
+        let routes = self.open_routes().await;
         match db.update_connection(id, &patch).await {
             Ok(_) => {
+                self.connections_changed(&[id], routes).await;
                 self.announce(TreeItem::Connection(id), TreeChange::Updated);
                 true
             }

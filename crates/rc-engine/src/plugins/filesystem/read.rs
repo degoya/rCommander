@@ -5,9 +5,15 @@
 //! fetched. At most two windows are held.
 //!
 //! Each window may come from another store, and the file may be replaced between two. So a reading
-//! stays with the version it began with: every window is followed, in the same store, by a look at
+//! stays with the version it began with. Where the plugin knows the version of a file (RC-130-13) it
+//! is asked for once, and every window - looked ahead or after a seek too - is a read of that
+//! version or fails with `plugin_file_changed`. No size bounds such a reading, since a size looked up
+//! may be another version's: it ends where the plugin has no byte more, asked for once more there.
+//!
+//! Where the plugin does not know it, every window is followed, in the same store, by a look at
 //! the size and the modification time, and another version than the first one's ends the reading
-//! with `plugin_file_changed`. A file that fits into its first window is one answer and needs none.
+//! the same way; the plugin is not asked for the version again. A file that fits into its first
+//! window is one answer and needs none.
 
 use std::{
     io::{self, SeekFrom},
@@ -24,16 +30,17 @@ use async_trait::async_trait;
 use rc_plugin_api::filesystem::Entry;
 use rc_plugin_host::{Asker, SinkWriter};
 use rc_plugin_types::{Failure, FailureKind};
+use rc_vfs::FileVersion;
 use tokio::io::{AsyncRead, AsyncSeek, ReadBuf};
 
 use super::{
     call::{Call, Refusal},
-    errors::{bad_output, stream_error},
+    errors::{bad_output, changed, of_version, stream_error},
     pool::Urgency,
     store::Store,
     vfs::TreeVfs,
 };
-use crate::{plugins::PLUGIN_FILE_CHANGED, recover::LockOrRecover as _};
+use crate::recover::LockOrRecover as _;
 
 /// The most bytes one call reads.
 pub(super) const MAX_WINDOW: u64 = 16 * 1024 * 1024;
@@ -67,18 +74,31 @@ impl SinkWriter for Window {
 
 /// What tells one version of a file from another, as far as the plugin says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Version {
-    size: Option<u64>,
-    modified: Option<String>,
+pub(super) enum Version {
+    /// The plugin's own word for it.
+    Known(FileVersion),
+    /// The plugin was asked and does not know; how the file looks is not known yet.
+    Unknown,
+    /// How the file looks: one of the same size within the same second passes for it.
+    Looks {
+        size: Option<u64>,
+        modified: Option<String>,
+    },
 }
 
 impl Version {
     pub(super) fn of(entry: &Entry) -> Self {
-        Self {
+        Self::Looks {
             size: entry.size,
             modified: entry.modified.clone(),
         }
     }
+}
+
+/// Which bytes a window reads.
+enum Wanted<'a> {
+    Now,
+    Of(&'a FileVersion),
 }
 
 /// What one call read.
@@ -86,8 +106,8 @@ struct Piece {
     bytes: Vec<u8>,
     /// How many were asked for.
     length: u64,
-    /// `None` when the file ended before that and nobody had looked at it.
-    version: Option<Version>,
+    /// [`Version::Unknown`] when the file ended before that and nobody had looked at it.
+    version: Version,
 }
 
 struct Fetch {
@@ -95,15 +115,12 @@ struct Fetch {
     call: Call<Piece>,
 }
 
-fn changed() -> Failure {
-    Failure::coded(FailureKind::Io, PLUGIN_FILE_CHANGED)
-}
-
-/// One `read` of `length` bytes from `from`, whole or up to the file's end.
+/// One `read` of `length` bytes from `from`, whole or up to the end of what is `wanted`.
 async fn read_window(
     store: &mut dyn Store,
     asker: &Arc<dyn Asker>,
     path: &str,
+    wanted: Wanted<'_>,
     (from, length): (u64, u64),
     abandoned: &Arc<AtomicBool>,
 ) -> Result<Vec<u8>, Failure> {
@@ -113,9 +130,18 @@ async fn read_window(
         limit: length,
         abandoned: Arc::clone(abandoned),
     };
-    let read = store
-        .read(asker, path, from, length, Box::new(window))
-        .await?;
+    let window = Box::new(window);
+    let read = match wanted {
+        Wanted::Now => store.read(asker, path, from, length, window).await?,
+        Wanted::Of(version) => store
+            .read_version(asker, path, version.token(), (from, length), window)
+            .await
+            .map_err(|failure| match failure.kind {
+                // It was there when its version was asked for.
+                FailureKind::NotFound => changed(),
+                _ => of_version(failure),
+            })?,
+    };
     let bytes = std::mem::take(&mut *bytes.lock_or_recover("trees.window"));
     if bytes.len() as u64 == read {
         Ok(bytes)
@@ -137,8 +163,56 @@ async fn look(
     }
 }
 
-/// The window `length` bytes from `from` of the version `known`. Without one it is read once more
-/// after the first look, unless the file ends in it: what was read before cannot be told apart.
+/// The window `length` bytes from `from` of `version`, the plugin's own word. A short one is the end
+/// of that version only when the plugin has no byte behind it either.
+async fn read_known(
+    store: &mut dyn Store,
+    asker: &Arc<dyn Asker>,
+    path: &str,
+    (from, length): (u64, u64),
+    version: FileVersion,
+    abandoned: &Arc<AtomicBool>,
+) -> Result<Piece, Failure> {
+    let wanted = Wanted::Of(&version);
+    let bytes = read_window(store, asker, path, wanted, (from, length), abandoned).await?;
+    let read = bytes.len() as u64;
+    if read < length {
+        let behind = (from.saturating_add(read), 1);
+        let wanted = Wanted::Of(&version);
+        let more = read_window(store, asker, path, wanted, behind, abandoned).await?;
+        if !more.is_empty() {
+            return Err(bad_output());
+        }
+    }
+    Ok(Piece {
+        bytes,
+        length,
+        version: Version::Known(version),
+    })
+}
+
+/// Whether `version` is `size` bytes long, as a look at the file said: its last byte is there and
+/// none behind it. A look may have seen another version.
+pub(super) async fn ends_at(
+    store: &mut dyn Store,
+    asker: &Arc<dyn Asker>,
+    path: &str,
+    version: &FileVersion,
+    size: u64,
+) -> Result<(), Failure> {
+    let last = (size.saturating_sub(1), 1 + size.min(1));
+    let wanted = Wanted::Of(version);
+    let tail = read_window(store, asker, path, wanted, last, &Arc::default()).await?;
+    if tail.len() as u64 == size.min(1) {
+        Ok(())
+    } else {
+        Err(changed())
+    }
+}
+
+/// The window `length` bytes from `from` of the version `known`. Without one the plugin is asked for
+/// it first. One it does not know is told by its looks: the window is read once more after the first
+/// look, unless the file ends in it, since what was read before cannot be told apart.
 async fn read_piece(
     store: &mut dyn Store,
     asker: &Arc<dyn Asker>,
@@ -148,33 +222,48 @@ async fn read_piece(
     abandoned: &Arc<AtomicBool>,
 ) -> Result<Piece, Failure> {
     let known = match known {
-        Some(known) => known,
-        None => {
-            let bytes = read_window(store, asker, path, (from, length), abandoned).await?;
+        Some(Version::Known(version)) => {
+            return read_known(store, asker, path, (from, length), version, abandoned).await;
+        }
+        Some(Version::Looks { size, modified }) => Version::Looks { size, modified },
+        asked => {
+            if asked.is_none()
+                && let Some(token) = store.stat_version(asker, path).await?
+            {
+                let version = FileVersion::new(&token);
+                return read_known(store, asker, path, (from, length), version, abandoned).await;
+            }
+            let window = (from, length);
+            let bytes = read_window(store, asker, path, Wanted::Now, window, abandoned).await?;
             if (bytes.len() as u64) < length {
                 return Ok(Piece {
                     bytes,
                     length,
-                    version: None,
+                    version: Version::Unknown,
                 });
             }
             length *= 2;
             look(store, asker, path).await?
         }
     };
-    let bytes = read_window(store, asker, path, (from, length), abandoned).await?;
+    let window = (from, length);
+    let bytes = read_window(store, asker, path, Wanted::Now, window, abandoned).await?;
     if look(store, asker, path).await? != known {
         return Err(changed());
     }
     // An answer that ends early is not the end of the file.
-    let wanted = known.size.map_or(0, |size| size.saturating_sub(from));
+    let size = match &known {
+        Version::Looks { size, .. } => *size,
+        Version::Known(_) | Version::Unknown => None,
+    };
+    let wanted = size.map_or(0, |size| size.saturating_sub(from));
     if (bytes.len() as u64) < wanted.min(length) {
         return Err(bad_output());
     }
     Ok(Piece {
         bytes,
         length,
-        version: Some(known),
+        version: known,
     })
 }
 
@@ -196,13 +285,15 @@ pub(super) struct WindowReader {
 }
 
 impl WindowReader {
-    /// The file `path`, `wire` to the plugin, from `at`; `version` where it was looked up.
+    /// The file `path`, `wire` to the plugin, from `at`; `version` and the `end` it has where they
+    /// are known.
     pub(super) fn new(
         vfs: TreeVfs,
         path: PathBuf,
         wire: String,
         at: u64,
         version: Option<Version>,
+        end: Option<u64>,
     ) -> Self {
         Self {
             vfs,
@@ -211,7 +302,7 @@ impl WindowReader {
             at,
             window: Vec::new(),
             start: at,
-            end: version.as_ref().and_then(|version| version.size),
+            end,
             version,
             next: None,
             step: FIRST_WINDOW,
@@ -277,7 +368,9 @@ impl WindowReader {
             if (piece.bytes.len() as u64) < piece.length {
                 self.end = Some(from + piece.bytes.len() as u64);
             }
-            self.version = self.version.take().or(piece.version);
+            if matches!(self.version, None | Some(Version::Unknown)) {
+                self.version = Some(piece.version);
+            }
             self.start = from;
             self.window = piece.bytes;
             self.step = (self.step * 2).min(MAX_WINDOW);

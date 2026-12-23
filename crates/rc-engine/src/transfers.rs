@@ -8,6 +8,7 @@
 //! [`Engine::restore_transfers`] puts the jobs the last run left back into the queue, paused. A
 //! job of a batch - one of the jobs per source of one operation, RC-010-14 - is stored with its
 //! batch (`"batch"` beside the spec's fields), and the jobs of one batch come back as siblings.
+//! `"servers"` are the ones it began on: it is not resumed on others (RC-130-23).
 //! `"owner"` is the process that runs it (RC-120-90): a second window leaves the jobs of a
 //! running one alone and takes those of an ended one over, each by one window only.
 //!
@@ -25,8 +26,8 @@ use std::{
 use async_trait::async_trait;
 use rc_db::StoredTransfer;
 use rc_ops::{
-    BatchId, FileMark, JobKind, JobSnapshot, JobSpec, OpsError, Reconnect, SavedJob, TransferStore,
-    is_kept,
+    BatchId, FileMark, JobKind, JobServers, JobSnapshot, JobSpec, OpsError, Reconnect, SavedJob,
+    TransferStore, is_kept,
 };
 use rc_vfs::{BackendId, Vfs, VfsError, VfsPath};
 use serde::Deserialize;
@@ -141,18 +142,21 @@ impl Engine {
 const OWNER: &str = "owner";
 
 /// What a stored row holds beside the spec and its owner: the batch of the job, when it is one of
-/// several.
+/// several, and the servers it began on (RC-130-23).
 #[derive(Deserialize)]
 struct Kept {
     #[serde(default)]
     batch: Option<BatchId>,
+    /// The servers it began on; none in a row from before 0.48.
+    #[serde(default)]
+    servers: JobServers,
 }
 
 /// The job of a stored row and its batch, when it is a transfer on this machine or to or from
 /// saved connections, with plain absolute paths.
 fn read_row(row: &StoredTransfer) -> Option<(SavedJob, Option<BatchId>)> {
     let spec: JobSpec = serde_json::from_str(&row.spec).ok()?;
-    let Kept { batch } = serde_json::from_str(&row.spec).ok()?;
+    let Kept { batch, servers } = serde_json::from_str(&row.spec).ok()?;
     if !is_kept(&spec.kind) || !locations(&spec.kind).iter().all(|path| plain(path)) {
         return None;
     }
@@ -170,6 +174,7 @@ fn read_row(row: &StoredTransfer) -> Option<(SavedJob, Option<BatchId>)> {
         record: row.id,
         spec,
         mark,
+        servers,
     };
     Some((saved, batch))
 }
@@ -212,10 +217,15 @@ fn is_plain(path: &Path) -> bool {
 #[async_trait]
 impl TransferStore for Hooks {
     async fn save(&self, spec: &JobSpec) -> Option<i64> {
-        self.save_in(spec, None).await
+        self.save_in(spec, None, &JobServers::default()).await
     }
 
-    async fn save_in(&self, spec: &JobSpec, batch: Option<BatchId>) -> Option<i64> {
+    async fn save_in(
+        &self,
+        spec: &JobSpec,
+        batch: Option<BatchId>,
+        servers: &JobServers,
+    ) -> Option<i64> {
         if !locations(&spec.kind).iter().all(|path| plain(path)) {
             return None;
         }
@@ -226,6 +236,9 @@ impl TransferStore for Hooks {
             fields.insert(OWNER.to_owned(), std::process::id().into());
             if let Some(batch) = batch {
                 fields.insert("batch".to_owned(), batch.into());
+            }
+            if *servers != JobServers::default() {
+                fields.insert("servers".to_owned(), serde_json::to_value(servers).ok()?);
             }
         }
         let json = serde_json::to_string(&value).ok()?;
@@ -283,6 +296,10 @@ impl Reconnect for Hooks {
                     source: io::Error::new(io::ErrorKind::NotConnected, other.code()),
                 }),
             })
+    }
+
+    fn server(&self, backend: &BackendId) -> Option<String> {
+        self.engine()?.inner.ops.server_of(backend)
     }
 
     async fn host_url(&self, backend: &BackendId) -> Option<String> {

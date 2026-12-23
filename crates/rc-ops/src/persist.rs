@@ -23,7 +23,7 @@ use async_trait::async_trait;
 use rc_vfs::Entry;
 use serde::{Deserialize, Serialize};
 
-use crate::{JobKind, JobSpec, staging::is_resumable};
+use crate::{JobKind, JobServers, JobSpec, staging::is_resumable};
 
 /// The smallest file a running job marks: a smaller one starts over after a restart, which costs
 /// less than one database write per file.
@@ -84,9 +84,15 @@ pub trait TransferStore: Send + Sync {
     async fn save(&self, spec: &JobSpec) -> Option<i64>;
     /// [`TransferStore::save`] for a job of the batch `batch` (RC-010-14), which a store that
     /// keeps it hands back so [`crate::Queue::restore_batch`] makes the jobs siblings again; the
-    /// jobs of a batch are saved one after the other, in their order.
-    async fn save_in(&self, spec: &JobSpec, batch: Option<crate::BatchId>) -> Option<i64> {
-        let _ = batch;
+    /// jobs of a batch are saved one after the other, in their order. `servers` are the ones it
+    /// begins on, handed back in [`SavedJob::servers`].
+    async fn save_in(
+        &self,
+        spec: &JobSpec,
+        batch: Option<crate::BatchId>,
+        servers: &JobServers,
+    ) -> Option<i64> {
+        let _ = (batch, servers);
         self.save(spec).await
     }
     /// The job of `record` now writes the file `mark`.
@@ -103,6 +109,8 @@ pub struct SavedJob {
     pub spec: JobSpec,
     /// The file it was writing, when it was marked.
     pub mark: Option<FileMark>,
+    /// The servers it began on; it is not resumed on others.
+    pub servers: JobServers,
 }
 
 /// Whether a job of `kind` is kept: a copy or move to or from a server, or from disk to disk

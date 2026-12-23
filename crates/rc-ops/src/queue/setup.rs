@@ -1,17 +1,33 @@
 //! What a job's runner is given: its backends, the queue's settings and hooks, and - for a job an
 //! MCP call submitted - its read guard (`read_guard.rs`, RC-080-42).
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use rc_vfs::{BackendId, Vfs};
 
-use super::{Backend, Hooks, JobShared, Queue, lock};
+use super::{Backend, Hooks, Inner, JobShared, Queue, lock};
 use crate::{
-    JobOptions, JobSpec,
+    JobId, JobOptions, JobSpec,
     journal::StepJournal,
     read_guard::{JobGuard, marked},
     runner::{Resumption, Setup},
+    servers::JobServers,
 };
+
+/// Which jobs of the queue are not over, for one of them; held weakly, a running job keeps no
+/// queue alive.
+pub(crate) struct LiveJobs(Weak<Inner>);
+
+impl LiveJobs {
+    /// Whether the job `id` is waiting or running. With the queue gone nobody can tell: yes.
+    pub(crate) fn contains(&self, id: JobId) -> bool {
+        let Some(inner) = self.0.upgrade() else {
+            return true;
+        };
+        let job = lock(&inner.jobs).get(&id).cloned();
+        job.is_some_and(|job| !job.is_finished())
+    }
+}
 
 impl Queue {
     /// Lets the jobs submitted or loaded from now on while `guards` apply (inside an MCP call)
@@ -20,8 +36,8 @@ impl Queue {
         lock(&self.inner.hooks).read_guards = Some(guards);
     }
 
-    /// `spec` as the queue takes it now: marked `read_guarded` exactly when the read guards
-    /// apply; a caller's own mark counts for nothing.
+    /// `spec` as a submitted job: marked `read_guarded` exactly when the read guards apply; a
+    /// caller's own mark counts for nothing. A saved job keeps its mark ([`Queue::load`]).
     pub(super) fn marked(&self, spec: JobSpec) -> JobSpec {
         marked(spec, self.hooks().read_guards.as_ref())
     }
@@ -36,6 +52,7 @@ impl Queue {
         journal: Option<Arc<dyn StepJournal>>,
         mut resume: Resumption,
     ) -> Setup {
+        resume.servers = JobServers::of(&source.1, &target);
         let config = self.config();
         let hooks = self.hooks();
         resume.retry = config.retry;
@@ -62,7 +79,16 @@ impl Queue {
             read_guard,
             archive_release: hooks.archive_release,
             ignore: hooks.ignore,
+            live: LiveJobs(Arc::downgrade(&self.inner)),
         }
+    }
+
+    /// The server the backend registered for `id` reaches, as it was named.
+    #[must_use]
+    pub fn server_of(&self, id: &BackendId) -> Option<String> {
+        lock(&self.inner.backends)
+            .get(id)
+            .and_then(|backend| backend.server.clone())
     }
 
     /// Lets an archive update ask `hook` to let go of its archive before replacing it

@@ -49,7 +49,10 @@ impl Engine {
         };
         let path = match target {
             Some(target) => self.locate(&current, target).await?,
-            None => current.clone(),
+            None => {
+                self.refuse_asleep(&current)?;
+                current.clone()
+            }
         };
         let vfs = self.open_vfs(&path, self.announces_locked_vault()).await?;
         // Hidden entries too: each one says it is hidden.
@@ -186,7 +189,8 @@ impl Engine {
     }
 
     /// `panel.refresh`: the panel's directory read again. The cursor stays on its entry, or at
-    /// its place when the entry is gone; selected names that are still there stay selected.
+    /// its place when the entry is gone; selected names that are still there stay selected. A panel
+    /// that is not connected yet stays so.
     pub(crate) async fn refresh(&self, panel: Option<PanelId>) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
         // A flat view is read again as a whole (`flat.rs`).
@@ -194,6 +198,19 @@ impl Engine {
             return outcome;
         }
         let (path, sort, show_hidden) = self.listing_of(id);
+        // Read again by itself, or after a copy elsewhere, it stays as it is: only opening the tab
+        // connects (RC-130-14).
+        let unconnected = self.state().panel(id).unconnected;
+        if unconnected && self.asleep(&path) {
+            let was = std::mem::replace(&mut self.state().panel_mut(id).show_hidden, show_hidden);
+            if was != show_hidden {
+                self.publish(EngineEvent::Panel {
+                    panel: id,
+                    change: PanelChange::Navigated,
+                });
+            }
+            return Ok(Outcome::Panel(self.snapshot(Some(id))));
+        }
         // A tree shows the folder's sub-folders as they are now too (RC-100-88).
         self.inner.tree.stale(&path);
         let vfs = self.open_vfs(&path, self.announces_locked_vault()).await?;

@@ -13,7 +13,7 @@ pub const PLUGIN_TREE_MISSING: &str = "plugin_tree_missing";
 pub const PLUGIN_LISTING_TOO_LARGE: &str = "plugin_listing_too_large";
 
 /// A file of a plugin's tree was replaced while it was read (RC-130-09).
-pub const PLUGIN_FILE_CHANGED: &str = "plugin_file_changed";
+pub const PLUGIN_FILE_CHANGED: &str = rc_vfs::FILE_CHANGED;
 
 /// A connection's plugin is not installed (RC-130-09).
 pub const PLUGIN_MISSING: &str = "plugin_missing";

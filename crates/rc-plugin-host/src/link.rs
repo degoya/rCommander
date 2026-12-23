@@ -15,7 +15,9 @@
 //! (RC-100-41) and 0.7.0 nothing but the packer world with its `entry-sinks` and `pack-sources`
 //! (RC-120-40, `packer/link.rs`), 0.8.0 nothing but the content world (RC-120-42), 0.9.0 nothing
 //! but the file-system and connection worlds with their own interfaces (RC-120-41, RC-130-09) and
-//! an export of a secret source (RC-130-11), so the functions of `host_impls.rs` serve every version in [`crate::SUPPORTED_API_VERSIONS`].
+//! an export of a secret source (RC-130-11) and 0.10.0 nothing but exports of a tree of files
+//! (RC-130-13), so the functions of `host_impls.rs` serve every version in
+//! [`crate::SUPPORTED_API_VERSIONS`].
 
 use wasmtime::{StoreContextMut, component::Linker};
 

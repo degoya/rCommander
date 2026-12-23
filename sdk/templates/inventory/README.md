@@ -1,6 +1,6 @@
 # {{PLUGIN_NAME}}
 
-An inventory for rCommander: the hosts of a server inventory (NetBox, Proxmox, your own CMDB) as
+An inventory for rCommander: the hosts of a server inventory (an IPAM, a CMDB, a hypervisor) as
 connections. rCommander keeps one folder of connections in step with the plugin's list; the
 person's own fields of each connection - credentials, login script, the drive-bar mark - stay as
 they are, and a host that leaves the inventory is marked, never deleted.
@@ -31,6 +31,30 @@ for the source, and refuses any request to another scheme, host or port.
 - rCommander checks every host again: at most 10 000, an address that is a host name or an IP
   address and nothing else, a port other than 0, no control character, no `.` or `..` in the
   folder path. A host breaking a rule is left out and counted, not repaired.
+
+A line the plugin itself cannot read is skipped, and `host.log` says how many were. An answer
+without a single host in it - a login page, say - is a failure with a code of `locales/en.json`: an
+empty list would mark every connection of the folder as gone.
+
+## What else the contract offers
+
+**Other requests**: `http::request` in `src/guest.rs` takes any of `GET`, `HEAD`, `POST`, `PUT`,
+`PATCH` and `DELETE` with a body of at most 1 MiB, and answers the headers beside the status and the
+body - for an inventory that lists page by page, say. `note` of a host is a text for the connection's
+own note.
+
+**Settings of its own**: up to 16 `[[settings]]` in `manifest.toml` - a `choice` with its `values`, or
+a `text`, `masked = true` for a licence key - appear on the plugin's page in Settings -> Plugins, and
+`settings::setting("<key>")` in `src/guest.rs` reads one. A plugin may import `settings` only when
+its manifest declares one. The scaffolds `viewer` and `compare` have a setting to copy.
+
+**`host`** is there for every plugin: beside `log`, `now_unix_seconds()` is the time and
+`random_bytes(count)` is chance.
+
+**Another language** is a copy of `locales/en.json` under its two letters, `locales/de.json`, with
+the same codes, the texts translated and every `{placeholder}` kept; `plugin package --locales
+locales` takes every file of the folder. A text missing there is shown in English, which has to be
+there. rCommander's sources have plugins with four languages in `plugins/`.
 
 ## Build, test, package
 

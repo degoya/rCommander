@@ -2,7 +2,8 @@
 //!
 //! Each one is a call to the repository, which validates and writes in one transaction, then
 //! one [`EngineEvent::ConnectionTree`] for the node it changed. A changed or deleted connection
-//! drops its open remote session.
+//! drops its open remote session; one that leads to another server lets go of the old one
+//! (`connection_routes.rs`).
 //!
 //! Stored secrets are bound to their endpoint: an MCP command never changes the host, port,
 //! kind, user or jump host of a connection that has one - or runs a login script that sends
@@ -145,6 +146,12 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         self.check_connection_themes(patch.theme_light.as_deref(), patch.theme_dark.as_deref())
             .await?;
+        // A new theme only recolours its panels: the session stays (RC-100-51).
+        let routes = if patch.only_themes() {
+            None
+        } else {
+            Some(self.open_routes().await)
+        };
         let connection = {
             let _writes = if read_guard::from_mcp() {
                 Some(self.inner.secret_writes.lock().await)
@@ -154,11 +161,9 @@ impl Engine {
             let rule = endpoint_rule();
             self.db()?.update_connection_with(id, patch, rule).await?
         };
-        // A new theme only recolours its panels: the session stays (RC-100-51).
-        if !patch.only_themes() {
-            self.forget_remote(id).await;
+        if let Some(routes) = routes {
             // A grant to run commands there was given for the server it pointed at.
-            self.revoke_mcp_connection_grants(id);
+            self.connections_changed(&[id], routes).await;
         }
         self.announce(TreeItem::Connection(id), TreeChange::Updated);
         Ok(Outcome::Connection { connection })

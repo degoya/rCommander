@@ -214,3 +214,33 @@ fn an_installed_plugin_under_another_key_is_refused() {
         Err(VerifyError::UntrustedKey { .. })
     ));
 }
+
+/// RC-130-15: a trusted key under another key id is no question but a refusal naming the id it is
+/// trusted under; revoked, it is revoked under every id.
+#[test]
+fn a_trusted_key_under_another_id_is_refused_and_a_revoked_one_is_revoked() {
+    let renamed = viewer_package(PLUGIN_ID, "1.0.0", "second-v1", &signing_key(7), true);
+    let verifier = trusting(7, false);
+    let refused = verifier.verify_bytes(&renamed).expect_err("refused");
+    assert_eq!(refused.code(), "plugin_key_other_id");
+    let VerifyError::Other(reason) = refused else {
+        panic!("a refusal, not a question");
+    };
+    let reason = format!("{reason:#}");
+    assert!(
+        reason.contains(KEY_ID) && reason.contains("second-v1"),
+        "{reason}"
+    );
+    // A tampered package says so first.
+    let broken = tampered(&renamed, "component.wasm", |bytes| bytes.push(0));
+    assert_eq!(
+        code(verifier.verify_bytes(&broken)),
+        "plugin_signature_invalid"
+    );
+
+    verifier
+        .revoked_keys()
+        .insert(&key_fingerprint(&signing_key(7).verifying_key()))
+        .expect("revoke");
+    assert_eq!(code(verifier.verify_bytes(&renamed)), "plugin_key_revoked");
+}

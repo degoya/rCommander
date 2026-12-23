@@ -28,6 +28,9 @@ use crate::{
     settings::{DEFAULT_RECENT_CALLS_SHOWN, RECENT_CALLS_SHOWN_KEY, stored_setting},
 };
 
+/// What `added_permissions` names a plugin of another kind with, the kind after it.
+pub const ADDED_KIND: &str = "kind ";
+
 fn answer(outcome: PluginsOutcome) -> Outcome {
     Outcome::Plugins(Box::new(outcome))
 }
@@ -100,7 +103,14 @@ impl Engine {
             .collect();
         let added_permissions = current
             .first()
-            .map(|plugin| plugin.permissions.added_by(&preview.permissions))
+            .map(|plugin| {
+                let mut added = plugin.permissions.added_by(&preview.permissions);
+                // The kind decides what the plugin is handed and asked for (RC-130-16).
+                if !plugin.kind.is_empty() && plugin.kind != preview.plugin_type {
+                    added.insert(0, format!("{ADDED_KIND}{}", preview.plugin_type));
+                }
+                added
+            })
             .unwrap_or_default();
         Ok(answer(PluginsOutcome::Preview {
             path: path.to_owned(),
@@ -115,7 +125,8 @@ impl Engine {
 
     /// `plugins.install`: verifies and installs the package at `path`. A key nobody confirmed is
     /// trusted only when `fingerprint` is the one the preview showed for it; a plugin installed
-    /// under another key is refused before that (`plugin_key_changed`, RC-080-43). The file must
+    /// under another key is refused before that (`plugin_key_changed`, RC-080-43), and so is a key
+    /// trusted already under another key id (`plugin_key_other_id`, RC-130-15). The file must
     /// still be the one the preview read: `digest` is its SHA-256 from the preview, and a package
     /// swapped since - under the same key, with other permissions - is refused
     /// (`plugin_package_changed`, RC-080-53).
@@ -148,17 +159,13 @@ impl Engine {
                 // full, its component compiled included - a package that fails leaves no
                 // trusted key behind (RC-080-69).
                 let mut trial = state.clone();
-                trial
-                    .trusted_keys
-                    .insert(key_id.clone(), public_key.clone());
-                let package = verify(&trial, &installed_keys, bytes)
+                trial.trusted_keys.insert(key_id, public_key);
+                let package = verify(&trial, &installed_keys, bytes.clone())
                     .await?
                     .map_err(PluginAdminError::from_verify)?;
                 self.refuse_taken(&state, &package).await?;
-                self.db()?
-                    .trust_plugin_key(&key_id, &public_key, &shown)
-                    .await?;
-                package
+                self.store_confirmed_key(package, &shown, &installed_keys, bytes)
+                    .await?
             }
             Err(error) => return Err(PluginAdminError::from_verify(error).into()),
         };
@@ -199,6 +206,31 @@ impl Engine {
             version,
             runs_now: running.is_none(),
         }))
+    }
+
+    /// Stores the key a person confirmed for `package`, whose file is `bytes`, and answers the
+    /// package to install. A key that is not stored - another call decided about it or its key id
+    /// since the check - is no success: the package is verified against what is trusted now, and
+    /// refused for that reason unless this very key was confirmed under this very id (RC-130-15).
+    async fn store_confirmed_key(
+        &self,
+        package: VerifiedPackage,
+        fingerprint: &str,
+        installed_keys: &InstalledKeys,
+        bytes: Vec<u8>,
+    ) -> Result<VerifiedPackage, EngineError> {
+        let manifest = &package.manifest;
+        let stored = self
+            .db()?
+            .trust_plugin_key(&manifest.key_id, &manifest.public_key, fingerprint)
+            .await?;
+        if stored {
+            return Ok(package);
+        }
+        let state = self.plugin_state().await?;
+        Ok(verify(&state, installed_keys, bytes)
+            .await?
+            .map_err(PluginAdminError::from_verify)?)
     }
 
     /// Refuses a packer plugin for a format (`plugin_format_taken`, RC-120-40) and a file-system

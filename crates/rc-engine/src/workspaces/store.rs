@@ -299,7 +299,7 @@ impl Engine {
     ///
     /// A read fails: only "not found" is a connection that is gone, a database error is no
     /// answer (RC-120-26).
-    pub(super) async fn connection_exists(&self, id: ConnectionId) -> Result<bool, EngineError> {
+    pub(crate) async fn connection_exists(&self, id: ConnectionId) -> Result<bool, EngineError> {
         let Ok(db) = self.db() else {
             return Ok(false);
         };

@@ -217,8 +217,9 @@ impl Db {
         .await?)
     }
 
-    /// Stores a key a person confirmed on first use; `false` when `key_id` is stored already -
-    /// a `key_id` stays pinned to the key it was confirmed for.
+    /// Stores a key a person confirmed on first use; `false`, and nothing stored, when `key_id` is
+    /// stored already - it stays pinned to the key it was confirmed for - or the key is, under any
+    /// `key_id`, revoked or not: one key has one name (RC-130-15).
     ///
     /// # Errors
     ///

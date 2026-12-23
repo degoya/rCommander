@@ -26,12 +26,13 @@ struct Value<'a> {
     line: u32,
 }
 
-/// The changes from `old` to `new`, both UTF-8 text.
+/// The changes from `old` to `new`, both UTF-8 text. With `ignore_case` - the setting of the same
+/// name - values that differ in the case of the letters a to z alone are equal.
 ///
 /// # Errors
 ///
 /// Either file is not UTF-8 text.
-pub fn compare(old: &[u8], new: &[u8]) -> Result<Comparison, Failure> {
+pub fn compare(old: &[u8], new: &[u8], ignore_case: bool) -> Result<Comparison, Failure> {
     let text = |bytes| std::str::from_utf8(bytes).map_err(|_| Failure::of(FailureKind::BadData));
     let mut notices = Vec::new();
     let old = values(text(old)?, "old", &mut notices);
@@ -40,10 +41,11 @@ pub fn compare(old: &[u8], new: &[u8]) -> Result<Comparison, Failure> {
         notices,
         ..Comparison::default()
     };
+    let equal = |a: &str, b: &str| a == b || (ignore_case && a.eq_ignore_ascii_case(b));
     let keys: std::collections::BTreeSet<&str> = old.keys().chain(new.keys()).copied().collect();
     for key in keys {
         let change = match (old.get(key), new.get(key)) {
-            (Some(a), Some(b)) if a.text == b.text => continue,
+            (Some(a), Some(b)) if equal(a.text, b.text) => continue,
             (Some(a), Some(b)) => change(ChangeKind::Changed, key, Some(a), Some(b)),
             (Some(a), None) => change(ChangeKind::Removed, key, Some(a), None),
             (None, Some(b)) => change(ChangeKind::Added, key, None, Some(b)),

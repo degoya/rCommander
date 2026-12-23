@@ -30,6 +30,13 @@
 # has too carries no variant, field or method the crate's lacks - a template mirrors a subset of
 # the same world, never a shape of its own.
 #
+# And every world has a complete plugin to read beside its template (RC-130-17): an example in
+# sdk/examples/<name>/ or a bundled plugin in plugins/<name>/, told by the `plugin_type` of its
+# manifest. An example carries README.md, CHANGES.md with the section of its version, a
+# `#[test]`, the MIT licence in Cargo.toml and manifest.toml, a `plugin_type` the contract has,
+# an `api_version` this rCommander accepts and `min_app_version` at the workspace version, and is
+# a member of the workspace, so that clippy and the tests cover it.
+#
 # A template folder no world names is refused too: `plugin new --type` would offer a scaffold
 # for a world the contract does not have. Whether the template *compiles* is the scaffold test's
 # question (crates/rcommander/src/plugin_cli/scaffold_tests.rs for the packaging, a wasm32 build
@@ -44,6 +51,7 @@ set -euo pipefail
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 WIT="$ROOT/crates/rc-plugin-api/wit/rcommander.wit"
 TEMPLATES="$ROOT/sdk/templates"
+EXAMPLES="$ROOT/sdk/examples"
 SCAFFOLD="$ROOT/crates/rcommander/src/plugin_cli/scaffold/templates.rs"
 KIT_TYPES="$ROOT/crates/rc-plugin-kit/src/types.rs"
 
@@ -65,6 +73,7 @@ api_first_release() {
         0.7.0) echo 0.40.0 ;;
         0.8.0) echo 0.46.0 ;;
         0.9.0) echo 0.47.0 ;;
+        0.10.0) echo 0.48.0 ;;
     esac
 }
 
@@ -202,8 +211,55 @@ for dir in "$TEMPLATES"/*/; do
     [[ "$known" -eq 1 ]] || finding "sdk/templates/${name} belongs to no world of the contract"
 done
 
+# Findings for the example $1, a folder of sdk/examples/.
+check_example() {
+    local dir="$EXAMPLES/$1" name="sdk/examples/$1" file kind version api minimum
+    for file in Cargo.toml manifest.toml README.md CHANGES.md; do
+        [[ -f "$dir/$file" ]] || finding "$name has no $file"
+    done
+    grep -rqF '#[test]' "$dir/src" 2> /dev/null || finding "$name has no unit test under src/"
+    grep -qF "\"$name\"" "$ROOT/Cargo.toml" || finding "$name is no member of the workspace (Cargo.toml)"
+    if [[ -f "$dir/Cargo.toml" && "$(toml_value license "$dir/Cargo.toml")" != MIT ]]; then
+        finding "$name/Cargo.toml does not say license = \"MIT\""
+    fi
+    [[ -f "$dir/manifest.toml" ]] || return 0
+    [[ "$(toml_value license "$dir/manifest.toml")" == MIT ]] \
+        || finding "$name/manifest.toml does not say license = \"MIT\""
+    kind="$(toml_value plugin_type "$dir/manifest.toml")"
+    [[ " ${worlds[*]} " == *" $kind "* ]] \
+        || finding "$name/manifest.toml declares plugin_type ${kind:-nothing}, no world of the contract"
+    version="$(toml_value version "$dir/manifest.toml")"
+    if [[ -f "$dir/CHANGES.md" ]] && ! grep -qxF "## $version" "$dir/CHANGES.md"; then
+        finding "$name/CHANGES.md has no section ## $version"
+    fi
+    api="$(toml_value api_version "$dir/manifest.toml")"
+    [[ " $supported " == *" $api "* ]] \
+        || finding "$name/manifest.toml declares api_version ${api:-nothing}, this rCommander accepts $supported"
+    minimum="$(toml_value min_app_version "$dir/manifest.toml")"
+    [[ "$minimum" == "$workspace_version" ]] \
+        || finding "$name/manifest.toml says min_app_version ${minimum:-nothing}, the workspace is $workspace_version (scripts/set-version.sh $workspace_version)"
+}
+
+examples=0
+for dir in "$EXAMPLES"/*/; do
+    [[ -d "$dir" ]] || continue
+    examples=$((examples + 1))
+    check_example "$(basename "$dir")"
+done
+
+# Every world has a complete plugin to read: an example or a bundled plugin.
+kinds=" "
+for manifest in "$EXAMPLES"/*/manifest.toml "$ROOT"/plugins/*/manifest.toml; do
+    [[ -e "$manifest" ]] || continue
+    kinds+="$(toml_value plugin_type "$manifest") "
+done
+for world in "${worlds[@]}"; do
+    [[ "$kinds" == *" $world "* ]] \
+        || finding "world ${world}-plugin has no example: no manifest.toml in sdk/examples/*/ or plugins/*/ says plugin_type \"${world}\""
+done
+
 if [[ "$findings" -gt 0 ]]; then
-    echo "!! ${findings} finding(s) in the SDK templates" >&2
+    echo "!! ${findings} finding(s) in the SDK" >&2
     exit 1
 fi
-echo "==> ${#worlds[@]} world(s), $templates template(s), each complete"
+echo "==> ${#worlds[@]} world(s), $templates template(s), $examples example(s), each complete, and a plugin to read for every world"

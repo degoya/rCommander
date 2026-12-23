@@ -134,21 +134,22 @@ impl Guest for Component {
         })
     }
 
-    // A new archive only: the manifest names `pack`, not `modify`, so rCommander never hands
-    // this plugin a base archive. An ar archive is flat - a folder among the entries is refused.
+    // Without a base a new archive (`pack`), with one its members and then the new ones
+    // (`modify`). An ar archive is flat: a folder among the entries is refused.
     fn pack(
         target: wit_types::Sink,
         base: Option<wit_types::Source>,
         entries: Vec<wit::PackEntry>,
         _options: wit::PackOptions,
     ) -> Result<(), wit_types::Failure> {
-        if base.is_some() {
-            return Err(not_supported());
+        let mut writer = match base {
+            Some(base) => crate::without(&mut Handle(base), Out(target), &[]),
+            None => crate::Writer::new(Out(target)),
         }
-        let mut writer = crate::Writer::new(Out(target)).map_err(to_wit)?;
+        .map_err(to_wit)?;
         for (position, entry) in entries.iter().enumerate() {
             if !matches!(entry.kind, wit_types::EntryKind::File) {
-                return Err(to_wit(Failure::bad(crate::NAME)));
+                return Err(to_wit(Failure::bad(crate::NAME).with("name", &entry.path)));
             }
             let modified = entry
                 .modified
@@ -164,11 +165,13 @@ impl Guest for Component {
     }
 
     fn delete(
-        _base: wit_types::Source,
-        _target: wit_types::Sink,
-        _indices: Vec<u64>,
+        base: wit_types::Source,
+        target: wit_types::Sink,
+        indices: Vec<u64>,
     ) -> Result<(), wit_types::Failure> {
-        Err(not_supported())
+        crate::without(&mut Handle(base), Out(target), &indices)
+            .map(drop)
+            .map_err(to_wit)
     }
 }
 
@@ -196,7 +199,7 @@ fn to_wit(failure: Failure) -> wit_types::Failure {
             FailureKind::Io => wit_types::FailureKind::Io,
         },
         code: failure.code,
-        params: Vec::new(),
+        params: failure.params,
     }
 }
 

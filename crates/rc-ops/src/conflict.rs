@@ -33,6 +33,7 @@ use crate::{
     runner::{Runner, Step, Stop},
     staging::Resolved,
     temp_name::part_path,
+    versions::Met,
     walk::Item,
 };
 
@@ -41,6 +42,10 @@ pub(crate) const RENAME_CANDIDATES: u32 = 10_000;
 /// How often "rename the existing target" looks for a free name again when the one it found was
 /// taken before the rename (RC-080-56).
 const ASIDE_TRIES: u32 = 3;
+/// How often a target that is another file, or none, once it is to be overwritten is asked about
+/// again (RC-130-13). A plugin that lists a file and says of its version that there is none would
+/// be asked for ever.
+const AGREE_TRIES: u32 = 3;
 
 /// An answer to a conflict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -280,6 +285,8 @@ impl Runner {
         mut seen: Option<rc_vfs::Result<Entry>>,
     ) -> Result<Resolved, Step> {
         let mut target = target.clone();
+        self.replaces = None;
+        let mut tries = 0;
         if let Some(placement) = self.restored_placement(item, &target.path).await? {
             return Ok(Resolved::Write(placement));
         }
@@ -324,6 +331,22 @@ impl Runner {
                 })),
                 Decision::Overwrite if existing.is_dir_like() => {
                     Err(OpsError::KindMismatch { path: met }.into())
+                }
+                Decision::Overwrite if !is_part => {
+                    seen = match self.agree(&target.path, &existing).await? {
+                        Met::Same => {
+                            let placement = Placement::new(target.path, replace);
+                            return Ok(Resolved::Write(placement));
+                        }
+                        Met::Another(now) => Some(Ok(*now)),
+                        Met::Gone => None,
+                    };
+                    tries += 1;
+                    if tries == AGREE_TRIES {
+                        return Err(OpsError::Vfs(VfsError::AlreadyExists { path: met }).into());
+                    }
+                    self.checkpoint().await?;
+                    continue;
                 }
                 Decision::Overwrite => Ok(Resolved::Write(Placement::new(target.path, replace))),
                 Decision::Skip => Ok(Resolved::Skip),

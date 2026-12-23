@@ -51,6 +51,8 @@ pub(super) struct Info {
     pub items: usize,
     /// The listing is still arriving: `items` is what came so far.
     pub reading: bool,
+    /// The tab is not connected yet (RC-130-14): nothing was read.
+    pub unconnected: bool,
     /// The free bytes of the folder's volume.
     pub free: Option<u64>,
 }
@@ -137,13 +139,15 @@ pub(super) fn buttons(
 /// panel's "Reading the folder" count instead.
 pub(super) fn info_line(info: Info, width: f32, size: f32) -> String {
     let items = format::count(info.items as u64);
-    let count = if info.reading {
+    let count = if info.unconnected {
+        t!("panel.not_connected").to_owned()
+    } else if info.reading {
         t!("panel.reading", count = items)
     } else {
         t!("path_bar.items", count = items)
     };
     let full = match info.free {
-        Some(bytes) if !info.reading => t!(
+        Some(bytes) if !info.reading && !info.unconnected => t!(
             "path_bar.items_free",
             items = count,
             free = format::size(bytes)

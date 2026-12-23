@@ -214,3 +214,60 @@ async fn each_start_writes_a_new_token_only_where_the_setting_asks() {
     assert!(!instance::probe(&old).await, "the old token stops working");
     handle.shutdown().await.expect("stops");
 }
+
+/// RC-130-21: with the server switched off a guarded job of a saved list still finds its guards:
+/// a plain file is copied, a key is not; nothing serves.
+#[tokio::test]
+async fn a_saved_list_runs_with_the_server_switched_off() {
+    use rc_engine::{Command, ErrorPolicy, JobKind, JobOptions, Outcome, VfsPath};
+    use rc_ops::JobSpec;
+
+    let root = tempfile::tempdir().expect("temp dir");
+    let at = |rel: &str| root.path().join(rel);
+    fs::create_dir(at(".ssh")).expect("mkdir");
+    fs::write(at(".ssh/id_rsa"), b"key").expect("write");
+    fs::write(at("a.txt"), b"a").expect("write");
+    let engine = headless_engine(root.path()).await;
+    let db = Db::open_in_memory().await.expect("db");
+    db.set(ENABLED_KEY, &false).await.expect("stored");
+    assert!(engine.attach_db(db.clone()));
+    let entries = ["a.txt", ".ssh/id_rsa"].map(|source| {
+        let spec = JobSpec {
+            kind: JobKind::Copy {
+                sources: vec![VfsPath::local(at(source))],
+                target: VfsPath::local(at("out")),
+            },
+            options: JobOptions {
+                on_error: ErrorPolicy::Skip,
+                read_guarded: true,
+                ..JobOptions::default()
+            },
+        };
+        serde_json::to_string(&spec).expect("json")
+    });
+    db.save_queue("Later", true, &entries).await.expect("saved");
+
+    // As the app starts: the lists first, then the server.
+    let restored = engine.restore_queue_lists().await.expect("restored");
+    let (handle, status) = launch(engine.clone(), db, None).await;
+    assert!(handle.is_none());
+    assert_eq!(status, McpStatus::Off);
+    let [Outcome::QueueLoaded { list, jobs, .. }] = restored.as_slice() else {
+        panic!("one list, got {restored:?}");
+    };
+    engine
+        .dispatch(Command::QueueStart { list: list.id })
+        .await
+        .expect("started");
+    for (job, code) in jobs.iter().zip([None, Some("sensitive_path")]) {
+        let wait = engine.ops().wait(job.id);
+        let done = tokio::time::timeout(std::time::Duration::from_secs(10), wait)
+            .await
+            .expect("in time")
+            .expect("known");
+        let failed = done.failures.first().map(|failure| failure.code.as_str());
+        assert_eq!(failed, code, "{done:?}");
+    }
+    assert!(at("out").join("a.txt").is_file());
+    assert!(!at("out").join("id_rsa").exists());
+}

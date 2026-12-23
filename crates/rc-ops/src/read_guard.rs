@@ -7,8 +7,8 @@
 //!
 //! The queue is given the guard once ([`crate::Queue::set_read_guards`]); it marks the jobs
 //! submitted while [`ReadGuards::applies`] (inside an MCP call) with
-//! [`crate::JobOptions::read_guarded`], which a restart keeps. A job of the window is never
-//! marked and runs without a guard.
+//! [`crate::JobOptions::read_guarded`], which a restart and a saved list keep. A job submitted by
+//! the window is not marked and runs without a guard.
 
 use std::{
     path::{Path, PathBuf},
@@ -48,7 +48,7 @@ pub trait ReadGuards: Send + Sync {
 /// Why a guarded job reads nothing when the queue was given no guard: it fails closed.
 const NO_GUARD: &str = "no read guard is attached";
 
-/// `spec` as the queue takes it now: guarded exactly when `guards` apply.
+/// `spec` as submitted now: guarded exactly when `guards` apply.
 pub(crate) fn marked(mut spec: JobSpec, guards: Option<&Arc<dyn ReadGuards>>) -> JobSpec {
     spec.options.read_guarded = guards.is_some_and(|guards| guards.applies());
     spec

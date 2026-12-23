@@ -124,10 +124,8 @@ async fn positions_are_those_the_archive_backend_lists() {
         .expect("open")
         .expect("a tar");
     for (old, _) in walk(&old).expect("a tar") {
-        let listed = fs
-            .entry_indices(&Path::new("/").join(&old.name))
-            .await
-            .expect("listed");
+        let path = Path::new("/").join(&old.name);
+        let (listed, _) = fs.entry_indices(&[path.as_path()]).await.expect("listed");
         assert_eq!(listed, [old.index], "{}", old.name);
     }
 }

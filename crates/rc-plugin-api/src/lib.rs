@@ -1,4 +1,4 @@
-//! rCommander's plugin contract (RC-100-08): the WIT package `rcommander:plugin@0.9.0` and the
+//! rCommander's plugin contract (RC-100-08): the WIT package `rcommander:plugin@0.10.0` and the
 //! native side of each world, so a plugin's logic is tested without a WebAssembly toolchain.
 //!
 //! Copied and adapted from rDownloader's `crates/rd-plugin-api` at commit 26c8592a6 (`src/lib.rs`,
@@ -9,7 +9,8 @@
 //! ([`compare`], RC-100-41); contract 0.7.0 adds `packer-plugin` ([`packer`], RC-120-40); contract
 //! 0.8.0 adds `content-plugin` ([`content`], RC-120-42); contract 0.9.0 adds
 //! `filesystem-plugin` and `connection-plugin` ([`filesystem`], RC-120-41, RC-130-09) and
-//! `checkout-for` to `secrets` (RC-130-11); the others arrive with their stages (`docs/plugins.md`,
+//! `checkout-for` to `secrets` (RC-130-11); contract 0.10.0 adds the version of a file to
+//! `filesystem` (RC-130-13); the others arrive with their stages (`docs/plugins.md`,
 //! "Staged implementation").
 //!
 //! The crate builds for `wasm32-unknown-unknown` as well: a plugin's guest half translates the
@@ -35,7 +36,7 @@ pub use rc_plugin_types::{Failure, FailureKind, MessageParams};
 pub const WIT: &str = include_str!("../wit/rcommander.wit");
 
 /// The version of `rcommander:plugin` this contract is; a manifest's `api_version`.
-pub const API_VERSION: &str = "0.9.0";
+pub const API_VERSION: &str = "0.10.0";
 
 /// The package name every interface of the contract is imported and exported under.
 #[cfg(test)]

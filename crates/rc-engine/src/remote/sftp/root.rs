@@ -114,7 +114,8 @@ impl Engine {
         {
             access.refused().insert(id);
         }
-        Ok(self.keep_sftp(key, opened?))
+        // The connection changed meanwhile: a password typed for it is not used again.
+        self.keep_sftp(key, opened?).ok_or(EngineError::Cancelled)
     }
 
     async fn start_root(&self, id: ConnectionId, announce: bool) -> Result<Opened, EngineError> {
@@ -137,12 +138,14 @@ impl Engine {
         let files = self
             .root_channel(id, &server, password.as_ref(), &limits, announce)
             .await?;
+        if !Arc::ptr_eq(names.1.live(), files.1.live()) {
+            return Err(EngineError::Cancelled);
+        }
         let gone = names.1.session().closed_signal();
-        let idle = names.1.idle_close();
         let vfs = SftpVfs::connect_root(names.0, files.0, limits, case)
             .await?
             .ending_with(gone);
-        Ok(Opened::new(vfs, vec![names.1, files.1], idle))
+        Ok(Opened::new(vfs, [names.1, files.1]))
     }
 
     async fn root_channel(

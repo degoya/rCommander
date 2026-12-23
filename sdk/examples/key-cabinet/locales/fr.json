@@ -1,0 +1,9 @@
+{
+  "name": "Armoire à clés (exemple)",
+  "description": "Exemple : emprunte le mot de passe ou la clé d'une connexion à l'armoire à clés fictive du SDK.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-34494196bf0b.locked": "L'armoire à clés est verrouillée. Déverrouillez-la puis reconnectez-vous.",
+    "01a2a278-b9de-7342-81a3-34494196bf0b.no_answer": "L'armoire à clés ne répond pas. Vérifiez qu'elle est en marche.",
+    "01a2a278-b9de-7342-81a3-34494196bf0b.setting.loan_minutes": "Durée de prêt d'une clé en minutes"
+  }
+}

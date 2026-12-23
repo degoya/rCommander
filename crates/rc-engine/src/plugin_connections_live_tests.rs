@@ -3,6 +3,7 @@
 //! `scripts/live-servers/s3/run.sh` builds the component and starts the server.
 
 use rc_ops::{DeleteMode, ErrorPolicy, JobOptions, JobState};
+use rc_vfs::{BackendId, Vfs, VfsError, VfsPath, WriteMode};
 
 use super::*;
 use crate::{DeleteRequest, TransferRequest, test_support::expect_jobs};
@@ -20,7 +21,7 @@ fn var(name: &str) -> Option<String> {
 fn package(component: &[u8]) -> Vec<u8> {
     let key = signing_key(9);
     let own = MANIFEST.replace(
-        "min_app_version = \"0.47.0\"",
+        "min_app_version = \"0.48.0\"",
         "min_app_version = \"0.1.0\"\nauthor = \"rCommander tests\"\nlicense = \"MIT\"",
     );
     let manifest = format!(
@@ -74,12 +75,11 @@ async fn names(engine: &Engine, path: &str) -> Vec<String> {
     names
 }
 
-#[tokio::test]
-#[ignore = "needs the server of scripts/live-servers/s3/run.sh"]
-async fn the_bundled_plugin_keeps_files_on_a_real_server() {
+/// The plugin installed and a connection to the server saved; `None` without a server.
+async fn connected() -> Option<(tempfile::TempDir, Engine, PluginConnectionId)> {
     let (Some(address), Some(component)) = (var("URL"), var("COMPONENT")) else {
         eprintln!("skipped: no server (scripts/live-servers/s3/run.sh starts one)");
-        return;
+        return None;
     };
     let read = |name: &str| var(name).expect(name);
     let (root, engine) = setup().await;
@@ -106,6 +106,15 @@ async fn the_bundled_plugin_keeps_files_on_a_real_server() {
         ..backups(&address)
     };
     let id = save(&engine, request).await.expect("saved");
+    Some((root, engine, id))
+}
+
+#[tokio::test]
+#[ignore = "needs the server of scripts/live-servers/s3/run.sh"]
+async fn the_bundled_plugin_keeps_files_on_a_real_server() {
+    let Some((root, engine, id)) = connected().await else {
+        return;
+    };
     let at = |path: &str| format!("s3://{id}/{path}");
     let local = |path: &str| root.path().join(path);
     let here = |path: &str| local(path).display().to_string();
@@ -159,4 +168,88 @@ async fn the_bundled_plugin_keeps_files_on_a_real_server() {
     run(&engine, Command::OpsDelete(delete)).await;
     let left = names(&engine, &at("")).await;
     assert!(!left.contains(&"tree".to_owned()), "{left:?}");
+}
+
+async fn put(vfs: &dyn Vfs, path: &std::path::Path, bytes: &[u8]) {
+    let mut file = vfs
+        .open_write(path, WriteMode::Truncate)
+        .await
+        .expect("open");
+    file.write_all(bytes).await.expect("written");
+    file.shutdown().await.expect("whole");
+}
+
+/// RC-130-13: a file replaced by one of the same size within the same second, which size and time
+/// do not tell apart. A reading that goes on ends, and nothing is replaced or removed for it.
+#[tokio::test]
+#[ignore = "needs the server of scripts/live-servers/s3/run.sh"]
+async fn a_file_replaced_within_the_same_second_is_another_version() {
+    const SIZE: usize = 3 * 1024 * 1024;
+    let Some((_root, engine, id)) = connected().await else {
+        return;
+    };
+    names(&engine, &format!("s3://{id}/")).await;
+    let file = VfsPath {
+        backend: BackendId::Plugin {
+            plugin: S3.to_owned(),
+            connection_id: Some(id.0),
+        },
+        path: "/same-second.bin".into(),
+    };
+    let vfs = engine.vfs(&file).expect("the bucket");
+    let vfs = vfs.as_ref();
+    let path = file.path.as_path();
+    let versions = vfs.versions().expect("the plugin knows versions");
+    let (old, new) = (vec![1_u8; SIZE], vec![2_u8; SIZE]);
+    let mut tries = 0;
+    let first = loop {
+        put(vfs, path, &old).await;
+        let before = vfs.stat(path).await.expect("there");
+        let first = versions.version(path).await.expect("asked");
+        let first = first.expect("Garage has strong ETags");
+        let mut stream = versions
+            .open_read_version(path, 0, Some(&first))
+            .await
+            .expect("open");
+        stream.read_exact(&mut [0; 1000]).await.expect("the head");
+        put(vfs, path, &new).await;
+        let failed = stream.read_to_end(&mut Vec::new()).await;
+        let failed = VfsError::from_io(failed.expect_err("another version"), path);
+        assert!(failed.is_file_changed(), "{failed}");
+        let after = vfs.stat(path).await.expect("there");
+        if (before.size, before.modified) == (after.size, after.modified) {
+            break first;
+        }
+        tries += 1;
+        assert!(tries < 20, "never both within a second");
+    };
+
+    let removed = versions.remove_version(path, &first).await;
+    assert!(removed.expect_err("another version").is_file_changed());
+    for size in [None, Some(3)] {
+        let mut out = versions
+            .open_write_version(path, &first, size)
+            .await
+            .expect("open");
+        let written = match out.write_all(b"new").await {
+            Ok(()) => out.shutdown().await,
+            Err(error) => Err(error),
+        };
+        let failed = VfsError::from_io(written.expect_err("another version"), path);
+        assert!(failed.is_file_changed(), "{failed}");
+    }
+    let there = versions.version(path).await.expect("asked").expect("known");
+    let mut stream = versions
+        .open_read_version(path, 0, Some(&there))
+        .await
+        .expect("open");
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).await.expect("read");
+    assert!(bytes == new, "nothing of the other calls arrived");
+    versions
+        .remove_version(path, &there)
+        .await
+        .expect("removed");
+    let gone = vfs.stat(path).await.expect_err("gone");
+    assert!(matches!(gone, VfsError::NotFound { .. }), "{gone}");
 }

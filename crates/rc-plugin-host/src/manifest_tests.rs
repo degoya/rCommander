@@ -75,7 +75,7 @@ fn an_unknown_capability_type_or_version_is_a_rejection() {
             .is_some()
     );
 
-    let api = viewer_manifest_text(&["text"], "").replace("\"0.1.0\"\nid", "\"0.10.0\"\nid");
+    let api = viewer_manifest_text(&["text"], "").replace("\"0.1.0\"\nid", "\"0.99.0\"\nid");
     assert!(refusal(&api).contains("api_version"));
 
     let outdated = viewer_manifest_text(&["text"], "")

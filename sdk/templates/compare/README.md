@@ -18,7 +18,7 @@ moved), the old and the new value, and the lines a click jumps to.
 - `wit/rcommander.wit` - the contract, a copy of the one rCommander speaks
 
 The example compares Java properties files: a reordered line is no change, a key found twice is a
-notice. Replace it with your format's own reading.
+notice, and the setting `ignore_case` takes `True` and `true` for the same. Replace it with your format's own reading.
 
 ## Three rules worth knowing first
 
@@ -31,6 +31,28 @@ notice. Replace it with your format's own reading.
   own namespace (its id).
 - `status` says whether the plugin compares now. A paid plugin without a valid licence answers
   `unlicensed`, and rCommander shows the line diff alone.
+
+## What else the contract offers
+
+**The rest of a change**: `moved` is a kind for formats where the place of a value counts, `column`
+the column of a table (this example has neither), and a notice's `params` fill the `{placeholder}`s
+of its text.
+
+**Settings of its own**: up to 16 `[[settings]]` in `manifest.toml` - a `choice` with its `values`, or
+a `text`, `masked = true` for a licence key - appear on the plugin's page in Settings -> Plugins, and
+`settings::setting("<key>")` in `src/guest.rs` reads one. A plugin may import `settings` only when
+its manifest declares one. `ignore_case` is one.
+
+**Progress** needs no code: rCommander counts the bytes that pass through its sources and sinks, so
+the contract's `progress` need not be called. Ask `should-stop` between two windows all the same.
+
+**`host`** is there for every plugin: `log(level, text)` writes a line into rCommander's log,
+`now_unix_seconds()` is the time and `random_bytes(count)` is chance.
+
+**Another language** is a copy of `locales/en.json` under its two letters, `locales/de.json`, with
+the same codes, the texts translated and every `{placeholder}` kept; `plugin package --locales
+locales` takes every file of the folder. A text missing there is shown in English, which has to be
+there. rCommander's sources have plugins with four languages in `plugins/`.
 
 ## Build, test, package
 

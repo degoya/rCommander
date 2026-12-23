@@ -95,7 +95,7 @@ scoop install rcommander                           # Windows (Scoop)
 winget install degoya.rCommander                   # Windows (winget)
 ```
 
-winget lists rCommander once Microsoft has reviewed its first submission.
+winget lists each version once Microsoft has reviewed it.
 
 Debian, Ubuntu and Fedora install from the signed apt and dnf repository; its page
 <https://degoya.github.io/rcommander-packages> shows the two files to add. An installation through

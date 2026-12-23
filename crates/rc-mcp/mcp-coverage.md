@@ -281,7 +281,7 @@ asks by.
 | `queue.remove` | write | `queue_remove` | Take a waiting job out of the queue before it starts |
 | `queue.rename` | write | `queue_rename` | Name a list of the queue anew |
 | `queue.resume_all` | write | `queue_resume_all` | Resume every paused job of the queue |
-| `queue.save` | write | `queue_save` | Save a list's copies and moves as a transfer list to load later (paths and connection ids, no secrets) |
+| `queue.save` | write (destructive when the list is loaded at the start and holds a job that overwrites) | `queue_save` | Save a list's copies and moves as a transfer list to load later (paths and connection ids, no secrets) |
 | `queue.start` | write | `queue_start` | Start a list of the queue: its jobs run as their lanes free up |
 | `queue.window` | read | omitted: opens a window; the queue_ tools do what it offers | Open the queue window: every job with its state, progress and lane |
 | `app.about` | read | `app_about` | Which build runs: version, commit, build time, platform, licence, authors and addresses |

@@ -125,7 +125,7 @@ impl Runner {
     pub(crate) async fn write_with_plugin(&mut self, order: Order) -> Result<Vec<PathBuf>, Step> {
         let packers = self.packers(&order.archive)?;
         let (bytes, seen) = watch::channel(0_u64);
-        let shared = Shared::new(self.job.control.clone(), bytes);
+        let shared = Shared::new(self.job.control.clone(), bytes, self.sources.clone());
         let target = Target::create(&order.temp, order.private, Arc::clone(&shared))
             .await
             .map_err(|error| OpsError::from_io(error, &order.archive))?;

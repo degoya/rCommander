@@ -15,7 +15,8 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    FilesystemSection, PluginManifest, check_app_version, format_package_digest, key_fingerprint,
+    FilesystemSection, PluginManifest, SECRETS, check_app_version, format_package_digest,
+    key_fingerprint,
     package::{MAX_PACKAGE_BYTES, read_archive},
     package_digest, parse_manifest,
     sign::{decode_public_key, verify_detached_bytes},
@@ -40,6 +41,9 @@ pub enum KeyStatus {
     /// The plugin is installed under another signing key: refused until the person removes it
     /// (RC-080-43), so the new key never inherits its settings, associations and port.
     Changed,
+    /// The key is trusted already, but under another key id than the package names: refused, the
+    /// author signs under [`PackagePreview::known_key_id`] (RC-130-15).
+    OtherId,
 }
 
 /// What a plugin may do and reach, as the preview and the plugin list show it.
@@ -52,12 +56,18 @@ pub struct Permissions {
     pub names: Vec<String>,
     /// How many leading-byte patterns it claims files by.
     pub magics: usize,
+    /// Those patterns, `<offset> <hex>` each.
+    #[serde(default)]
+    pub magic_patterns: Vec<String>,
     /// A viewer's outputs (`text`, `highlighted`, ...).
     pub outputs: Vec<String>,
     /// The granted capabilities beyond its kind's own interfaces, each with its target where it
     /// has one (`net_http localhost:8087`), so an update that moves the target asks again;
     /// empty for every viewer.
     pub capabilities: Vec<String>,
+    /// What it may do besides, by the names of [`RIGHTS`] (RC-130-16).
+    #[serde(default)]
+    pub rights: Vec<String>,
 }
 
 impl Permissions {
@@ -67,6 +77,12 @@ impl Permissions {
             extensions: manifest.matching.extensions.clone(),
             names: manifest.matching.names.clone(),
             magics: manifest.matching.magic.len(),
+            magic_patterns: manifest
+                .matching
+                .magic
+                .iter()
+                .map(|magic| format!("{} {}", magic.offset, magic.hex.to_ascii_lowercase()))
+                .collect(),
             outputs: manifest
                 .viewer
                 .iter()
@@ -83,34 +99,130 @@ impl Permissions {
                 .keys()
                 .map(|name| crate::describe_capability(manifest, name))
                 .collect(),
+            rights: rights_of(manifest),
         }
     }
 
-    /// What `newer` asks for beyond these: shown before an update is confirmed.
+    /// What `newer` may do or reach beyond these, shown before an update is confirmed: its
+    /// capabilities, the files it is handed besides ([`ADDED_FILE`], [`ADDED_MAGIC`]) and its
+    /// [`RIGHTS`]. A viewer's outputs are no right (RC-130-16).
     #[must_use]
     pub fn added_by(&self, newer: &Self) -> Vec<String> {
-        let mut added: Vec<String> = newer
+        let capabilities = newer
             .capabilities
             .iter()
-            .filter(|name| !self.capabilities.contains(name))
-            .cloned()
-            .collect();
-        added.extend(
-            newer
-                .extensions
-                .iter()
-                .filter(|extension| !self.extensions.contains(extension))
-                .map(|extension| format!(".{extension}")),
-        );
-        added.extend(
-            newer
-                .names
-                .iter()
-                .filter(|name| !self.names.contains(name))
-                .cloned(),
-        );
-        added
+            .filter(|capability| !self.grants(capability))
+            .cloned();
+        let extensions = newer
+            .extensions
+            .iter()
+            .filter(|extension| !self.extensions.contains(extension))
+            .map(|extension| format!("{ADDED_FILE}.{extension}"));
+        let names = newer
+            .names
+            .iter()
+            .filter(|name| !self.names.contains(name))
+            .map(|name| format!("{ADDED_FILE}{name}"));
+        let magics = newer
+            .magic_patterns
+            .iter()
+            .filter(|magic| !self.magic_patterns.contains(magic))
+            .map(|magic| format!("{ADDED_MAGIC}{magic}"));
+        let rights = newer
+            .rights
+            .iter()
+            .filter(|right| !self.rights.contains(right))
+            .cloned();
+        capabilities
+            .chain(extensions)
+            .chain(names)
+            .chain(magics)
+            .chain(rights)
+            .collect()
     }
+
+    /// Whether `capability` is among these; a list of secret slots is when each slot was, so one
+    /// given up is nothing new.
+    fn grants(&self, capability: &str) -> bool {
+        if self.capabilities.iter().any(|known| known == capability) {
+            return true;
+        }
+        let Some(slots) = slots_of(capability) else {
+            return false;
+        };
+        let known: Vec<&str> = self
+            .capabilities
+            .iter()
+            .filter_map(|known| slots_of(known))
+            .flatten()
+            .collect();
+        slots.into_iter().all(|slot| known.contains(&slot))
+    }
+}
+
+/// The slots of a `secrets a, b` line of [`crate::describe_capability`]; `None` for another grant.
+fn slots_of(capability: &str) -> Option<Vec<&str>> {
+    let slots = capability.strip_prefix(SECRETS)?.strip_prefix(' ')?;
+    Some(slots.split(", ").collect())
+}
+
+/// What [`Permissions::added_by`] names newly claimed files with: `.<extension>` or a file name
+/// after it, so no name can pass for a right.
+pub const ADDED_FILE: &str = "file ";
+/// The same for files claimed by their bytes, a [`Permissions::magic_patterns`] line after it.
+pub const ADDED_MAGIC: &str = "magic ";
+
+/// What a manifest lets a plugin do outside `[capabilities]`, each a name the window has words for.
+/// Features the preview says in one sentence are one right.
+pub const RIGHTS: &[&str] = &[
+    "tree_write",
+    "tree_mkdir",
+    "tree_rename",
+    "tree_delete",
+    "tree_times",
+    "pack_create",
+    "pack_modify",
+    "pack_delete",
+    "lends_secrets",
+    "told_server",
+];
+
+/// The [`RIGHTS`] of `manifest`, in their order: the features of `[filesystem]` and `[packer]` that
+/// change something, and what `[secrets] checkout` brings. `free_space`, `whole_writes` and `level`
+/// say how, not what more.
+fn rights_of(manifest: &PluginManifest) -> Vec<String> {
+    use rc_plugin_api::{filesystem::FilesystemFeature as Tree, packer::PackerFeature as Pack};
+
+    let tree = |features: &[Tree]| {
+        manifest
+            .filesystem
+            .as_ref()
+            .is_some_and(|tree| features.iter().any(|feature| tree.has(*feature)))
+    };
+    let packs = |feature: Pack| {
+        manifest
+            .packer
+            .as_ref()
+            .is_some_and(|packer| packer.features.contains(&feature))
+    };
+    let held = [
+        tree(&[Tree::Write, Tree::Append]),
+        tree(&[Tree::Mkdir]),
+        tree(&[Tree::Rename, Tree::RenameFolders]),
+        tree(&[Tree::Delete]),
+        tree(&[Tree::SetMtime, Tree::SetAttributes]),
+        packs(Pack::Pack),
+        packs(Pack::Modify),
+        packs(Pack::Delete),
+        manifest.lends_secrets(),
+        manifest.lends_for_target(),
+    ];
+    RIGHTS
+        .iter()
+        .zip(held)
+        .filter(|(_, held)| *held)
+        .map(|(right, _)| (*right).to_owned())
+        .collect()
 }
 
 /// Everything the install preview shows.
@@ -134,6 +246,9 @@ pub struct PackagePreview {
     /// The signing key's fingerprint; `None` for an unsigned package.
     pub fingerprint: Option<String>,
     pub key: KeyStatus,
+    /// The key id the key is trusted under, for [`KeyStatus::OtherId`].
+    #[serde(default)]
+    pub known_key_id: Option<String>,
     pub permissions: Permissions,
     /// This exact package was withdrawn by its digest.
     pub withdrawn: bool,
@@ -147,7 +262,8 @@ pub struct PackagePreview {
 
 impl PackagePreview {
     /// Whether confirming can install anything: not withdrawn, compatible, its key neither
-    /// revoked, a mismatch nor changed, and unsigned only in development mode.
+    /// revoked, a mismatch, changed nor known under another id, and unsigned only in development
+    /// mode.
     #[must_use]
     pub fn installable(&self, development_mode: bool) -> bool {
         !self.withdrawn
@@ -155,7 +271,10 @@ impl PackagePreview {
             && match self.key {
                 KeyStatus::Trusted | KeyStatus::Untrusted => true,
                 KeyStatus::Unsigned => development_mode,
-                KeyStatus::Mismatch | KeyStatus::Revoked | KeyStatus::Changed => false,
+                KeyStatus::Mismatch
+                | KeyStatus::Revoked
+                | KeyStatus::Changed
+                | KeyStatus::OtherId => false,
             }
     }
 }
@@ -186,6 +305,7 @@ pub fn preview_package(bytes: &[u8], verifier: &PluginVerifier) -> Result<Packag
     let changed = verifier
         .installed_keys
         .changed(&manifest.id, Some(&key_fingerprint(&declared)));
+    let mut known_key_id = None;
     let (fingerprint, key) = match signature {
         Some(signature) => {
             verify_detached_bytes(&declared, &digest, &signature)
@@ -199,7 +319,14 @@ pub fn preview_package(bytes: &[u8], verifier: &PluginVerifier) -> Result<Packag
                 match verifier.trusted_keys.key(&manifest.key_id)? {
                     Some(trusted) if trusted == declared => KeyStatus::Trusted,
                     Some(_) => KeyStatus::Mismatch,
-                    None => KeyStatus::Untrusted,
+                    None => {
+                        known_key_id = verifier.trusted_keys.key_id_of(&declared)?;
+                        if known_key_id.is_some() {
+                            KeyStatus::OtherId
+                        } else {
+                            KeyStatus::Untrusted
+                        }
+                    }
                 }
             };
             (Some(fingerprint), key)
@@ -223,6 +350,7 @@ pub fn preview_package(bytes: &[u8], verifier: &PluginVerifier) -> Result<Packag
         key_id: manifest.key_id.clone(),
         fingerprint,
         key,
+        known_key_id,
         permissions: Permissions::of(&manifest),
         withdrawn: verifier.revoked.contains(&digest)?,
         incompatible,

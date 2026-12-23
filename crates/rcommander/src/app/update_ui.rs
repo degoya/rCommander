@@ -12,7 +12,8 @@
 //! past a proxy that asks for a login; nothing here starts a browser), and Install and restart
 //! with what ends with it. Install and restart downloads first when it must and installs once
 //! the download is checked (RC-100-84), so a portable installation has no Download button. A
-//! running, waiting or paused job holds the install back. "Updated to X" shows only while X runs.
+//! running, waiting or paused job holds the install back; changes in the diff window that are not
+//! saved are asked about before the hand-over. "Updated to X" shows only while X runs.
 //!
 //! An installation a package manager owns (Scoop, Homebrew, winget, apt, dnf; RC-100-52 ...
 //! RC-100-54) never installs: the page says so with the reason and shows the manager's command,
@@ -36,6 +37,7 @@ use rc_engine::{
 
 use super::{
     App, Effect, Message,
+    compare::Then,
     settings::{Page, SettingsMessage},
     viewer::links,
 };
@@ -110,6 +112,11 @@ impl App {
                     None => Vec::new(),
                 })
             }
+            // The diff window's question before the hand-over; saved meanwhile, it installs.
+            Message::Engine(EngineEvent::UpdateHeld) => Some(
+                self.unsaved_first(Then::Install)
+                    .unwrap_or_else(|| self.dispatch_update(Command::InstallUpdate {})),
+            ),
             Message::Settings(SettingsMessage::OpenPage(Page::Updates)) => {
                 let mut effects = self.settings_message(SettingsMessage::OpenPage(Page::Updates));
                 effects.push(Effect::Dispatch(
@@ -131,7 +138,7 @@ impl App {
             UpdateMsg::Started | UpdateMsg::Looked | UpdateMsg::ChangelogOpened => Vec::new(),
             UpdateMsg::Tick => {
                 let engine = self.engine.clone();
-                let dialog_open = self.dialog_open() || self.settings.is_some();
+                let dialog_open = self.idle_update_waits();
                 vec![Effect::Task(Task::perform(
                     async move { engine.update_idle_tick(dialog_open).await },
                     |_| wrap(UpdateMsg::Looked),
@@ -208,6 +215,13 @@ impl App {
                 Vec::new()
             }
         }
+    }
+
+    /// Whether something open keeps the update from installing while idle: a dialog, the
+    /// settings, or changes in the diff window that are not saved, whichever window has the
+    /// keyboard.
+    pub(super) fn idle_update_waits(&self) -> bool {
+        self.dialog_open() || self.settings.is_some() || self.compare_unsaved()
     }
 
     /// A command of the Updates page; the engine's events bring the page up to date.

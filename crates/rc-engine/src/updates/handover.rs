@@ -5,7 +5,8 @@
 //! written and checked (`rc_db` backup into `<data>/update/pre-update/`, its BLAKE3 into the
 //! journal - always, the way back must never be missing), the journal in phase `handed`, the
 //! updater started from a copy of this program. A running, waiting or paused job never is
-//! interrupted: the install waits for the empty queue and the window asks again. Without the
+//! interrupted: the install waits for the empty queue and the window asks again. Edits the window
+//! has not saved are asked about before anything is handed over (`requested.rs`). Without the
 //! verified download, `update.install` downloads first and installs once it is there
 //! (`requested.rs`, RC-100-84).
 
@@ -38,6 +39,10 @@ impl Engine {
                 "update.queue_busy",
                 "jobs run or wait in the queue; the update installs once it is empty",
             )));
+        }
+        self.installs_itself().map_err(Self::update_refused)?;
+        if self.held_by_edits() {
+            return self.update_status_outcome().await;
         }
         if !self.download_still_there().await {
             self.install_after_download()

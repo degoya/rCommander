@@ -2,8 +2,8 @@
 #
 # The one version of rCommander: `[workspace.package] version` in Cargo.toml. Every crate takes
 # it with `version.workspace = true`; Cargo.lock repeats it for each workspace crate. The plugin
-# SDK repeats it too (RC-100-12): `min_app_version` of every template in sdk/templates/, the
-# release a scaffold needs, and `RCOMMANDER_VERSION` of the workflows in sdk/ci/, the release
+# SDK repeats it too (RC-100-12): `min_app_version` of every template in sdk/templates/ and every
+# example in sdk/examples/ (RC-130-17), the release a scaffold needs, and `RCOMMANDER_VERSION` of the workflows in sdk/ci/, the release
 # they run (scripts/check-sdk-templates.sh holds both). A new version also cuts CHANGELOG.md:
 # what `## [Unreleased]` holds becomes `## [X.Y.Z] - <today>` (scripts/lib/changelog.sh).
 #
@@ -84,7 +84,7 @@ problems() {
                 else if (found != want) print "Cargo.lock: " name " is " found ", not " want
             }' Cargo.lock
     done
-    for manifest in sdk/templates/*/manifest.toml; do
+    for manifest in sdk/templates/*/manifest.toml sdk/examples/*/manifest.toml; do
         [[ -e "$manifest" ]] || continue
         grep -qx "min_app_version = \"$1\"" "$manifest" \
             || echo "$manifest: min_app_version is not $1"
@@ -123,8 +123,8 @@ sed -i "/^\[workspace\.package\]/,/^\[/ s/^version = \"$current\"/version = \"$w
     echo "!! could not write $wanted into Cargo.toml" >&2
     exit 1
 }
-# The SDK's copies: the templates' `min_app_version`, the workflows' pinned release.
-for manifest in sdk/templates/*/manifest.toml; do
+# The SDK's copies: the templates' and examples' `min_app_version`, the workflows' pinned release.
+for manifest in sdk/templates/*/manifest.toml sdk/examples/*/manifest.toml; do
     [[ -e "$manifest" ]] || continue
     sed -i "s/^min_app_version = \".*\"$/min_app_version = \"$wanted\"/" "$manifest"
 done

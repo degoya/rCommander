@@ -122,7 +122,7 @@ fn panel_request(params: PanelParams) -> PanelRequest {
 #[tool_router(router = tabs_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "List a panel's folder tabs, left to right: id, title (the folder's last part, told apart by its parent or a number where two are equal), path, locked, active (the tab the panel shows)."
+        description = "List a panel's folder tabs, left to right: id, title (the folder's last part, told apart by its parent or a number where two are equal), path, locked, active (the tab the panel shows), unconnected true (absent otherwise) for a tab of a connection that came back at the start and was not opened yet."
     )]
     pub(crate) async fn tab_list(&self, Parameters(params): Parameters<PanelParams>) -> ToolResult {
         self.run(Command::ListTabs(panel_request(params))).await
@@ -156,7 +156,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Show a tab of a panel by its id: the panel returns to the tab's folder, sort, view mode and cursor; a folder that is gone shows the nearest folder above it. Answers the panel's tabs. Errors: tab_not_found."
+        description = "Show a tab of a panel by its id: the panel returns to the tab's folder, sort, view mode and cursor; a folder that is gone shows the nearest folder above it. A tab with unconnected true is connected, the shown one too; when that fails it stays as it was. Answers the panel's tabs. Errors: tab_not_found."
     )]
     pub(crate) async fn tab_select(
         &self,

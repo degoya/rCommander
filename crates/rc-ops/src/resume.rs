@@ -9,6 +9,9 @@
 //!   restart, the plan within one run);
 //! - the part is no longer than the source, and its last [`TAIL_CHECK`] bytes are the source's
 //!   bytes at the same place;
+//! - of a source with versions, the one this run began with (`versions.rs`, RC-130-13), and a part
+//!   goes as soon as the source is seen to be another one. A part an earlier job left has its length
+//!   and tail to go by alone: a source changed since in its first part only is not told apart;
 //! - the source reads from the offset (`open_read_at`: a seek, SFTP's offset reads, FTP's `REST`)
 //!   and the part takes more at its end (`WriteMode::Append`: SFTP's append, FTP's `APPE`) - a
 //!   server that refuses either starts the file over.
@@ -30,8 +33,10 @@ use crate::{
     Failure, JobChange, OpsError,
     copy::Moved,
     persist::{FileMark, MARK_MIN_BYTES},
-    runner::{Runner, Step},
+    runner::{Runner, Step, Stop},
+    servers::reopened,
     staging::{is_remote, open_part, remove_leftover},
+    stream_pair::Streams,
     temp_name::part_path,
     walk::Item,
 };
@@ -80,6 +85,12 @@ pub trait Reconnect: Send + Sync {
     ///
     /// Why it cannot be had; the retry counts as failed.
     async fn reconnect(&self, backend: &BackendId) -> Result<Arc<dyn Vfs>, OpsError>;
+
+    /// The name of the server the backend last opened for `backend` reaches
+    /// ([`crate::Backend::on_server`]); `None` when none is open.
+    fn server(&self, _backend: &BackendId) -> Option<String> {
+        None
+    }
 
     /// The server `backend` reaches as a URL without credentials (`sftp://host:22/`), the
     /// `HostUrl` of a file copied from it; `None` when it is not known.
@@ -143,6 +154,7 @@ impl Runner {
         if self.rename_ok {
             return self.copy_one(item, &placement.dest, placement.mode).await;
         }
+        self.admit_write(&placement.dest).await?;
         let part = part_path(&placement.dest);
         self.keep_mark(item, placement).await;
         // Disk to disk, the system's own copy where it can (`system_copy.rs`, RC-110-65).
@@ -168,6 +180,10 @@ impl Runner {
             let attempt = match self.write_part(item, &part, resume).await {
                 Ok(()) => match self.settle(&part, &placement.dest, placement.mode).await {
                     Ok(()) => Ok(()),
+                    Err(unsettled) if unsettled.taken => {
+                        self.failed_on = None;
+                        return Ok(Moved::Taken);
+                    }
                     Err(unsettled) => {
                         keep_part |= unsettled.keep_part;
                         renaming = Some(self.progress.bytes_done.saturating_sub(start));
@@ -217,7 +233,13 @@ impl Runner {
     /// Writes the part file whole: from the start, or from where it ends when that is safe.
     async fn write_part(&mut self, item: &Item, part: &Path, resume: bool) -> Result<(), Step> {
         self.failed_on = None;
-        let mut offset = if resume {
+        // Where the source has versions, a part of this run is of the one read then (RC-130-13).
+        let same = self.same_source(item).await?;
+        if !same {
+            // What it holds is of another version, whatever ends this try.
+            remove_leftover(self.dst.as_ref(), part).await;
+        }
+        let mut offset = if resume && same {
             self.resume_offset(item, part).await?
         } else {
             0
@@ -236,10 +258,10 @@ impl Runner {
                 hasher = blake3::Hasher::new();
             }
         }
-        let (reader, writer) = match streams {
+        let streams = match streams {
             Some(streams) => streams,
             None => {
-                let reader = self.src.open_read(&item.path).await?;
+                let reader = self.open_source(&item.path, 0).await?;
                 let settled = Settled {
                     mode: self.settled_mode(item),
                     size: self.size_first(item).await,
@@ -248,13 +270,16 @@ impl Runner {
                 let writer = open_part(self.dst.as_ref(), part, settled)
                     .await
                     .map_err(|error| self.target_refused(error, part))?;
-                (reader, writer)
+                Streams {
+                    reader,
+                    writer,
+                    kept_first: self.kept_first(settled.size),
+                }
             }
         };
         self.progress.count(offset);
         self.tick(false);
-        self.land(item, (reader, writer), pair, part, hasher, offset)
-            .await
+        self.land(item, streams, pair, part, hasher, offset).await
     }
 
     /// The source from `offset` and the part opened to append; `None` when either side refuses
@@ -264,8 +289,8 @@ impl Runner {
         item: &Item,
         part: &Path,
         offset: u64,
-    ) -> Result<Option<(rc_vfs::ReadStream, rc_vfs::WriteStream)>, Step> {
-        let reader = match self.src.open_read_at(&item.path, offset).await {
+    ) -> Result<Option<Streams>, Step> {
+        let reader = match self.open_source(&item.path, offset).await {
             Ok(reader) => reader,
             Err(error) => return refused(error),
         };
@@ -282,7 +307,11 @@ impl Runner {
             None => self.dst.open_write(part, WriteMode::Append).await,
         };
         match opened {
-            Ok(writer) => Ok(Some((reader, writer))),
+            Ok(writer) => Ok(Some(Streams {
+                reader,
+                writer,
+                kept_first: self.kept_first(rest),
+            })),
             Err(error) => refused(error),
         }
     }
@@ -317,10 +346,12 @@ impl Runner {
     async fn tail_matches(&self, source: &Path, part: &Path, offset: u64) -> Result<bool, Step> {
         let len = offset.min(TAIL_CHECK);
         let from = offset - len;
-        let Some(theirs) = read_range(self.src.as_ref(), source, from, len).await? else {
+        let opened = self.open_source(source, from).await;
+        let Some(theirs) = read_range(opened, source, len).await? else {
             return Ok(false);
         };
-        let Some(ours) = read_range(self.dst.as_ref(), part, from, len).await? else {
+        let opened = self.dst.open_read_at(part, from).await;
+        let Some(ours) = read_range(opened, part, len).await? else {
             return Ok(false);
         };
         Ok(theirs == ours)
@@ -333,7 +364,7 @@ impl Runner {
         len: u64,
         hasher: &mut blake3::Hasher,
     ) -> Result<(), Step> {
-        let reader = self.src.open_read(source).await?.take(len);
+        let reader = self.open_source(source, 0).await?.take(len);
         let mut buffer = vec![0_u8; self.buffer_size];
         self.read_all(reader, source, &mut buffer, |_, chunk| {
             hasher.update(chunk);
@@ -367,31 +398,34 @@ impl Runner {
             self.job.control.or_cancel(tokio::time::sleep(wait)).await?;
             self.checkpoint().await?;
         }
-        self.reconnect().await;
+        self.reconnect().await?;
         Ok(())
     }
 
     /// The job's server backends as the [`Reconnect`] hook has them now; one that cannot be had
-    /// stays, and the next attempt fails and counts.
-    async fn reconnect(&mut self) {
+    /// stays, and the next attempt fails and counts. One on another server ends the job.
+    async fn reconnect(&mut self) -> Result<(), Stop> {
         let Some(hook) = self.reconnect.clone() else {
-            return;
+            return Ok(());
         };
+        let began = self.servers.clone();
         let src_id = self.src_id.clone();
         if is_remote(&src_id)
-            && let Ok(vfs) = hook.reconnect(&src_id).await
+            && let Some(vfs) = reopened(hook.as_ref(), &src_id, began.source.as_deref()).await?
         {
             self.src = vfs;
         }
         match self.dst_id.clone() {
             Some(dst_id) if dst_id == src_id => self.dst = Arc::clone(&self.src),
             Some(dst_id) if is_remote(&dst_id) => {
-                if let Ok(vfs) = hook.reconnect(&dst_id).await {
+                let vfs = reopened(hook.as_ref(), &dst_id, began.target.as_deref()).await?;
+                if let Some(vfs) = vfs {
                     self.dst = vfs;
                 }
             }
             _ => {}
         }
+        Ok(())
     }
 
     /// Tells the store which file the job writes now: a file large enough to be worth resuming
@@ -424,15 +458,14 @@ fn refused<T>(error: VfsError) -> Result<Option<T>, Step> {
     }
 }
 
-/// `len` bytes of `path` from `from`; `None` when the backend cannot read there or the file is
-/// shorter. A lost connection is an error.
+/// The next `len` bytes of `path` as it was `opened`; `None` when the backend refused or the file
+/// is shorter. A lost connection is an error.
 async fn read_range(
-    vfs: &dyn Vfs,
+    opened: rc_vfs::Result<rc_vfs::ReadStream>,
     path: &Path,
-    from: u64,
     len: u64,
 ) -> Result<Option<Vec<u8>>, Step> {
-    let stream = match vfs.open_read_at(path, from).await {
+    let stream = match opened {
         Ok(stream) => stream,
         Err(error) => return refused(error),
     };

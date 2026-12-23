@@ -2,7 +2,9 @@
   "name": "{{PLUGIN_NAME}}",
   "description": "A small file system in memory.",
   "codes": {
-    "{{PLUGIN_ID}}.full": "There is no room left: this file system holds 4 MiB.",
+    "{{PLUGIN_ID}}.full": "There is no room left: this file system holds 4 MiB, and 8 MiB when you allow it.",
+    "{{PLUGIN_ID}}.enlarge": "This file system holds 4 MiB, and with this file it needs {size} MiB. Let it grow to 8 MiB?",
+    "{{PLUGIN_ID}}.into_itself": "A folder cannot be moved into itself.",
     "{{PLUGIN_ID}}.not_empty": "The folder is not empty.",
     "{{PLUGIN_ID}}.wrong_kind": "There is a folder where a file is needed, or a file where a folder is needed."
   }

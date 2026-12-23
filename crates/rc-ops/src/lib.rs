@@ -76,6 +76,7 @@ mod rename;
 mod resume;
 mod runner;
 mod same_place;
+mod servers;
 mod staging;
 mod stream_pair;
 mod system_copy;
@@ -83,6 +84,7 @@ pub mod temp_name;
 mod trash;
 mod update;
 mod verify;
+mod versions;
 mod walk;
 mod write_guard;
 pub mod zone;
@@ -120,6 +122,7 @@ pub use resume::{
     DEFAULT_RETRY_ATTEMPTS, DEFAULT_RETRY_DELAY, Reconnect, RetryPolicy, TAIL_CHECK,
     is_connection_lost,
 };
+pub use servers::JobServers;
 pub use staging::{Unreplaced, replace_by_rename};
 pub use trash::{SystemTrash, Trash};
 pub use update::{ArchiveRelease, UpdateSettings};

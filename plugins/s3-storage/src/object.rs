@@ -9,7 +9,7 @@ use crate::time::from_header;
 use crate::types::{Entry, EntryKind, Failure, FailureKind, Host, HttpResponse};
 
 /// What `HeadObject` says about an object.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct Facts {
     pub(crate) size: Option<u64>,
     pub(crate) etag: Option<String>,
@@ -95,7 +95,7 @@ pub(crate) fn stat(host: &mut dyn Host, path: &str) -> Result<Entry, Failure> {
 /// The look before something new is written at `path`: `exists` for a file or a folder there. It
 /// always comes first, since a server that does not know `If-None-Match` may also ignore it. An
 /// access key that may not look leaves it to the condition alone.
-pub(crate) fn look(host: &mut dyn Host, path: &str) -> Result<Guard, Failure> {
+pub(crate) fn look(host: &mut dyn Host, path: &str) -> Result<Guard<'static>, Failure> {
     match stat(host, path) {
         Ok(_) => Err(exists()),
         Err(failure) => match failure.kind {

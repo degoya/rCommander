@@ -1,0 +1,185 @@
+//! A panel shows another of its tabs: `tabs.select`, the neighbour of a tab that closes, and what is
+//! listed for either.
+//!
+//! A tab that came back at the start on a connection is not connected (RC-130-14,
+//! `remote/asleep.rs`): selecting it connects, also when the panel shows it already. Where nobody
+//! chose it - its neighbour closed - it is shown as it is.
+
+use std::sync::Arc;
+
+use rc_vfs::{Entry, VfsPath};
+
+use super::{
+    TabId, TabsError,
+    commands::{split, tab_state},
+};
+use crate::{
+    ArchiveInfo, Engine, EngineError, Outcome, PanelId, SortOrder, remote::asleep::ground,
+    state::list_sorted,
+};
+
+/// A folder read for a tab: where it is, its entries in the tab's order and, inside an archive, what
+/// the archive says about them.
+pub(super) type Listing = (VfsPath, Vec<Entry>, Option<Arc<ArchiveInfo>>);
+
+impl Engine {
+    /// `tabs.select`: the panel shows tab `tab`, in its folder or, when that is gone, the
+    /// nearest folder above it that is still there - its files or its own terminal, as the tab
+    /// was left (RC-120-04). A tab switch sends no shell anywhere: each stays where it is. A tab
+    /// that came back at the start and was not opened yet is connected now, the shown one too
+    /// (RC-130-14); when that fails it stays as it was.
+    pub(crate) async fn select_tab(
+        &self,
+        panel: Option<PanelId>,
+        tab: TabId,
+    ) -> Result<Outcome, EngineError> {
+        let id = self.resolve(panel);
+        let (target, again, show_hidden) = {
+            let mut state = self.state();
+            state.sync_tab(id);
+            let set = state.tabs.set(id);
+            let index = set.index_of(tab).ok_or(TabsError::TabNotFound { tab })?;
+            // The shown tab once more: only when it is not connected yet (RC-130-14).
+            let again = index == set.active();
+            let target = (!again || state.panel(id).unconnected).then(|| set.tabs()[index].clone());
+            (target, again, state.show_hidden)
+        };
+        let Some(target) = target else {
+            return Ok(self.tabs_outcome(id));
+        };
+        let place = ground(&target.path);
+        let slept = self.asleep(place);
+        if slept || target.path.backend.connection_id().is_some() {
+            // A server's backend goes when it is idle; its tab logs in again when shown.
+            self.open_vfs(place, self.announces_locked_vault()).await?;
+        }
+        let listed = self
+            .list_nearest(&target.path, target.sort, show_hidden)
+            .await;
+        if listed.is_err() && slept {
+            // It did not come about: nothing but the person tries again.
+            self.put_to_sleep(place);
+        }
+        let listing = listed?;
+        if again && !self.shows_unconnected(id, tab) {
+            // The panel went elsewhere while the connection came about.
+            return Ok(self.tabs_outcome(id));
+        }
+        let turned = self.install_tab(id, tab, show_hidden, Some(listing))?;
+        self.tab_shown(id, turned);
+        self.columns_follow(id, false).await;
+        Ok(self.tabs_outcome(id))
+    }
+
+    /// Whether panel `id` shows tab `tab`, not connected yet.
+    fn shows_unconnected(&self, id: PanelId, tab: TabId) -> bool {
+        let state = self.state();
+        state.panel(id).unconnected && state.tabs.set(id).active_tab().id == tab
+    }
+
+    /// Panel `id` shows its tab `tab` with what `listing` read; `None` leaves the folder unread and
+    /// the panel unconnected (RC-130-14). Whether the panel shows another view or terminal session
+    /// than before.
+    fn install_tab(
+        &self,
+        id: PanelId,
+        tab: TabId,
+        show_hidden: bool,
+        listing: Option<Listing>,
+    ) -> Result<bool, EngineError> {
+        let mut guard = self.state();
+        let state = &mut *guard;
+        let index = state
+            .tabs
+            .set(id)
+            .index_of(tab)
+            .ok_or(TabsError::TabNotFound { tab })?;
+        state.sync_tab(id);
+        let before = state.looks(id);
+        let (panel, tabs) = split(state, id);
+        tabs.activate(id, index);
+        let stored = tabs.set(id).active_tab().path.clone();
+        let unconnected = listing.is_none();
+        let (path, entries, archive) =
+            listing.unwrap_or_else(|| (stored.clone(), Vec::new(), None));
+        if path != stored {
+            tabs.visited(id, &path);
+        }
+        let shown = tabs.set_mut(id).active_tab_mut();
+        shown.path.clone_from(&path);
+        let order = (shown.sort, shown.mode);
+        let cursor = shown.cursor.take();
+        let files = shown.file_filter.clone();
+        let (view, terminal) = (shown.view, shown.shown);
+        *panel = tab_state(
+            panel,
+            path,
+            entries,
+            order,
+            view,
+            show_hidden,
+            cursor.as_deref(),
+        );
+        panel.set_file_filter(files);
+        panel.archive = archive;
+        panel.unconnected = unconnected;
+        state.shown[id.index()] = terminal;
+        Ok(state.looks(id) != before)
+    }
+
+    /// The active tab of panel `id` closes and its neighbour `tab` is shown; one that is not
+    /// connected yet stays so, for nobody chose it (RC-130-14).
+    pub(super) async fn show_neighbour(&self, id: PanelId, tab: TabId) -> Result<(), EngineError> {
+        let (path, show_hidden) = {
+            let state = self.state();
+            let set = state.tabs.set(id);
+            let index = set.index_of(tab).ok_or(TabsError::TabNotFound { tab })?;
+            (set.tabs()[index].path.clone(), state.show_hidden)
+        };
+        if self.asleep(&path) {
+            let turned = self.install_tab(id, tab, show_hidden, None)?;
+            self.tab_shown(id, turned);
+        } else {
+            self.select_tab(Some(id), tab).await?;
+        }
+        Ok(())
+    }
+
+    /// `path` listed in `sort` order, or else the nearest folder above it that lists: the folder
+    /// listed, its entries and, inside an archive, what the archive says about them. Each step
+    /// asks its own backend: above an archive's root is the folder of the archive file. The
+    /// first failure is the error when nothing above lists either.
+    pub(crate) async fn list_nearest(
+        &self,
+        path: &VfsPath,
+        sort: SortOrder,
+        show_hidden: bool,
+    ) -> Result<Listing, EngineError> {
+        self.tree_ready(path).await;
+        let mut first = None;
+        let mut candidate = Some(path.clone());
+        while let Some(folder) = candidate {
+            let listed = match self.vfs(&folder) {
+                Ok(vfs) => list_sorted(&self.attended(vfs), &folder, sort, show_hidden).await,
+                Err(error) => Err(error),
+            };
+            match listed {
+                Ok(entries) => {
+                    let archive = self.archive_info(&folder).await;
+                    return Ok((folder, entries, archive));
+                }
+                Err(error) => {
+                    if first.is_none() {
+                        first = Some(error);
+                    }
+                    candidate = folder.parent();
+                }
+            }
+        }
+        Err(first.unwrap_or(EngineError::BackendUnavailable))
+    }
+}
+
+#[cfg(test)]
+#[path = "shown_tests.rs"]
+mod tests;

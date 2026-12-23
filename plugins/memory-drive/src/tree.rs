@@ -20,6 +20,9 @@ pub const BATCH: usize = 1000;
 /// The most bytes one `read-at` or `write-at` moves.
 const WINDOW: usize = 1024 * 1024;
 
+/// The contract's own code for a call of one version while another is there; rCommander has its text.
+pub const VERSION_CHANGED: &str = "version.changed";
+
 /// How `write` opens its target.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Mode {
@@ -62,6 +65,8 @@ struct Node {
     contents: Option<Contents>,
     modified: String,
     attributes: u32,
+    /// The number of the write that made the contents; it goes along with a rename.
+    written: u64,
 }
 
 /// One drive.
@@ -69,6 +74,10 @@ struct Node {
 pub struct Tree {
     nodes: BTreeMap<String, Node>,
     used: u64,
+    /// The writes so far.
+    writes: u64,
+    /// Tells this drive's versions from an earlier drive's, which counted from 1 as well.
+    salt: String,
 }
 
 fn not_found() -> Failure {
@@ -84,6 +93,43 @@ fn full() -> Failure {
 }
 
 impl Tree {
+    /// An empty drive whose versions start with `chance`.
+    #[must_use]
+    pub fn salted(chance: &[u8]) -> Self {
+        Self {
+            salt: chance.iter().map(|byte| format!("{byte:02x}")).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// The version of the file `path`, another one after every write; `None` for a folder.
+    ///
+    /// # Errors
+    ///
+    /// `not-found`.
+    pub fn version(&self, path: &str) -> Result<Option<String>, Failure> {
+        if path == "/" {
+            return Ok(None);
+        }
+        let node = self.node(path)?;
+        let file = node.contents.is_some();
+        Ok(file.then(|| format!("{}-{}", self.salt, node.written)))
+    }
+
+    /// Whether `path` is `version`: asked before each call that is for one version. Nothing gets in
+    /// between, as the calls of a store come one after another.
+    ///
+    /// # Errors
+    ///
+    /// `not-found`, `io` with [`VERSION_CHANGED`].
+    pub fn still(&self, path: &str, version: &str) -> Result<(), Failure> {
+        if self.version(path)?.as_deref() == Some(version) {
+            Ok(())
+        } else {
+            Err(Failure::coded(FailureKind::Io, VERSION_CHANGED))
+        }
+    }
+
     /// The entries of the folder `path` after the name `cursor`, at most [`BATCH`], and the cursor
     /// of the next batch. A folder changed in between is listed as it is by then.
     ///
@@ -209,14 +255,18 @@ impl Tree {
             return Err(full());
         }
         self.used -= replaced;
+        self.writes += 1;
         if mode != Mode::Append {
             let attributes = self.nodes.get(path).map_or(0, |node| node.attributes);
             let node = Node {
                 contents: Some(Contents::default()),
                 modified: rfc3339(now),
                 attributes,
+                written: self.writes,
             };
             self.nodes.insert(path.to_owned(), node);
+        } else if let Some(node) = self.nodes.get_mut(path) {
+            node.written = self.writes;
         }
         let mut offset = 0;
         loop {
@@ -301,6 +351,7 @@ impl Tree {
             contents: None,
             modified: rfc3339(now),
             attributes: 0,
+            written: 0,
         };
         self.nodes.insert(path.to_owned(), node);
         Ok(())

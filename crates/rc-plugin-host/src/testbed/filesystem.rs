@@ -15,10 +15,14 @@
 use std::fmt::Write as _;
 
 use super::{
-    DATA, HEAP, READ_RET, REALLOC, RET, SCRATCH, component_of, err_failure, ok_unit,
+    DATA, HEAP, READ_RET, REALLOC, RET, SCRATCH, component_of, err_failure, ok_none, ok_unit,
     packer::open_failure,
 };
 use crate::MAX_WINDOW_BYTES;
+
+mod exports;
+
+pub use exports::{Export, ok_version, write_out_version};
 
 /// The size of one `entry`.
 pub const ENTRY_BYTES: u32 = 48;
@@ -29,72 +33,6 @@ pub const FILE: u8 = 0;
 pub const FOLDER: u8 = 1;
 /// The WIT enum index of `failure-kind`'s `not-found`.
 pub const NOT_FOUND: u8 = 0;
-
-/// The exports of `interface filesystem`, with their core signatures.
-#[derive(Clone, Copy, Debug)]
-pub enum Export {
-    List,
-    Stat,
-    Read,
-    Write,
-    Rename,
-    Mkdir,
-    RemoveFile,
-    RemoveDir,
-    SetMtime,
-    SetAttributes,
-    FreeSpace,
-}
-
-impl Export {
-    const ALL: [Self; 11] = [
-        Self::List,
-        Self::Stat,
-        Self::Read,
-        Self::Write,
-        Self::Rename,
-        Self::Mkdir,
-        Self::RemoveFile,
-        Self::RemoveDir,
-        Self::SetMtime,
-        Self::SetAttributes,
-        Self::FreeSpace,
-    ];
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::List => "list",
-            Self::Stat => "stat",
-            Self::Read => "read",
-            Self::Write => "write",
-            Self::Rename => "rename",
-            Self::Mkdir => "mkdir",
-            Self::RemoveFile => "remove-file",
-            Self::RemoveDir => "remove-dir",
-            Self::SetMtime => "set-mtime",
-            Self::SetAttributes => "set-attributes",
-            Self::FreeSpace => "free-space",
-        }
-    }
-
-    /// The flattened parameters of the canonical ABI; every one starts with the path (ptr, len).
-    fn params(self) -> &'static str {
-        match self {
-            // cursor (tag, ptr, len)
-            Self::List => "(param i32 i32 i32 i32 i32)",
-            Self::Stat | Self::Mkdir | Self::RemoveFile | Self::RemoveDir | Self::FreeSpace => {
-                "(param i32 i32)"
-            }
-            // offset, length (tag, value), out
-            Self::Read => "(param i32 i32 i64 i32 i64 i32)",
-            // mode, src; the modified time (ptr, len)
-            Self::Write | Self::SetMtime => "(param i32 i32 i32 i32)",
-            // new path (ptr, len), replace
-            Self::Rename => "(param i32 i32 i32 i32 i32)",
-            Self::SetAttributes => "(param i32 i32 i32)",
-        }
-    }
-}
 
 /// One entry of a bed's answers.
 #[derive(Clone, Copy, Debug)]
@@ -166,6 +104,7 @@ impl FilesystemBed {
                 Export::List => at_root(&ok_listing((0, 0), None), &err_failure(NOT_FOUND, code)),
                 Export::Stat => at_root(&root, &open_failure(NOT_FOUND, code)),
                 Export::FreeSpace => free(None),
+                Export::StatVersion => ok_none(),
                 _ => ok_unit(),
             })
             .collect();
@@ -179,6 +118,14 @@ impl FilesystemBed {
             world: super::connection::WORLD,
             ..Self::new()
         }
+    }
+
+    /// Builds the component against contract `version`: `0.9.0`, the first with the world, or the
+    /// current one.
+    #[must_use]
+    pub fn contract(mut self, version: &'static str) -> Self {
+        self.version = version;
+        self
     }
 
     /// Places `bytes` in a data segment; answers its pointer and length.
@@ -260,7 +207,11 @@ impl FilesystemBed {
             let _ = writeln!(text, "(data (i32.const {at}) \"{escaped}\")");
         }
         text.push_str(REALLOC);
-        for (export, body) in Export::ALL.iter().zip(&self.bodies) {
+        for (export, body) in Export::ALL
+            .iter()
+            .zip(&self.bodies)
+            .filter(|(export, _)| export.in_contract(version))
+        {
             let _ = writeln!(
                 text,
                 "(func (export \"rcommander:plugin/filesystem@{version}#{}\") {} (result i32) \

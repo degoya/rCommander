@@ -296,3 +296,55 @@ async fn a_download_gone_from_the_disk_is_fetched_again_and_installed() {
     assert_eq!(setup.launches.load(Ordering::SeqCst), 1);
     assert!(file.is_file());
 }
+
+/// Whether the engine holds an install back for the window's edits within `wait`.
+async fn held(events: &mut broadcast::Receiver<EngineEvent>, wait: Duration) -> bool {
+    tokio::time::timeout(wait, async {
+        loop {
+            match events.recv().await {
+                Ok(EngineEvent::UpdateHeld) => return true,
+                Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => return false,
+            }
+        }
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Edits the window has not saved hold the click back before anything is handed over; asked
+/// again once they are saved or discarded, it installs.
+#[tokio::test]
+async fn unsaved_edits_hold_an_install_back_before_the_hand_over() {
+    let setup = offered(true, None, 1).await;
+    downloaded(&setup).await;
+    setup.engine.note_unsaved(true);
+    let mut events = setup.engine.subscribe();
+    let status = status_of(setup.engine.dispatch(Command::InstallUpdate {}).await);
+    assert!(!status.installing, "{status:?}");
+    assert!(held(&mut events, Duration::from_secs(10)).await, "not told");
+    assert!(!quits(&mut events, Duration::from_millis(300)).await);
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 0);
+
+    setup.engine.note_unsaved(false);
+    status_of(setup.engine.dispatch(Command::InstallUpdate {}).await);
+    assert!(quits(&mut events, Duration::from_secs(10)).await, "no quit");
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 1);
+}
+
+/// Edits begun while the download ran hold the requested install back as well.
+#[tokio::test]
+async fn edits_begun_during_the_download_hold_the_requested_install_back() {
+    let setup = offered(true, Some("off"), 0).await;
+    let mut events = setup.engine.subscribe();
+    status_of(setup.engine.dispatch(Command::InstallUpdate {}).await);
+    setup.engine.note_unsaved(true);
+    setup.gate.add_permits(1);
+    assert!(held(&mut events, Duration::from_secs(10)).await, "not told");
+    let status = setup.engine.update_status().await;
+    assert!(
+        !status.installing && !status.install_after_download,
+        "{status:?}"
+    );
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 0);
+}

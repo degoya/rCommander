@@ -42,6 +42,7 @@ pub use pins::{McpFrozenPanel, McpPin, with_mcp_pins};
 #[path = "mcp_judged.rs"]
 mod judged;
 pub(crate) use judged::check_judged_queue;
+pub(crate) use judged::judged_to_save;
 pub(crate) use judged::judged_without_root;
 pub use judged::{McpJudged, with_mcp_judged};
 

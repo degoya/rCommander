@@ -1,7 +1,7 @@
 manifest_version = 1
 plugin_type = "filesystem"
 # The contract in `wit/` this plugin is built against; a file system needs 0.9.0 or later.
-api_version = "0.9.0"
+api_version = "0.10.0"
 # Your plugin's identity: `plugin new` generated it. Keep it across versions; two plugins
 # sharing one would fight over the same installation folder.
 id = "{{PLUGIN_ID}}"
@@ -17,11 +17,11 @@ public_key = "REPLACE_WITH_YOUR_BASE64_ED25519_PUBLIC_KEY"
 # first, and none of rCommander's own (`file`, `sftp`, `ftp`, `https`, ...).
 scheme = "notes"
 # What the tree does beyond listing and reading. rCommander offers only what is named, and never
-# calls for anything else. Beside these there are `append` (a cut-off copy is continued),
-# `rename`, `rename_folders`, `set_mtime`, `set_attributes`, `free_space` and `whole_writes` (a
-# file appears only when it is complete, so no part file is made). Without any the tree is
-# read-only.
-features = ["write", "mkdir", "delete"]
+# calls for anything else; without any the tree is read-only. `append`: a cut-off copy is
+# continued. Not named here: `set_attributes`, and `whole_writes` in place of `append` (a file
+# appears only when it is complete, so no part file is made).
+features = ["write", "append", "rename", "rename_folders", "mkdir", "delete",
+            "set_mtime", "free_space"]
 # Whether `a.txt` and `A.txt` are two files.
 case_sensitive = true
 
@@ -30,4 +30,4 @@ description = "A small file system in memory."
 author = "Your name"
 license = "MIT"
 # The first rCommander release that accepts this plugin's `api_version`.
-min_app_version = "0.47.0"
+min_app_version = "0.48.0"

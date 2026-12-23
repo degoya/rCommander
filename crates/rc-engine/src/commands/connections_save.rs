@@ -16,6 +16,7 @@ use rc_db::connections::{ConnectionSave, SaveError, SaveTarget, SecretWrite};
 use rc_vault::{ExposeSecret as _, SecretString};
 
 use super::{
+    connection_routes::OpenRoutes,
     favourites::{FAVOURITES_KEY, Favourites},
     secrets::{open_key, read_key_file},
 };
@@ -103,6 +104,11 @@ impl Engine {
                 },
             )
         });
+        let routes = match &request.fields {
+            // A new connection has nothing open.
+            SaveFields::Create { .. } => OpenRoutes::default(),
+            SaveFields::Update { .. } => self.open_routes().await,
+        };
         let connection = {
             // A secret, a shared credential or a login script makes a connection hold a secret.
             let holds = !request.secrets.is_empty()
@@ -120,7 +126,8 @@ impl Engine {
                     SaveError::Seal(error) => error,
                 })?
         };
-        self.announce_saved(request, &ready, connection.id).await;
+        self.announce_saved(request, &ready, connection.id, routes)
+            .await;
         Ok(Outcome::Connection { connection })
     }
 
@@ -185,12 +192,13 @@ impl Engine {
     }
 
     /// After the commit: the stored secrets remembered for the MCP mask, a changed connection's
-    /// open remote session dropped, and the window told.
+    /// open remote session dropped - `routes`, what was open before -, and the window told.
     async fn announce_saved(
         &self,
         request: &SaveConnectionRequest,
         ready: &[Ready],
         id: ConnectionId,
+        routes: OpenRoutes,
     ) {
         self.remember_ready(ready);
         let change = match &request.fields {
@@ -201,8 +209,7 @@ impl Engine {
                     || !request.secrets.is_empty()
                     || request.credential.is_some()
                 {
-                    self.forget_remote(id).await;
-                    self.revoke_mcp_connection_grants(id);
+                    self.connections_changed(&[id], routes).await;
                 }
                 TreeChange::Updated
             }

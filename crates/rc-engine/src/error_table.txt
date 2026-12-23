@@ -5,6 +5,7 @@
 entry_not_found	"no entry named \"x\" in the panel"
 cursor_out_of_range	"index 1 is outside the panel's 0 entries"
 backend_unavailable	"no file system is open for this location"
+not_connected	"this folder is not connected yet: its tab came back at the start; open the tab first"
 vault_locked	"the vault is locked; only the person can unlock it, in the rCommander window"
 database_unavailable	"the database is not open"
 gui_only	"hostkeys.answer is a decision for a person in the rCommander window; MCP cannot run it"

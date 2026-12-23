@@ -9,10 +9,10 @@
 //!   plural pair is whole.
 //! * `counted_texts` - a number a word agrees with is the `{count}` of a pair; a text with several
 //!   is a frame of parts.
-//! * `typography` - French punctuation has its no-break space, in the app's and the bundled
-//!   plugins' catalogues.
-//! * `plugin_catalogues` - every bundled plugin ships `en.json`, `de.json`, `fr.json` and
-//!   `es.json`, each translation with English's name, description, codes and placeholders.
+//! * `typography` - French punctuation has its no-break space, in the app's, the bundled
+//!   plugins' and the SDK examples' catalogues.
+//! * `plugin_catalogues` - every bundled plugin and SDK example ships `en.json`, `de.json`,
+//!   `fr.json` and `es.json`, each translation with English's name, description, codes and placeholders.
 //! * `focus_ring` - every checkbox, toggler, pick list, radio group, slider and hand-drawn
 //!   button of a dialog is a stop of its focus ring.
 //! * `field_labels` - every text field of a dialog has a visible label, not its placeholder

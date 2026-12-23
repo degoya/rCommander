@@ -42,10 +42,34 @@ pub struct SecretEntry {
     pub url: Option<String>,
 }
 
+/// `lease-target`: the server a lent secret is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeaseTarget {
+    /// As the connection names it.
+    pub host: String,
+    /// Its IP address, when rCommander knows it.
+    pub address: Option<String>,
+    pub port: u16,
+    pub user: Option<String>,
+}
+
+/// `grant`: a secret lent for one session. No `Debug`: the value belongs in no log and no message.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Grant {
+    /// The system's own id of the lease, handed back to `checkin`.
+    pub id: String,
+    pub value: String,
+    /// The account the system lent, when it is another than the connection's.
+    pub user: Option<String>,
+    /// When the system takes it back by itself, in Unix seconds.
+    pub expires: Option<u64>,
+}
+
 /// `failure-kind`, the cases this source answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureKind {
     NotFound,
+    AccessDenied,
     BadData,
     Io,
 }
@@ -64,6 +88,15 @@ impl Failure {
     pub fn of(kind: FailureKind) -> Self {
         Self { kind, code: None }
     }
+
+    /// A failure of `kind` with a code: one of `locales/en.json`, or one rCommander knows.
+    #[must_use]
+    pub fn coded(kind: FailureKind, code: &str) -> Self {
+        Self {
+            kind,
+            code: Some(code.to_owned()),
+        }
+    }
 }
 
 /// `http-response`, the parts this source reads.
@@ -73,8 +106,10 @@ pub struct HttpResponse {
     pub body: Vec<u8>,
 }
 
-/// The `http` interface: one `GET` to the granted loopback port. A redirect is answered, never
+/// The `http` interface: one request to the granted loopback port. A redirect is answered, never
 /// followed; a refused or failed request is an `Err`.
 pub trait Http {
     fn get(&mut self, url: &str) -> Result<HttpResponse, Failure>;
+    /// A `POST` with a form (`key=value&key=value`) as its body.
+    fn post(&mut self, url: &str, form: &str) -> Result<HttpResponse, Failure>;
 }

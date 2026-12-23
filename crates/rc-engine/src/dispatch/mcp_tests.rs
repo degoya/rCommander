@@ -1,7 +1,7 @@
-use rc_ops::{ConflictChoice, JobKind, JobOptions, JobSpec};
+use rc_ops::{ConflictChoice, JobKind, JobOptions, JobSpec, QueueListId};
 use rc_vfs::VfsPath;
 
-use crate::{Command, CommandClass, RetentionRequest, test_support, with_mcp_judged};
+use crate::{Command, CommandClass, Outcome, RetentionRequest, test_support, with_mcp_judged};
 
 fn retention(table: &str, max_rows: Option<u64>, max_age_days: Option<u32>) -> Command {
     Command::SetRetention(RetentionRequest {
@@ -171,4 +171,54 @@ async fn a_list_changed_after_its_class_was_judged_is_not_loaded() {
     for job in engine.ops().jobs() {
         let _ = engine.ops().cancel(job.id);
     }
+}
+
+/// RC-130-21: saving a list to be loaded at the start is judged as its load is, and saves the
+/// overwriting jobs it was judged on; one that came into the list since is left out and named.
+#[tokio::test]
+async fn saving_an_overwriting_list_for_the_start_is_destructive() {
+    let (dir, engine) = test_support::engine_with_db(&[("a.txt", "a")]).await;
+    let list: QueueListId = engine.ops().create_list("Later").expect("created").id;
+    let submit = |on_conflict| {
+        let spec = JobSpec {
+            kind: JobKind::Copy {
+                sources: vec![VfsPath::local(dir.path().join("a.txt"))],
+                target: VfsPath::local(dir.path().join("to")),
+            },
+            options: JobOptions {
+                on_conflict,
+                ..JobOptions::default()
+            },
+        };
+        let job = engine.ops().submit_into(spec, None, list);
+        job.expect("held by the stopped list").id
+    };
+    let save = |restore_on_start| Command::QueueSave {
+        list,
+        name: None,
+        restore_on_start,
+    };
+    submit(Some(ConflictChoice::Skip));
+    let (class, judged) = engine.judge_class(&save(true)).await;
+    assert_eq!(class, CommandClass::Write, "nothing overwrites");
+
+    let late = submit(Some(ConflictChoice::Overwrite));
+    let saved = with_mcp_judged(judged, engine.dispatch_mcp(save(true))).await;
+    let Ok(Outcome::QueueSaved { saved, left_out }) = saved else {
+        panic!("saved, got {saved:?}");
+    };
+    assert_eq!((saved.entries, left_out), (1, vec![late]));
+
+    assert_eq!(
+        engine.effective_class(&save(false)).await,
+        CommandClass::Write,
+        "its load asks"
+    );
+    let (class, judged) = engine.judge_class(&save(true)).await;
+    assert_eq!(class, CommandClass::Destructive);
+    let saved = with_mcp_judged(judged, engine.dispatch_mcp(save(true))).await;
+    let Ok(Outcome::QueueSaved { saved, left_out }) = saved else {
+        panic!("saved, got {saved:?}");
+    };
+    assert_eq!((saved.entries, left_out), (2, Vec::new()));
 }

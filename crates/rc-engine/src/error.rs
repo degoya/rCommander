@@ -52,6 +52,10 @@ pub enum EngineError {
     /// No file system is open for the location's backend.
     #[error("no file system is open for this location")]
     BackendUnavailable,
+    /// The location is on a connection whose tab came back at the start and that nobody opened yet
+    /// (RC-130-14): only opening the tab connects.
+    #[error("this folder is not connected yet: its tab came back at the start; open the tab first")]
+    NotConnected,
     /// A command needs a secret and the vault is locked; only the GUI can unlock it.
     #[error("the vault is locked; only the person can unlock it, in the rCommander window")]
     VaultLocked,

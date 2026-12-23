@@ -30,9 +30,12 @@ pub(crate) use self::root::{RootAccess, root_backend};
 use crate::{
     ConnectionId, ConnectionKind, Engine, EngineError, SessionError,
     remote::{fold, location, strip_scheme},
-    sessions::{ChannelLease, SessionChannel},
+    sessions::{ChannelLease, Route, SessionChannel},
     settings::{SFTP_CASE_KEY, SFTP_UPLOAD_RIGHTS_KEY, stored_setting},
 };
+
+/// How often [`Engine::open_sftp`] opens again when the connection's session changed meanwhile.
+const OPEN_TRIES: usize = 3;
 
 /// The scheme of an SFTP location.
 pub const SFTP_SCHEME: &str = "sftp://";
@@ -91,19 +94,27 @@ impl Engine {
         if let Some(open) = self.kept_sftp(&backend(id)) {
             return Ok(open);
         }
-        let names = self.sftp_channel(id, announce).await?;
-        let files = self.sftp_channel(id, announce).await?;
-        tracing::debug!(connection = %id, "starting SFTP");
-        // The backend closes with the pool's session: a loss announced before any call (the
-        // keepalive, a server that ends the connection) is not answered once more.
-        let gone = names.lease.session().closed_signal();
-        let idle = names.lease.idle_close();
-        let (limits, case) = self.sftp_rules().await;
-        let opened = SftpVfs::connect_as(names.channel, files.channel, limits, case)
-            .await?
-            .ending_with(gone);
-        let opened = Opened::new(opened, vec![names.lease, files.lease], idle);
-        Ok(self.keep_sftp(backend(id), opened))
+        for _ in 0..OPEN_TRIES {
+            let names = self.sftp_channel(id, announce).await?;
+            let files = self.sftp_channel(id, announce).await?;
+            if !Arc::ptr_eq(names.lease.live(), files.lease.live()) {
+                // The session changed between the two: a backend is on one server only.
+                continue;
+            }
+            tracing::debug!(connection = %id, "starting SFTP");
+            // The backend closes with the pool's session: a loss announced before any call (the
+            // keepalive, a server that ends the connection) is not answered once more.
+            let gone = names.lease.session().closed_signal();
+            let (limits, case) = self.sftp_rules().await;
+            let opened = SftpVfs::connect_as(names.channel, files.channel, limits, case)
+                .await?
+                .ending_with(gone);
+            let opened = Opened::new(opened, [names.lease, files.lease]);
+            if let Some(kept) = self.keep_sftp(backend(id), opened) {
+                return Ok(kept);
+            }
+        }
+        Err(EngineError::Cancelled)
     }
 
     /// What the settings say about a backend's uploads and the case of its names.
@@ -124,12 +135,23 @@ impl Engine {
     }
 
     /// Keeps `opened` as `key` and registers it with the operations queue; another one a call
-    /// opened meanwhile stays while it lives, and `opened` closes.
-    fn keep_sftp(&self, key: BackendId, opened: Opened) -> Arc<SftpVfs> {
-        let Opened { vfs, used, idle } = opened;
+    /// opened meanwhile stays while it lives, and `opened` closes. `None` when its session was
+    /// retired meanwhile (RC-130-23): the connection leads elsewhere now.
+    fn keep_sftp(&self, key: BackendId, opened: Opened) -> Option<Arc<SftpVfs>> {
+        let Opened {
+            vfs,
+            used,
+            idle,
+            live,
+        } = opened;
         let (kept, ours) = {
+            // Looked at and registered under one lock: a session retired after the look finds
+            // the backend here and drops all of it (`retire_session`).
             let mut open = self.inner.remotes.sftp();
-            match open.get(&key) {
+            if live.retired() {
+                return None;
+            }
+            let (kept, ours) = match open.get(&key) {
                 Some(other) if !other.vfs.is_closed() => {
                     other.used.touch();
                     (Arc::clone(&other.vfs), false)
@@ -142,14 +164,19 @@ impl Engine {
                     open.insert(key.clone(), entry);
                     (vfs, true)
                 }
+            };
+            if ours {
+                let as_vfs: Arc<dyn Vfs> = Arc::<SftpVfs>::clone(&kept);
+                self.inner
+                    .remotes
+                    .open()
+                    .insert(key.clone(), Arc::clone(&as_vfs));
+                let server = live.route().map(Route::name);
+                let backend = Backend::new(as_vfs).on_server(server);
+                self.inner.ops.register(key.clone(), backend);
             }
+            (kept, ours)
         };
-        let as_vfs: Arc<dyn Vfs> = Arc::<SftpVfs>::clone(&kept);
-        self.inner
-            .remotes
-            .open()
-            .insert(key.clone(), Arc::clone(&as_vfs));
-        self.inner.ops.register(key.clone(), Backend::new(as_vfs));
         if let Some(idle) = idle.filter(|_| ours) {
             tokio::spawn(kept::release_when_unused(
                 Arc::downgrade(&self.inner),
@@ -159,7 +186,7 @@ impl Engine {
                 idle,
             ));
         }
-        kept
+        Some(kept)
     }
 
     /// The kept backend `key` while its session lives, its use noted.

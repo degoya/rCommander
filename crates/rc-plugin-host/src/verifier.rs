@@ -41,8 +41,8 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct Refusal {
     /// `plugin_invalid`, `plugin_denied`, `plugin_unsigned`, `plugin_signature_invalid`,
     /// `plugin_key_mismatch`, `plugin_key_revoked`, `plugin_digest_revoked`,
-    /// `plugin_needs_newer_app`, `plugin_key_changed`; the installer's `plugin_version_installed`
-    /// and `plugin_version_in_use`.
+    /// `plugin_needs_newer_app`, `plugin_key_changed`, `plugin_key_other_id`; the installer's
+    /// `plugin_version_installed` and `plugin_version_in_use`.
     pub code: &'static str,
     pub reason: String,
 }
@@ -61,10 +61,14 @@ pub const REFUSAL_CODES: &[&str] = &[
     "plugin_version_installed",
     "plugin_version_in_use",
     KEY_CHANGED,
+    KEY_OTHER_ID,
 ];
 
 /// An installed plugin's id under another signing key (RC-080-43).
 pub(crate) const KEY_CHANGED: &str = "plugin_key_changed";
+
+/// A key trusted already, under another key id than the package names (RC-130-15).
+pub(crate) const KEY_OTHER_ID: &str = "plugin_key_other_id";
 
 fn refuse(code: &'static str, reason: impl Into<String>) -> anyhow::Error {
     Refusal {
@@ -274,7 +278,8 @@ impl PluginVerifier {
     }
 
     /// The signature against the manifest's key: a revoked key refused, a trusted `key_id` pinned
-    /// to its key, an unknown one checked for consistency and handed to a person.
+    /// to its key, a key trusted under another `key_id` refused, an unknown one checked for
+    /// consistency and handed to a person.
     fn verify_signed(
         &self,
         manifest: &PluginManifest,
@@ -315,6 +320,20 @@ impl PluginVerifier {
             .into()),
             None => {
                 checked(&declared)?;
+                // One key has one name (RC-130-15): the trust store keeps no second one, so
+                // confirming the fingerprint again would leave a plugin that never runs.
+                if let Some(known) = self.trusted_keys.key_id_of(&declared)? {
+                    return Err(refuse(
+                        KEY_OTHER_ID,
+                        format!(
+                            "the package names its signing key {}, but this key is trusted \
+                             already under the key id {known}; the plugin's author has to sign \
+                             under {known}",
+                            manifest.key_id
+                        ),
+                    )
+                    .into());
+                }
                 Err(VerifyError::UntrustedKey {
                     key_id: manifest.key_id.clone(),
                     public_key: manifest.public_key.clone(),

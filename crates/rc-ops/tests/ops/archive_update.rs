@@ -10,7 +10,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::support::{Harness, flaky::wait_until, payload, slow::Slow, write};
+use crate::support::{Harness, flaky::wait_until, payload, slow::Slow, stamp_now, write};
 use rc_ops::{
     Answer, Backend, ConflictChoice, ErrorPolicy, JobChange, JobKind, JobOptions, JobSpec,
     JobState, UpdateSettings,
@@ -20,7 +20,7 @@ use tokio::io::AsyncReadExt;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 /// A zip of `a.txt` and `b.txt`.
-fn small_zip(path: &Path) {
+pub(crate) fn small_zip(path: &Path) {
     let mut zip = ZipWriter::new(fs::File::create(path).expect("create"));
     for (name, text) in [("a.txt", b"alpha"), ("b.txt", b"bravo")] {
         zip.start_file(name, SimpleFileOptions::default())
@@ -30,13 +30,15 @@ fn small_zip(path: &Path) {
     zip.finish().expect("finish");
 }
 
-fn update(archive: &Path, add: Vec<VfsPath>, under: &str, remove: &[u64]) -> JobSpec {
+/// The update of `archive`, its entries `remove` chosen in the archive as it is now.
+pub(crate) fn update(archive: &Path, add: Vec<VfsPath>, under: &str, remove: &[u64]) -> JobSpec {
     JobSpec {
         kind: JobKind::ArchiveUpdate {
             archive: VfsPath::local(archive),
             add,
             under: under.to_owned(),
             remove: remove.to_vec(),
+            stamp: stamp_now(archive),
             settings: UpdateSettings::default(),
         },
         options: JobOptions {
@@ -61,7 +63,7 @@ fn others(dir: &Path, keep: &str) -> Vec<String> {
         .collect()
 }
 
-async fn inside(archive: &Path, inner: &str) -> Vec<u8> {
+pub(crate) async fn inside(archive: &Path, inner: &str) -> Vec<u8> {
     let outer: Arc<dyn Vfs> = Arc::new(LocalFs::new());
     let fs = ArchiveFs::open(outer, archive, ArchiveSettings::default())
         .await
@@ -74,7 +76,7 @@ async fn inside(archive: &Path, inner: &str) -> Vec<u8> {
 }
 
 /// A source of `len` bytes on a backend that reads it at 256 KiB a second, as `Memory(7)`.
-async fn slow_source(harness: &Harness, len: usize) -> VfsPath {
+pub(crate) async fn slow_source(harness: &Harness, len: usize) -> VfsPath {
     let server = Slow {
         fs: MemoryFs::new(),
         rate: 256 * 1024,
@@ -90,7 +92,7 @@ async fn slow_source(harness: &Harness, len: usize) -> VfsPath {
 }
 
 /// Whether a temporary file of an update lies in `dir`.
-fn has_part(dir: &Path) -> bool {
+pub(crate) fn has_part(dir: &Path) -> bool {
     others(dir, "").iter().any(|name| name.ends_with(".rcpart"))
 }
 
@@ -306,6 +308,7 @@ async fn an_archive_elsewhere_is_refused_at_once() {
             add: Vec::new(),
             under: String::new(),
             remove: vec![0],
+            stamp: None,
             settings: UpdateSettings::default(),
         },
         options: JobOptions::default(),

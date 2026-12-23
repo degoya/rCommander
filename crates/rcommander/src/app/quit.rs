@@ -15,6 +15,11 @@
 //! asked about too, the first three named with their server: Cancel, or "Quit and keep changes" -
 //! the copies stay for the next start, nothing is uploaded and nothing waited for.
 //!
+//! Changes in the diff window that are not saved, a line being typed included, come first: its
+//! own question - Save, Discard, Cancel (`compare/edit_keys.rs`) - with its window in front.
+//! After Save or Discard `app.quit` runs again, so the question about jobs follows; Cancel or a
+//! save that fails quits nothing.
+//!
 //! The steps on the way out have a limit together (RC-110-27, [`QUIT_LIMIT`]): one that hangs -
 //! a PAM plugin that never answers its check-in, a store on a disk that does not answer - is
 //! given up and the app ends without it. The order is what must not be lost first: the server
@@ -45,6 +50,7 @@ use rc_engine::{
 
 use super::{
     App, Effect, Message,
+    compare::Then,
     escape::{enter, escape},
     field_walk,
     startup::{self, QUIT_LIMIT},
@@ -163,8 +169,9 @@ impl App {
         }
     }
 
-    /// `app.quit` announced: the question when jobs run or wait or a server file's change is not
-    /// on the server, else the way out.
+    /// `app.quit` announced: the diff window's question first when it has changes not saved, then
+    /// the question when jobs run or wait or a server file's change is not on the server, else the
+    /// way out.
     fn quit_wanted(&mut self, unfinished: usize) -> Vec<Effect> {
         if self.quit.leaving {
             // Within the limit the first quit is still at work; after it, whatever it waits for
@@ -174,6 +181,10 @@ impl App {
                 return vec![Effect::Task(startup::leave())];
             }
             return Vec::new();
+        }
+        if let Some(asked) = self.unsaved_first(Then::Quit) {
+            self.quit.asking = None;
+            return asked;
         }
         let changed: Vec<&rc_engine::RemoteEditInfo> = self
             .quit
@@ -195,7 +206,13 @@ impl App {
             QuitMsg::Mode(mode) => self.quit.f10 = mode,
             QuitMsg::RemoteEdit(message) => return self.on_remote_edit(message),
             // The question closes at once, so a second click cannot send it again.
-            QuitMsg::Confirm if self.quit.asking.take().is_some() => return self.leave(),
+            QuitMsg::Confirm if self.quit.asking.take().is_some() => {
+                // The diff window works on beside the question.
+                return match self.unsaved_first(Then::Quit) {
+                    Some(asked) => asked,
+                    None => self.leave(),
+                };
+            }
             QuitMsg::Confirm | QuitMsg::Cancel => self.quit.asking = None,
             QuitMsg::GpuLost => return vec![Effect::Task(self.gpu_loss_task())],
             QuitMsg::Restart(true) if !self.quit.leaving => {

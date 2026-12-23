@@ -17,8 +17,8 @@ use std::{
 use crate::support::payload;
 use async_trait::async_trait;
 use rc_ops::{
-    Backend, EventSink, FileMark, JobKind, JobOptions, JobSpec, JobState, MARK_MIN_BYTES, Queue,
-    QueueConfig, SavedJob, Scheduling, TransferStore,
+    Backend, EventSink, FileMark, JobKind, JobOptions, JobServers, JobSpec, JobState,
+    MARK_MIN_BYTES, Queue, QueueConfig, SavedJob, Scheduling, TransferStore,
 };
 use rc_vfs::{BackendId, LocalFs, VfsPath, testing::Trickle};
 
@@ -46,6 +46,7 @@ impl Disk {
         self.rows()
             .iter()
             .map(|(record, (spec, mark))| SavedJob {
+                servers: JobServers::default(),
                 record: *record,
                 spec: spec.clone(),
                 mark: mark.clone(),

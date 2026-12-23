@@ -10,6 +10,7 @@ mod command_line;
 mod comment;
 mod compare;
 mod compare_edit;
+pub(crate) mod connection_routes;
 mod connections;
 mod connections_duplicate;
 mod connections_save;

@@ -71,7 +71,8 @@ impl Vfs for Silent {
     }
 }
 
-const SHARE: BackendId = BackendId::Ftp { connection_id: 7 };
+/// Any backend without a connection: a server's tab is not looked for at all (RC-130-14).
+const SHARE: BackendId = BackendId::Memory(7);
 
 fn row(position: i64, active: bool, path: &VfsPath) -> StoredTab {
     StoredTab {

@@ -50,25 +50,27 @@ run_status "$ASSETS" split "$dir" "$SCRATCH/plugins"
 expect_status "no other subcommand" 2
 
 # --- sbom (RC-110-73) ----------------------------------------------------------------------------------
-# A scratch tree with the script, the application, a library crate and three plugin folders, one
-# without a manifest; `cargo` is a stand-in that records its calls and writes an SBOM beside every
+# A scratch tree with the script, the application, a library crate, three plugin folders, one
+# without a manifest, and an example of the SDK (RC-130-17); `cargo` is a stand-in that records its calls and writes an SBOM beside every
 # member's Cargo.toml, as cargo-cyclonedx does.
 sbom_tree="$SCRATCH/sbom-tree"
 mkdir -p "$sbom_tree/scripts/lib" "$sbom_tree/crates/rcommander" "$sbom_tree/crates/rc-db" \
-    "$sbom_tree/plugins/b-viewer" "$sbom_tree/plugins/a-viewer" "$sbom_tree/plugins/no-manifest" "$SCRATCH/sbom-bin"
+    "$sbom_tree/plugins/b-viewer" "$sbom_tree/plugins/a-viewer" "$sbom_tree/plugins/no-manifest" \
+    "$sbom_tree/sdk/examples/a-compare" "$SCRATCH/sbom-bin"
 cp "$ASSETS" "$sbom_tree/scripts/release-assets.sh"
 cp "$ROOT/scripts/lib/release-tag.sh" "$sbom_tree/scripts/lib/"
-for member in crates/rcommander crates/rc-db plugins/b-viewer plugins/a-viewer plugins/no-manifest; do
+for member in crates/rcommander crates/rc-db plugins/b-viewer plugins/a-viewer plugins/no-manifest sdk/examples/a-compare; do
     touch "$sbom_tree/$member/Cargo.toml"
 done
-touch "$sbom_tree/plugins/b-viewer/manifest.toml" "$sbom_tree/plugins/a-viewer/manifest.toml"
+touch "$sbom_tree/plugins/b-viewer/manifest.toml" "$sbom_tree/plugins/a-viewer/manifest.toml" \
+    "$sbom_tree/sdk/examples/a-compare/manifest.toml"
 cat > "$SCRATCH/sbom-bin/cargo" << 'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$FAKE_CARGO_CALLS"
 [[ "$1" == cyclonedx ]] || exit 0
 [[ -z "${FAKE_CYCLONEDX_FAIL:-}" ]] || exit 3
-for toml in crates/*/Cargo.toml plugins/*/Cargo.toml; do
+for toml in crates/*/Cargo.toml plugins/*/Cargo.toml sdk/examples/*/Cargo.toml; do
     member="$(basename "$(dirname "$toml")")"
     [[ "$member" != "${FAKE_CYCLONEDX_SKIP:-}" ]] || continue
     printf '{"bomFormat":"CycloneDX","specVersion":"1.5","name":"%s","epoch":"%s"}\n' \
@@ -77,7 +79,7 @@ done
 EOF
 chmod +x "$SCRATCH/sbom-bin/cargo"
 export FAKE_CARGO_CALLS="$SCRATCH/cargo-calls"
-leftovers() { find "$sbom_tree/crates" "$sbom_tree/plugins" -name '*.cdx.json' | wc -l; }
+leftovers() { find "$sbom_tree" -name '*.cdx.json' | wc -l; }
 sbom_run() { PATH="$SCRATCH/sbom-bin:$PATH" SOURCE_DATE_EPOCH=1700000000 run_status "$sbom_tree/scripts/release-assets.sh" sbom "$@"; }
 
 out="$SCRATCH/sbom-out"

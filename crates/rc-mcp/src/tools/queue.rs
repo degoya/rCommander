@@ -9,7 +9,8 @@
 //! between them, a list saved as a transfer list and loaded again. Loading is a write - the jobs
 //! wait in a stopped list until queue_start - and destructive when a job of the list overwrites
 //! (`Engine::effective_class`); every place a job of it writes to passes the write guard first
-//! (`guard_write.rs`, RC-080-42). Deleting a saved list is destructive.
+//! (`guard_write.rs`, RC-080-42). Saving a list to be loaded at the start is destructive by the
+//! same rule, and what is saved here stays guarded (RC-130-21). Deleting a saved list is destructive.
 //!
 //! Several jobs at once, as the queue window's selection steers them (RC-010-15): moved keeping
 //! their order, put into a list or a new one, taken off, a list or every list cleared. Taking a
@@ -146,6 +147,17 @@ pub(crate) struct SaveParams {
     /// Load it again, stopped, when rCommander starts.
     #[serde(default)]
     pub restore_on_start: bool,
+}
+
+impl SaveParams {
+    /// The command the call dispatches.
+    pub(crate) fn command(self) -> Command {
+        Command::QueueSave {
+            list: self.list,
+            name: self.name,
+            restore_on_start: self.restore_on_start,
+        }
+    }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -346,18 +358,13 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Save a list's unfinished copies and moves as a transfer list to load later: sources, target, kind and options, connections by id only, never a secret. Other jobs, and jobs on a quick connection or in an archive, are left out and named (left_out); the jobs run at once are in no list and never saved. Errors: queue_list_not_found, queue_name_invalid, queue_list_empty, database_unavailable."
+        description = "Save a list's unfinished copies and moves as a transfer list to load later: sources, target, kind and options, connections by id only, never a secret. Other jobs, and jobs on a quick connection or in an archive, are left out and named (left_out); the jobs run at once are in no list and never saved. The saved jobs run under the read and write guard of MCP jobs, whoever loads the list. With restore_on_start, a list with a job that overwrites needs a confirmation code. Errors: queue_list_not_found, queue_name_invalid, queue_list_empty, database_unavailable."
     )]
     pub(crate) async fn queue_save(
         &self,
         Parameters(params): Parameters<SaveParams>,
     ) -> ToolResult {
-        self.dispatch_mcp(Command::QueueSave {
-            list: params.list,
-            name: params.name,
-            restore_on_start: params.restore_on_start,
-        })
-        .await
+        self.dispatch_mcp(params.command()).await
     }
 
     #[tool(

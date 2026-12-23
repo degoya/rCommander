@@ -23,8 +23,8 @@ use tokio::{
 };
 
 use crate::{
-    Capabilities, CopyWatch, Entry, LocalFs, ReadStream, Result, SetAttributes, TreeFeatures, Vfs,
-    VfsError, WriteMode, WriteStream,
+    Capabilities, CopyWatch, Entry, FileVersions, LocalFs, ReadStream, Result, SetAttributes,
+    TreeFeatures, Vfs, VfsError, WriteMode, WriteStream,
 };
 
 /// A backend that forwards to [`Forward::inner`]: a test overrides only the calls it changes
@@ -49,6 +49,10 @@ pub trait Forward: Send + Sync {
     }
     fn tree_features(&self) -> Option<TreeFeatures> {
         self.inner().tree_features()
+    }
+    /// `None`, as [`Vfs::versions`]: the steps of the inner backend would pass by this one's.
+    fn versions(&self) -> Option<&dyn FileVersions> {
+        None
     }
     fn attended(&self) -> Option<Arc<dyn Vfs>> {
         None
@@ -129,6 +133,9 @@ impl<T: Forward> Vfs for T {
     }
     fn tree_features(&self) -> Option<TreeFeatures> {
         Forward::tree_features(self)
+    }
+    fn versions(&self) -> Option<&dyn FileVersions> {
+        Forward::versions(self)
     }
     fn attended(&self) -> Option<Arc<dyn Vfs>> {
         Forward::attended(self)

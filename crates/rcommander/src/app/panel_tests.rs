@@ -32,6 +32,7 @@ fn state_at(path: &str, count: usize, cursor: usize) -> PanelState {
         columns: Default::default(),
         listing: None,
         git: None,
+        unconnected: false,
     }
 }
 

@@ -13,18 +13,18 @@ wit_bindgen::generate!({
 use std::cell::RefCell;
 
 use exports::rcommander::plugin::filesystem::{self as wit, Guest};
-use rcommander::plugin::{sink, source, types as wit_types};
+use rcommander::plugin::{ask, host, sink, source, types as wit_types};
 
 use crate::{
     Tree,
-    types::{Entry, Failure, FailureKind, Sink, Source},
+    types::{Ask, Entry, Failure, FailureKind, Sink, Source, WriteMode},
 };
 
 struct Component;
 
 thread_local! {
     /// The tree of this store: every call of a session reaches the same one.
-    static TREE: RefCell<Tree> = RefCell::new(Tree::default());
+    static TREE: RefCell<Tree> = RefCell::new(Tree::salted(&host::random_bytes(8)));
 }
 
 /// The file behind a `source` handle.
@@ -50,6 +50,21 @@ struct Out(wit_types::Sink);
 impl Sink for Out {
     fn write_at(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Failure> {
         sink::write_at(self.0, offset, bytes).map_err(from_wit)
+    }
+}
+
+/// Who answers a question of the running call.
+struct Person;
+
+impl Ask for Person {
+    fn confirm(&mut self, code: &str, params: &[(&str, &str)]) -> bool {
+        ask::confirm(&ask::Prompt {
+            code: code.to_owned(),
+            params: params
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+        })
     }
 }
 
@@ -85,12 +100,16 @@ impl Guest for Component {
         mode: wit::WriteMode,
         src: wit_types::Source,
     ) -> Result<(), wit_types::Failure> {
-        let create_new = match mode {
-            wit::WriteMode::CreateNew => true,
-            wit::WriteMode::Truncate => false,
-            wit::WriteMode::Append => return Err(not_supported()),
+        let mode = match mode {
+            wit::WriteMode::CreateNew => WriteMode::CreateNew,
+            wit::WriteMode::Truncate => WriteMode::Truncate,
+            wit::WriteMode::Append => WriteMode::Append,
         };
-        with(|tree| tree.write(&path, create_new, &mut Handle(src)))
+        with(|tree| tree.write(&path, mode, &mut Handle(src), &mut Person))
+    }
+
+    fn rename(old: String, new: String, replace: bool) -> Result<(), wit_types::Failure> {
+        with(|tree| tree.rename(&old, &new, replace))
     }
 
     fn mkdir(path: String) -> Result<(), wit_types::Failure> {
@@ -105,23 +124,60 @@ impl Guest for Component {
         with(|tree| tree.remove_dir(&path))
     }
 
-    // The manifest names none of the following, so rCommander never calls them. The contract
-    // wants them all the same.
-
-    fn rename(_old: String, _new: String, _replace: bool) -> Result<(), wit_types::Failure> {
-        Err(not_supported())
-    }
-
-    fn set_mtime(_path: String, _modified: String) -> Result<(), wit_types::Failure> {
-        Err(not_supported())
-    }
-
-    fn set_attributes(_path: String, _attributes: u32) -> Result<(), wit_types::Failure> {
-        Err(not_supported())
+    fn set_mtime(path: String, modified: String) -> Result<(), wit_types::Failure> {
+        with(|tree| tree.set_mtime(&path, modified))
     }
 
     fn free_space(_path: String) -> Option<u64> {
-        None
+        TREE.with(|tree| Some(tree.borrow().free()))
+    }
+
+    fn stat_version(path: String) -> Result<Option<String>, wit_types::Failure> {
+        with(|tree| tree.version(&path))
+    }
+
+    fn read_version(
+        path: String,
+        version: String,
+        offset: u64,
+        length: u64,
+        out: wit_types::Sink,
+    ) -> Result<(), wit_types::Failure> {
+        with(|tree| {
+            tree.still(&path, &version)?;
+            tree.read(&path, offset, Some(length), &mut Out(out))
+        })
+    }
+
+    fn write_version(
+        path: String,
+        version: String,
+        src: wit_types::Source,
+    ) -> Result<(), wit_types::Failure> {
+        with(|tree| {
+            tree.still(&path, &version)?;
+            tree.write(&path, WriteMode::Truncate, &mut Handle(src), &mut Person)
+        })
+    }
+
+    fn rename_version(old: String, new: String, version: String) -> Result<(), wit_types::Failure> {
+        with(|tree| {
+            tree.still(&new, &version)?;
+            tree.rename(&old, &new, true)
+        })
+    }
+
+    fn remove_version(path: String, version: String) -> Result<(), wit_types::Failure> {
+        with(|tree| {
+            tree.still(&path, &version)?;
+            tree.remove_file(&path)
+        })
+    }
+
+    // The manifest does not name this feature, so rCommander never calls it. The contract wants
+    // the function all the same.
+    fn set_attributes(_path: String, _attributes: u32) -> Result<(), wit_types::Failure> {
+        Err(to_wit(Failure::of(FailureKind::NotSupported)))
     }
 }
 
@@ -134,7 +190,7 @@ fn entry(entry: Entry) -> wit_types::Entry {
             wit_types::EntryKind::File
         },
         size: entry.size,
-        modified: None,
+        modified: entry.modified,
         attributes: 0,
     }
 }
@@ -161,10 +217,6 @@ fn from_wit(failure: wit_types::Failure) -> Failure {
         wit_types::FailureKind::Cancelled => FailureKind::Cancelled,
         _ => FailureKind::Io,
     })
-}
-
-fn not_supported() -> wit_types::Failure {
-    to_wit(Failure::of(FailureKind::NotSupported))
 }
 
 export!(Component);

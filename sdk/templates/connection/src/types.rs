@@ -17,6 +17,7 @@ pub struct Entry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureKind {
     NotFound,
+    Exists,
     AccessDenied,
     NotSupported,
     BadData,
@@ -38,12 +39,22 @@ impl Failure {
     pub fn of(kind: FailureKind) -> Self {
         Self { kind, code: None }
     }
+
+    /// A failure of `kind` with one of the codes in `locales/en.json`.
+    #[must_use]
+    pub fn coded(kind: FailureKind, code: &str) -> Self {
+        Self {
+            kind,
+            code: Some(code.to_owned()),
+        }
+    }
 }
 
 /// `http-response`, the parts this plugin reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpResponse {
     pub status: u16,
+    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
 
@@ -53,8 +64,14 @@ pub struct HttpResponse {
 pub trait Host {
     /// `connection.field`: what the person entered; a secret slot is never answered.
     fn field(&mut self, name: &str) -> Option<String>;
-    /// `http.request` with `GET`: an answer of at most a few MiB, held in memory.
-    fn get(&mut self, path: &str, headers: &[(String, String)]) -> Result<HttpResponse, Failure>;
+    /// `http.request` without a body: an answer of at most a few MiB, held in memory. `method` is
+    /// one of `GET`, `HEAD`, `POST`, `PUT`, `PATCH` and `DELETE`.
+    fn request(
+        &mut self,
+        method: &str,
+        path: &str,
+        headers: &[(String, String)],
+    ) -> Result<HttpResponse, Failure>;
     /// `http-streams.receive`: a file's bytes straight into the sink of the call, from its start;
     /// more than `length` of them is an `Err`. The body of a good answer is empty here.
     fn receive(
@@ -63,4 +80,16 @@ pub trait Host {
         headers: &[(String, String)],
         length: u64,
     ) -> Result<HttpResponse, Failure>;
+    /// `source.info`: the size of the file a `write` was handed.
+    fn size(&mut self) -> u64;
+    /// `http-streams.send` with `PUT`: the first `length` bytes of that file straight to the
+    /// server, at most [`crate::MAX_SEND`].
+    fn put(
+        &mut self,
+        path: &str,
+        headers: &[(String, String)],
+        length: u64,
+    ) -> Result<HttpResponse, Failure>;
+    /// `source.should-stop`: the person stopped the copy; the call ends with `cancelled`.
+    fn should_stop(&mut self) -> bool;
 }

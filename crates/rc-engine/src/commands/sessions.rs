@@ -14,13 +14,15 @@ use crate::{
     secret_sources::LeaseClaim,
     sessions::{
         ChannelLease, Live, SessionChange, SessionChannel, SessionPrefs, SessionStatus,
-        SessionTestReport,
+        SessionTestReport, Slot, Way,
     },
     settings::{AGENT_MAX_KEYS_KEY, stored_setting},
 };
 
 /// The longest the watch over an idle session sleeps between two looks.
 const IDLE_POLL: Duration = Duration::from_secs(5);
+/// How often [`Engine::session`] connects again when the connection changed meanwhile.
+const OPEN_TRIES: usize = 3;
 
 impl Engine {
     /// `connections.connect`: the connection's session, opened now unless it is up.
@@ -97,7 +99,7 @@ impl Engine {
         // It borrows for itself: what a session of the connection holds may be good once only.
         let leases = self.lone_claim();
         let opened = Box::pin(self.open_session(id, announce, &cancel, &leases)).await;
-        let (session, hops) = match opened {
+        let (session, way) = match opened {
             Ok(opened) => opened,
             Err(error) => {
                 self.end_claim(&leases).await;
@@ -110,7 +112,7 @@ impl Engine {
             host_key: session.host_key().clone(),
             key_exchange: session.key_exchange().map(str::to_owned),
             duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            hops,
+            hops: way.hops,
         };
         session.disconnect().await;
         self.end_claim(&leases).await;
@@ -192,7 +194,8 @@ impl Engine {
             .unwrap_or_default())
     }
 
-    /// The pooled session of `id`, opened when there is none or it is gone.
+    /// The pooled session of `id`, opened when there is none, it is gone, or the connection leads
+    /// elsewhere now than it does (RC-130-23, `connection_routes.rs`).
     pub(crate) async fn session(
         &self,
         id: ConnectionId,
@@ -202,13 +205,40 @@ impl Engine {
         self.quick_for_call(id)?;
         let slot = self.inner.sessions.slot(id);
         let _turn = slot.turn.lock().await;
-        if let Some(live) = slot.live() {
+        for _ in 0..OPEN_TRIES {
+            if let Some(live) = slot.live() {
+                if live.route() == self.stored_route(id).await?.as_ref() {
+                    return Ok(live);
+                }
+                self.retire_session(id, &live);
+            }
+            let live = self.new_session(id, announce, &slot).await?;
+            // In the pool before this look: a change after it finds the session there.
+            if live.route() != self.stored_route(id).await?.as_ref() {
+                self.retire_session(id, &live);
+                continue;
+            }
+            // The forwards a person marked to start with the session; an agent's connect starts
+            // none (`forwards.start` is a person's, RC-110-03).
+            if announce {
+                self.auto_start_forwards(id).await;
+            }
             return Ok(live);
         }
+        Err(EngineError::Cancelled)
+    }
+
+    /// A new session of `id` in its `slot`, watched and announced.
+    async fn new_session(
+        &self,
+        id: ConnectionId,
+        announce: bool,
+        slot: &Arc<Slot>,
+    ) -> Result<Arc<Live>, EngineError> {
         let (cancel, setup) = slot.begin_setup();
         let leases = self.lease_claim();
         let opened = Box::pin(self.open_session(id, announce, &cancel, &leases)).await;
-        let (session, hops) = match opened {
+        let (session, way) = match opened {
             Ok(opened) => opened,
             Err(error) => {
                 // A login that failed gives back what a PAM system lent it (RC-100-38).
@@ -225,7 +255,7 @@ impl Engine {
             return Err(EngineError::Cancelled);
         }
         let idle_close_secs = self.session_prefs(id).await?.idle_close_secs;
-        let live = Arc::new(Live::new(session, idle_close_secs, hops, leases));
+        let live = Arc::new(Live::new(session, idle_close_secs, way, leases));
         slot.set_live(Arc::clone(&live));
         drop(setup);
         tokio::spawn(watch(Arc::downgrade(&self.inner), id, Arc::clone(&live)));
@@ -233,26 +263,20 @@ impl Engine {
             connection: id,
             change: SessionChange::Connected,
         });
-        // The forwards a person marked to start with the session; an agent's connect starts
-        // none (`forwards.start` is a person's, RC-110-03).
-        if announce {
-            self.auto_start_forwards(id).await;
-        }
         Ok(live)
     }
 
-    /// A new session for the connection `id`, outside the pool, and the names of the jump hosts
-    /// it runs through.
+    /// A new session for the connection `id`, outside the pool, and the way it took.
     async fn open_session(
         &self,
         id: ConnectionId,
         announce: bool,
         cancel: &CancellationToken,
         leases: &Arc<LeaseClaim>,
-    ) -> Result<(SshSession, Vec<String>), EngineError> {
+    ) -> Result<(SshSession, Way), EngineError> {
         if let Some(quick) = self.quick_for_call(id)? {
             let session = self.open_quick_session(quick, cancel).await?;
-            return Ok((session, Vec::new()));
+            return Ok((session, Way::default()));
         }
         let connection = self.login_connection(id).await?;
         if connection.kind != ConnectionKind::Ssh {
@@ -281,8 +305,9 @@ impl Engine {
     }
 }
 
-/// Watches one pooled session until it ends: closes it once idle for its idle time, and
-/// announces its end - closed on purpose, or lost. Holds the engine only while announcing.
+/// Watches one session until it ends: closes it once idle for its idle time or, retired, with
+/// its last channel, and announces its end - closed on purpose, or lost. Holds the engine only
+/// while announcing.
 async fn watch(inner: Weak<Inner>, id: ConnectionId, live: Arc<Live>) {
     let poll = live.idle_close.map_or(IDLE_POLL, |idle| {
         (idle / 2).clamp(Duration::from_millis(100), IDLE_POLL)
@@ -290,6 +315,11 @@ async fn watch(inner: Weak<Inner>, id: ConnectionId, live: Arc<Live>) {
     loop {
         tokio::select! {
             () = live.session.closed() => break,
+            // Retired, and its last channel ended.
+            () = live.spent(), if !live.closing.load(Ordering::SeqCst) => {
+                live.closing.store(true, Ordering::SeqCst);
+                live.session.disconnect().await;
+            }
             () = tokio::time::sleep(poll) => {
                 let idle = live.idle_for().zip(live.idle_close);
                 if idle.is_some_and(|(idle, limit)| idle >= limit) {
@@ -306,6 +336,10 @@ async fn watch(inner: Weak<Inner>, id: ConnectionId, live: Arc<Live>) {
     engine.inner.sessions.slot(id).forget(&live);
     // Closed, idle or lost: what a PAM system lent it goes back (RC-100-38).
     engine.end_claim(&live.leases).await;
+    if live.retired() {
+        // Its end was announced when it left the pool; the connection may have a new session.
+        return;
+    }
     let change = if live.closing.load(Ordering::SeqCst) {
         SessionChange::Closed
     } else {

@@ -6,9 +6,12 @@
 //! `queue.save` replaces a list under its id, so a list judged harmless could be swapped for one
 //! that overwrites in between. The gate now runs the call with what was judged held
 //! ([`with_mcp_judged`]), and `queue.load` refuses a list that is no longer the one judged with
-//! `queue_changed` ([`check_judged_queue`]).
+//! `queue_changed` ([`check_judged_queue`]). `queue.save` of a list loaded at the start is judged
+//! on the list's overwriting jobs in the same way ([`judged_to_save`], RC-130-21).
 
 use std::future::Future;
+
+use rc_ops::JobId;
 
 use crate::EngineError;
 
@@ -23,6 +26,8 @@ pub struct McpJudged {
     /// The saved queue list a `queue.load` was judged on: its id and its entries, `None` for a
     /// list that was not there.
     pub(crate) queue: Option<(i64, Option<Vec<String>>)>,
+    /// The overwriting jobs a `queue.save` of a list loaded at the start was judged on.
+    pub(crate) saves: Option<Vec<JobId>>,
     /// A writing call was judged while no panel showed files as root (RC-120-78).
     pub(crate) no_root: bool,
 }
@@ -30,6 +35,14 @@ pub struct McpJudged {
 /// Whether the running MCP call was judged as one that writes no file as root.
 pub(crate) fn judged_without_root() -> bool {
     JUDGED.try_with(|judged| judged.no_root).unwrap_or(false)
+}
+
+/// Whether the running MCP call's class was judged on the overwriting job `job` of the list it
+/// saves; always outside such a call.
+pub(crate) fn judged_to_save(job: JobId) -> bool {
+    JUDGED
+        .try_with(|judged| judged.saves.as_ref().is_none_or(|jobs| jobs.contains(&job)))
+        .unwrap_or(true)
 }
 
 /// Runs `future`, one MCP tool call, with what its class was judged on held.

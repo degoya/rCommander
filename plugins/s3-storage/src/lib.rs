@@ -27,6 +27,7 @@ mod rename;
 mod request;
 mod time;
 pub mod types;
+mod versions;
 mod write;
 mod xml;
 
@@ -35,7 +36,7 @@ mod test_support;
 
 use types::{Entry, Failure, Host, Listing, Sink, Source, WriteMode};
 
-pub use errors::codes;
+pub use errors::{VERSION_CHANGED, codes};
 
 /// One store's view of the storage. It holds no copy of the tree, only what has to be the same from
 /// one call to the next.
@@ -43,6 +44,8 @@ pub use errors::codes;
 pub struct S3 {
     /// The versions of the files being read: a file is read in several calls.
     versions: read::Versions,
+    /// How long the versions are that rCommander reads by their name.
+    sizes: versions::Sizes,
     /// Uploads whose abort failed, tried once more with the next call but a `read`.
     leftovers: Vec<multipart::Upload>,
 }
@@ -83,7 +86,7 @@ impl S3 {
         src: Source,
     ) -> Result<(), Failure> {
         self.sweep(host);
-        write::write(self, host, path, mode, src)
+        write::write(self, host, path, write::Onto::Mode(mode), src)
     }
 
     pub fn rename(
@@ -94,7 +97,11 @@ impl S3 {
         replace: bool,
     ) -> Result<(), Failure> {
         self.sweep(host);
-        rename::rename(&mut self.versions, host, old_path, new_path, replace)
+        let onto = match replace {
+            true => rename::Onto::Any,
+            false => rename::Onto::Free,
+        };
+        rename::rename(&mut self.versions, host, old_path, new_path, onto)
     }
 
     pub fn mkdir(&mut self, host: &mut dyn Host, path: &str) -> Result<(), Failure> {
@@ -110,6 +117,61 @@ impl S3 {
     pub fn remove_dir(&mut self, host: &mut dyn Host, path: &str) -> Result<(), Failure> {
         self.sweep(host);
         object::remove_dir(host, path)
+    }
+
+    pub fn stat_version(
+        &mut self,
+        host: &mut dyn Host,
+        path: &str,
+    ) -> Result<Option<String>, Failure> {
+        self.sweep(host);
+        versions::stat_version(host, path)
+    }
+
+    pub fn read_version(
+        &mut self,
+        host: &mut dyn Host,
+        (path, version): (&str, &str),
+        window: (u64, u64),
+        out: Sink,
+    ) -> Result<(), Failure> {
+        versions::read_version(&mut self.sizes, host, (path, version), window, out)
+    }
+
+    pub fn write_version(
+        &mut self,
+        host: &mut dyn Host,
+        (path, version): (&str, &str),
+        src: Source,
+    ) -> Result<(), Failure> {
+        self.sweep(host);
+        write::write(
+            self,
+            host,
+            path,
+            write::Onto::Version(versions::Version(version)),
+            src,
+        )
+    }
+
+    pub fn rename_version(
+        &mut self,
+        host: &mut dyn Host,
+        old_path: &str,
+        (new_path, version): (&str, &str),
+    ) -> Result<(), Failure> {
+        self.sweep(host);
+        let onto = rename::Onto::Version(versions::Version(version));
+        rename::rename(&mut self.versions, host, old_path, new_path, onto)
+    }
+
+    pub fn remove_version(
+        &mut self,
+        host: &mut dyn Host,
+        (path, version): (&str, &str),
+    ) -> Result<(), Failure> {
+        self.sweep(host);
+        versions::remove_version(host, path, version)
     }
 }
 

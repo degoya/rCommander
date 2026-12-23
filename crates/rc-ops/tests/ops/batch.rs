@@ -8,7 +8,7 @@ use crate::support::{Harness, flaky::wait_until, mem, read, write};
 use async_trait::async_trait;
 use rc_ops::{
     AT_ONCE, Answer, BatchId, ConflictChoice, DEFAULT_LIST, FileMark, JobChange, JobId, JobKind,
-    JobOptions, JobSpec, JobState, SavedJob, TransferStore, per_item,
+    JobOptions, JobServers, JobSpec, JobState, SavedJob, TransferStore, per_item,
 };
 use rc_vfs::{BackendId, VfsPath};
 
@@ -171,9 +171,14 @@ struct Kept {
 #[async_trait]
 impl TransferStore for Kept {
     async fn save(&self, spec: &JobSpec) -> Option<i64> {
-        self.save_in(spec, None).await
+        self.save_in(spec, None, &JobServers::default()).await
     }
-    async fn save_in(&self, spec: &JobSpec, batch: Option<BatchId>) -> Option<i64> {
+    async fn save_in(
+        &self,
+        spec: &JobSpec,
+        batch: Option<BatchId>,
+        _servers: &JobServers,
+    ) -> Option<i64> {
         let mut rows = self.rows.lock().expect("rows");
         let record = i64::try_from(rows.len()).expect("few") + 1;
         rows.push((record, spec.clone(), batch));
@@ -238,6 +243,7 @@ async fn a_batch_is_kept_in_its_order_and_comes_back_as_siblings() {
     let saved = rows
         .into_iter()
         .map(|(record, spec, _)| SavedJob {
+            servers: JobServers::default(),
             record,
             spec,
             mark: None,

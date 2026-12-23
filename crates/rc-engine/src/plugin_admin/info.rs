@@ -94,8 +94,10 @@ pub struct VersionInfo {
 pub struct PluginSettingInfo {
     /// The rCommander setting: `plugin.<id>.<name>`.
     pub setting: String,
-    /// The name the manifest declares; its label is the plugin's text `<id>.setting.<name>`.
+    /// The name the manifest declares.
     pub name: String,
+    /// The plugin's text `<id>.setting.<name>` in the person's language, else `name`.
+    pub label: String,
     /// `choice` or `text`.
     #[serde(rename = "type")]
     pub kind: String,
@@ -141,7 +143,10 @@ pub enum PluginsOutcome {
         installable: bool,
         /// The versions of this plugin installed already.
         installed_versions: Vec<String>,
-        /// What it asks for beyond the version that runs.
+        /// What it may do or reach beyond the version that runs: capabilities as
+        /// [`Permissions`] names them, claimed files after [`super::ADDED_FILE`] or
+        /// [`super::ADDED_MAGIC`], [`rc_plugin_host::RIGHTS`], and another kind as
+        /// [`super::ADDED_KIND`] with its name.
         added_permissions: Vec<String>,
         /// The tree of a file-system or connection plugin; `None` for every other kind.
         #[serde(default, skip_serializing_if = "Option::is_none")]

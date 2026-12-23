@@ -11,16 +11,16 @@ wit_bindgen::generate!({
 });
 
 use exports::rcommander::plugin::inventory::{self as wit, Guest};
-use rcommander::plugin::{http, types as wit_types};
+use rcommander::plugin::{host, http, types as wit_types};
 
-use crate::types::{Failure, FailureKind, Http, HttpResponse, Protocol};
+use crate::types::{Failure, FailureKind, Host, HttpResponse, Protocol};
 
 struct Component;
 
-/// The `http` interface: requests to the address the person entered, nothing else.
-struct Server;
+/// The interfaces of the world: requests to the address the person entered, and the log.
+struct World;
 
-impl Http for Server {
+impl Host for World {
     fn get(&mut self, path: &str, headers: &[(String, String)]) -> Result<HttpResponse, Failure> {
         http::request("GET", path, headers, &[])
             .map(|answer| HttpResponse {
@@ -29,11 +29,15 @@ impl Http for Server {
             })
             .map_err(|_| Failure::of(FailureKind::Io))
     }
+
+    fn log(&mut self, level: &str, message: &str) {
+        host::log(level, message);
+    }
 }
 
 impl Guest for Component {
     fn list() -> Result<Vec<wit::InventoryHost>, wit_types::Failure> {
-        let hosts = crate::list(&mut Server).map_err(to_wit)?;
+        let hosts = crate::list(&mut World).map_err(to_wit)?;
         Ok(hosts
             .into_iter()
             .map(|host| wit::InventoryHost {

@@ -14,6 +14,7 @@
 //! drops its session; the next call logs in again with what is stored now. A locked vault
 //! leaves an open session open, as it leaves a running transfer alone.
 
+pub(crate) mod asleep;
 pub(crate) mod ftp;
 pub(crate) mod quick;
 pub(crate) mod sftp;
@@ -48,6 +49,9 @@ pub(crate) struct Remotes {
     pub(crate) root: sftp::RootAccess,
     /// The FTP backends among them, by connection id: their home (RC-070-03).
     ftp: Mutex<HashMap<i64, ftp::KeptFtp>>,
+    /// The backends of tabs that came back at the start and that nobody opened since
+    /// (RC-130-14, [`asleep`]).
+    asleep: Mutex<HashSet<BackendId>>,
     /// Counts the drops of kept FTP sessions, under the `ftp` lock: a session that started
     /// before one is not kept, its data may be old (RC-080-51).
     ftp_forgets: AtomicU64,
@@ -183,19 +187,24 @@ impl Engine {
         self.tree_ready(path).await;
         if let BackendId::Plugin { .. } = path.backend {
             let tree = self.open_tree(path).await?;
+            self.wake(path);
             return Ok(if announce { self.attended(tree) } else { tree });
         }
         if let BackendId::Sftp { .. } = path.backend {
             let sftp: Arc<dyn Vfs> = self.open_sftp_backend(&path.backend, announce).await?;
+            self.wake(path);
             return Ok(sftp);
         }
         let BackendId::Ftp { connection_id } = path.backend else {
             return self.vfs(path);
         };
-        if let Some(open) = self.inner.remotes.open().get(&path.backend) {
-            return Ok(Arc::clone(open));
+        let open = self.inner.remotes.open().get(&path.backend).cloned();
+        if let Some(open) = open {
+            self.wake(path);
+            return Ok(open);
         }
         let ftp = self.open_ftp(ConnectionId(connection_id), announce).await?;
+        self.wake(path);
         Ok(Arc::new(ftp))
     }
 

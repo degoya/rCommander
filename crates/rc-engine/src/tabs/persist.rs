@@ -9,9 +9,15 @@
 //! drive (RC-080-51): a share that does not answer does not hold the start, and its tab is
 //! dropped as one whose folder is gone. All tabs are looked for at once, under one deadline, so
 //! ten tabs on a dead share hold the start no longer than one (RC-110-64).
+//!
+//! A tab of a connection - SFTP, FTP, a connection plugin's - is not looked for: the start speaks to
+//! no server and asks for no password. It comes back as it was stored, not connected, until the
+//! person opens it (RC-130-14, `remote/asleep.rs`); only one whose connection was deleted goes. A
+//! tab in a file-system plugin's own tree is looked for as any other; while its plugin does not
+//! answer, or answers nothing but errors, it comes back unopened too instead of being dropped.
 
-use rc_db::{StoredTab, StoredVisit};
-use rc_vfs::VfsPath;
+use rc_db::{PluginConnectionError, PluginConnectionId, StoredTab, StoredVisit};
+use rc_vfs::{BackendId, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -19,10 +25,14 @@ use super::{
     commands::{split, tab_state},
     history::History,
     rename::checked_title,
+    shown::Listing,
 };
 use crate::file_filter::FileFilter;
 use crate::recover::LogPanic as _;
-use crate::{DETAIL_TIMEOUT, Engine, EngineError, ListMode, PanelId, PanelView, SortOrder};
+use crate::remote::asleep::ground;
+use crate::{
+    ConnectionId, DETAIL_TIMEOUT, Engine, EngineError, ListMode, PanelId, PanelView, SortOrder,
+};
 
 /// A stored tab whose folder was gone at the start, and the folder it shows instead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,8 +49,32 @@ pub struct Relocated {
 #[derive(Debug)]
 pub struct LookedTabs {
     /// Each readable stored tab in its stored order: its panel, whether it was active, the tab,
-    /// and the folder it shows now - `None` when none answered.
-    tabs: Vec<(PanelId, bool, Tab, Option<VfsPath>)>,
+    /// and what the look for its folder found.
+    tabs: Vec<(PanelId, bool, Tab, Found)>,
+}
+
+/// What the look for a stored tab's folder came to.
+#[derive(Debug)]
+enum Found {
+    /// No folder at or above it is there, or none answered in time: the tab is dropped.
+    Gone,
+    /// The nearest folder that is there.
+    Folder(VfsPath),
+    /// The same, read already under the look's deadline: the shown tab in a plugin's tree, whose
+    /// plugin may answer a look at an entry and then not list.
+    Listed(Listing),
+    /// The place of a connection, or of a plugin that did not answer: it waits for the person.
+    Unopened,
+}
+
+impl Found {
+    /// The folder the tab shows, where one was looked at.
+    fn folder(&self) -> Option<&VfsPath> {
+        match self {
+            Self::Folder(folder) | Self::Listed((folder, ..)) => Some(folder),
+            Self::Gone | Self::Unopened => None,
+        }
+    }
 }
 
 impl LookedTabs {
@@ -49,7 +83,7 @@ impl LookedTabs {
     pub fn restores(&self, panel: PanelId) -> bool {
         self.tabs
             .iter()
-            .any(|(tab_panel, _, _, folder)| *tab_panel == panel && folder.is_some())
+            .any(|(tab_panel, _, _, found)| *tab_panel == panel && !matches!(found, Found::Gone))
     }
 }
 
@@ -128,50 +162,96 @@ fn locations<'a>(visits: impl Iterator<Item = &'a StoredVisit>) -> Vec<VfsPath> 
 }
 
 impl Engine {
-    /// The nearest folder at or above each of `paths`, in their order: all looked for at once,
-    /// each given up at the one deadline [`DETAIL_TIMEOUT`] from now.
-    async fn nearest_folders(&self, paths: Vec<VfsPath>) -> Vec<Option<VfsPath>> {
+    /// What the look for each of `tabs` - its folder, and the order of its listing where the
+    /// panel shows it - finds, in their order: all looked for at once, each given up at the one
+    /// deadline [`DETAIL_TIMEOUT`] from now.
+    async fn look_for(&self, tabs: Vec<(VfsPath, Option<SortOrder>)>) -> Vec<Found> {
         let deadline = tokio::time::Instant::now() + DETAIL_TIMEOUT;
-        let looks: Vec<_> = paths
+        let looks: Vec<_> = tabs
             .into_iter()
-            .map(|path| {
+            .map(|(path, shown)| {
                 let engine = self.clone();
-                tokio::spawn(async move { engine.nearest_folder(&path, deadline).await })
+                tokio::spawn(async move { engine.look_for_one(&path, shown, deadline).await })
             })
             .collect();
-        let mut folders = Vec::with_capacity(looks.len());
+        let mut found = Vec::with_capacity(looks.len());
         // Each look ends by the deadline, so waiting for them in turn waits for the slowest.
         for look in looks {
-            folders.push(look.await.log_panic("engine.tab_folder").ok().flatten());
+            found.push(
+                look.await
+                    .log_panic("engine.tab_folder")
+                    .unwrap_or(Found::Gone),
+            );
         }
-        folders
+        found
     }
 
-    /// The nearest folder at or above `path` that is a folder still; `None` when none is, or
-    /// none answered by `deadline`. Each step asks its own backend: above an archive's root is
-    /// the folder of the archive file.
-    async fn nearest_folder(
+    /// The look for the folder `path` of a stored tab, by `deadline`; `shown` is the order of its
+    /// listing where the panel shows the tab.
+    async fn look_for_one(
         &self,
         path: &VfsPath,
+        shown: Option<SortOrder>,
         deadline: tokio::time::Instant,
-    ) -> Option<VfsPath> {
-        let ready = self.tree_ready(path);
-        if tokio::time::timeout_at(deadline, ready).await.is_err() {
-            return None;
+    ) -> Found {
+        let place = ground(path);
+        match self.names_connection(&place.backend).await {
+            Some(true) => return Found::Unopened,
+            Some(false) => return Found::Gone,
+            None => {}
         }
+        let plugin = place.backend.is_plugin();
+        let look = async {
+            if let Some(sort) = shown.filter(|_| plugin) {
+                let show_hidden = self.state().show_hidden;
+                let listed = self.list_nearest(path, sort, show_hidden).await;
+                return listed.ok().map(Found::Listed);
+            }
+            self.nearest_folder(path).await.map(Found::Folder)
+        };
+        match tokio::time::timeout_at(deadline, look).await {
+            Ok(Some(found)) => found,
+            // The plugin is there, and not even its top answers.
+            Ok(None) if plugin && self.tree_vfs(place).is_ok() => Found::Unopened,
+            Ok(None) => Found::Gone,
+            Err(_) if plugin => {
+                tracing::warn!("a stored tab's plugin did not answer in time; the tab waits");
+                Found::Unopened
+            }
+            Err(_) => {
+                tracing::warn!("a stored tab's folder did not answer in time; not restored");
+                Found::Gone
+            }
+        }
+    }
+
+    /// Whether the connection of `backend` is stored still, as the database alone says it; `None`
+    /// for a backend without one. One that cannot be read counts as there: no tab goes for it.
+    async fn names_connection(&self, backend: &BackendId) -> Option<bool> {
+        if let BackendId::Plugin { connection_id, .. } = backend {
+            let id = PluginConnectionId((*connection_id)?);
+            let Ok(db) = self.db() else {
+                return Some(true);
+            };
+            let read = db.plugin_connection(id).await;
+            return Some(!matches!(read, Err(PluginConnectionError::NotFound { .. })));
+        }
+        // An unsaved quick connection's id is of its run alone and names none here.
+        let id = ConnectionId(backend.connection_id()?);
+        Some(self.connection_exists(id).await.unwrap_or(true))
+    }
+
+    /// The nearest folder at or above `path` that is a folder still; `None` when none is. Each step
+    /// asks its own backend: above an archive's root is the folder of the archive file.
+    async fn nearest_folder(&self, path: &VfsPath) -> Option<VfsPath> {
+        self.tree_ready(path).await;
         let mut candidate = Some(path.clone());
         while let Some(folder) = candidate {
-            if let Ok(vfs) = self.vfs(&folder) {
-                match tokio::time::timeout_at(deadline, vfs.stat(&folder.path)).await {
-                    Ok(Ok(entry)) if entry.is_dir_like() => return Some(folder),
-                    Ok(_) => {}
-                    Err(_) => {
-                        tracing::warn!(
-                            "a stored tab's folder did not answer in time; not restored"
-                        );
-                        return None;
-                    }
-                }
+            if let Ok(vfs) = self.vfs(&folder)
+                && let Ok(entry) = vfs.stat(&folder.path).await
+                && entry.is_dir_like()
+            {
+                return Some(folder);
             }
             candidate = folder.parent();
         }
@@ -224,13 +304,15 @@ impl Engine {
                 Some((panel, row.active, tab_from_row(row)?))
             })
             .collect();
-        let folders = self
-            .nearest_folders(read.iter().map(|(_, _, tab)| tab.path.clone()).collect())
-            .await;
+        let wanted = read
+            .iter()
+            .map(|(_, active, tab)| (tab.path.clone(), active.then_some(tab.sort)))
+            .collect();
+        let found = self.look_for(wanted).await;
         let tabs = read
             .into_iter()
-            .zip(folders)
-            .map(|((panel, active, tab), folder)| (panel, active, tab, folder))
+            .zip(found)
+            .map(|((panel, active, tab), found)| (panel, active, tab, found))
             .collect();
         Ok(LookedTabs { tabs })
     }
@@ -247,54 +329,106 @@ impl Engine {
         looked: LookedTabs,
     ) -> Result<Vec<Relocated>, EngineError> {
         let mut checked = looked.tabs;
+        // A plugin that answered for one of its tabs is no silent one.
+        let answered: Vec<BackendId> = checked
+            .iter()
+            .filter_map(|(_, _, _, found)| Some(ground(found.folder()?).backend.clone()))
+            .collect();
         let mut relocated = Vec::new();
         for panel in PanelId::BOTH {
-            let mut tabs = Vec::new();
+            let (mut tabs, mut looks) = (Vec::new(), Vec::new());
             let mut active = 0;
-            for (_, is_active, mut tab, folder) in
+            for (_, is_active, mut tab, found) in
                 checked.extract_if(.., |(tab_panel, _, _, _)| *tab_panel == panel)
             {
-                let Some(folder) = folder else {
-                    continue;
-                };
-                if folder != tab.path {
+                match &found {
+                    Found::Gone => continue,
+                    Found::Unopened => {
+                        if !answered.contains(&ground(&tab.path).backend) {
+                            self.put_to_sleep(&tab.path);
+                        }
+                    }
+                    Found::Folder(_) | Found::Listed(_) => {}
+                }
+                if let Some(folder) = found.folder().filter(|folder| **folder != tab.path) {
                     relocated.push(Relocated {
                         panel,
                         stored: tab.path.clone(),
                         shown: folder.clone(),
                     });
-                    tab.history.visit(&folder);
-                    tab.path = folder;
+                    tab.history.visit(folder);
+                    tab.path = folder.clone();
                 }
                 if is_active {
                     active = tabs.len();
                 }
                 tabs.push(tab);
+                looks.push(found);
             }
+            if tabs.is_empty() {
+                continue;
+            }
+            let listing = self
+                .first_listing(looks.swap_remove(active), &tabs[active])
+                .await?;
             if let Some(set) = TabSet::from_tabs(tabs, active) {
-                self.show_tab_set(panel, set).await?;
+                self.put_tab_set(panel, set, listing).await;
             }
         }
         Ok(relocated)
     }
 
-    /// Panel `panel` takes `set` as its tabs and shows its active tab, with that tab's view: a
-    /// new tab shows its files. The terminal sessions of a tab that is no longer in the row go to
-    /// the active tab, so no session ends unasked (RC-120-04); the one the panel showed stays
-    /// the one its terminal view returns to.
+    /// What a panel shows of its active tab `tab` at the start, after what the look `found`; `None`
+    /// for one that is not opened yet.
+    async fn first_listing(&self, found: Found, tab: &Tab) -> Result<Option<Listing>, EngineError> {
+        match found {
+            Found::Listed(listing) => return Ok(Some(listing)),
+            Found::Unopened | Found::Gone => return Ok(None),
+            Found::Folder(_) => {}
+        }
+        let show_hidden = self.state().show_hidden;
+        let listing = self.list_nearest(&tab.path, tab.sort, show_hidden);
+        if ground(&tab.path).backend.is_plugin() {
+            // Shown because the tab that was is gone; its plugin has as long as for the look.
+            let listed = tokio::time::timeout(DETAIL_TIMEOUT, listing).await;
+            return Ok(listed.ok().and_then(Result::ok));
+        }
+        listing.await.map(Some)
+    }
+
+    /// Panel `panel` takes `set` as its tabs and shows its active tab, with that tab's view.
+    ///
+    /// # Errors
+    ///
+    /// The active tab's folder does not list, nor one above it; the panel stays as it is.
     pub(crate) async fn show_tab_set(
         &self,
         panel: PanelId,
         set: TabSet,
     ) -> Result<(), EngineError> {
-        let shown = set.active_tab().clone();
         let show_hidden = self.state().show_hidden;
-        let (path, entries, archive) = self
+        let shown = set.active_tab();
+        let listing = self
             .list_nearest(&shown.path, shown.sort, show_hidden)
             .await?;
+        self.put_tab_set(panel, set, Some(listing)).await;
+        Ok(())
+    }
+
+    /// Panel `panel` takes `set` as its tabs and shows its active tab as `listing` read it, not
+    /// connected without one (RC-130-14), with that tab's view: a new tab shows its files. The
+    /// terminal sessions of a tab that is no longer in the row go to the active tab, so no session
+    /// ends unasked (RC-120-04); the one the panel showed stays the one its terminal view returns
+    /// to.
+    async fn put_tab_set(&self, panel: PanelId, set: TabSet, listing: Option<Listing>) {
+        let shown = set.active_tab().clone();
+        let unconnected = listing.is_none();
+        let (path, entries, archive) =
+            listing.unwrap_or_else(|| (shown.path.clone(), Vec::new(), None));
         let (turned, gone, heir) = {
             let mut guard = self.state();
             let state = &mut *guard;
+            let show_hidden = state.show_hidden;
             let before = state.looks(panel);
             let (live, tabs) = split(state, panel);
             let old: Vec<TabId> = tabs.set(panel).tabs().iter().map(|tab| tab.id).collect();
@@ -307,6 +441,7 @@ impl Engine {
             *live = tab_state(live, path, entries, listing, view, show_hidden, None);
             live.set_file_filter(shown.file_filter.clone());
             live.archive = archive;
+            live.unconnected = unconnected;
             let row = tabs.set(panel);
             let gone: Vec<TabId> = old
                 .into_iter()
@@ -321,8 +456,9 @@ impl Engine {
         };
         self.hand_down_sessions(&gone, heir);
         self.tab_shown(panel, turned);
-        self.columns_follow(panel, false).await;
-        Ok(())
+        if !unconnected {
+            self.columns_follow(panel, false).await;
+        }
     }
 }
 

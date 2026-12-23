@@ -71,6 +71,8 @@ impl Engine {
         if let Some(level) = self.inner.tree.get(path) {
             return Ok(level.shown(show_hidden));
         }
+        // A tree beside a panel that is not connected yet connects nothing (RC-130-14).
+        self.refuse_asleep(path)?;
         let vfs = self.open_vfs(path, false).await?;
         let level = read_level(&*vfs, path).await?;
         self.inner.tree.put(&level);

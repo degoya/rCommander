@@ -29,6 +29,7 @@ use super::{PackFormat, sevenz, tar, zip};
 use crate::control::Control;
 use crate::recover::LockOrRecover as _;
 use crate::recover::LogPanic as _;
+use crate::versions::SourceVersions;
 
 /// Bytes per read of a source.
 pub(crate) const BUFFER: usize = 256 * 1024;
@@ -117,6 +118,8 @@ pub(crate) struct Feed {
     bytes: watch::Sender<u64>,
     current: Current,
     grown: Grown,
+    /// The versions of the sources, for a move to know what went in (RC-130-13).
+    sources: SourceVersions,
 }
 
 impl Feed {
@@ -133,7 +136,13 @@ impl Feed {
             bytes,
             current: Current::default(),
             grown: Grown::default(),
+            sources: SourceVersions::default(),
         })
+    }
+
+    /// Notes in `sources` which version of each source goes in.
+    pub(crate) fn versioned(self, sources: SourceVersions) -> Self {
+        Self { sources, ..self }
     }
 
     pub(crate) fn current(&self) -> Current {
@@ -171,7 +180,7 @@ impl Feed {
         self.current.set(member, *self.bytes.borrow());
         let stream = self
             .handle
-            .block_on(self.src.open_read(&member.path))
+            .block_on(self.sources.open(self.src.as_ref(), &member.path, 0))
             .map_err(rc_vfs::VfsError::into_io)?;
         let mut source = Source {
             feed: self,

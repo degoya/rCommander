@@ -10,7 +10,7 @@ use rc_engine::Command;
 
 use super::{DatabaseDialog, DatabaseJob, DatabaseMsg, DialogMode, Phase};
 use crate::{
-    app::{App, Effect, Message, quit::QuitMsg},
+    app::{App, Effect, Message, compare::Then, quit::QuitMsg},
     i18n::t,
     theme::{Tokens, fit::prose, icon::Icon, layout},
 };
@@ -65,6 +65,11 @@ impl App {
                 }))];
             }
             (PortableMsg::Restart, PortableStep::Made) => {
+                // The diff window's changes first; its question is not left under this dialog.
+                if let Some(asked) = self.unsaved_first(Then::Restart) {
+                    self.database = None;
+                    return asked;
+                }
                 return self.on_quit(QuitMsg::Restart(true));
             }
             _ => {}

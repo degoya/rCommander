@@ -33,6 +33,7 @@ use rc_plugin_host::{
 };
 use serde_json::Value;
 
+pub use commands::ADDED_KIND;
 pub use error::PluginAdminError;
 pub(crate) use listing::setting_key;
 // What a preview and a listing carry, for the window.
@@ -41,7 +42,8 @@ pub use info::{
     PluginVersionRef, PluginsOutcome, VersionInfo,
 };
 pub use rc_plugin_host::{
-    KeyStatus, PackagePreview, Permissions, installed::bundled_dir as bundled_plugins_dir,
+    ADDED_FILE, ADDED_MAGIC, KeyStatus, PackagePreview, Permissions,
+    installed::bundled_dir as bundled_plugins_dir,
 };
 
 use crate::recover::LockOrRecover as _;

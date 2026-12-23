@@ -8,7 +8,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::test_support::{self, expect_tabs, expect_terminal};
 use crate::{
-    Command, PanelView, TermId,
+    Command, PanelView, TabId, TermId,
     tabs::requests::{OpenTabRequest, SelectTabRequest, TabRequest},
 };
 

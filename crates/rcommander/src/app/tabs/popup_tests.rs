@@ -147,6 +147,7 @@ fn tab(id: u64, title: &str, locked: bool, active: bool) -> TabView {
         locked,
         renamed: false,
         active,
+        unconnected: false,
     }
 }
 

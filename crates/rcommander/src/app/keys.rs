@@ -165,6 +165,9 @@ impl App {
             Command::ApplyWorkspace { id } => return self.apply_workspace_now(id),
             _ => {}
         }
+        if let Some(connect) = self.connect_instead(&command) {
+            return vec![connect];
+        }
         let Some(command) = self.pane_mut(active).through_parent_row(command) else {
             return Vec::new();
         };

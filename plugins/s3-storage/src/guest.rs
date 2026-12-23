@@ -161,6 +161,40 @@ impl Guest for Component {
     fn free_space(_path: String) -> Option<u64> {
         None
     }
+
+    fn stat_version(path: String) -> Result<Option<String>, wit_types::Failure> {
+        with(|s3, host| s3.stat_version(host, &path))
+    }
+
+    fn read_version(
+        path: String,
+        version: String,
+        offset: u64,
+        length: u64,
+        out: wit_types::Sink,
+    ) -> Result<(), wit_types::Failure> {
+        with(|s3, host| s3.read_version(host, (&path, &version), (offset, length), out))
+    }
+
+    fn write_version(
+        path: String,
+        version: String,
+        src: wit_types::Source,
+    ) -> Result<(), wit_types::Failure> {
+        with(|s3, host| s3.write_version(host, (&path, &version), src))
+    }
+
+    fn rename_version(
+        old_path: String,
+        new_path: String,
+        version: String,
+    ) -> Result<(), wit_types::Failure> {
+        with(|s3, host| s3.rename_version(host, &old_path, (&new_path, &version)))
+    }
+
+    fn remove_version(path: String, version: String) -> Result<(), wit_types::Failure> {
+        with(|s3, host| s3.remove_version(host, (&path, &version)))
+    }
 }
 
 fn response(answer: http::HttpResponse) -> HttpResponse {

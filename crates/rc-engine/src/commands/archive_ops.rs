@@ -226,6 +226,7 @@ impl Engine {
             add: sources,
             under,
             remove: Vec::new(),
+            stamp: None,
             settings,
         };
         Ok(Outcome::job(self.submit_job(
@@ -237,7 +238,8 @@ impl Engine {
 
     /// `archive.delete` (RC-110-05): entries of `panel`'s directory inside an archive, gone for
     /// good - each by the index the archive lists it by, a folder with every entry below it, so
-    /// a name cleaned for the listing never stands for another entry.
+    /// a name cleaned for the listing never stands for another entry. The job takes the state of
+    /// the archive these indices belong to with it and removes nothing in any other (RC-130-19).
     pub(crate) async fn archive_delete(
         &self,
         panel: Option<PanelId>,
@@ -258,15 +260,11 @@ impl Engine {
         };
         self.check_changeable(Wants::Delete, *format, outer).await?;
         let fs = self.archive_fs(&here.backend)?;
-        let mut remove = Vec::new();
-        for target in &targets {
-            if target.backend != here.backend {
-                return Err(not_an_archive(target));
-            }
-            remove.extend(fs.entry_indices(&target.path).await?);
+        if let Some(elsewhere) = targets.iter().find(|to| to.backend != here.backend) {
+            return Err(not_an_archive(elsewhere));
         }
-        remove.sort_unstable();
-        remove.dedup();
+        let paths: Vec<&Path> = targets.iter().map(|to| to.path.as_path()).collect();
+        let (remove, stamp) = fs.entry_indices(&paths).await?;
         if remove.is_empty() {
             return Err(EngineError::Ops(OpsError::NoSources));
         }
@@ -279,6 +277,7 @@ impl Engine {
             add: Vec::new(),
             under: String::new(),
             remove,
+            stamp: Some(stamp),
             settings,
         };
         Ok(Outcome::job(self.submit_job(

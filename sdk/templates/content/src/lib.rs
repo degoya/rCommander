@@ -1,5 +1,5 @@
-//! A content plugin: the number of lines, the line ending and the first line of a text file, for
-//! rCommander's columns.
+//! A content plugin: the number of lines, the length, the line ending and the first line of a text
+//! file, for rCommander's columns.
 //!
 //! What the host promises, and what this plugin makes of it:
 //!
@@ -25,24 +25,34 @@ use types::{Answer, Failure, FailureKind, Field, FieldType, Source, Value};
 pub const NOT_TEXT: &str = "{{PLUGIN_ID}}.not_text";
 
 /// What `fields` answers.
-pub const FIELDS: [Field; 3] = [
+pub const FIELDS: [Field; 4] = [
     Field {
         name: "lines",
         field_type: FieldType::Integer,
+        units: &[],
         choices: &[],
         descending: true,
     },
     Field {
         name: "line_ending",
         field_type: FieldType::Choice,
+        units: &[],
         choices: &["none", "lf", "crlf", "mixed"],
         descending: false,
     },
     Field {
         name: "first_line",
         field_type: FieldType::Text,
+        units: &[],
         choices: &[],
         descending: false,
+    },
+    Field {
+        name: "length",
+        field_type: FieldType::Integer,
+        units: &["characters", "words"],
+        choices: &[],
+        descending: true,
     },
 ];
 
@@ -61,24 +71,31 @@ struct Counted {
     /// Line ends without a carriage return before them.
     lf: i64,
     crlf: i64,
+    characters: i64,
+    words: i64,
     /// Whether text follows the last line end.
     open_line: bool,
 }
 
-/// One answer per wanted (field, unit) pair, in their order. No field of this plugin has a unit.
+/// One answer per wanted (field, unit) pair, in their order; the unit is a place in the field's
+/// `units`, 0 for a field without.
 pub fn get<S: Source>(src: &mut S, wanted: &[(u32, u32)], slow_allowed: bool) -> Vec<Answer> {
     // Read at most once per call, whichever fields need it.
     let mut counted = None;
     wanted
         .iter()
-        .map(|(field, _unit)| match field {
-            0 | 1 if src.size() > QUICK_BYTES && !slow_allowed => Answer::Delayed,
-            0 | 1 => match counted.get_or_insert_with(|| count(src)) {
-                Ok(found) if *field == 0 => Answer::Value(Value::Integer(lines(*found))),
-                Ok(found) => Answer::Value(Value::Choice(line_ending(*found))),
+        .map(|(field, unit)| match (field, unit) {
+            (0 | 1 | 3, _) if src.size() > QUICK_BYTES && !slow_allowed => Answer::Delayed,
+            (0 | 1, 0) | (3, 0 | 1) => match counted.get_or_insert_with(|| count(src)) {
+                Ok(found) => Answer::Value(match (field, unit) {
+                    (0, _) => Value::Integer(lines(*found)),
+                    (1, _) => Value::Choice(line_ending(*found)),
+                    (_, 0) => Value::Integer(found.characters),
+                    _ => Value::Integer(found.words),
+                }),
                 Err(failure) => Answer::Failed(failure.clone()),
             },
-            2 => first_line(src).unwrap_or_else(Answer::Failed),
+            (2, 0) => first_line(src).unwrap_or_else(Answer::Failed),
             _ => Answer::Failed(Failure::of(FailureKind::NotFound)),
         })
         .collect()
@@ -101,7 +118,8 @@ fn line_ending(counted: Counted) -> u32 {
 fn count<S: Source>(src: &mut S) -> Result<Counted, Failure> {
     let mut counted = Counted::default();
     let mut offset = 0;
-    let mut previous = 0;
+    // As if a line had ended before the file: its first letter starts a word.
+    let mut previous = b'\n';
     while offset < src.size() {
         if src.should_stop() {
             return Err(Failure::of(FailureKind::Cancelled));
@@ -112,6 +130,11 @@ fn count<S: Source>(src: &mut S) -> Result<Counted, Failure> {
         }
         check_text(&window)?;
         for byte in &window {
+            // Every byte of UTF-8 but the ones that continue a character.
+            counted.characters += i64::from(byte & 0xc0 != 0x80);
+            if previous.is_ascii_whitespace() && !byte.is_ascii_whitespace() {
+                counted.words += 1;
+            }
             if *byte == b'\n' {
                 if previous == b'\r' {
                     counted.crlf += 1;

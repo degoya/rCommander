@@ -1,12 +1,15 @@
-//! A plugin none of whose versions verifies, as the list shows it (RC-100-79).
+//! A plugin none of whose versions verifies, as the list shows it (RC-100-79), and the labels of a
+//! plugin's own settings (RC-130-18).
 
 use rc_db::Db;
 use rc_plugin_host::{
-    PluginInstaller, PluginVerifier, installed, public_key_base64,
-    test_support::{signing_key, viewer_package},
+    PluginInstaller, PluginVerifier, installed, key_fingerprint, public_key_base64, sha256_hex,
+    test_support::{
+        current_secrets_component, secrets_package_speaking, signing_key, viewer_package,
+    },
 };
 
-use crate::{Command, Outcome, PluginsOutcome, test_support};
+use crate::{Command, Outcome, PluginsOutcome, settings::LANGUAGE_KEY, test_support};
 
 const ID: &str = "019d0000-0000-7000-8000-0000000000a1";
 const KEY_ID: &str = "older-author-v1";
@@ -58,4 +61,74 @@ async fn a_plugin_under_a_key_not_trusted_shows_its_name_version_kind_and_why() 
         plugin.versions[0].refused.as_deref(),
         Some("plugin_key_untrusted")
     );
+}
+
+/// A setting is named in the plugin's own words: the person's language, English without it, and
+/// the manifest's key for a setting without a text (RC-130-18).
+#[tokio::test]
+async fn a_plugin_s_setting_has_its_label_in_the_persons_language() {
+    let settings = r#"
+[[settings]]
+key = "minutes"
+type = "text"
+default = "30"
+
+[[settings]]
+key = "plain"
+type = "text"
+"#;
+    let locale = |language: &str, minutes: &str| {
+        let texts = serde_json::json!({
+            "name": "Test source",
+            "description": "A source for tests.",
+            "codes": { format!("{ID}.setting.minutes"): minutes },
+        });
+        (language.to_owned(), texts.to_string().into_bytes())
+    };
+    let locales = [
+        locale("de", "Minuten\nje Ausleihe"),
+        locale("en", "Minutes a loan"),
+    ];
+    let key = signing_key(9);
+    let bytes = secrets_package_speaking(
+        ID,
+        ("tests-v1", &key),
+        &current_secrets_component(),
+        settings,
+        &locales,
+    );
+    for (language, expected) in [("de", "Minuten je Ausleihe"), ("fr", "Minutes a loan")] {
+        let root = tempfile::tempdir().expect("temp dir");
+        let engine = test_support::headless(root.path()).await;
+        let db = Db::open_in_memory().await.expect("db");
+        db.set(LANGUAGE_KEY, &language).await.expect("language");
+        assert!(engine.attach_db(db));
+        assert!(engine.attach_plugins(root.path().join("data"), None));
+        let path = root.path().join("source.rcplug");
+        std::fs::write(&path, &bytes).expect("write");
+        engine
+            .dispatch(Command::InstallPlugin {
+                path: path.display().to_string(),
+                fingerprint: Some(key_fingerprint(&key.verifying_key())),
+                digest: sha256_hex(&bytes),
+            })
+            .await
+            .expect("installed");
+        let outcome = engine
+            .dispatch(Command::ListPlugins { id: None })
+            .await
+            .expect("list");
+        let Outcome::Plugins(outcome) = outcome else {
+            panic!("a plugins outcome, got {outcome:?}");
+        };
+        let PluginsOutcome::List { plugins, .. } = *outcome else {
+            panic!("a list");
+        };
+        let labels: Vec<_> = plugins[0]
+            .settings
+            .iter()
+            .map(|setting| (setting.name.as_str(), setting.label.as_str()))
+            .collect();
+        assert_eq!(labels, [("minutes", expected), ("plain", "plain")]);
+    }
 }

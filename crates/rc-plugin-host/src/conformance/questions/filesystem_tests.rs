@@ -1,12 +1,18 @@
 //! What the question of a tree of files makes of trees that answer it wrongly.
 
+use rc_plugin_api::filesystem::VERSION_CHANGED;
+
 use super::tree;
 use crate::{
     FilesystemOptions, FilesystemPlugin,
     test_fixtures::filesystem_manifest,
     testbed::{
-        TRAP,
-        filesystem::{BedEntry, Export, FilesystemBed, NOT_FOUND, at_root, ok_listing},
+        TRAP, err_failure,
+        filesystem::{
+            BedEntry, Export, FilesystemBed, NOT_FOUND, at_root, ok_listing, ok_version,
+            write_out_version,
+        },
+        ok_unit,
         packer::open_failure,
     },
 };
@@ -99,4 +105,41 @@ async fn a_component_that_crashes_fails() {
     let bed = FilesystemBed::new().body(Export::List, TRAP);
     let detail = asked(&bed).await.expect_err("crashed");
     assert!(detail.contains("plugin_crashed"), "{detail}");
+}
+
+/// A copy pinned to one version relies on a plugin that refuses every other one.
+#[tokio::test]
+async fn a_tree_that_reads_any_version_fails() {
+    // Refused, refused after a byte, refused as something else, read.
+    for (writes, code, expected) in [
+        (false, Some(VERSION_CHANGED), None),
+        (true, Some(VERSION_CHANGED), Some("wrote bytes")),
+        (false, Some("tst.other"), Some("tst.other")),
+        (true, None, Some("reads a version")),
+    ] {
+        let mut bed = FilesystemBed::new();
+        let version = bed.data(b"v1");
+        let byte = bed.data(b"x");
+        let failure = code.map(|code| err_failure(7, bed.data(code.as_bytes())));
+        let missing = bed.data(b"tst.missing");
+        let files = bed.entries(&[BedEntry::folder("docs"), BedEntry::file("a.txt", 1)]);
+        let written = if writes {
+            write_out_version(0, byte)
+        } else {
+            String::new()
+        };
+        let read = format!("{written}\n{}", failure.unwrap_or_else(ok_unit));
+        let bed = bed
+            .body(
+                Export::List,
+                at_root(&ok_listing(files, None), &err_failure(NOT_FOUND, missing)),
+            )
+            .body(Export::StatVersion, ok_version(version))
+            .body(Export::ReadVersion, read);
+        match (asked(&bed).await, expected) {
+            (Ok(()), None) => {}
+            (Err(detail), Some(expected)) => assert!(detail.contains(expected), "{detail}"),
+            (answer, expected) => panic!("{answer:?} for {expected:?}"),
+        }
+    }
 }

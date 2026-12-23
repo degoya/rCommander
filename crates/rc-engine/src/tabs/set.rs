@@ -57,6 +57,9 @@ pub struct TabView {
     pub renamed: bool,
     /// Whether the panel shows this tab.
     pub active: bool,
+    /// Whether it came back at the start and nobody opened it yet (RC-130-14); selecting it does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unconnected: bool,
 }
 
 /// One panel's tabs, never empty.
@@ -309,6 +312,7 @@ impl Tabs {
                 path: path.clone(),
                 locked: tab.locked,
                 active: index == set.active,
+                unconnected: index == set.active && state.unconnected,
             })
             .collect()
     }

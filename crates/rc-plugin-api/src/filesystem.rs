@@ -21,6 +21,32 @@ pub const MAX_CHOICES: usize = 16;
 /// is hashed and signed.
 pub const MAX_SEND_BYTES: u64 = 64 * 1024 * 1024;
 
+/// The longest version `stat-version` may answer, in characters.
+pub const MAX_VERSION_CHARS: usize = 256;
+/// The code a call for one version of a file fails with while another one is there, with the kind
+/// `io` (contract 0.10.0, RC-130-13). The contract's own: a plugin uses it for nothing else.
+pub const VERSION_CHANGED: &str = "version.changed";
+
+/// Whether `version` is one the contract allows: 1 to [`MAX_VERSION_CHARS`] printable ASCII
+/// characters, a space among them.
+#[must_use]
+pub fn valid_version(version: &str) -> bool {
+    (1..=MAX_VERSION_CHARS).contains(&version.len())
+        && version.bytes().all(|byte| (0x20..=0x7e).contains(&byte))
+}
+
+/// Another version of the file is there than the call was for.
+#[must_use]
+pub fn version_changed() -> Failure {
+    Failure::coded(FailureKind::Io, VERSION_CHANGED)
+}
+
+/// Whether `failure` says so. It means that only as the answer of a call for one version.
+#[must_use]
+pub fn is_version_changed(failure: &Failure) -> bool {
+    failure.code() == Some(VERSION_CHANGED)
+}
+
 /// How `write` opens its target.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WriteMode {
@@ -217,5 +243,57 @@ pub trait Filesystem<H: FilesystemHost + ?Sized> {
 
     fn free_space(&mut self, _host: &mut H, _path: &str) -> Option<u64> {
         None
+    }
+
+    /// The version of the file now at `path`; `None` when the plugin does not know one. A plugin
+    /// that answers one implements the four methods below as well (contract 0.10.0).
+    fn stat_version(&mut self, _host: &mut H, _path: &str) -> Result<Option<String>, Failure> {
+        Ok(None)
+    }
+
+    /// `length` bytes of `version` from `offset` into `out`, fewer only where it ends;
+    /// [`version_changed`] while another one is there.
+    fn read_version(
+        &mut self,
+        _host: &mut H,
+        _path: &str,
+        _version: &str,
+        _offset: u64,
+        _length: u64,
+        _out: Sink,
+    ) -> Result<(), Failure> {
+        Err(Failure::new(FailureKind::NotSupported))
+    }
+
+    /// [`Self::write`] in the mode [`WriteMode::Truncate`] over a file of `version`.
+    fn write_version(
+        &mut self,
+        _host: &mut H,
+        _path: &str,
+        _version: &str,
+        _src: Source,
+    ) -> Result<(), Failure> {
+        Err(Failure::new(FailureKind::NotSupported))
+    }
+
+    /// [`Self::rename`] onto a file `new_path` of `version`, which it replaces.
+    fn rename_version(
+        &mut self,
+        _host: &mut H,
+        _old_path: &str,
+        _new_path: &str,
+        _version: &str,
+    ) -> Result<(), Failure> {
+        Err(Failure::new(FailureKind::NotSupported))
+    }
+
+    /// [`Self::remove_file`] of a file of `version`.
+    fn remove_version(
+        &mut self,
+        _host: &mut H,
+        _path: &str,
+        _version: &str,
+    ) -> Result<(), Failure> {
+        Err(Failure::new(FailureKind::NotSupported))
     }
 }

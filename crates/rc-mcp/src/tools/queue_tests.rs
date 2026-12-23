@@ -328,3 +328,42 @@ async fn a_list_saved_again_while_its_load_is_asked_is_not_loaded() {
         let _ = engine.ops().cancel(job.id);
     }
 }
+
+/// RC-130-21: a list with an overwriting job, saved to be loaded at the start, asks as its load
+/// does; without the start, or without such a job, it is a plain write.
+#[tokio::test]
+async fn saving_an_overwriting_list_for_the_start_asks() {
+    let fixture = Fixture::new().with_codes();
+    fs::create_dir(fixture.root().join("docs")).expect("mkdir");
+    fs::write(fixture.root().join("a.txt"), b"new").expect("write");
+    let built = fixture.build().await;
+    let client = built.client().await;
+    built.engine.ops().pause_list(0).expect("the default list");
+    let save = json!({ "list": 0, "name": "Start", "restore_on_start": true });
+    copy(&built.engine, "a.txt").await;
+    let saved = call(&client, "queue_save", save.clone()).await;
+    assert_eq!(saved["saved"]["entries"], 1, "{saved}");
+
+    let options = JobOptions {
+        on_conflict: Some(ConflictChoice::Overwrite),
+        ..JobOptions::default()
+    };
+    built
+        .engine
+        .dispatch(Command::OpsCopy(rc_engine::TransferRequest {
+            panel: None,
+            sources: vec!["a.txt".into()],
+            target: Some("docs".into()),
+            options,
+            rename_mask: None,
+        }))
+        .await
+        .expect("queued");
+    let later = json!({ "list": 0, "name": "Later" });
+    let later = call(&client, "queue_save", later).await;
+    assert_eq!(later["saved"]["entries"], 2, "{later}");
+    let asked = call(&client, "queue_save", save.clone()).await;
+    assert_eq!(asked["confirmation_required"], true, "{asked}");
+    let saved = crate::test_support::call_confirmed(&client, "queue_save", save).await;
+    assert_eq!(saved["saved"]["entries"], 2, "{saved}");
+}

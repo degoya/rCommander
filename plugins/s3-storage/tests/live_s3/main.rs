@@ -5,7 +5,7 @@ mod host;
 
 use host::{Curl, OUT, SRC, Server};
 use rc_plugin_s3_storage::types::{EntryKind, Failure, FailureKind, Host, WriteMode};
-use rc_plugin_s3_storage::{S3, codes};
+use rc_plugin_s3_storage::{S3, VERSION_CHANGED, codes};
 
 const MIB: usize = 1024 * 1024;
 
@@ -238,8 +238,77 @@ fn something_new_replaces_nothing() {
     assert_eq!(get(&mut s3, &mut curl, "/new/a", 0, None), b"other");
 }
 
-/// Whether the server knows `If-None-Match` is not the plugin's to rely on; this prints it for the
-/// README's list of servers.
+/// Files of the same size, written one right after another: only the version tells them apart.
+#[test]
+#[ignore = "needs the server of scripts/live-servers/s3/run.sh"]
+fn a_call_for_a_version_does_nothing_to_another() {
+    let Some((mut s3, mut curl)) = start("version") else {
+        return;
+    };
+    let path = "/version/a";
+    for size in [8, 17 * MIB] {
+        let (old, new) = (vec![1; size], vec![2; size]);
+        put(&mut s3, &mut curl, path, &old, WriteMode::Truncate).expect("written");
+        let asked = |s3: &mut S3, curl: &mut Curl| {
+            let version = s3.stat_version(curl, path).expect("asked");
+            version.expect("a strong ETag")
+        };
+        let first = asked(&mut s3, &mut curl);
+        let last = size as u64 - 4;
+        curl.sink.clear();
+        s3.read_version(&mut curl, (path, &first), (last, 100), OUT)
+            .expect("the end");
+        assert_eq!(curl.sink, [1; 4]);
+        s3.read_version(&mut curl, (path, &first), (size as u64, 1), OUT)
+            .expect("nothing behind it");
+        // Behind the end for one that never read it, which the server is asked.
+        S3::default()
+            .read_version(&mut curl, (path, &first), (size as u64, 1), OUT)
+            .expect("nothing behind it");
+
+        put(&mut s3, &mut curl, path, &new, WriteMode::Truncate).expect("replaced");
+        put(&mut s3, &mut curl, "/version/b", b"b", WriteMode::Truncate).expect("written");
+        curl.source = vec![3; size];
+        let host: &mut dyn Host = &mut curl;
+        for refused in [
+            s3.read_version(host, (path, &first), (0, 4), OUT),
+            // One that never read it: behind the end, too, it is asked for.
+            S3::default().read_version(host, (path, &first), (size as u64, 1), OUT),
+            s3.write_version(host, (path, &first), SRC),
+            s3.rename_version(host, "/version/b", (path, &first)),
+            s3.remove_version(host, (path, &first)),
+        ] {
+            let failure = refused.expect_err("another version");
+            assert_eq!(failure.code(), Some(VERSION_CHANGED), "{size}");
+        }
+        assert!(get(&mut s3, &mut curl, path, 0, None) == new);
+
+        let now = asked(&mut s3, &mut curl);
+        curl.source = vec![3; size];
+        s3.write_version(&mut curl, (path, &now), SRC)
+            .expect("replaced");
+        assert!(get(&mut s3, &mut curl, path, 0, None) == curl.source);
+        let now = asked(&mut s3, &mut curl);
+        s3.rename_version(&mut curl, "/version/b", (path, &now))
+            .expect("replaced");
+        assert_eq!(get(&mut s3, &mut curl, path, 0, None), b"b");
+        let now = asked(&mut s3, &mut curl);
+        s3.remove_version(&mut curl, (path, &now)).expect("removed");
+        let failure = s3.stat_version(&mut curl, path).expect_err("gone");
+        assert_eq!(failure.kind, FailureKind::NotFound);
+    }
+    // An empty file has a version too, and no bytes.
+    put(&mut s3, &mut curl, path, b"", WriteMode::Truncate).expect("written");
+    let empty = s3.stat_version(&mut curl, path).expect("asked");
+    curl.sink.clear();
+    s3.read_version(&mut curl, (path, &empty.expect("one")), (0, 100), OUT)
+        .expect("read");
+    assert!(curl.sink.is_empty());
+}
+
+/// Whether the server knows a condition is not the plugin's to rely on; this prints it for the
+/// README's list of servers. Whatever it does, a condition it says it kept left the file alone, one
+/// that is met goes through, and the plugin's own calls are safe either way.
 #[test]
 #[ignore = "needs the server of scripts/live-servers/s3/run.sh"]
 fn how_the_server_treats_a_condition() {
@@ -258,6 +327,40 @@ fn how_the_server_treats_a_condition() {
     let condition = [("If-None-Match".to_owned(), "*".to_owned())];
     let answer = curl.http("PUT", &url, &condition, b"2").expect("an answer");
     println!("If-None-Match: * on an existing object: {}", answer.status);
+    let path = "/condition/a";
+    let kept = |s3: &mut S3, curl: &mut Curl, status: u16, before: &[u8]| {
+        let known = [200, 204, 206, 400, 412, 501].contains(&status);
+        assert!(known, "neither done nor refused: {status}");
+        if status >= 300 {
+            assert_eq!(get(s3, curl, path, 0, None), before, "refused, not done");
+        }
+    };
+    kept(&mut s3, &mut curl, answer.status, b"1");
+    let other = [("If-Match".to_owned(), "\"other\"".to_owned())];
+    for method in ["GET", "PUT", "DELETE"] {
+        put(&mut s3, &mut curl, path, b"1", WriteMode::Truncate).expect("written");
+        let answer = curl.http(method, &url, &other, b"").expect("an answer");
+        println!("If-Match of another version, {method}: {}", answer.status);
+        kept(&mut s3, &mut curl, answer.status, b"1");
+
+        put(&mut s3, &mut curl, path, b"1", WriteMode::Truncate).expect("written");
+        let version = s3.stat_version(&mut curl, path).expect("asked");
+        let met = [("If-Match".to_owned(), version.expect("a strong ETag"))];
+        let answer = curl.http(method, &url, &met, b"").expect("an answer");
+        println!("If-Match of this version, {method}: {}", answer.status);
+        assert!((200..300).contains(&answer.status) || answer.status == 501);
+    }
+    // The plugin's own calls, for a version that is gone.
+    put(&mut s3, &mut curl, path, b"1", WriteMode::Truncate).expect("written");
+    curl.source = b"2".to_vec();
+    let old = "\"other\"";
+    let written = s3.write_version(&mut curl, (path, old), SRC);
+    let removed = s3.remove_version(&mut curl, (path, old));
+    for refused in [written, removed] {
+        let failure = refused.expect_err("another version");
+        assert_eq!(failure.code(), Some(VERSION_CHANGED));
+    }
+    assert_eq!(get(&mut s3, &mut curl, path, 0, None), b"1");
 }
 
 #[test]

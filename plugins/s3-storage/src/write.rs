@@ -3,13 +3,14 @@
 
 use crate::S3;
 use crate::answers::MAX_ETAG;
-use crate::errors::{bad_answer, codes, exists};
+use crate::errors::{bad_answer, codes};
 use crate::multipart::{self, MAX_PARTS};
 use crate::object::look;
-use crate::path::{inside, opaque};
+use crate::path::{Place, inside, opaque};
 use crate::read::forget;
-use crate::request::{Body, Guard, Headers, Refusal, Repeat, Request, call, guarded, header};
+use crate::request::{Body, Guard, Request, call, guarded, header};
 use crate::types::{Failure, FailureKind, Host, Source, WriteMode};
+use crate::versions::{self, Version};
 
 pub(crate) const MIB: u64 = 1024 * 1024;
 /// The size of a part, and of the largest file sent in one request.
@@ -24,39 +25,47 @@ pub(crate) fn part_size(size: u64) -> Option<u64> {
     (needed <= MAX_PART).then_some(needed)
 }
 
+/// What a file is written over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Onto<'a> {
+    Mode(WriteMode),
+    /// This version of it.
+    Version(Version<&'a str>),
+}
+
 pub(crate) fn write(
     s3: &mut S3,
     host: &mut dyn Host,
     path: &str,
-    mode: WriteMode,
+    onto: Onto<'_>,
     src: Source,
 ) -> Result<(), Failure> {
     let place = inside(host, path)?;
-    if mode == WriteMode::Append {
+    if onto == Onto::Mode(WriteMode::Append) {
         return Err(Failure::of(FailureKind::NotSupported));
     }
     let size = host.source_size(src);
     let Some(part) = part_size(size) else {
         return Err(Failure::coded(FailureKind::NotSupported, codes::TOO_LARGE));
     };
-    let guard = match mode {
-        WriteMode::CreateNew => look(host, path)?,
-        _ => Guard::Replace,
+    let guard = match onto {
+        Onto::Mode(WriteMode::CreateNew) => look(host, path)?,
+        Onto::Mode(_) => Guard::Replace,
+        Onto::Version(version) => versions::guard(host, &place, version)?,
     };
     forget(&mut s3.versions, path);
-    let url = place.url();
     if size <= PART {
         let body = || match size {
             0 => Body::Bytes(&[]),
             _ => Body::Part(src, 0, size),
         };
-        return put(host, &url, guard, body).map_err(taken);
+        return put(host, (&place, path), &place.url(), guard, body);
     }
     let parts = size.div_ceil(part);
     multipart::run(
         s3,
         host,
-        (&url, path),
+        (&place, path),
         (guard, parts),
         |host, upload, number| {
             let offset = (number - 1) * part;
@@ -75,11 +84,12 @@ pub(crate) fn write(
 /// One `PutObject`.
 fn put<'a>(
     host: &mut dyn Host,
+    target: (&Place, &str),
     url: &str,
-    guard: Guard,
+    guard: Guard<'_>,
     body: impl Fn() -> Body<'a>,
-) -> Result<(), Refusal> {
-    guarded(guard, |headers: Headers, repeat: Repeat| {
+) -> Result<(), Failure> {
+    let done = guarded(host, target, guard, |host, headers, repeat| {
         let request = Request {
             headers,
             body: body(),
@@ -87,23 +97,16 @@ fn put<'a>(
             ..Request::new("PUT", url)
         };
         call(host, &request).map(drop)
-    })
-}
-
-/// A target that must be new and is not.
-pub(crate) fn taken(refusal: Refusal) -> Failure {
-    if refusal.unmet() {
-        exists()
-    } else {
-        refusal.failure
-    }
+    });
+    done.map_err(|refusal| guard.failure(refusal))
 }
 
 /// A folder is an empty object whose key ends with `/`, as the storage's own consoles make it.
 pub(crate) fn mkdir(host: &mut dyn Host, path: &str) -> Result<(), Failure> {
     let place = inside(host, path)?;
     let guard = look(host, path)?;
-    put(host, &place.marker_url(), guard, || Body::Bytes(&[])).map_err(taken)
+    let body = || Body::Bytes(&[]);
+    put(host, (&place, path), &place.marker_url(), guard, body)
 }
 
 #[cfg(test)]

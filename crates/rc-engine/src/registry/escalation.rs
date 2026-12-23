@@ -5,7 +5,8 @@
 //! (`scripts/mcp-coverage.sh`) shows it.
 //!
 //! Some cases depend on what is stored, not on the parameters alone - a retention limit below
-//! the one in force, a saved queue list holding an overwriting job, an own command or Start menu
+//! the one in force, a queue list holding an overwriting job (loaded, or saved to be loaded at
+//! the start), an own command or Start menu
 //! entry that starts as administrator or asks, a file whose internal association does so
 //! (RC-100-91); `Engine::effective_class` adds them (`dispatch/mcp.rs`).
 
@@ -90,6 +91,11 @@ pub const ESCALATIONS: &[Escalation] = &[
         id: "queue.load",
         class: CommandClass::Destructive,
         when: "the saved list holds a job that overwrites",
+    },
+    Escalation {
+        id: "queue.save",
+        class: CommandClass::Destructive,
+        when: "the list is loaded at the start and holds a job that overwrites",
     },
     Escalation {
         id: "start_menu.run",

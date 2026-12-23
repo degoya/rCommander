@@ -2,7 +2,7 @@ use super::*;
 use crate::errors::exists;
 use crate::test_support::{Conditions, Fake, Fault, SRC, error_body};
 use crate::types::WriteMode;
-use crate::write::{MIB, PART, write};
+use crate::write::{MIB, Onto, PART, write};
 
 /// A source of two whole parts and a rest, each block telling its place.
 fn large() -> Fake {
@@ -17,7 +17,7 @@ fn large() -> Fake {
 }
 
 fn send(s3: &mut S3, fake: &mut Fake, mode: WriteMode) -> Result<(), Failure> {
-    write(s3, fake, "/a", mode, SRC)
+    write(s3, fake, "/a", Onto::Mode(mode), SRC)
 }
 
 /// The failure of writing the file anew.
@@ -123,6 +123,37 @@ fn a_new_large_file_replaces_nothing() {
     let mut fake = large();
     fake.conditions = Conditions::Refused;
     send(&mut S3::default(), &mut fake, WriteMode::CreateNew).expect("written after a look");
+}
+
+/// The end of an upload over a version or a free name, its answer lost: the file is there, and nobody
+/// can say whose it is. It is neither sent again over it nor called another program's.
+#[test]
+fn a_lost_answer_to_a_guarded_end_is_unconfirmed() {
+    for conditions in [Conditions::Kept, Conditions::Ignored, Conditions::Refused] {
+        for new in [true, false] {
+            let mut fake = large();
+            fake.conditions = conditions;
+            let mut s3 = S3::default();
+            if conditions == Conditions::Refused {
+                let refused = Fault::Answer(501, error_body("NotImplemented"));
+                fake.fail("POST /box/a?uploadId=", refused);
+            }
+            fake.fail("POST /box/a?uploadId=", Fault::LostAnswer);
+            let sent = if new {
+                send(&mut s3, &mut fake, WriteMode::CreateNew)
+            } else {
+                fake.put("box", "a", b"old");
+                let version = s3.stat_version(&mut fake, "/a").expect("asked");
+                let version = version.expect("a strong ETag");
+                s3.write_version(&mut fake, ("/a", &version), SRC)
+            };
+            let failure = sent.expect_err("nobody knows");
+            let what = format!("{conditions:?} {new}");
+            assert_eq!(failure.code(), Some(codes::UNCONFIRMED), "{what}");
+            let there = fake.object("a").expect("written");
+            assert!(there.size > 3, "{what}: the new file");
+        }
+    }
 }
 
 #[test]

@@ -12,7 +12,11 @@ use crate::{
 fn shared() -> (Arc<Shared>, Control, watch::Receiver<u64>) {
     let control = Control::default();
     let (bytes, seen) = watch::channel(0);
-    (Shared::new(control.clone(), bytes), control, seen)
+    (
+        Shared::new(control.clone(), bytes, Default::default()),
+        control,
+        seen,
+    )
 }
 
 async fn file(bytes: &[u8]) -> MemoryFs {

@@ -9,8 +9,8 @@ use tokio::{
 };
 
 use crate::{
-    Capabilities, CopyWatch, Details, Entry, LinkKind, PropertyCapabilities, PropertyChange,
-    Result, SetAttributes, TreeFeatures, VfsError,
+    Capabilities, CopyWatch, Details, Entry, FileVersions, LinkKind, PropertyCapabilities,
+    PropertyChange, Result, SetAttributes, TreeFeatures, VfsError,
 };
 
 /// [`Vfs::rename_no_replace`] for a backend that cannot refuse in the rename itself: `to` is
@@ -81,6 +81,12 @@ pub trait Vfs: Send + Sync {
     /// What a plugin's tree takes (RC-120-41); `None` for every backend of rCommander's own, which
     /// takes all of it.
     fn tree_features(&self) -> Option<TreeFeatures> {
+        None
+    }
+
+    /// The steps that act on one version of a file (RC-130-13); `None` for a backend that knows a
+    /// file by its size and time alone. A backend with them may still not know a file's version.
+    fn versions(&self) -> Option<&dyn FileVersions> {
         None
     }
 

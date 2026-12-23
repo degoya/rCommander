@@ -133,3 +133,29 @@ async fn a_job_of_the_window_is_not_guarded() {
     assert!(done.failures.is_empty(), "{done:?}");
     assert!(exists(&two, "/dst/src/id_rsa").await);
 }
+
+/// RC-130-21: a saved job keeps its mark when the window loads it, and runs under the guard; one
+/// saved without it stays unguarded.
+#[tokio::test]
+async fn a_loaded_job_keeps_the_mark_it_was_saved_with() {
+    let (harness, names, two) = setup(false).await;
+    names.refuse("id_rsa");
+    for (guarded, target) in [(true, "/guarded"), (false, "/plain")] {
+        let mut spec = copy(&["/src"], target);
+        spec.options.read_guarded = guarded;
+        let loaded = harness
+            .queue
+            .load(spec, rc_ops::DEFAULT_LIST)
+            .expect("loaded");
+        assert_eq!(loaded.options.read_guarded, guarded);
+        let done = harness.finish(loaded.id).await;
+        let codes: Vec<&str> = done.failures.iter().map(|f| f.code.as_str()).collect();
+        let expected: &[&str] = if guarded { &["sensitive_path"] } else { &[] };
+        assert_eq!(codes, expected, "{done:?}");
+        assert!(exists(&two, &format!("{target}/src/a.txt")).await);
+        assert_eq!(
+            exists(&two, &format!("{target}/src/id_rsa")).await,
+            !guarded
+        );
+    }
+}

@@ -51,6 +51,10 @@ impl App {
     /// A double click on `row` of `panel`: the click and the open ([`App::pointing`]), or on a
     /// checksum file the click and its check.
     pub(in crate::app) fn double_click(&mut self, panel: PanelId, row: usize) -> Vec<Effect> {
+        // Where the list would be, a tab that is not connected yet (RC-130-14).
+        if let Some(connect) = self.connect(panel) {
+            return vec![connect];
+        }
         let pane = self.pane(panel);
         let name = pane
             .entry_index(row)

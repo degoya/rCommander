@@ -21,28 +21,40 @@ addresses and sees neither a key nor a signature.
   control character or a backslash - is left out and counted in the log, never shown under another
   name.
 - **Reading**: from any position. Each request names the `ETag` the reading began with, so a file
-  replaced in between ends it with an error instead of putting two versions together.
-  One limit is left: where the reading goes on in another session, only size and time are compared,
-  so a file of the same size written within the same second goes unnoticed.
+  replaced in between ends it with an error instead of putting two versions together - also by one of
+  the same size within the same second, and when the reading goes on in another session.
 - **Writing**: up to 16 MiB in one request, larger files as a multipart upload with parts of 16 MiB,
   growing up to 64 MiB so that 10 000 parts suffice: 625 GiB at most. The file is there when it is
   complete, and not before.
 - **Renaming** a file: a copy on the server, then the removal of the original - only after the server
   confirmed the copy and when the original is still what was copied.
-  The removal itself carries no condition: what another program writes to the original in the tiny
-  moment between that last look and the removal is lost.
+- **Moving and overwriting**: the original is removed, and a target replaced, only while it is the
+  version rCommander saw. The request says so with `If-Match`, after a last look. One that got no
+  answer is sent again after another look. When the file is another one then, it may be the one just
+  written or somebody else's, and an `ETag` does not prove which: the call ends with "not
+  confirmed", and nothing is written over it.
 - **Folders**: an empty object `name/`. Only an empty one is removed.
-- A request is repeated at most twice, and only when it may run twice or the server says that it
-  did nothing.
+- A request is repeated at most twice, and only when it may run twice, the server says that it did
+  nothing, or a look shows that it did nothing.
 
 ## Limits worth knowing
 
 - **Addresses are path-style** (`/bucket/key`). A provider that takes the bucket only in the host
   name does not work.
 - **A new file that must not replace one** is written with `If-None-Match: *`, after a look whether
-  the name is free. A server that does not know the condition gets the file after the look alone:
+  the name is free. A server that says it does not know the condition (`501` or `NotImplemented`;
+  a general `400` is a refusal) gets the file after another look alone:
   what another program writes in the moment between is replaced then. Where the key may not look
   either, nothing is written.
+- **A server that ignores `If-Match`** when it removes, writes or copies leaves the last look alone:
+  what another program writes in the moment between is lost then.
+- **A proxy that takes the `ETag` off what it sends**, as one that compresses may, leaves an answer
+  that does not say which version it is. Such a file is read when the server is known to compare
+  `If-Match`: it is asked once for a byte of a version that does not exist and has to refuse with
+  `412`. Otherwise the reading ends with an error.
+- **The version is the `ETag`**, compared for equality and never read as a checksum. The same bytes
+  written again keep it. A server without one, or with only weak ones (`W/`), is compared by size and
+  time, where a file of the same size written within the same second goes unnoticed.
 - **Unfinished uploads.** An upload that fails or is stopped is aborted, and its parts are gone; an
   abort that fails is tried again before rCommander lets the connection go. When
   rCommander itself is killed or the connection stays away, parts can be left behind: no listing
@@ -56,7 +68,9 @@ addresses and sees neither a key nor a signature.
 - A file's time is the server's and cannot be set. Buckets are neither made nor removed here.
 - An archived object (Glacier) is shown but not readable until it is restored in the provider's
   console.
-- The live tests run against Garage; nothing here has been tried against AWS itself.
+- The live tests run against Garage; nothing here has been tried against AWS itself. Garage (live run
+  of 2026-12-23) refuses a read of another version with `412`, but ignores `If-Match` when it writes or
+  removes: there the last look alone protects.
 
 Give the key only the buckets it needs: `ListBucket`, `GetObject`, `PutObject`, `DeleteObject` and
 `AbortMultipartUpload`; `ListAllMyBuckets` only for a drive without a bucket.
@@ -73,6 +87,7 @@ words.
 - `src/lib.rs` - the storage, one method per call of the contract
 - `src/path.rs` - paths, keys and addresses
 - `src/request.rs` - one request, its repeats and conditions; `src/errors.rs` - the failure codes
+- `src/versions.rs` - a file read and removed as one version
 - `src/list.rs`, `src/object.rs`, `src/read.rs`, `src/write.rs`, `src/multipart.rs`,
   `src/rename.rs` - the calls
 - `src/xml.rs`, `src/answers.rs`, `src/time.rs` - the server's answers

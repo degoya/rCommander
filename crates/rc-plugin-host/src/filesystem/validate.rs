@@ -7,7 +7,7 @@
 //! the caller as they are; the engine's `Vfs` backend drops them.
 
 use rc_plugin_api::{
-    filesystem::{Entry, EntryKind, Listing, MAX_CURSOR_BYTES, MAX_LIST_BATCH},
+    filesystem::{Entry, EntryKind, Listing, MAX_CURSOR_BYTES, MAX_LIST_BATCH, valid_version},
     packer::ATTRIBUTE_MASK,
 };
 use rc_plugin_types::{Failure, FailureKind};
@@ -69,6 +69,16 @@ pub(super) fn entry(raw: types::Entry) -> Result<Entry, Failure> {
         modified: raw.modified.as_deref().and_then(datetime),
         attributes: raw.attributes & ATTRIBUTE_MASK,
     })
+}
+
+/// The version of a file (RC-130-13). One the contract does not allow is refused, not taken for
+/// "not known": the plugin claims to know, and comparing size and time in its place would hide that
+/// it does not. A cut or cleaned one could be equal to another file's.
+pub(super) fn version(raw: Option<String>) -> Result<Option<String>, Failure> {
+    match raw {
+        Some(version) if !valid_version(&version) => Err(failure::bad_output("version")),
+        version => Ok(version),
+    }
 }
 
 /// A size, unknown when it is 2^63 or more.

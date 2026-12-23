@@ -4,7 +4,10 @@ use super::*;
 use crate::{
     installed::InstalledKeys,
     parse_package_digest,
-    test_fixtures::{PLUGIN_ID, tampered},
+    test_fixtures::{
+        PLUGIN_ID, filesystem_manifest, packer_manifest_text, secrets_manifest,
+        secrets_manifest_text, tampered,
+    },
     test_support::{signing_key, viewer_package},
 };
 
@@ -80,20 +83,107 @@ fn unsigned_is_marked_and_a_broken_signature_is_no_package() {
     assert!(preview_package(&changed, &PluginVerifier::new(false)).is_err());
 }
 
+/// What `new` adds to `old`.
+fn added(old: &PluginManifest, new: &PluginManifest) -> Vec<String> {
+    Permissions::of(old).added_by(&Permissions::of(new))
+}
+
+/// RC-130-16: a newly claimed extension, name or leading-byte pattern hands the plugin files it did
+/// not see before; an output does not.
 #[test]
-fn an_update_names_what_it_adds() {
-    let old = Permissions {
-        extensions: vec!["csv".to_owned()],
+fn a_new_claim_is_named_and_an_output_is_no_right() {
+    let claims = |extensions: &str, names: &str, magic: &str, output: &str| {
+        let mut manifest = secrets_manifest(None);
+        let list = |text: &str| text.split_whitespace().map(str::to_owned).collect();
+        manifest.matching.extensions = list(extensions);
+        manifest.matching.names = list(names);
+        manifest.matching.magic = vec![crate::MagicManifest {
+            offset: 4,
+            hex: magic.to_owned(),
+        }];
+        let mut permissions = Permissions::of(&manifest);
+        permissions.outputs = vec![output.to_owned()];
+        permissions
+    };
+    let old = claims("csv", "", "AB01", "text");
+    let new = claims("csv tsv", "Dockerfile tree_delete", "ab02", "markdown");
+    assert_eq!(
+        old.added_by(&new),
+        [
+            "file .tsv",
+            "file Dockerfile",
+            "file tree_delete",
+            "magic 4 ab02"
+        ]
+    );
+    // The same claims, the bytes written otherwise, with another output.
+    assert!(
+        old.added_by(&claims("csv", "", "ab01", "markdown"))
+            .is_empty()
+    );
+}
+
+/// RC-130-16: a tree's features count by what the preview says of them; those that change nothing
+/// more do not.
+#[test]
+fn a_tree_that_may_do_more_adds_a_right_and_the_same_tree_none() {
+    let writes = filesystem_manifest(r#""write""#);
+    let deletes = filesystem_manifest(r#""write", "delete""#);
+    assert_eq!(added(&writes, &deletes), ["tree_delete"]);
+    assert!(added(&deletes, &deletes).is_empty());
+    assert!(added(&deletes, &writes).is_empty(), "a right given up");
+    let same = filesystem_manifest(r#""write", "append", "free_space""#);
+    assert!(added(&writes, &same).is_empty());
+    let all = filesystem_manifest(r#""write", "mkdir", "rename", "delete", "set_mtime""#);
+    assert_eq!(
+        added(&filesystem_manifest(""), &all),
+        [
+            "tree_write",
+            "tree_mkdir",
+            "tree_rename",
+            "tree_delete",
+            "tree_times"
+        ]
+    );
+}
+
+/// RC-130-16: the same for a packer's features and a source that lends its secrets.
+#[test]
+fn a_packer_that_writes_and_a_source_that_lends_add_rights() {
+    let packer = |features: &str| {
+        parse_manifest(packer_manifest_text(features, "").as_bytes()).expect("a manifest")
+    };
+    let packs = packer(r#""pack""#);
+    assert_eq!(added(&packer(""), &packs), ["pack_create"]);
+    assert_eq!(
+        added(&packs, &packer(r#""pack", "modify", "delete", "level""#)),
+        ["pack_modify", "pack_delete"]
+    );
+    let lends = secrets_manifest_text(None, "[secrets]\ncheckout = true\n");
+    let lends = parse_manifest(lends.as_bytes()).expect("a manifest");
+    assert_eq!(
+        added(&secrets_manifest(None), &lends),
+        ["lends_secrets", "told_server"]
+    );
+}
+
+/// RC-130-16: a secret slot more is new, one less or another order is not.
+#[test]
+fn only_a_further_secret_slot_is_new() {
+    let slots = |line: &str| Permissions {
+        capabilities: vec![line.to_owned()],
         ..Permissions::default()
     };
-    let new = Permissions {
-        extensions: vec!["csv".to_owned(), "tsv".to_owned()],
-        names: vec!["Dockerfile".to_owned()],
-        capabilities: vec!["net_http".to_owned()],
-        ..Permissions::default()
-    };
-    assert_eq!(old.added_by(&new), ["net_http", ".tsv", "Dockerfile"]);
-    assert!(new.added_by(&old).is_empty());
+    let two = slots("secrets a, b");
+    assert_eq!(
+        slots("secrets a").added_by(&two),
+        ["secrets a, b"],
+        "named with the slots it asks for"
+    );
+    assert!(two.added_by(&slots("secrets b")).is_empty());
+    assert!(two.added_by(&slots("secrets b, a")).is_empty());
+    assert_eq!(two.added_by(&slots("secrets c")), ["secrets c"]);
+    assert_eq!(Permissions::default().added_by(&two), ["secrets a, b"]);
 }
 
 /// A secret source's loopback port is part of what the person confirms, so an update that moves
@@ -124,4 +214,26 @@ fn an_installed_plugin_under_another_key_is_shown_as_changed() {
     let same = viewer_package(PLUGIN_ID, "1.3.0", KEY_ID, &signing_key(8), true);
     let preview = preview_package(&same, &verifier).expect("preview");
     assert_eq!(preview.key, KeyStatus::Untrusted);
+}
+
+/// RC-130-15: a key trusted under another id is shown with that id and asks for nothing; a
+/// revoked one is shown as revoked, whatever id the package names.
+#[test]
+fn a_key_known_under_another_id_is_not_installable_and_names_the_id() {
+    let verifier = PluginVerifier::new(true);
+    verifier
+        .trust_key("first-v1".to_owned(), signing_key(7).verifying_key())
+        .expect("trust");
+    let preview = preview_package(&package(true), &verifier).expect("preview");
+    assert_eq!(preview.key, KeyStatus::OtherId);
+    assert_eq!(preview.known_key_id.as_deref(), Some("first-v1"));
+    assert!(!preview.installable(true));
+
+    verifier
+        .revoked_keys()
+        .insert(&key_fingerprint(&signing_key(7).verifying_key()))
+        .expect("revoke");
+    let preview = preview_package(&package(true), &verifier).expect("preview");
+    assert_eq!(preview.key, KeyStatus::Revoked);
+    assert_eq!(preview.known_key_id, None);
 }

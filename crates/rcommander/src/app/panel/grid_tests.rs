@@ -31,6 +31,7 @@ fn state(count: usize, cursor: usize) -> PanelState {
         columns: Default::default(),
         listing: None,
         git: None,
+        unconnected: false,
     }
 }
 

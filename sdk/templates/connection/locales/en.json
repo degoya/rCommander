@@ -3,6 +3,7 @@
   "description": "Opens a file listing served over HTTP as a drive.",
   "codes": {
     "{{PLUGIN_ID}}.bad_listing": "The server's answer is not a file listing. Check the address.",
+    "{{PLUGIN_ID}}.too_large": "The file is larger than 64 MiB, the most this connection sends.",
     "{{PLUGIN_ID}}.field.api_token": "API token",
     "{{PLUGIN_ID}}.field.share": "Share (empty: everything)"
   }

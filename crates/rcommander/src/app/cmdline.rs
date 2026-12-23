@@ -191,7 +191,7 @@ fn focus_field() -> Effect {
 }
 
 /// Takes the keyboard from the field (and any other text field).
-fn unfocus_field() -> Effect {
+pub(super) fn unfocus_field() -> Effect {
     Effect::Task(operate(focusable::unfocus::<()>()).discard())
 }
 

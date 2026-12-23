@@ -42,6 +42,8 @@ impl Runner {
         group: &Group,
         settings: &PackSettings,
     ) -> Vec<(Member, Item)> {
+        // Read anew: each has the version it has then (`versions.rs`, RC-130-13).
+        self.sources.forget(&group.items);
         let mut names = HashSet::new();
         let mut members = Vec::with_capacity(group.items.len());
         let case_sensitive = self.src.capabilities().case_sensitive;

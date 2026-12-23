@@ -4,12 +4,11 @@
 
 use crate::S3;
 use crate::answers;
-use crate::errors::codes;
-use crate::object::look;
-use crate::path::encode_value;
+use crate::errors::{codes, unconfirmed};
+use crate::path::{Place, encode_value};
 use crate::request::{Body, Guard, Refusal, Repeat, Request, call, guarded};
 use crate::types::{Failure, FailureKind, Host};
-use crate::write::taken;
+use crate::versions::still;
 use crate::xml::escaped;
 
 /// The most parts of one upload.
@@ -43,15 +42,16 @@ impl Upload {
     }
 }
 
-/// Uploads `parts` parts to the object at `url` (`path` in the tree); `send`
+/// Uploads `parts` parts to the object at `place` (`path` in the tree); `send`
 /// sends the part of the given number, from 1, and answers its `ETag`.
 pub(crate) fn run(
     s3: &mut S3,
     host: &mut dyn Host,
-    (url, path): (&str, &str),
-    (guard, parts): (Guard, u64),
+    (place, path): (&Place, &str),
+    (guard, parts): (Guard<'_>, u64),
     send: impl FnMut(&mut dyn Host, &Upload, u64) -> Result<String, Failure>,
 ) -> Result<(), Failure> {
+    let url = place.url();
     // Not repeated after a lost answer: that would leave an upload nobody knows the id of.
     let begun = call(
         host,
@@ -61,11 +61,11 @@ pub(crate) fn run(
         },
     )?;
     let upload = Upload {
-        url: url.to_owned(),
+        url,
         id: answers::upload_id(&begun.body)?,
     };
     let done = fill(host, &upload, parts, send)
-        .and_then(|list| complete(host, &upload, path, guard, &list));
+        .and_then(|list| complete(host, &upload, (place, path), guard, &list));
     if done.is_err() {
         s3.abandon(host, upload);
     }
@@ -100,36 +100,44 @@ fn fill(
 fn complete(
     host: &mut dyn Host,
     upload: &Upload,
-    path: &str,
-    guard: Guard,
+    (place, path): (&Place, &str),
+    guard: Guard<'_>,
     list: &str,
 ) -> Result<(), Failure> {
     let url = upload.own_url();
-    let mut again = false;
-    let answer = guarded(guard, |mut headers, _| {
-        // The upload took its time since the first look.
-        if again {
-            look(host, path)?;
-        }
-        again = guard != Guard::Replace;
+    // The upload took its time since the first look, and a server may ignore the condition.
+    if let Guard::Same(version) = guard {
+        still(host, place, version)?;
+    }
+    let answer = guarded(host, (place, path), guard, |host, mut headers, repeat| {
+        // It may run twice where a file is only to be there: see above.
+        let repeat = match repeat {
+            Repeat::Undone => Repeat::Always,
+            other => other,
+        };
         headers.push(("Content-Type".to_owned(), "application/xml".to_owned()));
         let request = Request {
             headers,
             body: Body::Bytes(list.as_bytes()),
+            repeat,
             ..Request::new("POST", &url)
         };
         call(host, &request)
     });
-    let unconfirmed = || Failure::coded(FailureKind::Io, codes::UNCONFIRMED);
     match answer {
         Ok(answer) => answers::completed(&answer.body).map_err(|_| unconfirmed()),
-        Err(refusal) if refusal.unsure && lost(&refusal) => Err(unconfirmed()),
-        Err(refusal) => Err(taken(refusal)),
+        Err(refusal) if refusal.unsure && open(guard, &refusal) => Err(unconfirmed()),
+        Err(refusal) => Err(guard.failure(refusal)),
     }
 }
 
-fn lost(refusal: &Refusal) -> bool {
-    refusal.unmet() || refusal.code == "NoSuchUpload"
+/// Whether the server may have made the file, after a try whose answer was lost. Where it may replace
+/// what is there, a broken connection is that alone: the next upload sets it right.
+fn open(guard: Guard<'_>, refusal: &Refusal) -> bool {
+    match guard {
+        Guard::Replace => refusal.unmet() || refusal.code == "NoSuchUpload",
+        _ => refusal.failure.kind != FailureKind::Cancelled,
+    }
 }
 
 impl S3 {

@@ -57,6 +57,7 @@ impl PluginAdminError {
         "plugin_version_installed",
         "plugin_version_in_use",
         "plugin_key_changed",
+        "plugin_key_other_id",
         "plugin_package_changed",
         "plugin_format_taken",
         "plugin_scheme_taken",

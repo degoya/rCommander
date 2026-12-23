@@ -1,0 +1,10 @@
+{
+  "name": "Comparación de subtítulos (ejemplo)",
+  "description": "Ejemplo: compara dos archivos de subtítulos SubRip, subtítulo a subtítulo, por sus textos y tiempos.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-344bfd7654ca.not_srt": "Uno de los dos archivos no contiene subtítulos en formato SubRip.",
+    "01a2a278-b9de-7342-81a3-344bfd7654ca.not_utf8": "Uno de los dos archivos no es texto UTF-8. Guárdelo como UTF-8 y compare de nuevo.",
+    "01a2a278-b9de-7342-81a3-344bfd7654ca.unreadable_new": "Archivo nuevo: bloques sin tiempo legible, omitidos: {count}. El primero está en la línea {line}.",
+    "01a2a278-b9de-7342-81a3-344bfd7654ca.unreadable_old": "Archivo antiguo: bloques sin tiempo legible, omitidos: {count}. El primero está en la línea {line}."
+  }
+}

@@ -414,3 +414,7 @@ async fn an_mcp_load_judges_each_entry() {
         Err(EngineError::SavedQueueNotFound { saved: 9_999 })
     ));
 }
+
+// The guard of saved jobs (RC-130-21); a file of its own to stay under 500 lines.
+#[path = "queue_lists_guarded_tests.rs"]
+mod guarded;

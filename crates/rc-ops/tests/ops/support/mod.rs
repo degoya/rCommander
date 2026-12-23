@@ -5,9 +5,11 @@
 #![allow(dead_code, reason = "each test file uses its own part")]
 
 pub mod flaky;
+pub mod jobs_on_tree;
 pub mod packer;
 pub mod servers;
 pub mod slow;
+pub mod versioned;
 
 use std::{
     io,
@@ -24,8 +26,8 @@ use rc_ops::{
     QueueConfig, Trash,
 };
 use rc_vfs::{
-    BackendId, Capabilities, Entry, EntryKind, MemoryFs, ReadStream, Vfs, VfsPath, WriteMode,
-    WriteStream, conformance,
+    ArchiveStamp, BackendId, Capabilities, Entry, EntryKind, MemoryFs, ReadStream, Vfs, VfsPath,
+    WriteMode, WriteStream, conformance,
 };
 use tokio::io::AsyncWrite;
 
@@ -126,6 +128,15 @@ impl Harness {
             .expect("the job ends in time")
             .expect("the job is known")
     }
+}
+
+/// The state of the archive file `path` on this machine as it is now; `None` where none lies.
+pub fn stamp_now(path: &Path) -> Option<ArchiveStamp> {
+    let found = std::fs::metadata(path).ok()?;
+    Some(ArchiveStamp {
+        size: found.len(),
+        modified: found.modified().ok(),
+    })
 }
 
 /// `path` on `Memory(n)`.

@@ -3,10 +3,10 @@
 # the manifest it packages. A failure code and a field's label start with the plugin's id
 # (locales/en.json).
 plugin_type = "connection"
-api_version = "0.9.0"
+api_version = "0.10.0"
 id = "01a2a06f-2ecc-7a82-9e77-36c7a1aa139f"
 name = "S3 storage"
-version = "0.1.0"
+version = "0.2.0"
 
 [filesystem]
 scheme = "s3"
@@ -29,7 +29,7 @@ sign = { scheme = "aws-sigv4", service = "s3", region = "region", key_id = "acce
 [metadata]
 description = "Opens the buckets of S3-compatible object storage as a drive: list, read, write, rename and delete."
 # The first release with the connection kind.
-min_app_version = "0.47.0"
+min_app_version = "0.48.0"
 
 [limits]
 # A listing or two beside running transfers.

@@ -418,6 +418,8 @@ impl Engine {
 
     /// The backend of `path`.
     fn vfs(&self, path: &VfsPath) -> Result<Arc<dyn Vfs>, EngineError> {
+        // A tab's connection nobody opened since the start stays closed (RC-130-14).
+        self.refuse_asleep(path)?;
         match path.backend {
             BackendId::Local => Ok(Arc::clone(&self.inner.local)),
             BackendId::Archive { .. } => Ok(self.archive_fs(&path.backend)?),

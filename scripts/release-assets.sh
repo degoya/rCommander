@@ -51,7 +51,11 @@ sums() {
 
 # The SBOMs cargo-cyclonedx leaves beside the workspace members' Cargo.toml.
 remove_member_sboms() {
-    find "$ROOT/crates" "$ROOT/plugins" -mindepth 2 -maxdepth 2 -type f -name '*.cdx.json' -delete
+    local folder
+    for folder in crates plugins sdk/examples; do
+        [[ -d "$ROOT/$folder" ]] || continue
+        find "$ROOT/$folder" -mindepth 2 -maxdepth 2 -type f -name '*.cdx.json' -delete
+    done
 }
 
 # Fails unless file $1 is there and a CycloneDX document.

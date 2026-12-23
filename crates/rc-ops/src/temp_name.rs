@@ -43,24 +43,18 @@ pub(crate) fn pack_path(dest: &Path, job: u64) -> PathBuf {
     dest.with_file_name(fitted(".", dest.file_name().unwrap_or_default(), &suffix))
 }
 
-/// Whether `name` is a temporary file [`pack_path`] gives the archive `dest` under some job: what
-/// an update or a pack of `dest` in an earlier run - another process, whose job numbers began
-/// at 1 again - may have left beside it (RC-110-05).
-pub(crate) fn is_pack_of(dest: &Path, name: &OsStr) -> bool {
-    let Some(stem) = name.as_encoded_bytes().strip_suffix(PART_SUFFIX.as_bytes()) else {
-        return false;
-    };
-    let Some(dot) = stem.iter().rposition(|byte| *byte == b'.') else {
-        return false;
-    };
-    let job = stem.get(dot + 1..).unwrap_or_default();
-    let Some(job) = std::str::from_utf8(job)
-        .ok()
-        .and_then(|digits| digits.parse::<u64>().ok())
-    else {
-        return false;
-    };
-    pack_path(dest, job).file_name() == Some(name)
+/// The number of the job under which [`pack_path`] gives the archive `dest` the temporary file
+/// `name`; `None` when it is no such file. An update or a pack of `dest` in an earlier run -
+/// another process, whose job numbers began at 1 again - may have left it (RC-110-05), or a job
+/// still at work writes it.
+pub(crate) fn pack_job(dest: &Path, name: &OsStr) -> Option<u64> {
+    let stem = name
+        .as_encoded_bytes()
+        .strip_suffix(PART_SUFFIX.as_bytes())?;
+    let dot = stem.iter().rposition(|byte| *byte == b'.')?;
+    let digits = std::str::from_utf8(stem.get(dot + 1..)?).ok()?;
+    let job = digits.parse::<u64>().ok()?;
+    (pack_path(dest, job).file_name() == Some(name)).then_some(job)
 }
 
 /// `prefix`, `name` and `suffix` as one file name of at most [`NAME_MAX`] bytes (RC-120-12). A

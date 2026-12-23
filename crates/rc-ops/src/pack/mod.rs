@@ -15,7 +15,8 @@
 //! overwritten archive stays whole until the new one replaces it. Without "overwrite" that rename
 //! never replaces (`rename_no_replace`): an archive that took the name while the pack ran stays. With `delete_sources` the
 //! packed files are removed only after their archive is in place (Total Commander's "move to
-//! archive"); the dialog and the MCP confirmation code ask before.
+//! archive"), each only if it is still what was packed (`still.rs`); the dialog and the MCP
+//! confirmation code ask before.
 //!
 //! Formats: zip (deflate, levels 0 to 9, zip64 where a file needs it, UTF-8 names), 7z (LZMA2 with
 //! the level as its preset, 0 stores; solid or one block per file), tar plain or compressed with
@@ -33,6 +34,7 @@ pub(crate) mod plugin;
 pub(crate) mod plugin_check;
 mod plugin_io;
 pub(crate) mod sevenz;
+mod still;
 pub(crate) mod tar;
 pub(crate) mod write;
 pub(crate) mod zip;
@@ -346,7 +348,8 @@ impl Runner {
         }
         let (bytes, seen) = watch::channel(0_u64);
         let feed = Feed::new(Arc::clone(&self.src), self.job.control.clone(), bytes)
-            .map_err(|error| OpsError::from_io(error, &group.dest))?;
+            .map_err(|error| OpsError::from_io(error, &group.dest))?
+            .versioned(self.sources.clone());
         let grown = feed.grown();
         let spec = Spec {
             members,
@@ -382,18 +385,23 @@ impl Runner {
         Ok(self.without_grown(items, &grown.take()))
     }
 
-    /// "Move to archive": the packed files go, then each folder of theirs that is left empty.
+    /// "Move to archive": the packed files go, then each folder of theirs that is left empty. A
+    /// file that is not what was packed any more stays and is listed (`still.rs`, RC-130-22).
     pub(crate) async fn delete_packed(&mut self, packed: &[Item]) -> Result<(), Stop> {
-        let src = Arc::clone(&self.src);
+        let mut listing = None;
         for item in packed.iter().filter(|item| item.is_file()) {
             self.checkpoint().await?;
             let at = self.src_path(&item.path);
-            let _removed = attempt!(
-                self,
-                &at,
-                src.remove_file(&item.path).await.map_err(Step::from)
-            );
+            let removed = attempt!(self, &at, self.remove_packed(item, &mut listing).await);
+            if removed == Some(false) {
+                let error = OpsError::VerifyFailed {
+                    path: item.path.clone(),
+                };
+                let failure = Failure::new(&at, &error);
+                self.job.update(|snapshot| snapshot.failures.push(failure));
+            }
         }
+        let src = Arc::clone(&self.src);
         let mut dirs: Vec<&Item> = packed.iter().filter(|item| !item.is_file()).collect();
         dirs.sort_by_key(|item| std::cmp::Reverse(item.path.components().count()));
         for dir in dirs {

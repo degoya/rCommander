@@ -35,3 +35,18 @@ fn fingerprints_are_stable_lower_case_hex_and_wrong_lengths_no_key() {
     assert_eq!(fingerprint, key_fingerprint(&key(3)));
     assert!(decode_public_key("aGVsbG8=").is_err());
 }
+
+#[test]
+fn a_key_is_found_by_the_id_it_is_trusted_under() {
+    let store = TrustStore::new();
+    assert_eq!(store.key_id_of(&key(1)).expect("read"), None);
+    for key_id in ["second", "first"] {
+        store.trust(key_id.to_owned(), key(1)).expect("trust");
+    }
+    store.trust("another".to_owned(), key(2)).expect("trust");
+    assert_eq!(
+        store.key_id_of(&key(1)).expect("read").as_deref(),
+        Some("first")
+    );
+    assert_eq!(store.key_id_of(&key(3)).expect("read"), None);
+}

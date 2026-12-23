@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{
-    case_path, is_pack_of, is_temp_name, pack_path, part_path, save_path, system_copy_path,
-};
+use super::{case_path, is_temp_name, pack_job, pack_path, part_path, save_path, system_copy_path};
 
 #[test]
 fn a_part_file_sits_beside_its_target() {
@@ -118,11 +116,14 @@ fn a_leftover_temporary_archive_is_known_by_its_archive() {
     for job in [1, 7, 12_345, u64::MAX] {
         let temp = pack_path(archive, job);
         let name = temp.file_name().unwrap_or_default();
-        assert!(is_pack_of(archive, name), "{temp:?}");
+        assert_eq!(pack_job(archive, name), Some(job), "{temp:?}");
     }
     let long = PathBuf::from("/out").join(format!("{}.zip", "n".repeat(300)));
     let temp = pack_path(&long, 42);
-    assert!(is_pack_of(&long, temp.file_name().unwrap_or_default()));
+    assert_eq!(
+        pack_job(&long, temp.file_name().unwrap_or_default()),
+        Some(42)
+    );
     for other in [
         ".site.zip.rcpart",
         ".site.zip.x.rcpart",
@@ -132,6 +133,6 @@ fn a_leftover_temporary_archive_is_known_by_its_archive() {
         ".other.zip.7.rcpart",
         ".site.zip.7.rcpart.bak",
     ] {
-        assert!(!is_pack_of(archive, other.as_ref()), "{other}");
+        assert_eq!(pack_job(archive, other.as_ref()), None, "{other}");
     }
 }

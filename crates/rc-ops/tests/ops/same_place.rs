@@ -11,8 +11,8 @@ use std::{
 
 use crate::support::Harness;
 use rc_ops::{
-    Backend, ConflictChoice, ErrorPolicy, JobKind, JobOptions, JobSnapshot, JobSpec, JobState,
-    SavedJob,
+    Backend, ConflictChoice, ErrorPolicy, JobKind, JobOptions, JobServers, JobSnapshot, JobSpec,
+    JobState, SavedJob,
 };
 use rc_vfs::{BackendId, LocalFs, VfsPath};
 
@@ -195,6 +195,7 @@ async fn a_restored_move_onto_itself_keeps_the_file() {
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 1,
             spec: moving(on(&HERE, &path), on(&ONE, dir.path())),
             mark: None,

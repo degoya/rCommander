@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rc_checksum::{Algorithm, Layout};
 use rc_rename::RenameStep;
-use rc_vfs::{PluginWords, VfsPath};
+use rc_vfs::{ArchiveStamp, PluginWords, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -120,6 +120,11 @@ pub enum JobKind {
         under: String,
         #[serde(default)]
         remove: Vec<u64>,
+        /// The state of the archive file whose listing `remove` was taken from: in any other,
+        /// or without one, nothing is removed (`archive_changed`, RC-130-19). Out of the serde
+        /// form: indices that come from elsewhere name no state they are known to fit.
+        #[serde(skip)]
+        stamp: Option<ArchiveStamp>,
         #[serde(default)]
         settings: UpdateSettings,
     },
@@ -223,7 +228,8 @@ pub struct JobOptions {
     pub keep_attributes: bool,
     /// The job reads no file the queue's read guard keeps from MCP ([`crate::ReadGuards`]):
     /// set by the queue for a job submitted or loaded inside an MCP call, kept across a
-    /// restart (RC-080-42); a caller cannot set it.
+    /// restart and in a saved list (RC-080-42, RC-130-21); a caller that submits a job cannot
+    /// set it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub read_guarded: bool,
     /// What a copy or a move does with a link to a folder it cannot rename (Total Commander's

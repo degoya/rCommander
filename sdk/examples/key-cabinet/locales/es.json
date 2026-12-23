@@ -1,0 +1,9 @@
+{
+  "name": "Armario de llaves (ejemplo)",
+  "description": "Ejemplo: toma prestada la contraseña o la clave de una conexión del armario de llaves ficticio del SDK.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-34494196bf0b.locked": "El armario de llaves está cerrado. Ábralo allí y vuelva a conectarse.",
+    "01a2a278-b9de-7342-81a3-34494196bf0b.no_answer": "El armario de llaves no responde. Compruebe que está en marcha.",
+    "01a2a278-b9de-7342-81a3-34494196bf0b.setting.loan_minutes": "Minutos que se presta una clave"
+  }
+}

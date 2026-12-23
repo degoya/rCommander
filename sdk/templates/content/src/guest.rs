@@ -45,7 +45,7 @@ impl Guest for Component {
                     FieldType::Choice => wit::FieldType::Choice,
                     FieldType::Text => wit::FieldType::Text,
                 },
-                units: Vec::new(),
+                units: field.units.iter().map(|unit| (*unit).to_owned()).collect(),
                 choices: field
                     .choices
                     .iter()

@@ -1,5 +1,7 @@
 {
   "name": "{{PLUGIN_NAME}}",
   "description": "Keeps a folder of connections in step with a server inventory.",
-  "codes": {}
+  "codes": {
+    "{{PLUGIN_ID}}.no_list": "The server's answer is not a list of hosts. Check the address."
+  }
 }

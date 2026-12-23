@@ -1,20 +1,21 @@
-//! The `tabs.*` commands: open, close, select, step through, lock, copy and move tabs.
+//! The `tabs.*` commands: open, close, step through, lock, copy and move tabs; `tabs.select` and
+//! what it takes to show another tab are `shown.rs`.
 //!
 //! A folder is listed before the state lock is taken, as `panel.navigate` does; the tab a
 //! command names is found again by its id afterwards, so a command that ran in between only
 //! costs a `tab_not_found`.
 
-use std::sync::Arc;
+use std::pin::Pin;
 
 use rc_vfs::{Entry, VfsPath};
 
 use super::{
-    Tab, TabId, TabView, Tabs, TabsError,
+    Tab, TabView, Tabs, TabsError,
     requests::{LockTabRequest, MoveTabRequest, NextTabRequest, OpenTabRequest, TabRequest},
 };
 use crate::{
-    ArchiveInfo, Engine, EngineError, EngineEvent, ListMode, Outcome, PanelChange, PanelId,
-    PanelState, PanelView, SortOrder, State, commands::resolve_path, drives::drive_key,
+    Engine, EngineError, EngineEvent, ListMode, Outcome, PanelChange, PanelId, PanelState,
+    PanelView, SortOrder, State, commands::resolve_path, drives::drive_key, remote::asleep::ground,
     state::list_sorted,
 };
 
@@ -94,7 +95,12 @@ impl Engine {
                 .collect();
             (views, shells)
         };
-        self.name_server_tabs(views, &shells)
+        let mut views = self.name_server_tabs(views, &shells);
+        // The shown tab says so itself: its panel knows (RC-130-14).
+        for view in views.iter_mut().filter(|view| !view.active) {
+            view.unconnected = self.asleep(&view.path);
+        }
+        views
     }
 
     /// The folder under the cursor of panel `id`, or the panel's own when the cursor is on a
@@ -145,6 +151,14 @@ impl Engine {
                 panel.filter.files.clone(),
             )
         };
+        if self.asleep(&path) {
+            // Asked for by name, it is opened. Its type ends here: the futures of the MCP server
+            // around it nest deep for the compiler.
+            let place = ground(&path);
+            let opening: Pin<Box<dyn Future<Output = _> + Send + '_>> =
+                Box::pin(self.open_vfs(place, self.announces_locked_vault()));
+            opening.await?;
+        }
         let vfs = self.vfs(&path)?;
         let entries = list_sorted(&vfs, &path, sort, show_hidden).await?;
         let archive = self.archive_info(&path).await;
@@ -199,76 +213,6 @@ impl Engine {
         }
     }
 
-    /// `tabs.select`: the panel shows tab `tab`, in its folder or, when that is gone, the
-    /// nearest folder above it that is still there - its files or its own terminal, as the tab
-    /// was left (RC-120-04). A tab switch sends no shell anywhere: each stays where it is.
-    pub(crate) async fn select_tab(
-        &self,
-        panel: Option<PanelId>,
-        tab: TabId,
-    ) -> Result<Outcome, EngineError> {
-        let id = self.resolve(panel);
-        let (target, show_hidden) = {
-            let state = self.state();
-            let set = state.tabs.set(id);
-            let index = set.index_of(tab).ok_or(TabsError::TabNotFound { tab })?;
-            if index == set.active() {
-                (None, state.show_hidden)
-            } else {
-                (Some(set.tabs()[index].clone()), state.show_hidden)
-            }
-        };
-        let Some(target) = target else {
-            return Ok(self.tabs_outcome(id));
-        };
-        if target.path.backend.connection_id().is_some() {
-            // A server's backend goes when it is idle; its tab logs in again when shown.
-            self.open_vfs(&target.path, self.announces_locked_vault())
-                .await?;
-        }
-        let (path, entries, archive) = self
-            .list_nearest(&target.path, target.sort, show_hidden)
-            .await?;
-        let turned = {
-            let mut guard = self.state();
-            let state = &mut *guard;
-            let index = state
-                .tabs
-                .set(id)
-                .index_of(tab)
-                .ok_or(TabsError::TabNotFound { tab })?;
-            state.sync_tab(id);
-            let before = state.looks(id);
-            let (panel, tabs) = split(state, id);
-            tabs.activate(id, index);
-            if path != target.path {
-                tabs.visited(id, &path);
-            }
-            let shown = tabs.set_mut(id).active_tab_mut();
-            shown.path.clone_from(&path);
-            let listing = (shown.sort, shown.mode);
-            let cursor = shown.cursor.take();
-            let files = shown.file_filter.clone();
-            let (view, terminal) = (shown.view, shown.shown);
-            *panel = tab_state(
-                panel,
-                path,
-                entries,
-                listing,
-                view,
-                show_hidden,
-                cursor.as_deref(),
-            );
-            panel.set_file_filter(files);
-            panel.archive = archive;
-            state.shown[id.index()] = terminal;
-            state.looks(id) != before
-        };
-        self.tab_shown(id, turned);
-        self.columns_follow(id, false).await;
-        Ok(self.tabs_outcome(id))
-    }
-
     /// `tabs.next`: the tab right of the active one (left with `backwards`), round at the ends.
     pub(crate) async fn next_tab(&self, request: NextTabRequest) -> Result<Outcome, EngineError> {
         let id = self.resolve(request.panel);
@@ -312,7 +256,7 @@ impl Engine {
             (set.tabs()[index].id, neighbour)
         };
         if let Some(neighbour) = neighbour {
-            self.select_tab(Some(id), neighbour).await?;
+            self.show_neighbour(id, neighbour).await?;
         }
         self.end_tab_sessions(&[closing]).await;
         {
@@ -391,40 +335,6 @@ impl Engine {
             change: PanelChange::Tabs,
         });
         Ok(self.tabs_outcome(id))
-    }
-
-    /// `path` listed in `sort` order, or else the nearest folder above it that lists: the folder
-    /// listed, its entries and, inside an archive, what the archive says about them. Each step
-    /// asks its own backend: above an archive's root is the folder of the archive file. The
-    /// first failure is the error when nothing above lists either.
-    pub(crate) async fn list_nearest(
-        &self,
-        path: &VfsPath,
-        sort: SortOrder,
-        show_hidden: bool,
-    ) -> Result<(VfsPath, Vec<Entry>, Option<Arc<ArchiveInfo>>), EngineError> {
-        self.tree_ready(path).await;
-        let mut first = None;
-        let mut candidate = Some(path.clone());
-        while let Some(folder) = candidate {
-            let listed = match self.vfs(&folder) {
-                Ok(vfs) => list_sorted(&self.attended(vfs), &folder, sort, show_hidden).await,
-                Err(error) => Err(error),
-            };
-            match listed {
-                Ok(entries) => {
-                    let archive = self.archive_info(&folder).await;
-                    return Ok((folder, entries, archive));
-                }
-                Err(error) => {
-                    if first.is_none() {
-                        first = Some(error);
-                    }
-                    candidate = folder.parent();
-                }
-            }
-        }
-        Err(first.unwrap_or(EngineError::BackendUnavailable))
     }
 }
 

@@ -200,6 +200,7 @@ impl App {
         crumbs::Info {
             items: state.entries.len(),
             reading: state.listing.is_some(),
+            unconnected: state.unconnected,
             free: self.current_drive(side).and_then(free_bytes),
         }
     }

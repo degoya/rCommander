@@ -98,6 +98,21 @@ impl TrustStore {
         Ok(self.read()?.get(key_id).copied())
     }
 
+    /// The key id `key` is trusted under - the first by name when a root and a confirmed key are
+    /// the same.
+    ///
+    /// # Errors
+    ///
+    /// The store is poisoned.
+    pub fn key_id_of(&self, key: &VerifyingKey) -> Result<Option<String>> {
+        Ok(self
+            .read()?
+            .iter()
+            .filter(|(_, trusted)| *trusted == key)
+            .map(|(key_id, _)| key_id.clone())
+            .min())
+    }
+
     /// Every trusted key id, sorted.
     ///
     /// # Errors

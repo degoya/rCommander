@@ -42,8 +42,7 @@ pub struct PanelState {
     /// The directory shown.
     pub path: VfsPath,
     /// Its entries in `sort` order, directories first; hidden and system entries only when
-    /// `show_hidden`. Shared, so a copy of the state for the window costs no copy of a long
-    /// listing.
+    /// `show_hidden`. Shared: a copy of the state for the window copies no listing.
     pub entries: Arc<[Entry]>,
     /// Index of the entry under the cursor; 0 in an empty directory.
     pub cursor: usize,
@@ -81,6 +80,8 @@ pub struct PanelState {
     /// The folder's git marks and branch once git answered (RC-100-97); kept while the panel
     /// reads the same folder again, until the new answer.
     pub git: Option<Arc<crate::git::GitView>>,
+    /// The tab came back at the start, not connected yet (RC-130-14): nothing was read of `path`.
+    pub unconnected: bool,
 }
 
 impl PanelState {
@@ -108,6 +109,7 @@ impl PanelState {
             dir_sizes: Arc::default(),
             listing: None,
             git: None,
+            unconnected: false,
         }
     }
 

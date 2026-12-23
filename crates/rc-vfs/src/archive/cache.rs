@@ -27,11 +27,12 @@ pub(super) struct Cached {
     looked: Instant,
 }
 
-/// What tells that the archive file changed.
+/// What tells that the archive file changed: its size and time, as the backend it lies on states
+/// them (a link's are its target's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Stamp {
-    pub(super) size: u64,
-    pub(super) modified: Option<SystemTime>,
+pub struct Stamp {
+    pub size: u64,
+    pub modified: Option<SystemTime>,
 }
 
 impl ArchiveFs {

@@ -3,9 +3,10 @@
 //! so closing the settings changes nothing. Once the file is downloaded and checked, the engine
 //! hands it over as `update.install` does and asks the window to end; a running, waiting or
 //! paused job holds it back until the queue is empty. A failed download drops the intent - the
-//! person asks again. Quitting never waits for it: the window ends without the update.
+//! person asks again; so do edits the window has not saved, which it asks about first
+//! ([`EngineEvent::UpdateHeld`]). Quitting never waits for it: the window ends without the update.
 
-use std::time::Duration;
+use std::{sync::atomic::Ordering, time::Duration};
 
 use super::{DownloadState, UpdateRefusal};
 use crate::{Engine, EngineEvent};
@@ -47,6 +48,21 @@ impl Engine {
         Ok(())
     }
 
+    /// Whether the window has edits that are not saved; noted after every update of the window.
+    pub fn note_unsaved(&self, unsaved: bool) {
+        self.desk().unsaved.store(unsaved, Ordering::Relaxed);
+    }
+
+    /// Whether the window's edits hold an install back; the window is told then and asks about
+    /// them ([`EngineEvent::UpdateHeld`]).
+    pub(super) fn held_by_edits(&self) -> bool {
+        let held = self.desk().unsaved.load(Ordering::Relaxed);
+        if held {
+            self.publish(EngineEvent::UpdateHeld);
+        }
+        held
+    }
+
     fn download_running(&self) -> bool {
         matches!(self.desk_state().download, DownloadState::Running { .. })
     }
@@ -69,6 +85,10 @@ impl Engine {
         }
         // Taken once: a second look that raced this one finds nothing to do.
         if !std::mem::take(&mut self.desk_state().install_requested) {
+            return;
+        }
+        if self.held_by_edits() {
+            self.publish(EngineEvent::Update);
             return;
         }
         match self.hand_over_update(true).await {

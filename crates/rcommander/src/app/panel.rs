@@ -89,7 +89,8 @@ impl Pane {
     /// old error goes. A cursor the engine moved off the first entry leaves the `..` row, and so
     /// does one it put on the first entry ([`Pane::show_cursor`]).
     pub fn show(&mut self, state: PanelState, navigated: bool) {
-        if navigated && state.path != self.state.path {
+        let opened = state.unconnected != self.state.unconnected;
+        if navigated && (opened || state.path != self.state.path) {
             let went_up = self.state.path.parent().as_ref() == Some(&state.path);
             // A tab shown again keeps its cursor (RC-010-03); leaving a flat view (Ctrl+B) puts
             // the engine's cursor on a file at once.
@@ -159,9 +160,9 @@ impl Pane {
     }
 
     /// Whether the listing starts with a `..` row: everywhere but at a root (the root of an
-    /// archive has one: it leads out of the archive).
+    /// archive has one: it leads out of the archive), and where nothing was read yet.
     pub fn has_parent_row(&self) -> bool {
-        self.state.path.parent().is_some()
+        !self.state.unconnected && self.state.path.parent().is_some()
     }
 
     /// Whether the cursor stands on the `..` row; always in a directory without entries.

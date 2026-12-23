@@ -105,23 +105,20 @@ async fn an_earlier_source_is_asked_as_before() {
 #[test]
 fn a_lender_of_the_contract_has_to_export_it() {
     let mut component = SecretsBed::new().contract("0.8.0").build();
-    let (old, new) = (b"0.8.0", rc_plugin_api::API_VERSION.as_bytes());
+    let (old, new) = (b"0.8.0", b"0.9.0");
     assert_eq!(old.len(), new.len(), "the names keep their length");
     for at in 0..component.len() - old.len() {
         if component[at..].starts_with(old) {
             component[at..at + new.len()].copy_from_slice(new);
         }
     }
-    let refused = SecretsPlugin::new(
-        &manifest(rc_plugin_api::API_VERSION),
-        &component,
-        SecretsOptions::default(),
-    );
+    let refused = SecretsPlugin::new(&manifest("0.9.0"), &component, SecretsOptions::default());
     assert_eq!(
         refused.err().as_ref().and_then(Failure::code),
         Some(codes::PLUGIN_INVALID)
     );
-    let plain = parse_manifest(secrets_manifest_text(None, "").as_bytes()).expect("a manifest");
+    let plain = secrets_manifest_text(None, "").replace(rc_plugin_api::API_VERSION, "0.9.0");
+    let plain = parse_manifest(plain.as_bytes()).expect("a manifest");
     let plain = SecretsPlugin::new(&plain, &component, SecretsOptions::default())
         .expect("a source that does not lend");
     assert!(!plain.lends_for_target());

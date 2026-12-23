@@ -66,10 +66,12 @@ impl Tree {
             tracing::debug!(%error, "a file tree's component does not link");
             failure::coded(FailureKind::AccessDenied, codes::PLUGIN_DENIED)
         })?;
-        let indices = TreeIndices::new(&component, &manifest.api_version).ok_or_else(|| {
-            tracing::debug!("a component is not a file tree of its manifest's contract");
-            invalid()
-        })?;
+        let indices =
+            TreeIndices::new(&component, &manifest.api_version, manifest.knows_versions())
+                .ok_or_else(|| {
+                    tracing::debug!("a component is not a file tree of its manifest's contract");
+                    invalid()
+                })?;
         Ok(Self {
             calls: Calls {
                 identity: PluginIdentity {

@@ -1,12 +1,25 @@
 use super::*;
+use crate::errors::exists;
 use crate::test_support::{Conditions, Fake, Fault, SRC, error_body};
 
 fn new(fake: &mut Fake, path: &str) -> Result<(), Failure> {
-    write(&mut S3::default(), fake, path, WriteMode::CreateNew, SRC)
+    write(
+        &mut S3::default(),
+        fake,
+        path,
+        Onto::Mode(WriteMode::CreateNew),
+        SRC,
+    )
 }
 
 fn over(fake: &mut Fake, path: &str) -> Result<(), Failure> {
-    write(&mut S3::default(), fake, path, WriteMode::Truncate, SRC)
+    write(
+        &mut S3::default(),
+        fake,
+        path,
+        Onto::Mode(WriteMode::Truncate),
+        SRC,
+    )
 }
 
 fn source(data: &[u8]) -> Fake {
@@ -75,6 +88,26 @@ fn a_server_that_refuses_the_condition_gets_the_file_after_a_look() {
     assert_eq!(fake.data("b"), None);
 }
 
+/// Written by somebody else as the server refuses the condition: seen by the look before the request
+/// without it. A general `400` is about something else, and nothing follows it.
+#[test]
+fn a_new_file_goes_without_the_condition_only_after_another_look() {
+    let mut fake = source(b"new");
+    fake.conditions = Conditions::Refused;
+    fake.meanwhile = Some(("PUT".into(), "box".into(), "a".into(), b"theirs".to_vec()));
+    assert_eq!(new(&mut fake, "/a"), Err(exists()));
+    assert_eq!(fake.data("a"), Some(&b"theirs"[..]));
+    assert_eq!(fake.count("PUT"), 1);
+
+    for code in ["InvalidArgument", "InvalidRequest"] {
+        let mut fake = source(b"new");
+        fake.fail("PUT", Fault::Answer(400, error_body(code)));
+        let failure = new(&mut fake, "/a").expect_err("refused");
+        assert_eq!(failure.code(), Some(codes::REFUSED));
+        assert_eq!(fake.count("PUT"), 1, "{code}");
+    }
+}
+
 #[test]
 fn a_lost_answer_to_a_new_file_is_not_repeated() {
     let mut fake = source(b"new");
@@ -91,8 +124,14 @@ fn a_lost_answer_to_a_new_file_is_not_repeated() {
 #[test]
 fn there_is_no_appending() {
     let mut fake = source(b"more").with("a", b"old");
-    let failure = write(&mut S3::default(), &mut fake, "/a", WriteMode::Append, SRC)
-        .expect_err("whole files only");
+    let failure = write(
+        &mut S3::default(),
+        &mut fake,
+        "/a",
+        Onto::Mode(WriteMode::Append),
+        SRC,
+    )
+    .expect_err("whole files only");
     assert_eq!(failure.kind, FailureKind::NotSupported);
     assert!(fake.requests.is_empty());
 }

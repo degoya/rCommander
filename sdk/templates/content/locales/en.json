@@ -1,10 +1,13 @@
 {
   "name": "{{PLUGIN_NAME}}",
-  "description": "The number of lines, the line ending and the first line of a text file as columns.",
+  "description": "The lines, the length, the line ending and the first line of a text file as columns.",
   "codes": {
     "{{PLUGIN_ID}}.field.lines": "Lines",
     "{{PLUGIN_ID}}.field.line_ending": "Line ending",
     "{{PLUGIN_ID}}.field.first_line": "First line",
+    "{{PLUGIN_ID}}.field.length": "Length",
+    "{{PLUGIN_ID}}.unit.characters": "characters",
+    "{{PLUGIN_ID}}.unit.words": "words",
     "{{PLUGIN_ID}}.choice.none": "none",
     "{{PLUGIN_ID}}.choice.lf": "LF",
     "{{PLUGIN_ID}}.choice.crlf": "CRLF",

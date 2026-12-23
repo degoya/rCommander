@@ -160,6 +160,65 @@ async fn a_preview_plans_and_a_sync_keeps_the_folder_in_step() {
     assert_eq!(second.missing, 0);
 }
 
+/// A host the inventory moved is another server: an agent's permission for it ends, as after a
+/// change in the window (RC-130-23).
+#[tokio::test]
+async fn a_sync_that_moves_a_connection_ends_an_agents_permission() {
+    let setup = Setup::new(&two_hosts()).await;
+    setup.refresh(false).await;
+    let links = setup.db.inventory_links().await.expect("links");
+    let (moved, kept) = (links[0].connection, links[1].connection);
+    let grants = [moved, kept].map(|id| format!("connection_id={}", id.0));
+    for grant in &grants {
+        let target = Some(grant.clone());
+        setup
+            .engine
+            .allow_mcp_for_session("s", "ssh_exec", target, None);
+    }
+    // As if the inventory had said another port before.
+    let patch = crate::ConnectionPatch {
+        port: Some(4022),
+        ..crate::ConnectionPatch::default()
+    };
+    let changed = setup.db.update_connection(moved, &patch).await;
+    changed.expect("another port");
+
+    assert_eq!(setup.refresh(false).await.updated, 1);
+    let allowed = grants.map(|grant| {
+        setup
+            .engine
+            .mcp_allowed_for_session("s", "ssh_exec", Some(&grant))
+    });
+    assert_eq!(allowed, [false, true]);
+}
+
+/// A connection the inventory only renames is the same server: the permission stays.
+#[tokio::test]
+async fn a_sync_that_renames_a_connection_keeps_an_agents_permission() {
+    let setup = Setup::new(&two_hosts()).await;
+    setup.refresh(false).await;
+    let links = setup.db.inventory_links().await.expect("links");
+    let id = links[0].connection;
+    let grant = format!("connection_id={}", id.0);
+    setup
+        .engine
+        .allow_mcp_for_session("s", "ssh_exec", Some(grant.clone()), None);
+    // As if the inventory had said another name before.
+    let patch = crate::ConnectionPatch {
+        name: Some("old-name".to_owned()),
+        ..crate::ConnectionPatch::default()
+    };
+    let changed = setup.db.update_connection(id, &patch).await;
+    changed.expect("another name");
+
+    assert_eq!(setup.refresh(false).await.updated, 1);
+    assert!(
+        setup
+            .engine
+            .mcp_allowed_for_session("s", "ssh_exec", Some(&grant))
+    );
+}
+
 #[tokio::test]
 async fn a_failing_inventory_is_recorded_with_its_source() {
     let setup = Setup::new(&InventoryBed::new().body(testbed::TRAP)).await;

@@ -71,6 +71,18 @@ pub(crate) fn changed() -> Failure {
     Failure::coded(FailureKind::Io, codes::CHANGED)
 }
 
+/// The contract's own code for a call of one version while another is there; rCommander has its text.
+pub const VERSION_CHANGED: &str = "version.changed";
+
+pub(crate) fn other_version() -> Failure {
+    Failure::coded(FailureKind::Io, VERSION_CHANGED)
+}
+
+/// Nobody knows whether a file was written.
+pub(crate) fn unconfirmed() -> Failure {
+    Failure::coded(FailureKind::Io, codes::UNCONFIRMED)
+}
+
 /// A body that ended before all of it was there: a broken connection.
 pub(crate) fn cut_short() -> Failure {
     Failure::coded(FailureKind::Io, HTTP_FAILED)

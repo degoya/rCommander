@@ -25,6 +25,7 @@ use crate::{
     persist::{FileMark, SavedJob, TransferStore, is_kept},
     resume::{Reconnect, RetryPolicy},
     runner::{Resumption, Setup, Stop},
+    servers::{JobServers, moved},
     staging::{is_remote, remove_leftover},
     temp_name::part_path,
 };
@@ -80,7 +81,12 @@ impl Queue {
         saved: SavedJob,
         batch: Option<&Arc<Batch>>,
     ) -> Result<JobSnapshot, OpsError> {
-        let SavedJob { record, spec, mark } = saved;
+        let SavedJob {
+            record,
+            spec,
+            mark,
+            servers,
+        } = saved;
         if !is_kept(&spec.kind) {
             let path = spec
                 .kind
@@ -104,6 +110,7 @@ impl Queue {
             record: Some(record),
             mark,
             restored: true,
+            servers,
             ..Resumption::default()
         };
         Ok(self.adopt(job, spec, resume))
@@ -112,13 +119,17 @@ impl Queue {
     /// Puts a job of a saved list into the list `list`: it waits like any job - held while the
     /// list is stopped - and its servers are opened when its turn comes, through the
     /// [`Reconnect`] hook. A transfer is kept by the store from its start, like a submitted one.
+    /// A job saved as `read_guarded` is loaded as one, whoever loads it.
     ///
     /// # Errors
     ///
     /// `queue_list_not_found`; `unsupported` for a job no saved list holds ([`is_saveable`]).
     pub fn load(&self, spec: JobSpec, list: super::QueueListId) -> Result<JobSnapshot, OpsError> {
-        // Guarded when loaded inside an MCP call, whatever the saved list says (RC-080-42).
-        let spec = self.marked(spec);
+        // Guarded when it was saved so, and always when loaded inside an MCP call (RC-080-42,
+        // RC-130-21).
+        let saved = spec.options.read_guarded;
+        let mut spec = self.marked(spec);
+        spec.options.read_guarded |= saved;
         if !is_saveable(&spec.kind) {
             return Err(OpsError::Vfs(VfsError::Unsupported {
                 path: first_location(&spec.kind).path,
@@ -171,7 +182,7 @@ impl Queue {
     }
 
     /// The setup of a restored job being resumed: its servers opened again where they are not
-    /// registered, then checked like any submitted job.
+    /// registered, then checked like any submitted job - and that they are the ones it began on.
     async fn restored_setup(
         &self,
         job: &Arc<JobShared>,
@@ -185,10 +196,21 @@ impl Queue {
                 && let Some(hook) = &reconnect
             {
                 let vfs = hook.reconnect(backend).await?;
-                self.register(backend.clone(), Backend::new(vfs));
+                // An engine has registered what it opened, its server named: that one stays.
+                if self.backend(backend).is_err() {
+                    let server = hook.server(backend);
+                    if server.is_none() && began_on(&resume.servers, &spec.kind, backend).is_some()
+                    {
+                        // Gone again already: where it led is not known.
+                        return Err(OpsError::BackendUnavailable);
+                    }
+                    self.register(backend.clone(), Backend::new(vfs).on_server(server));
+                }
             }
         }
         let backends = self.check(&spec.kind)?;
+        let now = JobServers::of(&backends.0.1, &backends.1);
+        resume.servers.still(&now)?;
         Ok(self.setup(job, spec.options, backends, None, resume))
     }
 
@@ -198,6 +220,7 @@ impl Queue {
         if let Some(FileMark { target, .. }) = &resume.mark
             && let Some(backend) = target_of(&spec.kind)
             && let Ok(backend) = self.backend(backend)
+            && !moved(resume.servers.target.as_deref(), backend.server.as_deref())
         {
             remove_leftover(backend.vfs.as_ref(), &part_path(target)).await;
         }
@@ -236,6 +259,20 @@ fn backends_of(kind: &JobKind) -> Vec<&rc_vfs::BackendId> {
         }
         _ => Vec::new(),
     }
+}
+
+/// The name of the server `backend` of a job of `kind` reached when the job began.
+fn began_on<'a>(
+    servers: &'a JobServers,
+    kind: &JobKind,
+    backend: &rc_vfs::BackendId,
+) -> Option<&'a str> {
+    let side = if target_of(kind) == Some(backend) {
+        &servers.target
+    } else {
+        &servers.source
+    };
+    side.as_deref()
 }
 
 /// The backend a transfer writes to.

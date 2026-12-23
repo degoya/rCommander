@@ -6,7 +6,8 @@
 # package of the same version from another commit or a dirty tree, an empty version and a
 # failing scripts/set-version.sh --check stop the run before it; RC_REPACK=1 replaces the package.
 # A stage that carries the portable mode's marker or a data folder beside the program is never
-# packaged (RC-100-95).
+# packaged (RC-100-95). The plugins a package carries are the bundled ones, none of the SDK's
+# examples (RC-130-17).
 #
 # Pure bash and python3, a second.
 #
@@ -156,5 +157,24 @@ mv "$STAGES/stage/rcommander.exe" "$STAGES/stage/rcommander"
 run_status bash -c 'source "$1/scripts/lib/package.sh" && rc_package_unportable "$2"' \
     _ "$ROOT" "$STAGES/stage"
 expect_status "linux: data beside rcommander is refused before the tarball" 1
+
+# --- the plugins of a package ---------------------------------------------------------------
+# The checkout's own list: a stand-in package for every plugin and every example in one folder,
+# and rc_package_plugins takes the bundled ones only.
+PREBUILT="$SCRATCH/prebuilt"
+mkdir -p "$PREBUILT"
+for manifest in "$ROOT"/plugins/*/manifest.toml "$ROOT"/sdk/examples/*/manifest.toml; do
+    version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$manifest" | head -n 1)"
+    : > "$PREBUILT/$(basename "$(dirname "$manifest")")-$version.rcplug"
+done
+run_status bash -c 'source "$1/scripts/lib/package.sh" && rc_package_plugins "$1" "$2"' _ "$ROOT" "$PREBUILT"
+expect_status "the package's plugins are listed" 0
+expect_output "a bundled one among them" "$PREBUILT/json-viewer-"
+listed="$output"
+expect_true "an example of the SDK is there to be left out" '[[ -f "$ROOT/sdk/examples/key-cabinet/manifest.toml" ]]'
+for manifest in "$ROOT"/sdk/examples/*/manifest.toml; do
+    example="$(basename "$(dirname "$manifest")")"
+    if [[ "$listed" == *"/$example-"* ]]; then fail "the SDK's $example is in a package"; else ok "the SDK's $example is in no package"; fi
+done
 
 finish_tests package

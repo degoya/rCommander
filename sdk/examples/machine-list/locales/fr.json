@@ -1,0 +1,10 @@
+{
+  "name": "Liste de machines (exemple)",
+  "description": "Exemple : tient un dossier de connexions à jour d'après la liste de machines fictive du SDK.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.bad_answer": "La réponse du serveur n'est pas une liste de machines.",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.setting.machines": "Machines à reprendre",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.token_refused": "Le serveur refuse le jeton. Enregistrez le bon avec la source.",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.too_many": "La liste de machines est trop longue : rCommander prend {limit} machines au maximum."
+  }
+}

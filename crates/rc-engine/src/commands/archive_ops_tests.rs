@@ -219,6 +219,82 @@ async fn files_go_into_an_archive_and_entries_out_of_it() {
     );
 }
 
+/// RC-130-19: two F8 in the same listing before the first ran - the second fails and removes
+/// nothing; pressed again it works, as it does at once after a job that is over.
+#[tokio::test]
+async fn a_second_deletion_in_the_same_listing_removes_nothing() {
+    use crate::{DEFAULT_LIST, settings::TOOLS_AT_ONCE_KEY};
+    let root = test_support::tree(&[
+        ("docs/a.txt", "alpha"),
+        ("docs/b.txt", "bravo"),
+        ("keep.txt", "keep"),
+        ("notes.txt", "notes"),
+    ]);
+    let engine = test_support::headless_with_db(root.path()).await;
+    engine
+        .dispatch(Command::SetSetting {
+            key: TOOLS_AT_ONCE_KEY.into(),
+            value: serde_json::json!(false),
+        })
+        .await
+        .expect("set");
+    let zip = root.path().join("box.zip");
+    let at = |name: &str| root.path().join(name).to_string_lossy().into_owned();
+    let packed = run(
+        &engine,
+        Command::ArchivePack {
+            panel: Some(PanelId::Left),
+            sources: vec![at("docs"), at("keep.txt"), at("notes.txt")],
+            target: Some(at("box.zip")),
+            settings: PackSettings::default(),
+            options: JobOptions::default(),
+        },
+    )
+    .await;
+    assert_eq!(packed.state, JobState::Completed, "{packed:?}");
+    engine
+        .dispatch(Command::Navigate {
+            panel: Some(PanelId::Left),
+            path: at("box.zip"),
+        })
+        .await
+        .expect("into the archive");
+    let delete = |name: &str| Command::ArchiveDelete {
+        panel: Some(PanelId::Left),
+        entries: vec![name.into()],
+        options: JobOptions::default(),
+    };
+    let names = async || {
+        use rc_vfs::Vfs as _;
+        let fs = archive_fs(&zip).await;
+        let listed = fs.list(std::path::Path::new("/")).await.expect("list");
+        let mut names: Vec<String> = listed.into_iter().map(|entry| entry.name).collect();
+        names.sort();
+        names
+    };
+
+    engine.ops().pause_list(DEFAULT_LIST).expect("stopped");
+    let first = expect_job(engine.dispatch(delete("docs")).await.expect("queued"));
+    let second = expect_job(engine.dispatch(delete("keep.txt")).await.expect("queued"));
+    engine.ops().start_list(DEFAULT_LIST).expect("started");
+    let over = async |id: rc_ops::JobId| {
+        tokio::time::timeout(Duration::from_secs(20), engine.ops().wait(id))
+            .await
+            .expect("in time")
+            .expect("known")
+    };
+    let first = over(first.id).await;
+    assert_eq!(first.state, JobState::Completed, "{first:?}");
+    let second = over(second.id).await;
+    assert_eq!(second.state, JobState::Failed, "{second:?}");
+    assert_eq!(second.failures[0].code, "archive_changed");
+    assert_eq!(names().await, ["keep.txt", "notes.txt"]);
+
+    let again = run(&engine, delete("keep.txt")).await;
+    assert_eq!(again.state, JobState::Completed, "{again:?}");
+    assert_eq!(names().await, ["notes.txt"]);
+}
+
 /// Adding that deletes the sources or overwrites is gated as destructive; deleting always is.
 /// A compressed tar is refused before a job is queued.
 #[tokio::test]

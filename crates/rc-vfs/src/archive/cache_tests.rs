@@ -77,6 +77,22 @@ async fn a_scan_looks_once_and_without_a_hold_every_listing_looks_again() {
     );
 }
 
+/// RC-130-19: the indices of several entries come from one listing, each once, with the state of
+/// the archive file that listing was read from.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_indices_of_several_entries_belong_to_one_state() {
+    let looks = Arc::new(Looks::default());
+    let fs = tar_gz(&looks);
+    let (root, hello) = (Path::new("/"), Path::new("/hello.txt"));
+    let (both, stamp) = fs.entry_indices(&[hello, root]).await.expect("listed");
+    assert_eq!(looks.count(), 1, "one look for both");
+    let (all, again) = fs.entry_indices(&[root]).await.expect("listed");
+    assert_eq!((both, stamp), (all, again));
+    let file = std::fs::metadata(fixture("tree.tar.gz")).expect("the fixture");
+    assert_eq!(stamp.size, file.len());
+    assert_eq!(stamp.modified, file.modified().ok());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_held_look_stands_for_the_reads_after_it() {
     let looks = Arc::new(Looks::default());

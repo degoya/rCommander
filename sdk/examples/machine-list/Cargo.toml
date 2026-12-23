@@ -1,0 +1,25 @@
+[package]
+name = "rc-example-machine-list"
+description = "Example of an inventory for rCommander's plugin SDK: the hosts of an invented machine list as connections"
+# The plugin's own version (manifest.toml, CHANGES.md), not the workspace's.
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+publish = false
+
+# The list comes as JSON.
+[dependencies]
+serde_json.workspace = true
+
+# The component (src/guest.rs) needs wit-bindgen, on wasm32 only.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen.workspace = true
+
+[lib]
+# `scripts/check-sdk-scaffold.sh machine-list` links the component with `--crate-type cdylib`. A
+# plugin of your own says `crate-type = ["cdylib", "rlib"]`, as every scaffold does.
+crate-type = ["rlib"]
+
+[lints]
+workspace = true

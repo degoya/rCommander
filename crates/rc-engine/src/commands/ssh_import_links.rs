@@ -88,8 +88,10 @@ impl Engine {
         } else {
             EndpointRule::Free
         };
+        let routes = self.open_routes().await;
         match db.update_connection_with(id, &patch, rule).await {
             Ok(_) => {
+                self.connections_changed(&[id], routes).await;
                 self.announce(TreeItem::Connection(id), TreeChange::Updated);
                 Some(jump)
             }

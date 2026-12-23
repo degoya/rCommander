@@ -56,11 +56,22 @@ async fn a_confirmed_key_stays_pinned_and_can_be_revoked_once() {
             .await
             .expect("pinned")
     );
+    // The key under a second name is no second row either (RC-130-15).
+    assert!(
+        !db.trust_plugin_key("second-v1", "AAAA", &fingerprint)
+            .await
+            .expect("one name")
+    );
     let keys = db.plugin_keys().await.expect("read");
     assert_eq!(keys.len(), 1);
     assert_eq!(keys[0].public_key, "AAAA");
     assert!(db.revoke_plugin_key(&fingerprint).await.expect("revoke"));
     assert!(!db.revoke_plugin_key(&fingerprint).await.expect("revoked"));
+    assert!(
+        !db.trust_plugin_key("second-v1", "AAAA", &fingerprint)
+            .await
+            .expect("revoked under every name")
+    );
     assert!(
         db.plugin_keys().await.expect("read")[0]
             .revoked_at

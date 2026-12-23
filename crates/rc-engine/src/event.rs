@@ -309,6 +309,9 @@ pub enum EngineEvent {
         received: u64,
         total: u64,
     },
+    /// An asked-for install was held back before the hand-over: the window has edits not saved
+    /// (`Engine::note_unsaved`). It asks about them and installs again after the answer.
+    UpdateHeld,
     /// The workspaces changed (RC-100-68): one was saved, renamed, moved or deleted, or another
     /// became the active one (`workspaces.apply`); `workspaces.list` has them.
     WorkspacesChanged,

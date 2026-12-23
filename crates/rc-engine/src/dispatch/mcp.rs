@@ -52,7 +52,8 @@ impl Engine {
     /// The class an MCP call of `command` is gated as (RC-080-42): [`Command::effective_class`]
     /// from its parameters, and its escalation row's class where what is stored makes it so - a
     /// retention limit below the one in force (or limits that cannot be read), a saved queue
-    /// list with a job that overwrites (or a list that cannot be read), an own command, Start
+    /// list with a job that overwrites (or a list that cannot be read), a queue list with such a
+    /// job saved to be loaded at the start (RC-130-21), an own command, Start
     /// menu entry or button that starts as administrator, asks or runs a row stricter than
     /// `Exec`, and a file whose internal association's `open` does so (RC-100-91). `rc-mcp`'s
     /// gate asks by this and nothing else.
@@ -70,6 +71,16 @@ impl Engine {
             Command::QueueLoad { saved } => {
                 let (overwrites, entries) = self.loads_overwriting(*saved).await;
                 judged.queue = entries.map(|entries| (*saved, entries));
+                overwrites
+            }
+            Command::QueueSave {
+                list,
+                restore_on_start: true,
+                ..
+            } => {
+                let jobs = self.overwriting_jobs(*list);
+                let overwrites = !jobs.is_empty();
+                judged.saves = Some(jobs);
                 overwrites
             }
             // The run itself refuses what changed since (`user_commands/run.rs`).

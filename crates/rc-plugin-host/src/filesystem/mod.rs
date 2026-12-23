@@ -151,5 +151,9 @@ mod tests;
 mod hostile_tests;
 
 #[cfg(test)]
+#[path = "versions_tests.rs"]
+mod versions_tests;
+
+#[cfg(test)]
 #[path = "ask_tests.rs"]
 mod ask_tests;

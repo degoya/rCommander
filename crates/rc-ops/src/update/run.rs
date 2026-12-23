@@ -7,10 +7,12 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
-use rc_vfs::{ArchiveFormat, Entry, EntryKind, VfsError, VfsPath, detect_format_with, long_path};
+use rc_vfs::{
+    ArchiveFormat, ArchiveStamp, Entry, EntryKind, VfsError, VfsPath, detect_format_with, long_path,
+};
 use tokio::sync::watch;
 
 use super::{Change, Kind, Old, Rewrite, Stats, needed_space, ops_error, prefix, rewrite, scan};
@@ -31,14 +33,6 @@ use crate::{
 /// session that was let go closes its file a moment later.
 const REPLACE_TRIES: u32 = 5;
 const REPLACE_PAUSE: Duration = Duration::from_millis(100);
-
-/// The archive file's size and time: a change between the start and the replacing is
-/// `archive_changed`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Stamp {
-    pub(super) size: u64,
-    modified: Option<SystemTime>,
-}
 
 /// The new entries that go in, and the folders that are already there (their contents merge).
 pub(super) type Settled = (Vec<(Member, Item)>, Vec<Item>);
@@ -68,7 +62,17 @@ impl Runner {
         let archive = change.archive;
         let added = attempt!(self, archive, {
             self.progress.restart_file(start);
-            self.update_once(change, &items).await
+            match self.update_once(change, &items).await {
+                // The entries to remove were chosen in an archive that is no more: no further
+                // try can find it again, so none is offered (RC-130-19).
+                Err(Step::Fail(error @ OpsError::ArchiveChanged { .. }))
+                    if !change.remove.is_empty() =>
+                {
+                    let failure = Failure::new(archive, &error);
+                    Err(Step::Stop(Stop::Failed(Box::new(failure))))
+                }
+                done => done,
+            }
         });
         self.progress.bytes_done = start;
         self.count_done(count, bytes);
@@ -91,6 +95,11 @@ impl Runner {
         // An MCP job changes no archive where MCP never writes (`write_guard.rs`).
         self.admit_write_on(&archive.backend, path).await?;
         let stamp = self.stamp(archive).await?;
+        // Before anything is read: `take_place` compares with this state again, so what is
+        // scanned in between is the archive the entries were chosen in, or nothing is written.
+        if !change.remove.is_empty() && change.stamp != Some(stamp) {
+            return Err(OpsError::ArchiveChanged { path: path.clone() }.into());
+        }
         let format = detect_format_with(&self.dst, path, &self.archive)
             .await?
             .ok_or_else(|| OpsError::NotAnArchive { path: path.clone() })?;
@@ -140,7 +149,7 @@ impl Runner {
         let temp = crate::temp_name::pack_path(&old, self.job.id);
         // A run that ended without cleaning up (a crash, an earlier process whose job numbers
         // began at 1 as well) may have left its temporary archive beside this one.
-        remove_leftovers(&old).await;
+        self.remove_leftovers(&old).await;
         let job = Rewrite {
             kind,
             old: old.clone(),
@@ -170,7 +179,7 @@ impl Runner {
     }
 
     /// The archive file's size and time, refusing a folder and a read-only file.
-    async fn stamp(&self, archive: &VfsPath) -> Result<Stamp, Step> {
+    async fn stamp(&self, archive: &VfsPath) -> Result<ArchiveStamp, Step> {
         let path = &archive.path;
         let entry = self.dst.stat(path).await?;
         if entry.is_dir_like() {
@@ -179,7 +188,7 @@ impl Runner {
         if entry.attributes.readonly {
             return Err(OpsError::ArchiveFileReadOnly { path: path.clone() }.into());
         }
-        Ok(Stamp {
+        Ok(ArchiveStamp {
             size: entry.size,
             modified: entry.modified,
         })
@@ -291,7 +300,7 @@ impl Runner {
     async fn run_rewrite(&mut self, job: Rewrite) -> (io::Result<Stats>, Vec<PathBuf>) {
         let (bytes, seen) = watch::channel(0_u64);
         let feed = match Feed::new(Arc::clone(&self.src), self.job.control.clone(), bytes) {
-            Ok(feed) => feed,
+            Ok(feed) => feed.versioned(self.sources.clone()),
             Err(error) => return (Err(error), Vec::new()),
         };
         let grown = feed.grown();
@@ -312,7 +321,7 @@ impl Runner {
     pub(super) async fn take_place(
         &self,
         archive: &VfsPath,
-        stamp: Stamp,
+        stamp: ArchiveStamp,
         temp: &Path,
         old: &Path,
     ) -> Result<(), OpsError> {
@@ -326,6 +335,47 @@ impl Runner {
             }
             // Another job or program changed it: the new archive is thrown away.
             _ => Err(OpsError::ArchiveChanged { path: path.clone() }),
+        }
+    }
+
+    /// Removes every temporary archive an earlier update or pack of `archive` left beside it
+    /// ([`crate::temp_name::pack_job`]), whatever its job number (RC-110-05, owner 2026-12-10:
+    /// the next update of the archive cleans up, not the program's start) - but not that of
+    /// another job of this queue that is not over (RC-130-19).
+    pub(super) async fn remove_leftovers(&self, archive: &Path) {
+        let Some(dir) = archive.parent().map(Path::to_path_buf) else {
+            return;
+        };
+        let target = archive.to_path_buf();
+        let listed = tokio::task::spawn_blocking(move || {
+            std::fs::read_dir(&dir).map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.file_name())
+                    .filter_map(|name| {
+                        let job = crate::temp_name::pack_job(&target, &name)?;
+                        Some((job, dir.join(name)))
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+        .await
+        .log_panic("ops.archive_update_leftovers");
+        match listed {
+            Ok(Ok(leftovers)) => {
+                for (number, leftover) in leftovers {
+                    // A plugin's update numbers its second file down from the top.
+                    let job = number.min(u64::MAX - number);
+                    if job == self.job.id || !self.live.contains(job) {
+                        remove_temp(&leftover).await;
+                    }
+                }
+            }
+            Ok(Err(error)) => tracing::warn!(
+                path = %archive.display(),
+                "the folder of an archive could not be listed for leftovers: {error}"
+            ),
+            Err(_) => {}
         }
     }
 
@@ -376,40 +426,6 @@ async fn keep_rights(old: &Path, temp: &Path) -> io::Result<()> {
 #[cfg(not(unix))]
 async fn keep_rights(_old: &Path, _temp: &Path) -> io::Result<()> {
     Ok(())
-}
-
-/// Removes every temporary archive an earlier update or pack of `archive` left beside it
-/// ([`crate::temp_name::is_pack_of`]), whatever its job number (RC-110-05, owner 2026-12-10: the
-/// next update of the archive cleans up, not the program's start).
-pub(super) async fn remove_leftovers(archive: &Path) {
-    let Some(dir) = archive.parent().map(Path::to_path_buf) else {
-        return;
-    };
-    let target = archive.to_path_buf();
-    let listed = tokio::task::spawn_blocking(move || {
-        std::fs::read_dir(&dir).map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.file_name())
-                .filter(|name| crate::temp_name::is_pack_of(&target, name))
-                .map(|name| dir.join(name))
-                .collect::<Vec<_>>()
-        })
-    })
-    .await
-    .log_panic("ops.archive_update_leftovers");
-    match listed {
-        Ok(Ok(leftovers)) => {
-            for leftover in leftovers {
-                remove_temp(&leftover).await;
-            }
-        }
-        Ok(Err(error)) => tracing::warn!(
-            path = %archive.display(),
-            "the folder of an archive could not be listed for leftovers: {error}"
-        ),
-        Err(_) => {}
-    }
 }
 
 /// Whether renaming onto a file failed because it is open elsewhere: Windows' sharing violation

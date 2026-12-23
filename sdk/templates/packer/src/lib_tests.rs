@@ -1,4 +1,4 @@
-use super::{BROKEN, LONG_NAMES, MAGIC, NAME, NOT_AR, Writer, extract, header, members};
+use super::{BROKEN, LONG_NAMES, MAGIC, NAME, NOT_AR, Writer, extract, header, members, without};
 use super::{rfc3339, unix_seconds};
 use crate::types::{Failure, Sink, Source};
 
@@ -67,6 +67,27 @@ fn what_is_packed_is_listed_and_extracted() {
     assert_eq!(out, b"\x00\x01");
 }
 
+fn names(bytes: &[u8]) -> Vec<String> {
+    let listed = members(&mut Bytes(bytes.to_vec())).expect("an archive");
+    listed.into_iter().map(|member| member.name).collect()
+}
+
+#[test]
+fn members_are_deleted_and_added_and_the_others_stay_as_they_are() {
+    let old = archive(&[("a", b"abc"), ("b", b"hello"), ("c", b"\x00\x01")]);
+    let kept = without(&mut Bytes(old.clone()), Vec::new(), &[1]).expect("deleted");
+    assert_eq!(kept.out, archive(&[("a", b"abc"), ("c", b"\x00\x01")]));
+
+    let mut writer = without(&mut Bytes(old.clone()), Vec::new(), &[]).expect("a copy");
+    assert_eq!(writer.out, old);
+    let mut new = Bytes(b"new".to_vec());
+    writer.member("d", 3, 0, &mut new).expect("added");
+    assert_eq!(names(&writer.out), ["a", "b", "c", "d"]);
+
+    let refused = without(&mut Bytes(old), Vec::new(), &[3]);
+    assert_eq!(refused.err().as_ref().map(code), Some(BROKEN));
+}
+
 #[test]
 fn an_odd_member_is_padded_to_an_even_length() {
     let bytes = archive(&[("a", b"abc")]);
@@ -120,6 +141,7 @@ fn a_name_no_header_holds_is_not_packed() {
     for name in ["", "docs/a.txt", "a name", "sixteen-letters!", "\u{e4}.txt"] {
         let refused = header(name, 1, 0).expect_err("no such name");
         assert_eq!(code(&refused), NAME, "{name:?}");
+        assert_eq!(refused.params, [("name".to_owned(), name.to_owned())]);
     }
     assert_eq!(header("fifteen-letters", 1, 0).expect("fits").len(), 60);
 }

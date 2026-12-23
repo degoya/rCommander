@@ -2,7 +2,8 @@ use super::*;
 use crate::test_support::{Fake, Fault, element, error_body};
 
 fn moved(fake: &mut Fake, replace: bool) -> Result<(), Failure> {
-    rename(&mut Versions::new(), fake, "/a b", "/d/new", replace)
+    let onto = if replace { Onto::Any } else { Onto::Free };
+    rename(&mut Versions::new(), fake, "/a b", "/d/new", onto)
 }
 
 /// The headers of the copy.
@@ -109,7 +110,7 @@ fn a_folder_is_not_renamed_and_a_missing_file_not_found() {
 #[test]
 fn the_same_name_changes_nothing() {
     let mut fake = Fake::new().with("a", b"data");
-    rename(&mut Versions::new(), &mut fake, "/a", "/a", true).expect("nothing to do");
+    rename(&mut Versions::new(), &mut fake, "/a", "/a", Onto::Any).expect("nothing to do");
     assert_eq!(fake.requests, ["HEAD /box/a"]);
 }
 

@@ -1,0 +1,10 @@
+{
+  "name": "Machine list (example)",
+  "description": "Example: keeps a folder of connections in step with the invented machine list of the SDK.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.bad_answer": "The server's answer is not a machine list.",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.setting.machines": "Machines to take over",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.token_refused": "The server does not accept the token. Store the right one with the source.",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.too_many": "The machine list is too long: {limit} machines are the most rCommander takes."
+  }
+}

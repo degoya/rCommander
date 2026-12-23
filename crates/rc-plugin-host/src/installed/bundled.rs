@@ -39,12 +39,13 @@ use super::{
 use crate::{
     PluginInstaller, PluginVerifier, VerifiedPackage,
     package::{MAX_PACKAGE_BYTES, PACKAGE_EXTENSION, read_archive},
+    verifier::KEY_OTHER_ID,
 };
 use seen::{FileStamp, Seen};
 
 /// The refusals of an installed bundled version that its bundled package replaces: signed, but by
 /// a key this build does not trust (any more) under that key id.
-const NO_LONGER_TRUSTED: [&str; 2] = ["plugin_key_untrusted", "plugin_key_mismatch"];
+const NO_LONGER_TRUSTED: [&str; 3] = ["plugin_key_untrusted", "plugin_key_mismatch", KEY_OTHER_ID];
 
 /// The folder beside the executable the bundled packages are in.
 pub const BUNDLED_DIR: &str = "plugins";

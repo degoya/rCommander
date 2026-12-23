@@ -41,6 +41,7 @@ pub mod testing;
 mod timeout;
 mod times;
 mod tree;
+mod versions;
 mod vfs;
 mod work;
 pub mod wsl;
@@ -54,9 +55,9 @@ use serde::{Deserialize, Serialize};
 pub use archive::parse_rar_listing;
 pub use archive::{
     ARCHIVE_SESSION_HOLD, ArchiveEntryInfo, ArchiveFormat, ArchiveFs, ArchiveItem, ArchiveLimits,
-    ArchivePassword, ArchiveSettings, Compression, PluginArchive, PluginChange, PluginEntry,
-    PluginEntryKind, PluginEntryOut, PluginEntryOuts, PluginFormat, PluginFormatInfo, PluginItem,
-    PluginMember, PluginPackers, PluginSlot, PluginSource, PluginSources, PluginTarget,
+    ArchivePassword, ArchiveSettings, ArchiveStamp, Compression, PluginArchive, PluginChange,
+    PluginEntry, PluginEntryKind, PluginEntryOut, PluginEntryOuts, PluginFormat, PluginFormatInfo,
+    PluginItem, PluginMember, PluginPackers, PluginSlot, PluginSource, PluginSources, PluginTarget,
     PluginWrite, UnsafeName, check_sevenz_block, check_sevenz_header, detect_format,
     detect_format_with, detect_format_within, find_unrar,
 };
@@ -85,6 +86,7 @@ pub use timeout::{
 };
 pub use times::{dos_time, file_time, local_civil_time};
 pub use tree::TreeFeatures;
+pub use versions::{FILE_CHANGED, FileVersion, FileVersions};
 pub use vfs::{ReadSeek, ReadStream, SeekStream, Settled, Vfs, WriteMode, WriteStream};
 pub use wsl::{WslCatalog, WslDistro, windows_build};
 

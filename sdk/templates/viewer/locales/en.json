@@ -1,5 +1,7 @@
 {
   "name": "{{PLUGIN_NAME}}",
   "description": "Shows CSV and TSV files as a table.",
-  "codes": {}
+  "codes": {
+    "{{PLUGIN_ID}}.setting.separator": "Separator"
+  }
 }

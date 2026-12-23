@@ -1,5 +1,19 @@
 # Changes
 
+## 0.2.0
+
+- A file is told by its `ETag` (plugin contract 0.10.0): one replaced by another of the same size within
+  the same second no longer passes for the first. A move removes the original, and an overwrite
+  replaces the target, only while it is the version seen; the server compares where it knows the
+  condition.
+- Renaming removes the original under the same condition.
+- Such a request is tried again after a look when its answer is lost, and ends with "not confirmed"
+  where nobody can tell whose file is there. Without the condition nothing is written but right
+  after a look, and a general `400` no longer counts as a server that does not know it.
+- A file whose `ETag` a proxy takes off is read where the server is known to compare it.
+- A weak `ETag` is no longer sent as a condition: it never holds, so no file
+  could be renamed on a server that has only those.
+
 ## 0.1.0
 
 The first release: buckets of S3-compatible object storage as a drive. Folders are listed page by

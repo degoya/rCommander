@@ -88,6 +88,7 @@ impl Engine {
             let secret = value_of(&ready, kind).ok_or(EngineError::SecretEmpty)?;
             Ok(vault.encrypt_str(&field_in(CREDENTIALS_TABLE, kind, row), secret)?)
         };
+        let routes = self.open_routes().await;
         let credential = {
             let _writes = if request.secrets.is_empty() {
                 None
@@ -108,6 +109,8 @@ impl Engine {
             CredentialFields::Update { .. } => {
                 // Its connections log in with what changed from their next session on.
                 self.forget_users(credential.id).await;
+                // Another user is another login, also behind a jump host that takes it.
+                self.connections_changed(&[], routes).await;
                 TreeChange::Updated
             }
         };
@@ -134,10 +137,12 @@ impl Engine {
     /// their own, their open remote sessions closed.
     pub(crate) async fn delete_credential(&self, id: CredentialId) -> Result<Outcome, EngineError> {
         let users = self.db()?.credential_users(id).await?;
+        let routes = self.open_routes().await;
         self.db()?.delete_credential(id).await?;
         for user in users {
             self.forget_remote(user).await;
         }
+        self.connections_changed(&[], routes).await;
         let item = TreeItem::Credential(id);
         self.announce(item, TreeChange::Deleted);
         self.announce_if_vault_unused().await;

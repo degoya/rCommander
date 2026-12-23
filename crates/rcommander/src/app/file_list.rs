@@ -40,6 +40,7 @@ mod columns;
 mod git_marks;
 mod grid;
 mod header;
+mod not_connected;
 mod plugin_cell;
 mod rows;
 mod scrollbar;
@@ -60,7 +61,9 @@ impl App {
     /// The header (full view only) and the list of `side`.
     pub(super) fn file_list(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
         let pane = self.pane(side);
-        if pane.thumbnails() {
+        if pane.state.unconnected {
+            not_connected::notice(side, tokens)
+        } else if pane.thumbnails() {
             self.grid(side, tokens)
         } else if pane.brief() {
             self.list(side, tokens)
@@ -238,6 +241,10 @@ fn status_text<'a>(pane: &'a Pane, tokens: &'static Tokens) -> Element<'a, Messa
         (Some(error), _) => (error.clone(), tokens.status.danger),
         // The device takes a file: its list is as it was before the transfer (RC-110-16).
         (None, Some(hint)) => (hint.clone(), tokens.accent),
+        // Nothing was read, so there is nothing to count (RC-130-14).
+        (None, None) if pane.state.unconnected => {
+            (t!("panel.not_connected").to_owned(), tokens.text_secondary)
+        }
         (None, None) if pane.state.listing.is_some() => {
             let count = crate::format::count(pane.state.entries.len() as u64);
             (t!("panel.reading", count = count), tokens.text_secondary)

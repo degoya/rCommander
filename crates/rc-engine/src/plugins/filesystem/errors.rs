@@ -5,12 +5,13 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use rc_plugin_api::filesystem::is_version_changed;
 use rc_plugin_host::codes;
 use rc_plugin_types::{Failure, FailureKind};
 use rc_vfs::{VfsError, safe_listed_name};
 
 use super::{
-    super::{PLUGIN_FAILED, PLUGIN_TREE_MISSING, failure_code, words::hosts},
+    super::{PLUGIN_FAILED, PLUGIN_FILE_CHANGED, PLUGIN_TREE_MISSING, failure_code, words::hosts},
     call::Refusal,
 };
 
@@ -22,6 +23,21 @@ pub(super) fn gone() -> Failure {
 /// What the plugin answered makes no sense.
 pub(super) fn bad_output() -> Failure {
     Failure::coded(FailureKind::BadData, codes::PLUGIN_BAD_OUTPUT)
+}
+
+/// The file is not the one it was.
+pub(super) fn changed() -> Failure {
+    Failure::coded(FailureKind::Io, PLUGIN_FILE_CHANGED)
+}
+
+/// What a call for one version of a file failed with: [`changed`] for the contract's own code,
+/// which means that nowhere else. What the plugin put beside it is left out.
+pub(super) fn of_version(failure: Failure) -> Failure {
+    if is_version_changed(&failure) {
+        changed()
+    } else {
+        failure
+    }
 }
 
 /// `refusal` as the panels, the jobs and MCP know failures: the kind decides what is done about it,

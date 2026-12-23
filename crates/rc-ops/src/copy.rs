@@ -46,6 +46,7 @@ use crate::{
     resume::Placement,
     runner::{Runner, Step, Stop, attempt},
     staging::{Resolved, continues_parts, open_part, remove_leftover, takes_parts},
+    stream_pair::Streams,
     temp_name::part_path,
     walk::{Item, Subtrees},
 };
@@ -374,22 +375,12 @@ impl Runner {
         Ok(synced.is_some())
     }
 
-    /// Removes a moved file's source; a refusal is a failure of the file.
-    async fn remove_source(&mut self, item: &Item, source: &VfsPath) -> Result<(), Stop> {
-        let src = Arc::clone(&self.src);
-        let _removed = attempt!(
-            self,
-            source,
-            src.remove_file(&item.path).await.map_err(Step::from)
-        );
-        Ok(())
-    }
-
     /// Renames (moving within one backend) or streams the file to `dest`; whatever is left of
     /// a copy that did not complete is removed - but not the old file of an overwrite where writes
     /// are whole ([`Runner::writes_whole`]), and not a complete part whose old target is gone
     /// ([`Runner::settle`]). A new file is made as one all the way down: the name taken since the
-    /// conflict check is [`Moved::Taken`] there, and the file under it is nobody's leftover.
+    /// conflict check is [`Moved::Taken`] there, and the file under it is nobody's leftover; so is
+    /// a file to be replaced that is another version by now (`versions.rs`, RC-130-13).
     pub(crate) async fn copy_one(
         &mut self,
         item: &Item,
@@ -403,11 +394,13 @@ impl Runner {
                 WriteMode::Truncate => self.rename_over(item, dest).await?,
                 WriteMode::Append => self.src.rename(&item.path, dest).await,
             };
+            if let Err(error) = &renamed
+                && self.taken(dest, mode, error).await
+            {
+                return Ok(Moved::Taken);
+            }
             match renamed {
                 Ok(()) => return Ok(Moved::Renamed),
-                Err(VfsError::AlreadyExists { .. }) if mode == WriteMode::CreateNew => {
-                    return Ok(Moved::Taken);
-                }
                 Err(error) if falls_back(&error) => self.rename_ok = false,
                 Err(error) => return Err(error.into()),
             }
@@ -421,12 +414,14 @@ impl Runner {
             }
         }
         self.failed_on = None;
+        self.target_answered = false;
         // Staged, the copy is written under a part name, replaced when it is left over.
         let part = self.staged.then(|| part_path(dest));
         let written = part.as_deref().unwrap_or(dest);
         let pair = self.one_ftp_pair().await?;
         let size = self.size_first(item).await;
-        let reader = self.src.open_read(&item.path).await?;
+        self.same_source(item).await?;
+        let reader = self.open_source(&item.path, 0).await?;
         let opened = match (&part, size) {
             (Some(part), _) => {
                 open_part(
@@ -436,35 +431,39 @@ impl Runner {
                 )
                 .await
             }
-            (None, Some(size)) => self.dst.open_write_sized(written, mode, size).await,
-            (None, None) => self.dst.open_write(written, mode).await,
+            (None, size) => self.open_target(written, mode, size).await,
         };
-        let in_tree = self.dst.tree_features().is_some();
-        let taken = |error: &VfsError| {
-            in_tree
-                && part.is_none()
-                && mode == WriteMode::CreateNew
-                && matches!(error, VfsError::AlreadyExists { .. })
-        };
+        let in_place = part.is_none() && self.dst.tree_features().is_some();
         let writer = match opened {
-            Err(error) if taken(&error) => return Ok(Moved::Taken),
-            opened => opened.map_err(|error| self.target_refused(error, written))?,
+            Ok(writer) => writer,
+            Err(error) => {
+                if in_place && self.taken(dest, mode, &error).await {
+                    return Ok(Moved::Taken);
+                }
+                return Err(self.target_refused(error, written));
+            }
+        };
+        let streams = Streams {
+            reader,
+            writer,
+            kept_first: self.kept_first(size),
         };
         let hasher = blake3::Hasher::new();
-        let landed = self
-            .land(item, (reader, writer), pair, written, hasher, 0)
-            .await;
-        if let (Err(Step::Fail(OpsError::Vfs(error))), None) = (&landed, &part)
-            && taken(error)
+        let landed = self.land(item, streams, pair, written, hasher, 0).await;
+        // The target's own answer: a source that changed is the file's failure.
+        if let Err(Step::Fail(OpsError::Vfs(error))) = &landed
+            && in_place
+            && self.target_answered
+            && self.taken(dest, mode, error).await
         {
+            self.failed_on = None;
             return Ok(Moved::Taken);
         }
-        // What is under the name after a failure is the old file (RC-110-25), or another's.
-        let mut keep =
-            part.is_none() && self.writes_whole() && (in_tree || mode == WriteMode::Truncate);
+        let mut keep = false;
         let landed = match (landed, &part) {
             (Ok(()), Some(part)) => match self.settle(part, dest, mode).await {
                 Ok(()) => Ok(()),
+                Err(unsettled) if unsettled.taken => return Ok(Moved::Taken),
                 Err(unsettled) => {
                     keep = unsettled.keep_part;
                     Err(unsettled.step)
@@ -473,10 +472,11 @@ impl Runner {
             (other, _) => other,
         };
         if let Err(step) = landed {
-            // A copy that failed its check was written whole: the file there is the new one.
-            let checked = matches!(&step, Step::Fail(OpsError::VerifyFailed { .. }));
-            if !keep || checked {
-                remove_leftover(self.dst.as_ref(), written).await;
+            match &part {
+                Some(part) if !keep => remove_leftover(self.dst.as_ref(), part).await,
+                Some(_) => {}
+                // The old file (RC-110-25), or another's, may be there.
+                None => self.clear_target(dest, mode, &step).await,
             }
             return Err(step);
         }

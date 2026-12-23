@@ -172,6 +172,15 @@ impl Engine {
         }
     }
 
+    /// The connections a grant is bound to.
+    pub(crate) fn granted_connections(&self) -> Vec<crate::ConnectionId> {
+        self.mcp_grants()
+            .iter()
+            .filter_map(|grant| grant.target.as_deref()?.strip_prefix("connection_id="))
+            .filter_map(|id| id.parse().ok().map(crate::ConnectionId))
+            .collect()
+    }
+
     /// Drops the grants that ran out, telling the window when any did; the MCP server calls it
     /// when a grant's time is up.
     pub fn prune_mcp_grants(&self) {

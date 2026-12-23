@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use rc_db::{Db, StoredTransfer};
-use rc_ops::{JobKind, JobOptions, JobSpec, JobState};
+use rc_ops::{JobKind, JobOptions, JobServers, JobSpec, JobState, TransferStore as _};
 use rc_vfs::{BackendId, VfsPath};
 
-use super::read_row;
+use super::{Hooks, read_row};
 use crate::test_support;
 use crate::{Command, Engine, Outcome};
 
@@ -85,6 +85,30 @@ fn a_row_reads_only_as_a_transfer_on_this_machine_or_a_saved_connection_with_pla
     };
     let delete = row(serde_json::to_string(&delete).expect("json"), None);
     assert!(read_row(&delete).is_none(), "only transfers come back");
+}
+
+/// The servers a job began on come back with it (RC-130-23); a row from before names none.
+#[tokio::test]
+async fn a_kept_job_names_the_servers_it_began_on() {
+    let db = Db::open_in_memory().await.expect("db");
+    let (_root, engine) = start(&db).await;
+    let hooks = Hooks(std::sync::Arc::downgrade(&engine.inner));
+    let spec: JobSpec =
+        serde_json::from_str(&upload("/home/a.bin", server(5, "/up"))).expect("a spec");
+    let servers = JobServers {
+        source: None,
+        target: Some("ssh \"box\" 22 \"tester\"".to_owned()),
+    };
+    hooks
+        .save_in(&spec, None, &servers)
+        .await
+        .expect("a record");
+    let rows = db.transfers().await.expect("rows");
+    let (saved, _) = read_row(&rows[0]).expect("reads");
+    assert_eq!(saved.servers, servers);
+    let json = serde_json::to_string(&spec).expect("json");
+    let (before, _) = read_row(&row(json, None)).expect("reads");
+    assert_eq!(before.servers, JobServers::default());
 }
 
 #[tokio::test]

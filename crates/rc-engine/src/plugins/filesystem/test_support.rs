@@ -110,12 +110,22 @@ struct State {
     attributes: BTreeMap<String, u32>,
     /// Of the files that were replaced.
     modified: BTreeMap<String, String>,
-    /// A file another program writes as a call that starts so begins: call, path, bytes.
-    meanwhile: Option<(String, String, Vec<u8>)>,
+    /// Files another program writes, one after another, as a call that starts so begins: call,
+    /// path, bytes.
+    meanwhile: VecDeque<(String, String, Vec<u8>)>,
+    /// How often each file was written: its version.
+    written: BTreeMap<String, u64>,
     /// Batches answered instead of the folder's.
     scripted: VecDeque<Listing>,
     fail: Option<Failure>,
     calls: Vec<String>,
+}
+
+impl State {
+    fn put(&mut self, path: &str, bytes: Vec<u8>) {
+        *self.written.entry(path.to_owned()).or_default() += 1;
+        self.nodes.insert(path.to_owned(), Some(bytes));
+    }
 }
 
 pub struct FakeTree {
@@ -129,10 +139,17 @@ pub struct FakeTree {
     pub trap: AtomicBool,
     /// While up, a `read` waits until it is told to stop and a `write` takes its time.
     pub hangs: AtomicBool,
+    /// While up, no call is ever answered: a plugin that hangs (RC-130-14).
+    pub silent: AtomicBool,
     /// While up, a `write` waits for a server until it is told to stop: `aborts` failures of what it
     /// takes back then are tried again by the next look.
     pub in_flight: AtomicBool,
     pub aborts: AtomicUsize,
+    /// The plugin knows the version of a file (RC-130-13): each write makes a new one, and what
+    /// another program writes keeps the file's time.
+    pub versions: AtomicBool,
+    /// With `versions`: asked for one, the plugin says that it does not know.
+    pub weak: AtomicBool,
     /// The next `read` ends in the middle and says that was all.
     pub cut_short: AtomicBool,
     me: std::sync::Weak<FakeTree>,
@@ -147,8 +164,11 @@ impl FakeTree {
             asks: AtomicBool::new(false),
             trap: AtomicBool::new(false),
             hangs: AtomicBool::new(false),
+            silent: AtomicBool::new(false),
             in_flight: AtomicBool::new(false),
             aborts: AtomicUsize::new(0),
+            versions: AtomicBool::new(false),
+            weak: AtomicBool::new(false),
             cut_short: AtomicBool::new(false),
             me: me.clone(),
         })
@@ -200,20 +220,30 @@ impl FakeTree {
     }
 
     pub fn file(&self, path: &str, bytes: &[u8]) -> &Self {
-        self.state()
-            .nodes
-            .insert(path.to_owned(), Some(bytes.to_vec()));
+        self.state().put(path, bytes.to_vec());
         self
     }
 
-    /// Another program puts `bytes` at `path` as the call that starts with `call` begins.
+    /// Another program puts `bytes` at `path` as the call that starts with `call` begins. Said more
+    /// than once, the files are put in this order, those for the same call at once.
     pub fn meanwhile(&self, call: &str, path: &str, bytes: &[u8]) {
-        self.state().meanwhile = Some((call.to_owned(), path.to_owned(), bytes.to_vec()));
+        let put = (call.to_owned(), path.to_owned(), bytes.to_vec());
+        self.state().meanwhile.push_back(put);
     }
 
     /// The file at `path`; `None` when nothing or a folder is there.
     pub fn bytes(&self, path: &str) -> Option<Vec<u8>> {
         self.state().nodes.get(path).cloned().flatten()
+    }
+
+    /// The version of the file at `path`, which each write makes anew.
+    fn version(&self, path: &str) -> Option<String> {
+        let state = self.state();
+        state.nodes.get(path)?.as_ref()?;
+        Some(format!(
+            "v{}",
+            state.written.get(path).copied().unwrap_or(0)
+        ))
     }
 
     pub fn has(&self, path: &str) -> bool {

@@ -1,5 +1,5 @@
-//! One instance of a plugin's tree as the pool holds it: [`Store`], the calls of the contract, and
-//! [`Opener`], who makes one. `rc_plugin_host`'s plugin and session stand behind both; the tests
+//! One instance of a plugin's tree as the pool holds it: [`Store`], the calls of the contract
+//! (`session.rs` has the host's), and [`Opener`], who makes one. `rc_plugin_host`'s plugin and session stand behind both; the tests
 //! put a tree in memory there.
 
 use std::sync::{
@@ -11,8 +11,8 @@ use async_trait::async_trait;
 use rc_db::{PluginConnection, PluginConnectionError};
 use rc_plugin_api::filesystem::{Entry, Listing, WriteMode};
 use rc_plugin_host::{
-    Asker, ConnectionPlugin, FilesystemOptions, FilesystemPlugin, FilesystemSession,
-    InstalledPlugin, SinkWriter, SourceReader, codes,
+    Asker, ConnectionPlugin, FilesystemOptions, FilesystemPlugin, InstalledPlugin, SinkWriter,
+    SourceReader, codes,
 };
 use rc_plugin_types::{Failure, FailureKind};
 use rc_remote::ftp::HttpsTls;
@@ -28,7 +28,7 @@ use crate::{
     secret_sources::refused_ports,
 };
 
-type Answer<T> = Result<T, Failure>;
+pub(super) type Answer<T> = Result<T, Failure>;
 
 /// The calls of one store, one after another; `asker` answers what the plugin asks during it.
 #[async_trait]
@@ -76,92 +76,36 @@ pub(super) trait Store: Send {
         attributes: u32,
     ) -> Answer<()>;
     async fn free_space(&mut self, asker: &Arc<dyn Asker>, path: &str) -> Answer<Option<u64>>;
-}
-
-// By path everywhere: the session's methods have the trait's names.
-#[async_trait]
-impl Store for FilesystemSession {
-    fn is_closed(&self) -> bool {
-        FilesystemSession::is_closed(self)
-    }
-
-    async fn list(
+    /// `None` where the plugin does not know it, and for one built before contract 0.10.0.
+    async fn stat_version(&mut self, asker: &Arc<dyn Asker>, path: &str) -> Answer<Option<String>>;
+    async fn read_version(
         &mut self,
         asker: &Arc<dyn Asker>,
         path: &str,
-        cursor: Option<&str>,
-    ) -> Answer<Listing> {
-        FilesystemSession::list(self, asker, path, cursor).await
-    }
-
-    async fn stat(&mut self, asker: &Arc<dyn Asker>, path: &str) -> Answer<Entry> {
-        FilesystemSession::stat(self, asker, path).await
-    }
-
-    async fn read(
-        &mut self,
-        asker: &Arc<dyn Asker>,
-        path: &str,
-        offset: u64,
-        length: u64,
+        version: &str,
+        window: (u64, u64),
         out: Box<dyn SinkWriter>,
-    ) -> Answer<u64> {
-        FilesystemSession::read(self, asker, path, offset, Some(length), out).await
-    }
-
-    async fn write(
+    ) -> Answer<u64>;
+    async fn write_version(
         &mut self,
         asker: &Arc<dyn Asker>,
         path: &str,
-        mode: WriteMode,
+        version: &str,
         src: Arc<dyn SourceReader>,
-    ) -> Answer<()> {
-        FilesystemSession::write(self, asker, path, mode, src).await
-    }
-
-    async fn rename(
+    ) -> Answer<()>;
+    async fn rename_version(
         &mut self,
         asker: &Arc<dyn Asker>,
         old: &str,
         new: &str,
-        replace: bool,
-    ) -> Answer<()> {
-        FilesystemSession::rename(self, asker, old, new, replace).await
-    }
-
-    async fn mkdir(&mut self, asker: &Arc<dyn Asker>, path: &str) -> Answer<()> {
-        FilesystemSession::mkdir(self, asker, path).await
-    }
-
-    async fn remove_file(&mut self, asker: &Arc<dyn Asker>, path: &str) -> Answer<()> {
-        FilesystemSession::remove_file(self, asker, path).await
-    }
-
-    async fn remove_dir(&mut self, asker: &Arc<dyn Asker>, path: &str) -> Answer<()> {
-        FilesystemSession::remove_dir(self, asker, path).await
-    }
-
-    async fn set_mtime(
+        version: &str,
+    ) -> Answer<()>;
+    async fn remove_version(
         &mut self,
         asker: &Arc<dyn Asker>,
         path: &str,
-        modified: &str,
-    ) -> Answer<()> {
-        FilesystemSession::set_mtime(self, asker, path, modified).await
-    }
-
-    async fn set_attributes(
-        &mut self,
-        asker: &Arc<dyn Asker>,
-        path: &str,
-        attributes: u32,
-    ) -> Answer<()> {
-        FilesystemSession::set_attributes(self, asker, path, attributes).await
-    }
-
-    async fn free_space(&mut self, asker: &Arc<dyn Asker>, path: &str) -> Answer<Option<u64>> {
-        FilesystemSession::free_space(self, asker, path).await
-    }
+        version: &str,
+    ) -> Answer<()>;
 }
 
 /// Who makes the stores of one tree.

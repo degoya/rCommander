@@ -16,6 +16,7 @@ fn tab(root: bool) -> TabView {
         locked: false,
         renamed: false,
         active: true,
+        unconnected: false,
     }
 }
 

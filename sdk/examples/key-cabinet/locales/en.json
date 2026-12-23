@@ -1,0 +1,9 @@
+{
+  "name": "Key cabinet (example)",
+  "description": "Example: borrows a connection's password or key from the invented key cabinet of the SDK.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-34494196bf0b.locked": "The key cabinet is locked. Unlock it there and connect again.",
+    "01a2a278-b9de-7342-81a3-34494196bf0b.no_answer": "The key cabinet does not answer. Check that it is running.",
+    "01a2a278-b9de-7342-81a3-34494196bf0b.setting.loan_minutes": "Minutes a key is lent for"
+  }
+}

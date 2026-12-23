@@ -205,6 +205,10 @@ async fn prepare() -> Result<Setup, EngineError> {
         engine.attach_db(db.clone());
         // The hidden-files switch of the last run, before the panels are listed again.
         engine.restore_settings().await;
+        // Before the tabs are looked for: one may lie on a plugin's drive (RC-130-14).
+        if let Some(data_dir) = db.path().and_then(Path::parent) {
+            folder::ready_plugins(&engine, data_dir).await;
+        }
     }
     let placed = folder::place_panels(&engine, db.as_ref(), &home, restore_tabs).await;
     if let Some(silent) = &placed.silent {
@@ -252,17 +256,6 @@ async fn prepare() -> Result<Setup, EngineError> {
             }
             Ok(_) => {}
             Err(error) => tracing::warn!(code = error.code(), "the queue lists were not restored"),
-        }
-        // The installed plugins (RC-100-09): beside the database, the bundled ones beside the
-        // executable; an update installed last run takes over now.
-        if let Some(data_dir) = db.path().and_then(Path::parent) {
-            engine.attach_plugins(data_dir.to_path_buf(), rc_engine::bundled_plugins_dir());
-            if let Err(error) = engine.start_plugins().await {
-                tracing::warn!(
-                    code = error.code(),
-                    "the installed plugins were not checked"
-                );
-            }
         }
         match Vault::open(db.clone()).await {
             Ok(vault) => {

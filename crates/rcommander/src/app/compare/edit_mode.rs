@@ -38,6 +38,12 @@ pub enum Then {
     Close,
     /// Compare again, reading both files anew.
     Reload,
+    /// The window closes and the app quits (`quit.rs`).
+    Quit,
+    /// The window closes and the update installs (`update_ui.rs`).
+    Install,
+    /// The window closes and the app starts again (`database_dialog/portable.rs`).
+    Restart,
 }
 
 /// A question of the window.
@@ -87,6 +93,11 @@ impl DiffWindow {
     /// A side was changed and not saved.
     pub fn dirty(&self) -> bool {
         self.session.as_ref().is_some_and(EditSession::any_dirty)
+    }
+
+    /// A side was changed and not saved, or a line is being typed: what closing would lose.
+    pub fn unsaved(&self) -> bool {
+        self.dirty() || self.field.is_some()
     }
 
     /// F6 and Alt+M: the edit mode on - the cursor on the difference shown, on the left unless
@@ -345,7 +356,7 @@ impl DiffWindow {
                     session.saved(side, origin);
                 }
                 self.note = None;
-                if self.saving.is_empty() && !self.dirty() {
+                if self.saving.is_empty() && !self.unsaved() {
                     return self.then.take();
                 }
             }

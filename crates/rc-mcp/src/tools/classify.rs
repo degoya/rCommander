@@ -18,7 +18,7 @@ use super::{
     login_scripts::{CreateParams, UpdateParams},
     ops::TransferParams,
     properties::SetAttributesParams,
-    queue::SavedParams,
+    queue::{SaveParams as SaveListParams, SavedParams},
     user_commands::{RunParams, StartRunParams},
 };
 
@@ -41,6 +41,7 @@ pub(crate) const READ_TOOLS: &[&str] = &[
     "ops_copy",
     "ops_move",
     "queue_load",
+    "queue_save",
     "start_menu_run",
     "user_commands_run",
 ];
@@ -91,6 +92,7 @@ pub(crate) fn command_of(tool: &str, arguments: Option<&Map<String, Value>>) -> 
         "queue_load" => typed::<SavedParams>(arguments).map(|params| Command::QueueLoad {
             saved: params.saved,
         }),
+        "queue_save" => typed::<SaveListParams>(arguments).map(SaveListParams::command),
         // The file's internal association decides (RC-100-91): `Engine::judge_class` reads it.
         "file_open" => typed::<OpenParams>(arguments).map(|params| Command::OpenFile {
             panel: params.panel.map(Into::into),

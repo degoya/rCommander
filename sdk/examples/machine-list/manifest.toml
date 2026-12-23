@@ -1,0 +1,33 @@
+manifest_version = 1
+plugin_type = "inventory"
+api_version = "0.10.0"
+id = "01a2a278-b9de-7342-81a3-344a34a2ec2b"
+name = "Machine list (example)"
+version = "0.1.0"
+# The name of the key the package is signed with. Its public half is not here:
+# `rcommander plugin package --key` writes it into the manifest it signs.
+key_id = "sdk-example-v1"
+
+# The address the person enters for the source, and nothing else; the token the person stores with
+# it, which the plugin only ever names as `{{secret:api_token}}`.
+[capabilities]
+net_http = { entered = true }
+secrets = ["api_token"]
+
+[metadata]
+description = "Example: keeps a folder of connections in step with the invented machine list of the SDK."
+author = "rCommander SDK"
+license = "MIT"
+# The release this SDK came with (scripts/set-version.sh).
+min_app_version = "0.48.0"
+
+[limits]
+# A page of 100 machines is some 30 KB. A server that answers more than 1 MiB is not this one.
+max_response_bytes = 1048576
+
+# Whether machines that are switched off for good are connections as well.
+[[settings]]
+key = "machines"
+type = "choice"
+values = ["active", "all"]
+default = "active"

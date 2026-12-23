@@ -14,6 +14,8 @@ const WIT_0_7_0: &str = include_str!("rcommander-0.7.0.wit");
 /// The contract of RC-120-42, before the file-system and connection worlds and `checkout-for`
 /// (RC-120-41, RC-130-09, RC-130-11).
 const WIT_0_8_0: &str = include_str!("rcommander-0.8.0.wit");
+/// The contract of RC-120-41, before the version of a file (RC-130-13).
+const WIT_0_9_0: &str = include_str!("rcommander-0.9.0.wit");
 
 /// The WIT text of contract `version`.
 pub(super) fn wit(version: &str) -> &'static str {
@@ -24,6 +26,7 @@ pub(super) fn wit(version: &str) -> &'static str {
         "0.4.0" => WIT_0_4_0,
         "0.7.0" => WIT_0_7_0,
         "0.8.0" => WIT_0_8_0,
+        "0.9.0" => WIT_0_9_0,
         current if current == rc_plugin_api::API_VERSION => rc_plugin_api::WIT,
         other => panic!("the test bed knows no contract {other}"),
     }

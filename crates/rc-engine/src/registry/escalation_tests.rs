@@ -211,7 +211,7 @@ fn every_row_is_a_stricter_class_of_a_command() {
         assert_ne!(command.class, row.class, "{}", row.id);
         let stored = matches!(
             row.id,
-            "diagnostics.set_retention" | "queue.load" | "file.open"
+            "diagnostics.set_retention" | "queue.load" | "queue.save" | "file.open"
         );
         assert!(
             stored || reached.contains(&row.id),

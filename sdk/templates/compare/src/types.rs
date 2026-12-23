@@ -58,6 +58,7 @@ impl Comparison {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureKind {
     BadData,
+    Cancelled,
     Io,
 }
 

@@ -14,7 +14,7 @@ use super::{
 };
 use crate::recover::LockOrRecover as _;
 use crate::recover::LogPanic as _;
-use crate::{Engine, EngineError};
+use crate::{Engine, EngineError, compare::structure::plugin_codes, plugins::words};
 
 /// The rCommander setting of a plugin's own setting `name`.
 pub(crate) fn setting_key(id: &str, name: &str) -> String {
@@ -73,6 +73,13 @@ impl Engine {
             let unverified = shown.is_none().then(|| entries.first()).flatten();
             let label = unverified.and_then(|entry| entry.label.as_ref());
             let mut settings = Vec::new();
+            let texts = match shown {
+                Some(entry) if manifest.is_some_and(|manifest| !manifest.settings.is_empty()) => {
+                    let language = self.fields_language().await;
+                    plugin_codes(&entry.version_dir.join("locales"), &language).await
+                }
+                _ => BTreeMap::new(),
+            };
             for declared in manifest.map_or(&[][..], |manifest| &manifest.settings[..]) {
                 let setting = setting_key(&id, &declared.key);
                 let value = db.get::<String>(&setting).await.ok().flatten();
@@ -88,6 +95,11 @@ impl Engine {
                     }),
                     masked: declared.masked,
                     setting,
+                    label: texts
+                        .get(&format!("{id}.setting.{}", declared.key))
+                        .map(|text| words::shown(text, words::MAX_NAME_CHARS))
+                        .filter(|text| !text.is_empty())
+                        .unwrap_or_else(|| declared.key.clone()),
                     name: declared.key.clone(),
                     kind: match declared.kind {
                         SettingKind::Choice => "choice",

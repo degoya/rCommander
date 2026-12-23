@@ -32,6 +32,10 @@ pub enum OpsError {
     /// No backend is registered for a location of the job.
     #[error("no file system is open for this location")]
     BackendUnavailable,
+    /// The connection leads to another server than the one the job began on (RC-130-23): the job
+    /// does not go on there.
+    #[error("the connection leads to another server now; the job does not go on there")]
+    ServerMoved,
     /// A job without sources.
     #[error("the job has no sources")]
     NoSources,
@@ -183,6 +187,7 @@ impl OpsError {
         "no_question",
         "job_not_waiting",
         "backend_unavailable",
+        "server_moved",
         "no_sources",
         "mixed_sources",
         "target_inside_source",
@@ -233,6 +238,7 @@ impl OpsError {
             Self::NoQuestion { .. } => "no_question",
             Self::JobNotWaiting { .. } => "job_not_waiting",
             Self::BackendUnavailable => "backend_unavailable",
+            Self::ServerMoved => "server_moved",
             Self::NoSources => "no_sources",
             Self::MixedSources => "mixed_sources",
             Self::TargetInsideSource { .. } => "target_inside_source",

@@ -53,6 +53,7 @@ fn info(items: usize, free: Option<u64>) -> Info {
     Info {
         items,
         reading: false,
+        unconnected: false,
         free,
     }
 }
@@ -251,6 +252,7 @@ fn a_listing_still_arriving_says_so_and_leaves_the_free_space_out() {
     let partial = Info {
         items: 120,
         reading: true,
+        unconnected: false,
         free: Some(15 * 1024 * 1024 * 1024),
     };
     assert_eq!(

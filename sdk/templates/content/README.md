@@ -15,8 +15,8 @@ plugin about each file its manifest claims.
 - `locales/en.json` - the plugin's name, description, column titles and failure texts
 - `wit/rcommander.wit` - the contract, a copy of the one rCommander speaks
 
-The example reads text files: `lines` (a number), `line_ending` (one of four choices) and
-`first_line` (a text). Replace them with your format's own.
+The example reads text files: `lines` (a number), `line_ending` (one of four choices),
+`first_line` (a text) and `length` (a number in one of two units). Replace them with your format's own.
 
 ## Four rules worth knowing first
 
@@ -34,6 +34,28 @@ The example reads text files: `lines` (a number), `line_ending` (one of four cho
   `empty`, not a failure.
 
 The file is the only thing the plugin reaches: no network, no other file, nothing written.
+
+## What else the contract offers
+
+**The other types** of a field are `float`, `boolean`, `date` (`2025-11-19`), `time` (`10:00:00`) and
+`datetime` (`2025-11-19T10:00:00+00:00`): add the case to `FieldType` and `Value` in `src/types.rs`
+and to the two matches in `src/guest.rs`. `plugins/image-info` in rCommander's sources has a `float`.
+
+**Settings of its own**: up to 16 `[[settings]]` in `manifest.toml` - a `choice` with its `values`, or
+a `text`, `masked = true` for a licence key - appear on the plugin's page in Settings -> Plugins, and
+`settings::setting("<key>")` in `src/guest.rs` reads one. A plugin may import `settings` only when
+its manifest declares one. The scaffolds `viewer` and `compare` have a setting to copy.
+
+**Progress** needs no code: rCommander counts the bytes that pass through its sources and sinks, so
+the contract's `progress` need not be called. Ask `should-stop` between two windows all the same.
+
+**`host`** is there for every plugin: `log(level, text)` writes a line into rCommander's log,
+`now_unix_seconds()` is the time and `random_bytes(count)` is chance.
+
+**Another language** is a copy of `locales/en.json` under its two letters, `locales/de.json`, with
+the same codes, the texts translated and every `{placeholder}` kept; `plugin package --locales
+locales` takes every file of the folder. A text missing there is shown in English, which has to be
+there. rCommander's sources have plugins with four languages in `plugins/`.
 
 ## Build, test, package
 

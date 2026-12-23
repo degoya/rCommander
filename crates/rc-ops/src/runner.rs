@@ -18,8 +18,9 @@ use crate::{
     journal::StepJournal,
     persist::{FileMark, TransferStore},
     progress::{Meter, Throttle},
-    queue::JobShared,
+    queue::{JobShared, LiveJobs},
     resume::{Reconnect, RetryPolicy},
+    servers::JobServers,
     stream_pair::Buffers,
     trash::Trash,
 };
@@ -111,6 +112,7 @@ pub(crate) struct Setup {
     pub(crate) archive_release: Option<Arc<dyn crate::ArchiveRelease>>,
     /// The panels' ignore list, while it is on (RC-100-92).
     pub(crate) ignore: Option<Arc<dyn crate::IgnoreRule>>,
+    pub(crate) live: LiveJobs,
 }
 
 /// What a transfer needs to survive a lost connection and a restart (RC-060-07).
@@ -126,6 +128,8 @@ pub(crate) struct Resumption {
     /// Put back into the queue after a restart: files already complete at the target count as
     /// done.
     pub(crate) restored: bool,
+    /// The servers it began on; those of the record until a restored job is set up.
+    pub(crate) servers: JobServers,
 }
 
 pub(crate) struct Runner {
@@ -158,22 +162,35 @@ pub(crate) struct Runner {
     /// that failed (`stream_pair.rs`, RC-060-06). Cleared when a file's attempt starts, taken by
     /// [`Runner::failed`].
     pub(crate) failed_on: Option<VfsPath>,
+    /// Whether the last failure was the target's own answer: `failed_on` without its name, which an
+    /// unpacking does not know (RC-130-13).
+    pub(crate) target_answered: bool,
     pub(crate) retry: RetryPolicy,
     pub(crate) reconnect: Option<Arc<dyn Reconnect>>,
     pub(crate) store: Option<Arc<dyn TransferStore>>,
     pub(crate) record: Option<i64>,
     pub(crate) mark: Option<FileMark>,
     pub(crate) restored: bool,
+    /// The servers the job began on: a backend opened again reaches the same ones.
+    pub(crate) servers: JobServers,
     /// How archives are read when unpacking.
     pub(crate) archive: ArchiveSettings,
     /// What lets go of an archive before an update replaces it (RC-110-05).
     pub(crate) archive_release: Option<Arc<dyn crate::ArchiveRelease>>,
+    /// Which jobs are not over: their temporary archives are not leftovers (RC-130-19).
+    pub(crate) live: LiveJobs,
     /// What a copy's or a move's walk leaves out (`ignore.rs`); `None` for every other job.
     pub(crate) ignore: Option<Arc<dyn crate::IgnoreRule>>,
     /// The Mark-of-the-Web the files written carry on (`zone_keep.rs`, RC-110-56).
     pub(crate) zone: crate::zone_keep::ZoneState,
     /// A time or rights the target did not take was listed (`staging.rs`, RC-120-26).
     pub(crate) attributes_listed: bool,
+    /// The versions of the sources read, and of the target to be replaced (`versions.rs`,
+    /// RC-130-13).
+    pub(crate) sources: crate::versions::SourceVersions,
+    pub(crate) replaces: Option<crate::versions::Replaces>,
+    /// What became of the file a failed copy was writing.
+    pub(crate) ending: crate::versions::Ending,
     /// Whether the folders a move last looked at are one (`same_place.rs`, RC-120-87).
     pub(crate) folders: Option<crate::same_place::SeenFolders>,
     meter: Meter,
@@ -204,17 +221,23 @@ impl Runner {
             resumable: false,
             dst_id: None,
             failed_on: None,
+            target_answered: false,
             retry: setup.resume.retry,
             reconnect: setup.resume.reconnect,
             store: setup.resume.store,
             record: setup.resume.record,
             mark: setup.resume.mark,
             restored: setup.resume.restored,
+            servers: setup.resume.servers,
             archive: setup.archive,
             archive_release: setup.archive_release,
+            live: setup.live,
             ignore: setup.ignore,
             zone: crate::zone_keep::ZoneState::default(),
             attributes_listed: false,
+            sources: crate::versions::SourceVersions::default(),
+            replaces: None,
+            ending: crate::versions::Ending::default(),
             folders: None,
             meter: Meter::default(),
             throttle: Throttle::new(setup.progress_interval),
@@ -268,6 +291,7 @@ impl Runner {
                 add,
                 under,
                 remove,
+                stamp,
                 settings,
             } => {
                 let change = crate::update::Change {
@@ -275,6 +299,7 @@ impl Runner {
                     add,
                     under,
                     remove,
+                    stamp: *stamp,
                     settings,
                 };
                 self.archive_update(&change).await

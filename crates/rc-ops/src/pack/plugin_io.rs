@@ -22,6 +22,7 @@ use tokio::{
 use super::write::{Current, Grown, Member, MemberKind};
 use crate::{
     OpsError, ReadGuard, control::Control, read_guard::admitted_by, recover::LockOrRecover as _,
+    versions::SourceVersions,
 };
 
 /// Bytes skipped per read on a backend that cannot read from an offset.
@@ -36,16 +37,23 @@ pub(super) struct Shared {
     bytes: watch::Sender<u64>,
     pub(super) current: Current,
     pub(super) grown: Grown,
+    /// Which version of each source goes in (RC-130-13).
+    sources: SourceVersions,
 }
 
 impl Shared {
-    pub(super) fn new(control: Control, bytes: watch::Sender<u64>) -> Arc<Self> {
+    pub(super) fn new(
+        control: Control,
+        bytes: watch::Sender<u64>,
+        sources: SourceVersions,
+    ) -> Arc<Self> {
         Arc::new(Self {
             control,
             trouble: Mutex::new(None),
             bytes,
             current: Current::default(),
             grown: Grown::default(),
+            sources,
         })
     }
 
@@ -110,14 +118,12 @@ impl Source {
     }
 
     async fn open_at(&self, offset: u64) -> Result<ReadStream, VfsError> {
-        if offset == 0 {
-            return self.vfs.open_read(&self.path).await;
-        }
-        match self.vfs.open_read_at(&self.path, offset).await {
-            Err(VfsError::Unsupported { .. }) => {}
+        let (vfs, sources) = (self.vfs.as_ref(), &self.shared.sources);
+        match sources.open(vfs, &self.path, offset).await {
+            Err(VfsError::Unsupported { .. }) if offset > 0 => {}
             opened => return opened,
         }
-        let mut stream = self.vfs.open_read(&self.path).await?;
+        let mut stream = sources.open(vfs, &self.path, 0).await?;
         let mut skipped = tokio::io::sink();
         let mut left = offset;
         while left > 0 {

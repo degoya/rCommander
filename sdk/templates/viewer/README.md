@@ -38,6 +38,38 @@ shows the person every grant, so ask for exactly what you use.
 - A failure code is yours only under your plugin's id (`<id>.<condition>`) and translated in
   `locales/en.json`; the host drops any other.
 
+## What else the contract offers
+
+**The other outputs.** `src/guest.rs` answers `not-supported` to the functions of outputs this viewer
+does not name. To show one, add it to `[viewer] outputs`, name it in `open` and fill in its function:
+
+| Output | The function | A bundled viewer that has it |
+| --- | --- | --- |
+| `highlighted` | `text` writes the lines, `tokens` colours the ones on screen | `plugins/json-viewer` |
+| `tree` | `children` answers the nodes below one, the top without a number | `plugins/json-viewer` |
+| `image` | `image` writes a picture and names its format | `plugins/svg-viewer` |
+| `pages` | `page` draws one page, `search` finds the next with a text | none: rCommander does not show pages yet |
+
+`thumbnail` belongs to no output, and rCommander does not ask for it yet either. `open` is told its
+`purpose` (Lister or Quick View) and the `theme`; use them when you draw a picture. The bundled
+viewers are in `plugins/` of rCommander's sources.
+
+**Settings of its own**: up to 16 `[[settings]]` in `manifest.toml` - a `choice` with its `values`, or
+a `text`, `masked = true` for a licence key - appear on the plugin's page in Settings -> Plugins, and
+`settings::setting("<key>")` in `src/guest.rs` reads one. A plugin may import `settings` only when
+its manifest declares one. `separator` is one.
+
+**Progress** needs no code: rCommander counts the bytes that pass through its sources and sinks, so
+the contract's `progress` need not be called. Ask `should-stop` between two windows all the same.
+
+**`host`** is there for every plugin: `log(level, text)` writes a line into rCommander's log,
+`now_unix_seconds()` is the time and `random_bytes(count)` is chance.
+
+**Another language** is a copy of `locales/en.json` under its two letters, `locales/de.json`, with
+the same codes, the texts translated and every `{placeholder}` kept; `plugin package --locales
+locales` takes every file of the folder. A text missing there is shown in English, which has to be
+there. rCommander's sources have plugins with four languages in `plugins/`.
+
 ## Build, test, package
 
 ```bash

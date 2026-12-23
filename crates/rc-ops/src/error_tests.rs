@@ -14,6 +14,7 @@ fn one_of_each_own() -> Vec<OpsError> {
         OpsError::NoQuestion { job: 1 },
         OpsError::JobNotWaiting { job: 1 },
         OpsError::BackendUnavailable,
+        OpsError::ServerMoved,
         OpsError::NoSources,
         OpsError::MixedSources,
         OpsError::TargetInsideSource { path: path() },
@@ -85,6 +86,7 @@ fn one_of_each_own() -> Vec<OpsError> {
             | OpsError::NoQuestion { .. }
             | OpsError::JobNotWaiting { .. }
             | OpsError::BackendUnavailable
+            | OpsError::ServerMoved
             | OpsError::NoSources
             | OpsError::MixedSources
             | OpsError::TargetInsideSource { .. }

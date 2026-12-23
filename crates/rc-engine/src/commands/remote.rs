@@ -31,6 +31,7 @@ impl Engine {
     /// No FTP connection has the name (`ftp_connection_not_found`), several have it
     /// (`ftp_connection_ambiguous`), a connection plugin's scheme names none
     /// (`plugin_connection_needed`, `plugin_connection_not_found`), a `file://` location that is not read (`invalid_params`),
+    /// `current` is not connected yet (`not_connected`),
     /// or the database fails.
     pub(crate) async fn locate(
         &self,
@@ -50,7 +51,10 @@ impl Engine {
             if let Some(place) = self.place_in_tree(target).await {
                 return place;
             }
-            return Ok(resolve_path(current, target));
+            let path = resolve_path(current, target);
+            // Read against a panel that is not connected yet, it connects nothing (RC-130-14).
+            self.refuse_asleep(&path)?;
+            return Ok(path);
         };
         let (name, path) = split_location(rest);
         let mut found = self.db()?.connections_named(name).await?;
@@ -115,7 +119,7 @@ impl Engine {
         }
         // It borrows for itself: what a kept session holds may be good once only.
         let leases = self.lone_claim();
-        let vfs = self.connect_ftp(id, announce, &leases).await?;
+        let (vfs, _) = self.connect_ftp(id, announce, &leases).await?;
         let report = FtpTestReport {
             connection: id,
             protocol: connection.kind,

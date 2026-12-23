@@ -63,17 +63,14 @@ impl McpContext {
     #[must_use]
     pub fn new(engine: Engine, db: Db) -> Self {
         let _ = engine.attach_db(db.clone());
-        let _ = engine.attach_read_judge(crate::guard::sensitive_path);
-        let program_dirs = crate::guard_write::program_dirs();
-        let _ = engine.attach_write_judge(crate::guard_write::job_judge(&db, &program_dirs));
-        let _ = engine.attach_rename_guard(crate::guard_write::job_renames(&db, &program_dirs));
+        crate::guard_write::attach_guards(&engine, &db);
         Self {
             engine,
             db,
             confirmations: Confirmations::default(),
             classes: Arc::new(crate::tool_list::tool_classes()),
             answer_within: crate::ask::ANSWER_WITHIN,
-            program_dirs,
+            program_dirs: crate::guard_write::program_dirs(),
             list_pages: Arc::default(),
         }
     }

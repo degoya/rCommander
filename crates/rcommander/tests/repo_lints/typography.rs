@@ -1,5 +1,5 @@
-//! Guards French punctuation (RC-110-87): in `crates/rcommander/locales/fr.json` and every bundled
-//! plugin's `locales/fr.json`, a `:` of prose has U+00A0 NO-BREAK SPACE before it, a `?`, `!` or
+//! Guards French punctuation (RC-110-87): in `crates/rcommander/locales/fr.json` and in the
+//! `locales/fr.json` of every bundled plugin and SDK example, a `:` of prose has U+00A0 NO-BREAK SPACE before it, a `?`, `!` or
 //! `;` U+202F NARROW NO-BREAK SPACE, and guillemets hold U+00A0 inside - so no line ever starts
 //! with the mark. Punctuation is prose where whitespace, the end of the text or a closing quote
 //! follows it and a letter, a digit, a placeholder's `}` or a closing mark comes before it (a
@@ -69,20 +69,17 @@ fn catalogue_faults(name: &str, entries: &[(String, String)]) -> Vec<String> {
         .collect()
 }
 
-/// The French catalogues of the bundled plugins, as (plugin, entries).
+/// The French catalogues of the bundled plugins and the SDK's examples, as (plugin, entries).
 fn french_plugin_catalogues(root: &Path) -> Vec<(String, Vec<(String, String)>)> {
-    let Ok(directories) = std::fs::read_dir(root.join("plugins")) else {
-        return Vec::new();
-    };
-    let mut found: Vec<(String, Vec<(String, String)>)> = directories
-        .flatten()
-        .map(|entry| entry.path())
-        .filter_map(|path| {
-            let text = std::fs::read_to_string(path.join("locales/fr.json")).ok()?;
-            let entries = plugin_catalogues::entries(&text).ok()?;
-            Some((path.file_name()?.to_string_lossy().into_owned(), entries))
-        })
-        .collect();
+    let mut found: Vec<(String, Vec<(String, String)>)> =
+        plugin_catalogues::plugin_directories(root)
+            .into_iter()
+            .filter_map(|path| {
+                let text = std::fs::read_to_string(path.join("locales/fr.json")).ok()?;
+                let entries = plugin_catalogues::entries(&text).ok()?;
+                Some((path.file_name()?.to_string_lossy().into_owned(), entries))
+            })
+            .collect();
     found.sort();
     found
 }

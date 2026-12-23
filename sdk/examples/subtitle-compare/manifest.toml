@@ -1,0 +1,22 @@
+manifest_version = 1
+plugin_type = "compare"
+api_version = "0.10.0"
+id = "01a2a278-b9de-7342-81a3-344bfd7654ca"
+name = "Subtitle compare (example)"
+version = "0.1.0"
+# The name of the key the package is signed with. Its public half is not here:
+# `rcommander plugin package --key` writes it into the manifest it signs.
+key_id = "sdk-example-v1"
+
+# rCommander offers the plugin a pair when both files match. The subtitles of a long film are some
+# 200 KB; two files of 2 MiB, taken apart, fit into the default 64 MiB of memory.
+[match]
+extensions = ["srt"]
+max_size = 2097152
+
+[metadata]
+description = "Example: compares two SubRip subtitle files cue by cue, by their texts and times."
+author = "rCommander SDK"
+license = "MIT"
+# The release this SDK came with (scripts/set-version.sh).
+min_app_version = "0.48.0"

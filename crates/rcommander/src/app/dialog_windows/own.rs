@@ -176,6 +176,24 @@ impl App {
             .collect()
     }
 
+    /// The diff window's question to the front: its window, or as a card the main window - out of
+    /// the taskbar first. The settings' window would lock the card away; it closes when nothing
+    /// in it is unsaved.
+    pub(in crate::app) fn compare_to_front(&mut self) -> Vec<Effect> {
+        let shown = if self.windowed(DialogWindow::Compare) {
+            self.dialog_windows.id_of(DialogWindow::Compare)
+        } else {
+            if self.settings.as_ref().is_some_and(|open| open.untouched()) {
+                self.close_settings();
+            }
+            self.dialog_windows.main()
+        };
+        shown
+            .map(|id| Effect::Task(self.restored(Some(id)).chain(window::gain_focus(id))))
+            .into_iter()
+            .collect()
+    }
+
     /// Reads `appearance.dialog_windows`; at the start and when it changes.
     pub(in crate::app) fn dialog_windows_task(&self) -> Task<Message> {
         let Some(db) = self.db.clone() else {

@@ -6,8 +6,11 @@
 //! repeats follow at once, and there are few of them.
 
 use crate::answers;
-use crate::errors::{HTTP_FAILED, of_server, stopped};
+use crate::errors::{HTTP_FAILED, codes, exists, of_server, other_version, stopped, unconfirmed};
+use crate::object::look;
+use crate::path::Place;
 use crate::types::{Failure, FailureKind, Host, HttpResponse, Source};
+use crate::versions::{Version, still};
 
 /// How often one request is sent at most.
 const TRIES: u32 = 3;
@@ -28,6 +31,8 @@ pub(crate) enum Repeat {
     Always,
     /// Only when the server did nothing.
     Undone,
+    /// Not here: whoever sends it looks before every try.
+    Never,
 }
 
 pub(crate) struct Request<'a> {
@@ -91,13 +96,10 @@ impl Refusal {
         self.transient
     }
 
-    /// The server does not know something in the request, such as a condition.
+    /// The server does not know something in the request, which with a condition is the condition. A
+    /// general `400` says nothing of the kind and is a refusal.
     pub(crate) fn unknown_to_server(&self) -> bool {
-        self.status == 501
-            || matches!(
-                self.code.as_str(),
-                "NotImplemented" | "InvalidArgument" | "InvalidRequest"
-            )
+        self.status == 501 || self.code == "NotImplemented"
     }
 }
 
@@ -148,7 +150,12 @@ pub(crate) fn call(host: &mut dyn Host, request: &Request<'_>) -> Result<HttpRes
             },
             Err(failure) => Refusal::of_host(failure),
         };
-        let again = refusal.transient && (request.repeat == Repeat::Always || !refusal.unsure);
+        let again = refusal.transient
+            && match request.repeat {
+                Repeat::Always => true,
+                Repeat::Undone => !refusal.unsure,
+                Repeat::Never => false,
+            };
         unsure |= refusal.unsure;
         if !again || tries == TRIES {
             refusal.unsure = unsure;
@@ -197,39 +204,119 @@ pub(crate) fn header<'a>(answer: &'a HttpResponse, name: &str) -> Option<&'a str
         .map(|(_, value)| value.trim())
 }
 
-/// `If-None-Match: *` and what stands in for it where a server does not know it.
+/// `If-None-Match: *` or `If-Match`, and what stands in for it where a server does not know it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Guard {
+pub(crate) enum Guard<'a> {
     /// The target may be replaced.
     Replace,
     /// The target must be new. `looked`: a look right before found nothing there; without that,
     /// a server that does not know the condition gets nothing written.
     Create { looked: bool },
+    /// The target must be this version, which a look right before found there.
+    Same(Version<&'a str>),
 }
 
-/// Runs `attempt` with the headers and the repeat rule `guard` asks for. A target that is taken
-/// is [`Refusal::unmet`].
-pub(crate) fn guarded<T>(
-    guard: Guard,
-    mut attempt: impl FnMut(Headers, Repeat) -> Result<T, Refusal>,
-) -> Result<T, Refusal> {
-    let Guard::Create { looked } = guard else {
-        return attempt(Headers::new(), Repeat::Always);
-    };
-    let condition = vec![("If-None-Match".to_owned(), "*".to_owned())];
-    match attempt(condition, Repeat::Undone) {
-        Err(refusal) if refusal.unknown_to_server() => {
-            if looked {
-                attempt(Headers::new(), Repeat::Undone)
-            } else {
-                Err(Failure::coded(
-                    FailureKind::NotSupported,
-                    crate::errors::codes::CREATE_UNSURE,
-                )
-                .into())
-            }
+impl Guard<'_> {
+    /// What a write under this condition failed with. After a try nobody knows the end of, a
+    /// refusal of [`Self::Same`] may be about the file that try wrote itself. Nothing the server
+    /// says proves it - an `ETag` is no checksum - so it is left open.
+    pub(crate) fn failure(self, refusal: Refusal) -> Failure {
+        let unmet = refusal.unmet();
+        let another = unmet
+            || refusal.failure == other_version()
+            || refusal.failure.kind == FailureKind::NotFound;
+        match self {
+            Self::Same(_) if refusal.unsure && another => unconfirmed(),
+            Self::Same(_) if unmet => other_version(),
+            Self::Replace | Self::Create { .. } if unmet => exists(),
+            _ => refusal.failure,
         }
-        other => other,
+    }
+}
+
+/// Runs `attempt` for the target at `place` (`path` in the tree) with the headers and the repeat
+/// rule `guard` asks for. A target that is taken, or another version, is [`Refusal::unmet`]. Without
+/// the condition, which not every server knows, nothing is sent but right after a look.
+pub(crate) fn guarded<T>(
+    host: &mut dyn Host,
+    (place, path): (&Place, &str),
+    guard: Guard<'_>,
+    mut attempt: impl FnMut(&mut dyn Host, Headers, Repeat) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    let looked = match guard {
+        Guard::Replace => return attempt(host, Headers::new(), Repeat::Always),
+        Guard::Same(version) => return over(host, place, version, attempt),
+        Guard::Create { looked } => looked,
+    };
+    let new = vec![("If-None-Match".to_owned(), "*".to_owned())];
+    let mut refusal = match attempt(host, new, Repeat::Undone) {
+        Err(refusal) if refusal.unknown_to_server() => refusal,
+        other => return other,
+    };
+    let unsure = refusal.unsure;
+    let refused = |failure: Failure| Refusal {
+        unsure,
+        ..Refusal::from(failure)
+    };
+    let blind = || Failure::coded(FailureKind::NotSupported, codes::CREATE_UNSURE);
+    if !looked {
+        return Err(refused(blind()));
+    }
+    for _ in 0..TRIES {
+        if look(host, path).map_err(refused)? != (Guard::Create { looked: true }) {
+            return Err(refused(blind()));
+        }
+        refusal = match attempt(host, Headers::new(), Repeat::Never) {
+            Ok(done) => return Ok(done),
+            Err(refusal) => refusal,
+        };
+        if !refusal.transient || refusal.unsure {
+            break;
+        }
+    }
+    refusal.unsure |= unsure;
+    Err(refusal)
+}
+
+/// [`guarded`] over `version`, looked at right before. With the condition a try may be repeated
+/// whatever became of it, since a server that keeps it lets no second one through; the look between
+/// two is for one that ignores it, and says whether the first arrived. Without it, only one that did
+/// nothing is repeated.
+fn over<T>(
+    host: &mut dyn Host,
+    place: &Place,
+    version: Version<&str>,
+    mut attempt: impl FnMut(&mut dyn Host, Headers, Repeat) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    let mut conditional = true;
+    let mut unsure = false;
+    let mut tries = 0;
+    loop {
+        let headers = match conditional {
+            true => vec![("If-Match".to_owned(), version.0.to_owned())],
+            false => Headers::new(),
+        };
+        let mut refusal = match attempt(host, headers, Repeat::Never) {
+            Ok(done) => return Ok(done),
+            Err(refusal) => refusal,
+        };
+        tries += 1;
+        let again = if conditional && refusal.unknown_to_server() {
+            conditional = false;
+            true
+        } else {
+            refusal.transient && tries < TRIES && (conditional || !refusal.unsure)
+        };
+        unsure |= refusal.unsure;
+        if !again {
+            refusal.unsure = unsure;
+            return Err(refusal);
+        }
+        if let Err(failure) = still(host, place, version) {
+            let mut refusal = Refusal::from(failure);
+            refusal.unsure = unsure;
+            return Err(refusal);
+        }
     }
 }
 

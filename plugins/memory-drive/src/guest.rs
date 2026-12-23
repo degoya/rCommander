@@ -22,7 +22,7 @@ struct Component;
 
 thread_local! {
     /// The drive of this store.
-    static TREE: RefCell<Tree> = RefCell::new(Tree::default());
+    static TREE: RefCell<Tree> = RefCell::new(Tree::salted(&host::random_bytes(8)));
 }
 
 /// The file behind a `source` handle.
@@ -118,6 +118,49 @@ impl Guest for Component {
 
     fn free_space(_path: String) -> Option<u64> {
         TREE.with(|tree| Some(tree.borrow().free()))
+    }
+
+    fn stat_version(path: String) -> Result<Option<String>, wit_types::Failure> {
+        with(|tree| tree.version(&path))
+    }
+
+    fn read_version(
+        path: String,
+        version: String,
+        offset: u64,
+        length: u64,
+        out: wit_types::Sink,
+    ) -> Result<(), wit_types::Failure> {
+        with(|tree| {
+            tree.still(&path, &version)?;
+            tree.read(&path, offset, Some(length), &mut Out(out))
+        })
+    }
+
+    fn write_version(
+        path: String,
+        version: String,
+        src: wit_types::Source,
+    ) -> Result<(), wit_types::Failure> {
+        let now = host::now_unix_seconds();
+        with(|tree| {
+            tree.still(&path, &version)?;
+            tree.write(&path, Mode::Truncate, &mut Handle(src), now)
+        })
+    }
+
+    fn rename_version(old: String, new: String, version: String) -> Result<(), wit_types::Failure> {
+        with(|tree| {
+            tree.still(&new, &version)?;
+            tree.rename(&old, &new, true)
+        })
+    }
+
+    fn remove_version(path: String, version: String) -> Result<(), wit_types::Failure> {
+        with(|tree| {
+            tree.still(&path, &version)?;
+            tree.remove_file(&path)
+        })
     }
 }
 

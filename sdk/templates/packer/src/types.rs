@@ -28,13 +28,19 @@ pub enum FailureKind {
 pub struct Failure {
     pub kind: FailureKind,
     pub code: Option<String>,
+    /// The values of the text's placeholders: `{name}` is filled from `("name", ...)`.
+    pub params: Vec<(String, String)>,
 }
 
 impl Failure {
     /// A failure of `kind` without a code of its own.
     #[must_use]
     pub fn of(kind: FailureKind) -> Self {
-        Self { kind, code: None }
+        Self {
+            kind,
+            code: None,
+            params: Vec::new(),
+        }
     }
 
     /// `bad-data` with one of the codes in `locales/en.json`.
@@ -43,7 +49,15 @@ impl Failure {
         Self {
             kind: FailureKind::BadData,
             code: Some(code.to_owned()),
+            params: Vec::new(),
         }
+    }
+
+    /// The failure with the value of one placeholder of its text.
+    #[must_use]
+    pub fn with(mut self, placeholder: &str, value: &str) -> Self {
+        self.params.push((placeholder.to_owned(), value.to_owned()));
+        self
     }
 }
 

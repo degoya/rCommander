@@ -49,8 +49,8 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// 0.3.0 adds `http` and the secrets world (RC-100-33), 0.4.0 the inventory world (RC-100-39),
 /// 0.5.0 `checkout` and `checkin` to the secrets world (RC-100-38), 0.6.0 the compare world
 /// (RC-100-41), 0.7.0 the packer world (RC-120-40), 0.8.0 the content world (RC-120-42), 0.9.0 the
-/// file-system and connection worlds and `checkout-for` (RC-120-41, RC-130-09, RC-130-11) - a
-/// 0.3.0 viewer or secret source runs unchanged.
+/// file-system and connection worlds and `checkout-for` (RC-120-41, RC-130-09, RC-130-11), 0.10.0
+/// the version of a file (RC-130-13) - a 0.3.0 viewer or secret source runs unchanged.
 pub const SUPPORTED_API_VERSIONS: &[&str] = &[
     "0.1.0",
     "0.2.0",
@@ -60,6 +60,7 @@ pub const SUPPORTED_API_VERSIONS: &[&str] = &[
     "0.6.0",
     "0.7.0",
     "0.8.0",
+    "0.9.0",
     rc_plugin_api::API_VERSION,
 ];
 
@@ -160,6 +161,16 @@ impl PluginManifest {
     #[must_use]
     pub fn lends_for_target(&self) -> bool {
         self.lends_secrets() && !validate::older_than(&self.api_version, "0.9.0")
+    }
+
+    /// Whether a tree of files is asked for the version of a file (`stat-version` and what acts on
+    /// one version, contract 0.10.0; RC-130-13).
+    #[must_use]
+    pub fn knows_versions(&self) -> bool {
+        matches!(
+            self.plugin_type,
+            PluginType::Filesystem | PluginType::Connection
+        ) && !validate::older_than(&self.api_version, "0.10.0")
     }
 }
 

@@ -49,6 +49,7 @@ use async_trait::async_trait;
 use encoding_rs::Encoding;
 use serde::{Deserialize, Serialize};
 
+pub use cache::Stamp as ArchiveStamp;
 pub use password::ArchivePassword;
 pub use plugin::{
     PluginArchive, PluginChange, PluginEntry, PluginEntryKind, PluginEntryOut, PluginEntryOuts,
@@ -309,18 +310,26 @@ impl ArchiveFs {
         Ok(self.tree().await?.find(path)?.item())
     }
 
-    /// The format's indices (zip, 7z) or positions (tar) of the entry at `path` and of every
-    /// stored entry below it: what a change of the archive removes for it (RC-110-05). A
-    /// directory the archive only implies has none of its own. Indices, not names: an entry
-    /// listed under a cleaned name never stands for another one.
+    /// The format's indices (zip, 7z) or positions (tar) of the entries at `paths` and of every
+    /// stored entry below them, each once and in order: what a change of the archive removes for
+    /// them (RC-110-05). A directory the archive only implies has none of its own. Indices, not
+    /// names: an entry listed under a cleaned name never stands for another one.
+    ///
+    /// All are taken from one listing, and the state of the archive file it was read from comes
+    /// with them: in any other state an index may name another entry (RC-130-19).
     ///
     /// # Errors
     ///
     /// As [`Vfs::stat`].
-    pub async fn entry_indices(&self, path: &Path) -> Result<Vec<u64>> {
-        let tree = self.tree().await?;
-        let node = tree.find(path)?;
-        Ok(tree.indices_below(node))
+    pub async fn entry_indices(&self, paths: &[&Path]) -> Result<(Vec<u64>, ArchiveStamp)> {
+        let (tree, stamp) = self.current().await?;
+        let mut indices = Vec::new();
+        for path in paths {
+            indices.extend(tree.indices_below(tree.find(path)?));
+        }
+        indices.sort_unstable();
+        indices.dedup();
+        Ok((indices, stamp))
     }
 
     /// Lets go of the archive file: a reading session parked between two reads ends and closes

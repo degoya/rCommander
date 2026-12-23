@@ -51,6 +51,20 @@ fn every_value_of_a_small_file_comes_at_once() {
 }
 
 #[test]
+fn a_length_comes_in_the_unit_asked_for() {
+    let mut src = file("# T\u{ef}tle\ntwo  words\n".as_bytes());
+    assert_eq!(
+        get(&mut src, &[(3, 0), (3, 1), (3, 2)], false),
+        [
+            Answer::Value(Value::Integer(19)),
+            Answer::Value(Value::Integer(4)),
+            Answer::Failed(Failure::of(FailureKind::NotFound)),
+        ]
+    );
+    assert_eq!(src.reads, 1);
+}
+
+#[test]
 fn the_line_ending_is_one_of_the_choices() {
     for (text, choice) in [
         ("one", "none"),
@@ -113,7 +127,10 @@ fn moving_on_cancels() {
 #[test]
 fn the_fields_keep_the_hosts_rules() {
     for field in &FIELDS {
-        for key in std::iter::once(&field.name).chain(field.choices) {
+        for key in std::iter::once(&field.name)
+            .chain(field.units)
+            .chain(field.choices)
+        {
             assert!((1..=32).contains(&key.len()), "{key}");
             assert!(
                 key.bytes()

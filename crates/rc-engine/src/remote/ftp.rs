@@ -30,7 +30,7 @@ use crate::{
     EngineEvent, FtpDataMode, FtpEncoding, SecretKind, SecretRef, SessionError,
     remote::fold,
     secret_sources::{LeaseClaim, LentLogin},
-    sessions::SessionChange,
+    sessions::{Route, SessionChange},
     settings::{FTP_ASK_PLAINTEXT_KEY, FTP_RESOLVE_LINKS_KEY, stored_bool},
 };
 
@@ -121,9 +121,10 @@ pub(crate) struct KeptFtp {
 
 impl Engine {
     /// Connects to the FTP connection `id` and logs in, with the stored password unless it
-    /// logs in anonymously. A new session every call; [`Engine::open_vfs`] keeps one. A locked
-    /// vault is announced only when `announce` (never for an agent's call over MCP). What a
-    /// source lends is used by `leases`, which ends when the login fails.
+    /// logs in anonymously, and the route it took. A new session every call;
+    /// [`Engine::open_vfs`] keeps one. A locked vault is announced only when `announce` (never
+    /// for an agent's call over MCP). What a source lends is used by `leases`, which ends when
+    /// the login fails.
     ///
     /// # Errors
     ///
@@ -140,7 +141,7 @@ impl Engine {
         id: ConnectionId,
         announce: bool,
         leases: &LeaseClaim,
-    ) -> Result<FtpVfs, EngineError> {
+    ) -> Result<(FtpVfs, Route), EngineError> {
         let opened = Box::pin(self.log_in_ftp(id, announce, leases)).await;
         if opened.is_err() {
             // As an SSH login that failed gives back what a source lent it (RC-100-38).
@@ -154,8 +155,10 @@ impl Engine {
         id: ConnectionId,
         announce: bool,
         leases: &LeaseClaim,
-    ) -> Result<FtpVfs, EngineError> {
+    ) -> Result<(FtpVfs, Route), EngineError> {
         let mut connection = self.login_connection(id).await?;
+        // With the stored user: a lent account is no other server (RC-130-23).
+        let route = Route::to(&[], &connection);
         if !connection.kind.is_ftp() {
             return Err(not_ftp(&connection));
         }
@@ -215,7 +218,7 @@ impl Engine {
                     tracing::warn!(%error, "could not note the use of a trusted certificate");
                 }
                 self.announce_lent_account(&connection, &lent);
-                Ok(vfs)
+                Ok((vfs, route))
             }
             Err(FtpError::CertificateUnknown(rejection)) => {
                 Err(self.certificate_refused(*rejection).await)
@@ -256,7 +259,7 @@ impl Engine {
                 remotes.ftp_forgets()
             };
             let leases = self.lease_claim();
-            let opened = self.connect_ftp(id, announce, &leases).await?;
+            let (opened, route) = self.connect_ftp(id, announce, &leases).await?;
             let kept = {
                 let mut kept = remotes.ftp();
                 let current = remotes.ftp_forgets() == forgets;
@@ -265,7 +268,7 @@ impl Engine {
                     let session = opened.clone();
                     let leases = Arc::clone(&leases);
                     kept.insert(id.0, KeptFtp { session, leases });
-                    self.register_ftp(id, &opened);
+                    self.register_ftp(id, &opened, &route);
                 }
                 current
             };
@@ -284,14 +287,15 @@ impl Engine {
         Err(EngineError::Cancelled)
     }
 
-    /// Registers the kept session `kept` of `id` as its backend and with the queue.
-    fn register_ftp(&self, id: ConnectionId, kept: &FtpVfs) {
+    /// Registers the kept session `kept` of `id` as its backend and with the queue, by its `route`.
+    fn register_ftp(&self, id: ConnectionId, kept: &FtpVfs, route: &Route) {
         let as_vfs: Arc<dyn Vfs> = Arc::new(kept.clone());
         self.inner
             .remotes
             .open()
             .insert(backend(id), Arc::clone(&as_vfs));
-        self.inner.ops.register(backend(id), Backend::new(as_vfs));
+        let kept = Backend::new(as_vfs).on_server(Some(route.name()));
+        self.inner.ops.register(backend(id), kept);
     }
 
     /// Where a panel starts on the FTP connection `id`: its start directory, else the directory

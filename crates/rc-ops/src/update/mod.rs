@@ -20,7 +20,8 @@
 //! that are not on a local drive (`archive_not_local`), a read-only archive file
 //! (`archive_file_read_only`), too little room for the new archive beside the old one
 //! (`not_enough_space`). An archive of a packer plugin's format (RC-120-40) is changed by the
-//! plugin, within the same frame (`plugin.rs`). Entries are removed by the format's index, never by a shown name.
+//! plugin, within the same frame (`plugin.rs`). Entries are removed by the format's index, never by a shown
+//! name, and only while the archive file is as it was when that index was listed (RC-130-19).
 
 mod plugin;
 mod run;
@@ -38,7 +39,7 @@ use std::{
     time::SystemTime,
 };
 
-use rc_vfs::{ArchiveFormat, ArchiveLimits, BackendId, VfsPath};
+use rc_vfs::{ArchiveFormat, ArchiveLimits, ArchiveStamp, BackendId, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -96,6 +97,8 @@ pub(crate) struct Change<'a> {
     pub(crate) add: &'a [VfsPath],
     pub(crate) under: &'a str,
     pub(crate) remove: &'a [u64],
+    /// The archive file's state `remove` belongs to.
+    pub(crate) stamp: Option<ArchiveStamp>,
     pub(crate) settings: &'a UpdateSettings,
 }
 

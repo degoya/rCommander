@@ -51,6 +51,15 @@ impl Failure {
     pub fn of(kind: FailureKind) -> Self {
         Self { kind, code: None }
     }
+
+    /// `bad-data` with one of the codes in `locales/en.json`.
+    #[must_use]
+    pub fn bad(code: &str) -> Self {
+        Self {
+            kind: FailureKind::BadData,
+            code: Some(code.to_owned()),
+        }
+    }
 }
 
 /// `http-response`, the parts this inventory reads.
@@ -60,9 +69,11 @@ pub struct HttpResponse {
     pub body: Vec<u8>,
 }
 
-/// The `http` interface: one `GET` to the address the person entered. A relative `path` is
-/// resolved against it; a redirect is answered, never followed; a refused or failed request is
-/// an `Err`.
-pub trait Http {
+/// What the list asks of rCommander: the interfaces `http` and `host`.
+pub trait Host {
+    /// `http.request` with `GET`, to the address the person entered. A relative `path` is resolved
+    /// against it; a redirect is answered, never followed; a refused or failed request is an `Err`.
     fn get(&mut self, path: &str, headers: &[(String, String)]) -> Result<HttpResponse, Failure>;
+    /// `host.log`: a line in rCommander's log, `level` one of `error`, `warn`, `info`, `debug`.
+    fn log(&mut self, level: &str, message: &str);
 }

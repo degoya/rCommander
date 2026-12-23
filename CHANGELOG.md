@@ -5,6 +5,80 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-23
+
+### Added
+
+- **A complete example for every plugin kind** (RC-130-17): beside the templates, `sdk/examples/`
+  holds three small plugins with tests and a README that walks through the code - `key-cabinet`
+  (secrets: a key lent with a reason, an end and an account of its own), `machine-list` (inventory:
+  a list read page by page) and `subtitle-compare` (compare: two `.srt` files cue by cue). The first
+  two bring a small server with invented data. None is part of a package;
+  `scripts/check-sdk-scaffold.sh <name>` builds and checks one, and `scripts/check-sdk-templates.sh`
+  fails when a plugin kind has no template or no example.
+- **Plugin contract 0.10.0: the version of a file** (RC-130-13): a file system or connection plugin
+  can answer a token for a file's contents (`stat-version`) and read, replace and remove a file as
+  that version alone. A copy ends with "the file changed" also when another file of the same size took
+  its place within the same second, a move keeps the original then, and an overwrite asks again when
+  the target is another by now. S3 storage uses the `ETag` with `If-Match`, Memory drive a count of
+  its writes; without a version, size and time are compared as before, and older plugins run
+  unchanged. Unpacking no longer counts a file as done when a target appeared meanwhile, and asks
+  about it again. A failed copy leaves the file under the target's name alone where versions are
+  known, a part of a source that changed is not continued, and a copy that breaks off within a plugin's
+  drive no longer replaces the target with what it had.
+
+### Changed
+
+- **What this version was tested against**: the live suites ran against OpenSSH, vsftpd, Pure-FTPd and Garage.
+  Amazon S3 itself was not tested, and neither was ProFTPD in this run. Garage compares `If-Match` when a file
+  is read, not when it is written or removed; there a last look right before the request protects the file.
+- **Dependencies at their newest compatible versions**: ssh-encoding 0.4.3, thiserror 2.0.24, pxfm 0.2.3; the
+  workflows' actions action-gh-release 3.1.0, install-action 2.91.7 and the current rust-toolchain.
+
+### Fixed
+
+- **Deleting inside an archive applies to the archive the entries were chosen in** (RC-130-19): a job
+  took the numbers of the entries, and when an earlier job or another program had changed the archive
+  before it ran, they named other entries, which were removed. Such a job now ends with
+  `archive_changed` and removes nothing. An update of an archive no longer clears away the temporary
+  file of another job still at work on it.
+- **Moving into an archive keeps a file that changed meanwhile** (RC-130-22): a source is removed only
+  if it is still the file that was packed; one changed since stays and is listed as a failure of the
+  job. It used to be deleted, the change with it.
+- **Quitting asks about unsaved changes in the compare window** (RC-130-20), and so do installing an
+  update and the restart after making a copy portable; a line still being typed counts. They were
+  dropped without a question. An update that installs when idle waits.
+- **A connection whose server was changed gets a new session** (RC-130-23): after a change of host,
+  port, user or jump host an SSH session still open was used on, so files and commands kept going to
+  the server before. The next use connects to the new one, panels on the connection leave it and its
+  port forwards end; terminals and jobs already running finish where they began. A transfer that lost its
+  connection or waited for a restart does not go on at another server: it ends or pauses with `server_moved`.
+- **Saved queue lists keep the settings of their jobs** (RC-130-21) when they are loaded, at the start
+  and in the window; `queue_save` with `restore_on_start` asks when a job of the list overwrites.
+- **The install preview calls only new rights new** (RC-130-16): every right of the package stands
+  in the preview; "Asks for more than before" names only what the installed version could not do or
+  reach: a moved target, files newly claimed, and now also files claimed by their leading bytes, a
+  new right in the plugin's own tree (such as deleting), a packer's new right to change archives, a
+  source that begins to lend secrets, another kind of plugin. A first installation and the same
+  version no longer show it.
+- **A plugin whose signing key is trusted under another key id is refused** (RC-130-15) with
+  `plugin_key_other_id`, in the preview already, naming the key id its author has to sign under. It was
+  reported as installed and never ran. A revoked key is refused as revoked under every key id.
+- **Tabs on plugin drives and on connections come back after a restart** (RC-130-14): a tab on a
+  plugin's drive opens in its folder again. A tab of an SFTP, FTP or plugin connection, dropped until
+  now, stays with its name, lock, sort and view and says "Not connected yet"; selecting it, Enter or a
+  click in the panel connects, and nothing else does: the start contacts no server and asks for no
+  password. A plugin that does not answer within two seconds leaves its tabs unopened instead of losing
+  them. MCP: `unconnected` in the panel state and `tab_list`, the new code `not_connected` from calls
+  that would have to connect, and `tab_select` connects.
+- **A plugin's own settings carry their labels** (RC-130-18): the settings page shows the text the
+  plugin ships for a setting, in the person's language or in English, where it showed the internal
+  key. MCP: `label` beside `name` in `plugins_list`.
+- **The SDK templates show more of their contract** (RC-130-17): `packer` adds and deletes, `content` has
+  a field with units, `filesystem` renames, continues a cut-off copy and asks the person, `connection`
+  writes, `secrets` lends, `compare` has a setting and `inventory` logs; every README names what its
+  template leaves out, the manifest entry it takes and a bundled plugin that has it.
+
 ## [0.47.0] - 2026-12-23
 
 ### Added

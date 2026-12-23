@@ -5,27 +5,27 @@
 //! [`ChannelLease`]; a session without one for the connection's idle time is closed. A session
 //! the keepalive gives up on, or the server closes, is announced as lost
 //! ([`SessionChange::Lost`]) and dropped from the pool, and the next use connects again: the
-//! secrets come from the vault again, without a question while it is unlocked.
+//! secrets come from the vault again, without a question while it is unlocked. A connection that
+//! leads to another server, user or jump host than its session does gets a new session; the old
+//! one ends with its last channel (RC-130-23, `commands/connection_routes.rs`).
 //!
 //! The settings of a connection ([`SessionPrefs`]: auth order, agent key, keepalive, idle close,
 //! the pattern of the question for a one-time code) live in `rcommander.db` (migrations 0010,
 //! 0025); a connection without them takes the defaults.
 
+mod live;
+mod route;
 mod sources;
 mod totp;
 
 use std::{
     collections::HashMap,
-    sync::{
-        Arc, Mutex, MutexGuard,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-    },
-    time::{Duration, Instant},
+    sync::{Arc, Mutex, MutexGuard, atomic::Ordering},
 };
 
 use rc_db::StoredSessionPrefs;
 use rc_remote::{
-    OfferedKey, SshSession,
+    OfferedKey,
     login_script::Pattern,
     ssh::{AuthKind, AuthUsed, SshChannel, default_totp_prompt, format_order, parse_order},
 };
@@ -33,8 +33,11 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::recover::LockOrRecover as _;
-use crate::{ConnectionId, EngineError, SessionError, secret_sources::LeaseClaim};
+use crate::{ConnectionId, EngineError, SessionError};
 
+pub use live::ChannelLease;
+pub(crate) use live::Live;
+pub(crate) use route::{Route, Way};
 pub(crate) use sources::{EngineCredentials, EngineGate, beside_certificate};
 pub(crate) use totp::check_seed;
 
@@ -233,111 +236,6 @@ pub struct SessionChannel {
     pub lease: ChannelLease,
 }
 
-/// One channel's share of a session.
-pub struct ChannelLease {
-    live: Arc<Live>,
-    /// Set by [`ChannelLease::end_unused`]: when the channel was last used.
-    unused_since: Option<Instant>,
-}
-
-impl ChannelLease {
-    pub(crate) fn new(live: Arc<Live>) -> Self {
-        live.channels.fetch_add(1, Ordering::SeqCst);
-        Self {
-            live,
-            unused_since: None,
-        }
-    }
-
-    /// The session the channel runs on.
-    pub(crate) fn session(&self) -> &SshSession {
-        &self.live.session
-    }
-
-    /// How long the session may go without a channel before it closes; `None`: never.
-    pub(crate) fn idle_close(&self) -> Option<Duration> {
-        self.live.idle_close
-    }
-
-    /// Ends the lease of a channel nobody used since `since` (an idle SFTP backend, RC-080-51):
-    /// the session counts as idle from then, or from the end of its last other channel when that
-    /// came later, so it closes after its idle time and not that long once more.
-    pub(crate) fn end_unused(mut self, since: Instant) {
-        self.unused_since = Some(since);
-        drop(self);
-    }
-}
-
-impl Drop for ChannelLease {
-    fn drop(&mut self) {
-        let ended = match self.unused_since {
-            Some(since) => since.max(*lock(&self.live.last_end)),
-            None => {
-                let now = Instant::now();
-                *lock(&self.live.last_end) = now;
-                now
-            }
-        };
-        if self.live.channels.fetch_sub(1, Ordering::SeqCst) == 1 {
-            *lock(&self.live.idle_since) = ended;
-        }
-    }
-}
-
-/// An open session in the pool.
-pub(crate) struct Live {
-    pub session: SshSession,
-    channels: AtomicUsize,
-    idle_since: Mutex<Instant>,
-    /// When the last lease that was in use ended, or the session came up.
-    last_end: Mutex<Instant>,
-    /// `None`: never closed for being idle.
-    pub idle_close: Option<Duration>,
-    /// Set when the session is closed on purpose, so its end is not reported as lost.
-    pub closing: AtomicBool,
-    /// The jump hosts it runs through, by connection name (RC-110-03).
-    hops: Vec<String>,
-    /// What secret sources lent for it, its jump hosts' included (RC-130-11).
-    pub leases: Arc<LeaseClaim>,
-}
-
-impl Live {
-    pub(crate) fn new(
-        session: SshSession,
-        idle_close_secs: u32,
-        hops: Vec<String>,
-        leases: Arc<LeaseClaim>,
-    ) -> Self {
-        Self {
-            session,
-            channels: AtomicUsize::new(0),
-            idle_since: Mutex::new(Instant::now()),
-            last_end: Mutex::new(Instant::now()),
-            idle_close: (idle_close_secs > 0)
-                .then(|| Duration::from_secs(u64::from(idle_close_secs))),
-            closing: AtomicBool::new(false),
-            hops,
-            leases,
-        }
-    }
-
-    /// How long no channel has been open; `None` while one is.
-    pub(crate) fn idle_for(&self) -> Option<Duration> {
-        (self.channels.load(Ordering::SeqCst) == 0).then(|| lock(&self.idle_since).elapsed())
-    }
-
-    pub(crate) fn status(&self, id: ConnectionId) -> SessionStatus {
-        SessionStatus {
-            connection_id: id,
-            state: SshState::Connected,
-            login: Some(self.session.auth().clone()),
-            host_key_fingerprint: Some(self.session.host_key().fingerprint.clone()),
-            channels: self.channels.load(Ordering::SeqCst),
-            via: self.hops.clone(),
-        }
-    }
-}
-
 /// The pool: one slot per connection with a session, a setup under way, or a caller holding it.
 /// A slot with none of these is dropped when another is taken (RC-080-47), so the pool does not
 /// grow with every connection ever used.
@@ -438,16 +336,17 @@ impl Slot {
         self.state().live = Some(live);
     }
 
-    /// Drops `live` from the slot, unless another session took its place meanwhile.
-    pub(crate) fn forget(&self, live: &Arc<Live>) {
+    /// Drops `live` from the slot; `false` when it is gone or another session took its place.
+    pub(crate) fn forget(&self, live: &Arc<Live>) -> bool {
         let mut state = self.state();
-        if state
+        let kept = state
             .live
             .as_ref()
-            .is_some_and(|kept| Arc::ptr_eq(kept, live))
-        {
+            .is_some_and(|kept| Arc::ptr_eq(kept, live));
+        if kept {
             state.live = None;
         }
+        kept
     }
 
     /// A token for one setup, cancelled by [`Slot::close`]; counted as connecting until the

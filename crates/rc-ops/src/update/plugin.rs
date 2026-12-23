@@ -16,13 +16,11 @@ use std::{
 };
 
 use rc_vfs::{
-    ArchiveFormat, ArchiveFs, PluginEntryKind, PluginFormat, PluginItem, VfsError, long_path,
+    ArchiveFormat, ArchiveFs, ArchiveStamp, PluginEntryKind, PluginFormat, PluginItem, VfsError,
+    long_path,
 };
 
-use super::{
-    Change, Old, needed_space, normalize,
-    run::{Stamp, real_place, remove_leftovers},
-};
+use super::{Change, Old, needed_space, normalize, run::real_place};
 use crate::{
     OpsError, PackFormat,
     pack::{
@@ -59,7 +57,7 @@ impl Runner {
         change: &Change<'_>,
         items: &[Item],
         format: PluginFormat,
-        stamp: Stamp,
+        stamp: ArchiveStamp,
     ) -> Result<Vec<Item>, Step> {
         let archive = change.archive;
         let path = &archive.path;
@@ -101,7 +99,7 @@ impl Runner {
         let (members, mut added): (Vec<Member>, Vec<Item>) = members.into_iter().unzip();
         let members = Arc::new(members);
         let free = self.room(path, &old, stamp.size, &members, &remove).await?;
-        remove_leftovers(&old).await;
+        self.remove_leftovers(&old).await;
         let temp = pack_path(&old, self.job.id);
         let rewrite = Rewrite {
             format,

@@ -32,15 +32,38 @@ pub(super) struct TreeIndices {
     set_mtime: ComponentExportIndex,
     set_attributes: ComponentExportIndex,
     free_space: ComponentExportIndex,
+    /// A component of contract 0.10.0 or later.
+    versions: Option<VersionIndices>,
+}
+
+/// Where the functions about one version of a file are (RC-130-13).
+struct VersionIndices {
+    stat: ComponentExportIndex,
+    read: ComponentExportIndex,
+    write: ComponentExportIndex,
+    rename: ComponentExportIndex,
+    remove: ComponentExportIndex,
 }
 
 impl TreeIndices {
     /// The export `rcommander:plugin/filesystem@<api_version>` and each of its functions; `None`
-    /// when the component is not a tree of files of that version.
-    pub(super) fn new(component: &Component, api_version: &str) -> Option<Self> {
+    /// when the component is not a tree of files of that version. `versions`: it is one of a
+    /// contract that knows the version of a file.
+    pub(super) fn new(component: &Component, api_version: &str, versions: bool) -> Option<Self> {
         let tree = component
             .get_export_index(None, versioned("rcommander:plugin/filesystem", api_version))?;
         let function = |name: &str| component.get_export_index(Some(&tree), name);
+        let versions = if versions {
+            Some(VersionIndices {
+                stat: function("stat-version")?,
+                read: function("read-version")?,
+                write: function("write-version")?,
+                rename: function("rename-version")?,
+                remove: function("remove-version")?,
+            })
+        } else {
+            None
+        };
         Some(Self {
             list: function("list")?,
             stat: function("stat")?,
@@ -53,6 +76,7 @@ impl TreeIndices {
             set_mtime: function("set-mtime")?,
             set_attributes: function("set-attributes")?,
             free_space: function("free-space")?,
+            versions,
         })
     }
 
@@ -62,6 +86,16 @@ impl TreeIndices {
         store: &mut Store<PluginStoreState>,
         instance: &Instance,
     ) -> wasmtime::Result<TreeGuest> {
+        let versions = match &self.versions {
+            Some(indices) => Some(VersionGuest {
+                stat: instance.get_typed_func(&mut *store, indices.stat)?,
+                read: instance.get_typed_func(&mut *store, indices.read)?,
+                write: instance.get_typed_func(&mut *store, indices.write)?,
+                rename: instance.get_typed_func(&mut *store, indices.rename)?,
+                remove: instance.get_typed_func(&mut *store, indices.remove)?,
+            }),
+            None => None,
+        };
         Ok(TreeGuest {
             list: instance.get_typed_func(&mut *store, self.list)?,
             stat: instance.get_typed_func(&mut *store, self.stat)?,
@@ -74,6 +108,7 @@ impl TreeIndices {
             set_mtime: instance.get_typed_func(&mut *store, self.set_mtime)?,
             set_attributes: instance.get_typed_func(&mut *store, self.set_attributes)?,
             free_space: instance.get_typed_func(&mut *store, self.free_space)?,
+            versions,
         })
     }
 }
@@ -91,6 +126,79 @@ pub(super) struct TreeGuest {
     set_mtime: TypedFunc<(String, String), Answer<()>>,
     set_attributes: TypedFunc<(String, u32), Answer<()>>,
     free_space: TypedFunc<(String,), (Option<u64>,)>,
+    /// `None` for a component built before contract 0.10.0.
+    pub(super) versions: Option<VersionGuest>,
+}
+
+/// The functions about one version of a file; `version` follows the path in each.
+pub(super) struct VersionGuest {
+    stat: TypedFunc<(String,), Answer<Option<String>>>,
+    read: TypedFunc<(String, String, u64, u64, u32), Answer<()>>,
+    write: TypedFunc<(String, String, u32), Answer<()>>,
+    rename: TypedFunc<(String, String, String), Answer<()>>,
+    remove: TypedFunc<(String, String), Answer<()>>,
+}
+
+impl VersionGuest {
+    pub(super) async fn call_stat(
+        &self,
+        store: &mut Store<PluginStoreState>,
+        path: String,
+    ) -> Called<Option<String>> {
+        let (answer,) = self.stat.call_async(store, (path,)).await?;
+        Ok(answer)
+    }
+
+    pub(super) async fn call_read(
+        &self,
+        store: &mut Store<PluginStoreState>,
+        path: String,
+        version: String,
+        offset: u64,
+        length: u64,
+        out: u32,
+    ) -> Called<()> {
+        let (answer,) = self
+            .read
+            .call_async(store, (path, version, offset, length, out))
+            .await?;
+        Ok(answer)
+    }
+
+    pub(super) async fn call_write(
+        &self,
+        store: &mut Store<PluginStoreState>,
+        path: String,
+        version: String,
+        src: u32,
+    ) -> Called<()> {
+        let (answer,) = self.write.call_async(store, (path, version, src)).await?;
+        Ok(answer)
+    }
+
+    pub(super) async fn call_rename(
+        &self,
+        store: &mut Store<PluginStoreState>,
+        old_path: String,
+        new_path: String,
+        version: String,
+    ) -> Called<()> {
+        let (answer,) = self
+            .rename
+            .call_async(store, (old_path, new_path, version))
+            .await?;
+        Ok(answer)
+    }
+
+    pub(super) async fn call_remove(
+        &self,
+        store: &mut Store<PluginStoreState>,
+        path: String,
+        version: String,
+    ) -> Called<()> {
+        let (answer,) = self.remove.call_async(store, (path, version)).await?;
+        Ok(answer)
+    }
 }
 
 impl TreeGuest {

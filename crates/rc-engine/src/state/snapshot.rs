@@ -46,6 +46,10 @@ pub struct PanelSnapshot {
     /// `panels.git_branch` on (RC-100-97).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git: Option<crate::git::GitBranch>,
+    /// The tab came back at the start and is not connected yet (RC-130-14): nothing was read, so
+    /// `entry_count` is 0. Selecting the tab connects.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unconnected: bool,
 }
 
 impl PanelState {
@@ -71,6 +75,7 @@ impl PanelState {
             sorting: matches!(self.sort.key, SortKey::Plugin(_))
                 && (self.content_sorted().is_none() || self.columns.content_progress.is_some()),
             git: self.git.as_ref().and_then(|git| git.branch.clone()),
+            unconnected: self.unconnected,
         }
     }
 }

@@ -393,6 +393,16 @@ pub(crate) fn job_judge(db: &Db, program_dirs: &[PathBuf]) -> rc_engine::WriteJu
     })
 }
 
+/// Gives `engine` the guards the jobs of MCP calls run under; the first ones attached stay. The
+/// app attaches them at every start, with the MCP server switched off too: a restored transfer
+/// or a saved list may hold such a job (RC-130-21).
+pub fn attach_guards(engine: &Engine, db: &Db) {
+    let program_dirs = program_dirs();
+    let _ = engine.attach_read_judge(crate::guard::sensitive_path);
+    let _ = engine.attach_write_judge(job_judge(db, &program_dirs));
+    let _ = engine.attach_rename_guard(job_renames(db, &program_dirs));
+}
+
 /// Where and how `archives_extract` unpacks.
 #[derive(Clone, Copy)]
 pub(crate) struct Unpack<'a> {

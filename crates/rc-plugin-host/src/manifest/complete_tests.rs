@@ -180,6 +180,26 @@ fn every_bundled_manifest_completes_to_a_valid_one() {
     assert!(checked >= 1, "no manifest under {}", plugins.display());
 }
 
+/// RC-130-17: an example of the SDK states every field but `public_key`, which the key it is
+/// packaged with supplies; it needs no shared file.
+#[test]
+fn every_sdk_example_is_complete_but_for_its_key() {
+    let examples = workspace_root().join("sdk/examples");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&examples).expect("examples") {
+        let path = entry.expect("entry").path().join("manifest.toml");
+        let Ok(source) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        assert!(!source.contains("public_key ="), "{}", path.display());
+        let completed = complete_manifest(&source, None, Some(KEY))
+            .unwrap_or_else(|error| panic!("{}: {error:#}", path.display()));
+        manifest(&completed);
+        checked += 1;
+    }
+    assert!(checked >= 1, "no manifest under {}", examples.display());
+}
+
 /// RC-100-80: the bundled manifests as the host ranks them (`MatchSection::rank`, best first,
 /// then by name) send each sample file to the viewer the job names - names before extensions
 /// before name patterns.

@@ -1,13 +1,17 @@
 //! Guards the bundled plugins' translations (RC-110-85): every plugin under `plugins/` (a folder
 //! with a `manifest.toml`) ships `locales/en.json` and the three catalogues the app has beside
 //! it - `de.json`, `fr.json`, `es.json` - and no other; each translation has English's `name`,
-//! `description` and `codes`, each once, with the same `{placeholders}` and no empty text.
+//! `description` and `codes`, each once, with the same `{placeholders}` and no empty text. The
+//! SDK's examples under `sdk/examples/` are held to the same (RC-130-17): they show how it is done.
 //!
 //! The host asks a plugin for `en.json` only (`rc-plugin-host/src/locales.rs`), since a
 //! third-party plugin may speak only English; the plugins rCommander ships speak every language
 //! it does, or a German window shows an English viewer's name, settings and errors.
 
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use serde::Deserialize;
 
@@ -102,17 +106,30 @@ fn catalogues(directory: &Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-#[test]
-fn every_bundled_plugin_ships_every_catalogue() {
-    let plugins = workspace_root().join("plugins");
-    let mut directories: Vec<_> = std::fs::read_dir(&plugins)
-        .expect("plugins/ is readable")
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.join("manifest.toml").is_file())
-        .collect();
+/// The folders of the bundled plugins and of the SDK's examples, those with a manifest.
+pub(crate) fn plugin_directories(root: &Path) -> Vec<PathBuf> {
+    let mut directories = Vec::new();
+    for parent in ["plugins", "sdk/examples"] {
+        let before = directories.len();
+        directories.extend(
+            std::fs::read_dir(root.join(parent))
+                .unwrap_or_else(|error| panic!("{parent}/ is not readable: {error}"))
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| path.join("manifest.toml").is_file()),
+        );
+        assert!(
+            directories.len() > before,
+            "no plugin found under {parent}/"
+        );
+    }
     directories.sort();
-    assert!(!directories.is_empty(), "no plugin found under plugins/");
+    directories
+}
+
+#[test]
+fn every_bundled_plugin_and_example_ships_every_catalogue() {
+    let directories = plugin_directories(&workspace_root());
     let found: Vec<String> = directories
         .iter()
         .flat_map(|directory| {
@@ -125,7 +142,7 @@ fn every_bundled_plugin_ships_every_catalogue() {
         .collect();
     assert!(
         found.is_empty(),
-        "bundled plugins' catalogues are not whole:\n{}",
+        "the plugins' catalogues are not whole:\n{}",
         found.join("\n")
     );
 }

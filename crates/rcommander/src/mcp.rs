@@ -85,12 +85,15 @@ pub async fn start(
 }
 
 /// [`start`] as the app starts: with a new token first where `mcp.token.rotate_on_start` asks for
-/// one (RC-080-66). A restart from the settings dialog keeps the token.
+/// one (RC-080-66). A restart from the settings dialog keeps the token. The engine gets the
+/// guards of MCP jobs first, whether or not the server runs: a job an earlier run kept may need
+/// them (RC-130-21).
 pub async fn launch(
     engine: Engine,
     db: Db,
     instance_file: Option<PathBuf>,
 ) -> (Option<HttpHandle>, McpStatus) {
+    rc_mcp::attach_guards(&engine, &db);
     if config::enabled(&db).await
         && let Err(error) = McpToken::at_start(&db).await
     {

@@ -42,6 +42,7 @@ mod page;
 mod plugins;
 mod plugins_calls;
 mod plugins_old;
+mod plugins_preview;
 mod plugins_revoke;
 mod plugins_tree;
 mod plugins_view;
@@ -198,6 +199,13 @@ impl SettingsDialog {
     /// What the Updates page shows, once read.
     pub(in crate::app) fn updates(&self) -> Option<&rc_engine::UpdateStatus> {
         self.updates.as_deref()
+    }
+
+    /// Whether closing loses nothing that was edited.
+    pub(super) fn untouched(&self) -> bool {
+        self.draft
+            .as_ref()
+            .is_none_or(|draft| draft.changes().is_ok_and(|changes| changes.is_empty()))
     }
 
     /// The self-update's state for the Updates page and the About page's facts.

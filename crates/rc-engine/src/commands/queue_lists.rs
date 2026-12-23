@@ -14,14 +14,18 @@
 //! first ([`Engine::saved_queue_places`], and the sources its moves take away:
 //! [`Engine::saved_queue_moved`]), and an entry whose sources hold a file the read guard
 //! keeps from MCP is not loaded (`sensitive_path`). A database error on one entry names that
-//! entry and loads the others.
+//! entry and loads the others. A list saved through MCP holds guarded jobs only, and a guarded
+//! job is loaded as one, whoever loads the list (RC-130-21).
 
 use rc_ops::{JobId, JobKind, JobSpec, QueueListId, check_list_name};
 use rc_vfs::{BackendId, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ConnectionError, ConnectionId, Engine, EngineError, EngineEvent, Outcome, read_guard,
+    ConnectionError, ConnectionId, Engine, EngineError, EngineEvent, Outcome,
+    mcp_questions::judged_to_save,
+    read_guard,
+    registry::overwrites,
     transfers::{locations, plain},
 };
 
@@ -146,7 +150,9 @@ impl Engine {
     }
 
     /// `queue.save`: the list's copies and moves between plain locations, under `name` or the
-    /// list's own name; every other job is left out and named.
+    /// list's own name; every other job is left out and named. Saved by an MCP call, every job
+    /// is a guarded one; for a list loaded at the start, an overwriting job that came into the
+    /// list after the call was judged is left out as well (RC-130-21).
     pub(crate) async fn queue_save(
         &self,
         list: QueueListId,
@@ -159,10 +165,11 @@ impl Engine {
         };
         let (specs, mut left_out) = self.inner.ops.list_specs(list)?;
         let mut texts = Vec::with_capacity(specs.len());
-        for (job, spec) in specs {
-            let json = locations(&spec.kind)
-                .into_iter()
-                .all(plain)
+        for (job, mut spec) in specs {
+            spec.options.read_guarded |= read_guard::from_mcp();
+            let judged =
+                !restore_on_start || !overwrites(spec.options.on_conflict) || judged_to_save(job);
+            let json = (judged && locations(&spec.kind).into_iter().all(plain))
                 .then(|| serde_json::to_string(&spec).ok())
                 .flatten();
             match json {
@@ -183,6 +190,18 @@ impl Engine {
             saved: saved.into(),
             left_out,
         })
+    }
+
+    /// The jobs of `list` that overwrite what they find; none for a list that is not there.
+    pub(crate) fn overwriting_jobs(&self, list: QueueListId) -> Vec<JobId> {
+        let Ok((specs, _)) = self.inner.ops.list_specs(list) else {
+            return Vec::new();
+        };
+        specs
+            .into_iter()
+            .filter(|(_, spec)| overwrites(spec.options.on_conflict))
+            .map(|(job, _)| job)
+            .collect()
     }
 
     /// `queue.load`: a new list named like the saved one, stopped, with every entry that reads
@@ -244,8 +263,10 @@ impl Engine {
         if places.is_empty() || !places.iter().all(|place| plain(place)) {
             return Ok(Err("invalid_entry"));
         }
-        // Root's files are a person's to write (RC-120-78).
-        if read_guard::from_mcp() && places.iter().any(|place| place.backend.is_root()) {
+        // Root's files are a person's to write (RC-120-78): no guarded job is loaded for them,
+        // whoever loads the list.
+        let guarded = read_guard::from_mcp() || spec.options.read_guarded;
+        if guarded && places.iter().any(|place| place.backend.is_root()) {
             return Ok(Err("root_files_off"));
         }
         let db = self.db()?;
@@ -260,6 +281,8 @@ impl Engine {
                 }
             }
         }
+        // The answer of an MCP call names these entries. Outside one the folders are not walked,
+        // which would hold up the start: a guarded job judges each file right before it opens it.
         if read_guard::from_mcp() {
             let sources = match &spec.kind {
                 JobKind::Copy { sources, .. } | JobKind::Move { sources, .. } => sources.clone(),

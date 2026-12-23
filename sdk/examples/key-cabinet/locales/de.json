@@ -1,0 +1,9 @@
+{
+  "name": "Schlüsselkasten (Beispiel)",
+  "description": "Beispiel: leiht Passwort oder Schlüssel einer Verbindung aus dem erfundenen Schlüsselkasten des SDK.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-34494196bf0b.locked": "Der Schlüsselkasten ist verschlossen. Dort aufschließen und erneut verbinden.",
+    "01a2a278-b9de-7342-81a3-34494196bf0b.no_answer": "Der Schlüsselkasten antwortet nicht. Bitte prüfen, ob er läuft.",
+    "01a2a278-b9de-7342-81a3-34494196bf0b.setting.loan_minutes": "Leihdauer eines Schlüssels in Minuten"
+  }
+}

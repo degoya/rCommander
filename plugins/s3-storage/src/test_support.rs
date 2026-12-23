@@ -45,7 +45,7 @@ pub(crate) enum Fault {
     Answer(u16, String),
 }
 
-/// How the server treats `If-None-Match`.
+/// How the server treats `If-None-Match` and `If-Match`.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum Conditions {
     #[default]
@@ -61,6 +61,8 @@ pub(crate) struct Fake {
     pub(crate) buckets: BTreeMap<String, BTreeMap<String, Stored>>,
     pub(crate) uploads: BTreeMap<String, Begun>,
     pub(crate) conditions: Conditions,
+    /// A proxy takes the `ETag` off what a `GET` answers.
+    pub(crate) strips: bool,
     /// The keys of one page at most.
     pub(crate) page: Option<usize>,
     /// Each hits the first request whose `METHOD url` contains the text, once.
@@ -195,6 +197,15 @@ impl Fake {
         if given("if-none-match").is_some() {
             match self.conditions {
                 Conditions::Kept if taken => return error(412, "PreconditionFailed"),
+                Conditions::Refused => return error(501, "NotImplemented"),
+                _ => {}
+            }
+        }
+        if let Some(etag) = given("if-match") {
+            let now = self.buckets[bucket].get(&key).map(|stored| &stored.etag);
+            match self.conditions {
+                Conditions::Kept if now.is_none() => return error(404, "NoSuchKey"),
+                Conditions::Kept if now != Some(&etag) => return error(412, "PreconditionFailed"),
                 Conditions::Refused => return error(501, "NotImplemented"),
                 _ => {}
             }
@@ -347,11 +358,10 @@ impl Fake {
                 error(404, "NoSuchKey")
             };
         };
-        if given("if-match").is_some_and(|etag| etag != stored.etag) {
-            return error(412, "PreconditionFailed");
-        }
         let mut headers = stored.headers.clone();
-        headers.push(("ETag".into(), stored.etag.clone()));
+        if !(self.strips && method == "GET") {
+            headers.push(("ETag".into(), stored.etag.clone()));
+        }
         headers.push((
             "Last-Modified".into(),
             "Mon, 12 Oct 2009 17:50:30 GMT".into(),
@@ -359,6 +369,10 @@ impl Fake {
         let (status, length, body) = match given("range") {
             Some(range) => {
                 let (first, last) = bounds(&range);
+                if first >= stored.size {
+                    return error(416, "InvalidRange");
+                }
+                let last = last.min(stored.size - 1);
                 let range = format!("bytes {first}-{last}/{}", stored.size);
                 headers.push(("Content-Range".into(), range));
                 (206, last - first + 1, cut(&stored.data, first, last))

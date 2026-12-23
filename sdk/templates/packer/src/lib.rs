@@ -1,7 +1,7 @@
 //! A packer plugin: Unix `ar` archives (`.a`, `.ar`) opened like a folder, their members
-//! extracted, and a new archive packed. rCommander hands the plugin the archive file as a
-//! `source`; what the plugin lists appears in the panel, and every entry a person copies out is
-//! written into the sink rCommander opens for it.
+//! extracted, a new archive packed, members added and deleted. rCommander hands the plugin the
+//! archive file as a `source`; what the plugin lists appears in the panel, and every entry a person
+//! copies out is written into the sink rCommander opens for it.
 //!
 //! What rCommander holds a packer to, so the plugin does not have to guess:
 //!
@@ -13,6 +13,8 @@
 //!   control characters and reserved names never reach the disk, whatever the archive says.
 //! - An entry's sink takes exactly the size the listing stated. Fewer or more bytes, a sink never
 //!   finished or a crash in the middle: the entry is discarded, never left half-written.
+//! - An archive is never changed in place: adding and deleting write a whole new one, which takes
+//!   the old one's place once it is complete. Replacing a member is deleting it, then adding.
 //! - A long call may run as long as bytes move; a call that moves none ends at the plugin's
 //!   time limit.
 //!
@@ -23,6 +25,8 @@ pub mod types;
 
 #[cfg(target_arch = "wasm32")]
 mod guest;
+
+use std::collections::BTreeSet;
 
 use types::{Failure, FailureKind, Member, Sink, Source};
 
@@ -159,7 +163,7 @@ pub fn header(name: &str, size: u64, modified: u64) -> Result<Vec<u8>, Failure> 
             .bytes()
             .all(|byte| byte.is_ascii_graphic() && byte != b'/');
     if !plain || size > 9_999_999_999 {
-        return Err(Failure::bad(NAME));
+        return Err(Failure::bad(NAME).with("name", name));
     }
     let terminated = format!("{name}/");
     let modified = modified.min(999_999_999_999);
@@ -207,12 +211,57 @@ impl<S: Sink> Writer<S> {
         self.at += header.len() as u64;
         copy(contents, 0, size, &mut self.out, self.at)?;
         self.at += size;
+        self.pad(size)
+    }
+
+    /// Appends `member` of the archive `base` as it is stored there, header included: what this
+    /// plugin does not read of it - the owner, the mode - stays too.
+    ///
+    /// # Errors
+    ///
+    /// `base` ends early, or a stream fails.
+    pub fn keep(&mut self, base: &mut impl Source, member: &Member) -> Result<(), Failure> {
+        let stored = u64::from(HEADER) + member.size;
+        let from = member.offset - u64::from(HEADER);
+        copy(base, from, stored, &mut self.out, self.at)?;
+        self.at += stored;
+        self.pad(member.size)
+    }
+
+    /// Fills a member of `size` bytes up to an even length.
+    fn pad(&mut self, size: u64) -> Result<(), Failure> {
         if size & 1 == 1 {
             self.out.write_at(self.at, b"\n")?;
             self.at += 1;
         }
         Ok(())
     }
+}
+
+/// Writes the archive behind `base` into `out` without the members at the places `gone` of its
+/// listing; the writer goes on behind them. GNU's symbol table is left out: it names places in the
+/// old archive, and `ranlib` makes a new one.
+///
+/// # Errors
+///
+/// As [`members`]; a place the listing does not have, or a stream that fails.
+pub fn without<S: Sink>(
+    base: &mut impl Source,
+    out: S,
+    gone: &[u64],
+) -> Result<Writer<S>, Failure> {
+    let members = members(base)?;
+    if gone.iter().any(|place| *place >= members.len() as u64) {
+        return Err(Failure::bad(BROKEN));
+    }
+    let gone: BTreeSet<u64> = gone.iter().copied().collect();
+    let mut writer = Writer::new(out)?;
+    for (place, member) in (0_u64..).zip(&members) {
+        if !gone.contains(&place) {
+            writer.keep(base, member)?;
+        }
+    }
+    Ok(writer)
 }
 
 /// Seconds since 1970 as the contract's time: RFC 3339 in UTC, `2025-11-19T10:00:00+00:00`.

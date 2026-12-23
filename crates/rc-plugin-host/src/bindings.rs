@@ -1,4 +1,4 @@
-//! Generated bindings for `rcommander:plugin@0.9.0`: the records and the host traits.
+//! Generated bindings for `rcommander:plugin@0.10.0`: the records and the host traits.
 //!
 //! As rDownloader's `crates/rd-plugin-host/src/component.rs` and `extension/bindings.rs` at commit
 //! 26c8592a6 generate them: async imports and exports. One `bindgen!` per world; the secrets world

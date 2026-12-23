@@ -83,7 +83,7 @@ impl Export {
         match self {
             Self::Status | Self::Search | Self::Get => true,
             Self::Checkout | Self::Checkin => !matches!(version, "0.3.0" | "0.4.0"),
-            Self::CheckoutFor => version == rc_plugin_api::API_VERSION,
+            Self::CheckoutFor => !matches!(version, "0.3.0" | "0.4.0" | "0.7.0" | "0.8.0"),
         }
     }
 }

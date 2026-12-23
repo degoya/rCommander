@@ -10,6 +10,17 @@ pub struct Entry {
     pub folder: bool,
     /// The bytes of a file.
     pub size: Option<u64>,
+    /// RFC 3339 in UTC with a numeric offset: `2025-11-19T10:00:00+00:00`.
+    pub modified: Option<String>,
+}
+
+/// `write-mode`: how `write` opens its target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WriteMode {
+    CreateNew,
+    Truncate,
+    /// Goes on at the file's current length: the source holds what is still missing.
+    Append,
 }
 
 /// `failure-kind`, the cases this plugin answers.
@@ -62,4 +73,11 @@ pub trait Source {
 pub trait Sink {
     /// `write-at`: at most 1 MiB at `offset`.
     fn write_at(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Failure>;
+}
+
+/// The `ask` interface: a question in rCommander's dialog while a call runs.
+pub trait Ask {
+    /// `ask.confirm`: the question is the text `code` of `locales/en.json`, `params` its
+    /// placeholders. False when nobody can answer, as in a call for an MCP client.
+    fn confirm(&mut self, code: &str, params: &[(&str, &str)]) -> bool;
 }

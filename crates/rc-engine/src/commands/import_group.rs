@@ -3,11 +3,13 @@
 //! [`Engine::import_group`]. Under MCP it holds every candidate that would update a connection
 //! holding a secret - a changed host would move the secret's endpoint (RC-080-12) - and reports
 //! it refused with `endpoint_change_needs_gui`; then it writes (or plans) and announces what
-//! changed in the tree. A new import calls it and cannot forget the hold.
+//! changed in the tree; a connection it updated lets go of its old server as after a change in
+//! the window (`connection_routes.rs`). A new import calls it and cannot forget the hold.
 
 use rc_db::connections::{ImportCandidate, ImportResult, ImportStatus, ImportTarget};
 
-use crate::{Engine, EngineError, TreeChange, TreeItem, read_guard};
+use super::connection_routes::OpenRoutes;
+use crate::{ConnectionId, Engine, EngineError, TreeChange, TreeItem, read_guard};
 
 /// The candidates of one folder of an import, the way the repository imports them.
 pub(super) struct Group {
@@ -72,6 +74,11 @@ impl Engine {
         } else {
             Vec::new()
         };
+        let routes = if dry_run {
+            OpenRoutes::default()
+        } else {
+            self.open_routes().await
+        };
         let mut result = self
             .db()?
             .import_connections(source, target, candidates, dry_run)
@@ -81,6 +88,15 @@ impl Engine {
                 code: "endpoint_change_needs_gui".to_owned(),
             };
         }
+        let updated: Vec<ConnectionId> = result
+            .statuses
+            .iter()
+            .filter_map(|status| match status {
+                ImportStatus::Updated { id } => Some(*id),
+                _ => None,
+            })
+            .collect();
+        self.connections_changed(&updated, routes).await;
         if let (true, Some(folder)) = (result.folder_created, result.folder) {
             self.announce(TreeItem::Folder(folder), TreeChange::Created);
         }

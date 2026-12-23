@@ -82,7 +82,8 @@ impl Guest for Component {
     }
 
     // The outputs this viewer never names. The host calls none of them for a document that does
-    // not offer it; the answers are there because the world exports them.
+    // not offer it; the answers are there because the world exports them. README.md says which
+    // output each belongs to and which bundled viewer shows it.
 
     fn tokens(_first_line: u32, _count: u32) -> Result<Vec<Vec<wit::Token>>, wit::Failure> {
         Err(not_supported())

@@ -13,12 +13,24 @@ const MAX_VERSIONS: usize = 32;
 const TRIES: u32 = 3;
 
 /// One reading of a file: its version, and where the next call goes on.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct Version {
     path: String,
     etag: Option<String>,
     size: u64,
     next: u64,
+}
+
+/// Without the `ETag`, which is rCommander's word for the version.
+impl std::fmt::Debug for Version {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Version")
+            .field("path", &self.path)
+            .field("size", &self.size)
+            .field("next", &self.next)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The newest last.

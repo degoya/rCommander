@@ -6,7 +6,7 @@ use rc_plugin_kit::{
     types::{Failure, FailureKind},
 };
 
-use super::{BATCH, CAPACITY, MAX_ENTRIES, Mode, Tree};
+use super::{BATCH, CAPACITY, MAX_ENTRIES, Mode, Tree, VERSION_CHANGED};
 use crate::codes;
 
 const NOW: u64 = 1_763_546_400;
@@ -274,4 +274,57 @@ fn the_drive_holds_a_bounded_number_of_entries() {
     refused(tree.mkdir("/more", NOW), FailureKind::Io, Some(codes::FULL));
     // A rename adds none.
     tree.rename("/1", "/more", false).expect("renamed");
+}
+
+/// Size and time stay the same all along: each write is a version of its own, the same text too.
+#[test]
+fn every_write_is_another_version() {
+    let mut tree = Tree::salted(&[0xa5, 1]);
+    let version = |tree: &Tree, path: &str| {
+        let version = tree.version(path).expect("there");
+        version.expect("a file has one")
+    };
+    put(&mut tree, "/a", "one");
+    let first = version(&tree, "/a");
+    assert_eq!(first, "a501-1");
+    tree.still("/a", &first).expect("the same");
+    for (mode, text) in [
+        (Mode::Truncate, "two"),
+        (Mode::Truncate, "one"),
+        (Mode::Append, ""),
+    ] {
+        let before = version(&tree, "/a");
+        tree.write("/a", mode, &mut source(text), NOW)
+            .expect("written");
+        assert_ne!(version(&tree, "/a"), before, "{mode:?}");
+        for gone in [&first, &before] {
+            refused(
+                tree.still("/a", gone),
+                FailureKind::Io,
+                Some(VERSION_CHANGED),
+            );
+        }
+    }
+    // A rename and a time change no contents; what is renamed there is another file.
+    let last = version(&tree, "/a");
+    tree.set_mtime("/a", "2025-11-19T10:00:01+00:00".to_owned())
+        .expect("set");
+    tree.rename("/a", "/b", false).expect("renamed");
+    assert_eq!(version(&tree, "/b"), last);
+    refused(tree.still("/a", &last), FailureKind::NotFound, None);
+    put(&mut tree, "/a", "one");
+    assert_ne!(version(&tree, "/a"), last);
+}
+
+#[test]
+fn a_folder_has_no_version_and_another_drive_has_others() {
+    let mut tree = Tree::salted(&[1]);
+    tree.mkdir("/docs", NOW).expect("made");
+    assert_eq!(tree.version("/"), Ok(None));
+    assert_eq!(tree.version("/docs"), Ok(None));
+    refused(tree.version("/gone"), FailureKind::NotFound, None);
+    put(&mut tree, "/a", "x");
+    let mut next = Tree::salted(&[2]);
+    put(&mut next, "/a", "x");
+    assert_ne!(tree.version("/a"), next.version("/a"));
 }

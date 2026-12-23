@@ -20,6 +20,7 @@ mod persist;
 pub(crate) mod rename;
 pub(crate) mod requests;
 mod set;
+mod shown;
 pub(crate) mod title;
 
 pub use error::TabsError;

@@ -61,7 +61,7 @@ mod written;
 pub use arguments::check as check_arguments;
 pub use codes::ALL_CODES;
 pub use guard::sensitive_path;
-pub use guard_write::protected_target;
+pub use guard_write::{attach_guards, protected_target};
 pub use http::{HttpHandle, McpHttpConfig, serve_http};
 pub use policy::{POLICY_KEY, Policy, Rule};
 /// The folder of database backups beside `rcommander.db`, where `db_backup` writes; the MCP read

@@ -64,6 +64,7 @@ codes! {
         EngineError::EntryNotFound { .. } => "entry_not_found",
         EngineError::CursorOutOfRange { .. } => "cursor_out_of_range",
         EngineError::BackendUnavailable => "backend_unavailable",
+        EngineError::NotConnected => "not_connected",
         EngineError::VaultLocked => "vault_locked",
         EngineError::DatabaseUnavailable => "database_unavailable",
         EngineError::GuiOnly { .. } => "gui_only",

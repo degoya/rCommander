@@ -9,12 +9,12 @@ use iced::{
     widget::{Id, operation},
 };
 use rc_engine::{
-    Chord, Engine,
+    Chord, Command, Engine,
     compare::{CompareSide, Direction, Origin, TextDiff, TextFile, TextOptions},
 };
 
 use super::{CompareMsg, DiffWindow, SaveCall, Then, edit_mode::Ask, wrap};
-use crate::app::{App, Effect};
+use crate::app::{App, Effect, cmdline, quit::QuitMsg};
 
 /// The id of the field a line is typed in.
 pub const FIELD_ID: &str = "compare.edit_field";
@@ -207,12 +207,19 @@ impl App {
             }
             EditMsg::Computed(_, _, None) => {}
             EditMsg::Saved(generation, side, result) => {
-                let then = self
+                let Some(window) = self
                     .diff_window()
                     .filter(|window| window.generation == generation)
-                    .and_then(|window| window.saved(side, result));
-                if let Some(then) = then {
+                else {
+                    return Vec::new();
+                };
+                if let Some(then) = window.saved(side, result) {
                     return self.carry_out(then);
+                }
+                // Something is left to save before what follows: a line typed while the save ran,
+                // the other side after an overwrite.
+                if window.then.is_some() && window.saving.is_empty() && window.ask.is_none() {
+                    return self.saves(None, false);
                 }
             }
             EditMsg::Reload => return self.unless_unsaved(Then::Reload),
@@ -221,11 +228,31 @@ impl App {
         Vec::new()
     }
 
-    /// Closing or comparing again: at once, or after the question when a side is not saved.
+    /// Whether the diff window has changes not saved, a line being typed included.
+    pub(in crate::app) fn compare_unsaved(&self) -> bool {
+        self.compare.diff.as_ref().is_some_and(DiffWindow::unsaved)
+    }
+
+    /// The question about the diff window's changes, its window in front, before `then` ends the
+    /// app; `None` when nothing is unsaved.
+    pub(in crate::app) fn unsaved_first(&mut self, then: Then) -> Option<Vec<Effect>> {
+        if !self.compare_unsaved() {
+            return None;
+        }
+        let mut effects = self.unless_unsaved(then);
+        effects.extend(self.compare_to_front());
+        Some(effects)
+    }
+
+    /// Closing or comparing again: at once, or after the question when something is not saved.
     pub(super) fn unless_unsaved(&mut self, then: Then) -> Vec<Effect> {
         match self.diff_window() {
-            Some(window) if window.dirty() => {
+            Some(window) if window.unsaved() => {
                 window.ask = Some(Ask::Unsaved(then));
+                // The question has the keys, not the line being typed.
+                if window.field.is_some() {
+                    return vec![cmdline::unfocus_field()];
+                }
                 Vec::new()
             }
             Some(_) => self.carry_out(then),
@@ -240,6 +267,22 @@ impl App {
                 Vec::new()
             }
             Then::Reload => self.reload_diff(),
+            // Asked for again, so that the question about the jobs follows.
+            Then::Quit => {
+                self.close_diff();
+                vec![Effect::Dispatch(self.active, vec![Command::Quit {}])]
+            }
+            Then::Install => {
+                self.close_diff();
+                vec![Effect::Dispatch(
+                    self.active,
+                    vec![Command::InstallUpdate {}],
+                )]
+            }
+            Then::Restart => {
+                self.close_diff();
+                self.on_quit(QuitMsg::Restart(true))
+            }
         }
     }
 
@@ -261,6 +304,10 @@ impl App {
             // Cancel, and an answer the question does not offer.
             _ => {
                 window.then = None;
+                // Back to the line being typed.
+                if window.field.is_some() {
+                    return vec![Effect::Task(operation::focus(Id::new(FIELD_ID)))];
+                }
                 Vec::new()
             }
         }
@@ -272,24 +319,26 @@ impl App {
         let Some(window) = self.diff_window() else {
             return Vec::new();
         };
+        // The line being typed goes along when something waits for the saves; while one runs
+        // nothing changes, so it goes with the next (`EditMsg::Saved`).
+        let typed = window.then.is_some() && window.commit_field();
         let calls = window.start_saves(only, force);
         let generation = window.generation;
-        if calls.is_empty() && window.saving.is_empty() && !window.dirty() {
-            if let Some(then) = window.then.take() {
+        if calls.is_empty() && window.saving.is_empty() {
+            let then = window.then.take();
+            if let Some(then) = then.filter(|_| !window.unsaved()) {
                 return self.carry_out(then);
             }
-            return Vec::new();
         }
-        calls
-            .into_iter()
-            .map(|call| {
-                let side = call.side;
-                Effect::Task(Task::perform(
-                    save(self.engine.clone(), call),
-                    move |result| wrap(edit(EditMsg::Saved(generation, side, result))),
-                ))
-            })
-            .collect()
+        let mut effects = if typed { self.recompute() } else { Vec::new() };
+        effects.extend(calls.into_iter().map(|call| {
+            let side = call.side;
+            Effect::Task(Task::perform(
+                save(self.engine.clone(), call),
+                move |result| wrap(edit(EditMsg::Saved(generation, side, result))),
+            ))
+        }));
+        effects
     }
 
     /// The diff of the text as it is now, computed off the window's thread.
@@ -311,3 +360,7 @@ impl App {
 #[cfg(test)]
 #[path = "edit_keys_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "edit_quit_tests.rs"]
+mod quit_tests;

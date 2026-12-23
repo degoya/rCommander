@@ -63,7 +63,7 @@ pub(super) async fn keep(kind: &JobKind, setup: &mut Setup) {
             options: setup.options,
         };
         let batch = setup.job.batch.as_ref().map(|batch| batch.id);
-        setup.resume.record = store.save_in(&spec, batch).await;
+        setup.resume.record = store.save_in(&spec, batch, &setup.resume.servers).await;
     }
 }
 

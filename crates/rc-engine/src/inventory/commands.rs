@@ -20,6 +20,7 @@ use super::{
     InventoryOutcome, InventoryPluginInfo, InventoryReport, InventorySecret, InventorySourceError,
     InventorySourceRequest,
 };
+use crate::commands::connection_routes::OpenRoutes;
 use crate::recover::LogPanic as _;
 use crate::{
     ConnectionKind, DefaultView, Engine, EngineError, EngineEvent, Outcome, TreeChange, TreeItem,
@@ -75,9 +76,17 @@ impl Engine {
             }
         };
         let entries: Vec<InventoryEntry> = listed.hosts.iter().map(entry).collect();
+        let routes = if preview {
+            OpenRoutes::default()
+        } else {
+            self.open_routes().await
+        };
         let done = db
             .sync_inventory(id, &entries, &listed.skipped_ids, preview)
             .await?;
+        // A host the inventory moved is another server, as after a change in the window; one it
+        // only renamed or put into another folder keeps what is open.
+        self.connections_changed(&[], routes).await;
         let report = report(id, preview, &listed, &entries, &done);
         tracing::debug!(
             source = %id,

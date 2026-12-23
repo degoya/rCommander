@@ -1,0 +1,10 @@
+{
+  "name": "Lista de máquinas (ejemplo)",
+  "description": "Ejemplo: mantiene una carpeta de conexiones al día con la lista de máquinas ficticia del SDK.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.bad_answer": "La respuesta del servidor no es una lista de máquinas.",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.setting.machines": "Máquinas que se incorporan",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.token_refused": "El servidor no acepta el token. Guarde el correcto con el origen.",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.too_many": "La lista de máquinas es demasiado larga: rCommander admite {limit} máquinas como máximo."
+  }
+}

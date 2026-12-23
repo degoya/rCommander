@@ -18,8 +18,8 @@ use rc_plugin_api::filesystem;
 use rc_plugin_host::{Asker, NobodyAsks};
 use rc_plugin_types::Failure;
 use rc_vfs::{
-    Capabilities, Entry, EntryKind, PropertyCapabilities, PropertyChange, ReadStream, Result,
-    SeekStream, SetAttributes, TreeFeatures, Vfs, VfsError, WriteMode, WriteStream,
+    Capabilities, Entry, EntryKind, FileVersions, PropertyCapabilities, PropertyChange, ReadStream,
+    Result, SeekStream, SetAttributes, TreeFeatures, Vfs, VfsError, WriteMode, WriteStream,
 };
 use tokio::sync::mpsc::{self, Sender};
 
@@ -31,7 +31,7 @@ use super::{
     pool::{Pool, Urgency},
     read::{Version, WindowReader},
     store::Store,
-    write::{Spool, TreeWriter},
+    write::{Onto, Spool, TreeWriter},
 };
 
 /// Batches read ahead of a receiver that is slower than the plugin.
@@ -212,20 +212,35 @@ impl TreeVfs {
                 filesystem::WriteMode::Append
             }
         };
+        self.write_onto(path, Onto::Mode(mode), size).await
+    }
+
+    pub(super) async fn write_onto(
+        &self,
+        path: &Path,
+        onto: Onto,
+        size: Option<u64>,
+    ) -> Result<WriteStream> {
         let wire = wire_path(path)?;
         Ok(match size {
-            Some(size) => Box::new(TreeWriter::sized(self, path, wire, mode, size)),
+            Some(size) => Box::new(TreeWriter::sized(self, path, wire, onto, size)),
             None => Box::new(
-                Spool::new(self.clone(), path, wire, mode)
+                Spool::new(self.clone(), path, wire, onto)
                     .await
                     .map_err(|error| VfsError::from_io(error, path))?,
             ),
         })
     }
 
-    async fn open_from(&self, path: &Path, offset: u64) -> Result<ReadStream> {
-        let wire = wire_path(path)?;
-        let reader = WindowReader::new(self.clone(), path.to_path_buf(), wire, offset, None)
+    /// The file from `offset`, of `version` where the caller has one.
+    pub(super) async fn open_from(
+        &self,
+        path: &Path,
+        offset: u64,
+        version: Option<Version>,
+    ) -> Result<ReadStream> {
+        let (vfs, wire) = (self.clone(), wire_path(path)?);
+        let reader = WindowReader::new(vfs, path.to_path_buf(), wire, offset, version, None)
             .first()
             .await
             .map_err(|error| VfsError::from_io(error, path))?;
@@ -248,6 +263,10 @@ impl Vfs for TreeVfs {
 
     fn tree_features(&self) -> Option<TreeFeatures> {
         Some(self.tree.features)
+    }
+
+    fn versions(&self) -> Option<&dyn FileVersions> {
+        Some(self)
     }
 
     fn attended(&self) -> Option<Arc<dyn Vfs>> {
@@ -295,11 +314,11 @@ impl Vfs for TreeVfs {
     }
 
     async fn open_read(&self, path: &Path) -> Result<ReadStream> {
-        self.open_from(path, 0).await
+        self.open_from(path, 0, None).await
     }
 
     async fn open_read_at(&self, path: &Path, offset: u64) -> Result<ReadStream> {
-        self.open_from(path, offset).await
+        self.open_from(path, offset, None).await
     }
 
     async fn open_read_seekable(&self, path: &Path) -> Result<SeekStream> {
@@ -310,16 +329,18 @@ impl Vfs for TreeVfs {
             });
         }
         // Without a size there is no end to seek from: the caller streams the file.
-        if found.size.is_none() {
+        let Some(size) = found.size else {
             return Err(unsupported(path, "seeking in a file of unknown size"));
-        }
+        };
+        let version = self.version_of_size(path, size).await?;
         let wire = wire_path(path)?;
         Ok(Box::new(WindowReader::new(
             self.clone(),
             path.to_path_buf(),
             wire,
             0,
-            Some(Version::of(&found)),
+            Some(version.map_or_else(|| Version::of(&found), Version::Known)),
+            Some(size),
         )))
     }
 

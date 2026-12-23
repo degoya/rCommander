@@ -1,0 +1,10 @@
+{
+  "name": "Maschinenliste (Beispiel)",
+  "description": "Beispiel: hält einen Ordner mit Verbindungen auf dem Stand der erfundenen Maschinenliste des SDK.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.bad_answer": "Die Antwort des Servers ist keine Maschinenliste.",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.setting.machines": "Zu übernehmende Maschinen",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.token_refused": "Der Server nimmt das Token nicht an. Bei der Quelle das richtige hinterlegen.",
+    "01a2a278-b9de-7342-81a3-344a34a2ec2b.too_many": "Die Maschinenliste ist zu lang: rCommander übernimmt höchstens {limit} Maschinen."
+  }
+}

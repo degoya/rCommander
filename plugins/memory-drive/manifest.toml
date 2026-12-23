@@ -2,10 +2,10 @@
 # bundled plugin shares are in plugins/metadata.toml; `scripts/build-plugins.sh` writes them into
 # the manifest it packages. A failure code starts with the plugin's id (locales/en.json).
 plugin_type = "filesystem"
-api_version = "0.9.0"
+api_version = "0.10.0"
 id = "01a2a06d-9a27-7c53-af7a-efdc6f26f650"
 name = "Memory drive"
-version = "0.1.0"
+version = "0.2.0"
 
 [filesystem]
 scheme = "memory"
@@ -20,7 +20,7 @@ case_sensitive = true
 
 [metadata]
 description = "A drive of 32 MiB in memory for files you need for a moment. Its contents are gone when the drive is closed."
-min_app_version = "0.47.0"
+min_app_version = "0.48.0"
 
 [limits]
 # 32 MiB of files, their names, and the window being moved. `max_concurrent` stays 1, its default:

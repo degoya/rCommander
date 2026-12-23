@@ -20,13 +20,14 @@ use std::{
 use async_trait::async_trait;
 use rc_plugin_api::{SourceInfo, filesystem::WriteMode};
 use rc_plugin_host::{MAX_PART_BYTES, SourceReader};
+use rc_vfs::FileVersion;
 use tokio::io::{
     AsyncReadExt as _, AsyncSeekExt as _, AsyncWrite, AsyncWriteExt as _, DuplexStream,
 };
 
 use super::{
     call::Call,
-    errors::{bad_output, stream_error},
+    errors::{bad_output, of_version, stream_error},
     pool::Urgency,
     vfs::TreeVfs,
 };
@@ -39,6 +40,15 @@ const KEPT: u64 = 1024 * 1024;
 /// The most that is kept of a file, whatever part a plugin named last.
 const KEPT_PART: u64 = MAX_PART_BYTES + KEPT;
 const CHUNK: usize = 64 * 1024;
+
+/// What a file is written onto.
+#[derive(Clone)]
+pub(super) enum Onto {
+    /// Whatever is there, as the mode has it.
+    Mode(WriteMode),
+    /// This version alone, which the file replaces (RC-130-13).
+    Version(FileVersion),
+}
 
 fn failed(reason: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, reason)
@@ -140,13 +150,7 @@ pub(super) struct TreeWriter {
 
 impl TreeWriter {
     /// Starts the plugin's write of `size` bytes to `path`, `wire` to the plugin.
-    pub(super) fn sized(
-        vfs: &TreeVfs,
-        path: &Path,
-        wire: String,
-        mode: WriteMode,
-        size: u64,
-    ) -> Self {
+    pub(super) fn sized(vfs: &TreeVfs, path: &Path, wire: String, onto: Onto, size: u64) -> Self {
         let (writer, reader) = tokio::io::duplex(PIPE);
         let progress = Arc::new(Progress::default());
         let source = Arc::new(Stream {
@@ -164,7 +168,7 @@ impl TreeWriter {
         Self {
             pipe: Some(writer),
             // The source fails by itself once its writer is gone.
-            call: Some(start_write(vfs, wire, mode, source, Arc::default())),
+            call: Some(start_write(vfs, wire, onto, source, Arc::default())),
             progress,
             path: path.to_path_buf(),
             size,
@@ -264,12 +268,20 @@ fn info_of(path: &Path, size: u64) -> SourceInfo {
 fn start_write(
     vfs: &TreeVfs,
     wire: String,
-    mode: WriteMode,
+    onto: Onto,
     source: Arc<dyn SourceReader>,
     abandoned: Arc<AtomicBool>,
 ) -> Call<()> {
     vfs.start(Urgency::Write, abandoned, move |store, asker| {
-        Box::pin(async move { store.write(asker, &wire, mode, source).await })
+        Box::pin(async move {
+            match onto {
+                Onto::Mode(mode) => store.write(asker, &wire, mode, source).await,
+                Onto::Version(version) => store
+                    .write_version(asker, &wire, version.token(), source)
+                    .await
+                    .map_err(of_version),
+            }
+        })
     })
 }
 
@@ -311,7 +323,7 @@ pub(super) struct Spool {
     vfs: TreeVfs,
     path: PathBuf,
     wire: String,
-    mode: WriteMode,
+    onto: Onto,
     handing: Option<HandOver>,
 }
 
@@ -320,7 +332,7 @@ impl Spool {
         vfs: TreeVfs,
         path: &Path,
         wire: String,
-        mode: WriteMode,
+        onto: Onto,
     ) -> io::Result<Self> {
         let file = tokio::task::spawn_blocking(tempfile::tempfile)
             .await
@@ -332,13 +344,13 @@ impl Spool {
             vfs,
             path: path.to_path_buf(),
             wire,
-            mode,
+            onto,
             handing: None,
         })
     }
 
     fn hand_over(&mut self, mut file: tokio::fs::File) -> HandOver {
-        let (vfs, wire, mode) = (self.vfs.clone(), self.wire.clone(), self.mode);
+        let (vfs, wire, onto) = (self.vfs.clone(), self.wire.clone(), self.onto.clone());
         let (path, info) = (self.path.clone(), info_of(&self.path, self.written));
         Box::pin(async move {
             file.flush().await?;
@@ -348,7 +360,7 @@ impl Spool {
                 info,
                 file: tokio::sync::Mutex::new(file),
             });
-            start_write(&vfs, wire, mode, source, abandoned)
+            start_write(&vfs, wire, onto, source, abandoned)
                 .await
                 .map_err(|failure| stream_error(&failure, &path))
         })

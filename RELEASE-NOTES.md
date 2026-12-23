@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.48.0
+
+- Deleting in an archive that something else changed before the deletion ran now stops and removes nothing. It could remove other entries before. Updating is recommended.
+- After you change the server of an SSH connection, the next use connects to the new one. While a session was still open, files could go to the old server.
+- Moving files into an archive keeps every file that changed while it was being packed, instead of deleting it.
+- Quitting or installing an update asks first when the compare window has unsaved changes. They were lost without a question.
+- Security: saved lists of jobs keep the settings they were saved with. Updating is recommended.
+- Tabs on plugin drives and on SFTP, FTP or plugin connections come back after a restart. They stay closed until you select the tab, press Enter or click it.
+- S3 storage notices when a file is replaced while you copy it. Before you install a plugin update, you see exactly which rights and files are new.
+- Tested against real servers: S3 storage with Garage, not with Amazon S3 itself; FTP with vsftpd and Pure-FTPd. ProFTPD was not tested for this version.
+
 ## 0.47.0
 
 - Find files can look for facts a plugin reads from your files, such as pictures at least 1920 pixels wide: choose a field, a comparison and a value on the Advanced tab.

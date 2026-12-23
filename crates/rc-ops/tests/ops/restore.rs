@@ -16,8 +16,8 @@ use crate::support::{
 };
 use async_trait::async_trait;
 use rc_ops::{
-    Backend, ConflictChoice, DeleteMode, FileMark, JobKind, JobOptions, JobSpec, JobState,
-    OpsError, Reconnect, RetryPolicy, SavedJob, TransferStore,
+    Backend, ConflictChoice, DeleteMode, FileMark, JobKind, JobOptions, JobServers, JobSpec,
+    JobState, OpsError, Reconnect, RetryPolicy, SavedJob, TransferStore,
 };
 use rc_vfs::{BackendId, MemoryFs, Vfs, VfsPath};
 
@@ -133,6 +133,7 @@ async fn a_restored_job_waits_paused_and_continues_its_part() {
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 9,
             spec: upload(&["/home/big.bin"]),
             mark: Some(mark(SIZE as u64)),
@@ -167,6 +168,7 @@ async fn a_changed_source_starts_the_file_over() {
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 9,
             spec: upload(&["/home/big.bin"]),
             mark: Some(mark(SIZE as u64 + 1)),
@@ -190,6 +192,7 @@ async fn files_already_complete_count_as_done_without_a_question() {
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 9,
             spec: upload(&["/home/a.txt", "/home/big.bin"]),
             mark: Some(mark(SIZE as u64)),
@@ -214,6 +217,7 @@ async fn a_restored_move_removes_the_sources_of_files_already_complete() {
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 9,
             spec: JobSpec {
                 kind: JobKind::Move {
@@ -250,6 +254,7 @@ async fn a_restored_move_never_removes_a_source_for_a_foreign_file_of_its_size()
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 9,
             spec: JobSpec {
                 kind: JobKind::Move {
@@ -290,6 +295,7 @@ async fn an_unmarked_part_starts_over() {
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 9,
             spec: upload(&["/home/small.bin"]),
             mark: None,
@@ -314,6 +320,7 @@ async fn a_cancelled_restored_job_is_discarded() {
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 9,
             spec: upload(&["/home/big.bin"]),
             mark: Some(mark(SIZE as u64)),
@@ -357,6 +364,7 @@ async fn a_restored_job_opens_its_server_when_resumed() {
     let restored = harness
         .queue
         .restore(SavedJob {
+            servers: JobServers::default(),
             record: 9,
             spec: upload(&["/home/big.bin"]),
             mark: Some(mark(SIZE as u64)),
@@ -383,6 +391,7 @@ async fn a_restored_job_opens_its_server_when_resumed() {
 async fn only_a_transfer_is_restored() {
     let (harness, _store, _local, _server, _data) = start().await;
     let refused = harness.queue.restore(SavedJob {
+        servers: JobServers::default(),
         record: 1,
         spec: JobSpec {
             kind: JobKind::Delete {

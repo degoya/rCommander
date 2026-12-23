@@ -149,7 +149,9 @@ pub use packer::{
     DeleteRequest, EntrySinks, MAX_FOLDER_BYTES, MAX_NAME_BYTES, PackRequest, PackSources,
     PackerOptions, PackerPlugin, PackerSession,
 };
-pub use preview::{KeyStatus, PackagePreview, Permissions, preview_package};
+pub use preview::{
+    ADDED_FILE, ADDED_MAGIC, KeyStatus, PackagePreview, Permissions, RIGHTS, preview_package,
+};
 pub use revocation::{RevokedDigests, RevokedKeys, format_package_digest, parse_package_digest};
 pub use runtime::CANCEL_GRACE;
 pub use secrets::{

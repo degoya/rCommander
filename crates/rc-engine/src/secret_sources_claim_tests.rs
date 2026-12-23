@@ -143,6 +143,18 @@ async fn a_login_given_up_gives_its_lease_back() {
     assert_eq!(setup.held(), 0);
 }
 
+/// The account a source lent is no other user of the connection: the session stays (RC-130-23).
+#[tokio::test]
+async fn a_lent_account_keeps_its_session() {
+    let goal = server(ACCOUNT).await;
+    let setup = Setup::lending(PASSWORD, ConnectionKind::Ssh, goal.port).await;
+    setup.trust(goal.port).await;
+    setup.connect().await.expect("logged in");
+    setup.connect().await.expect("the same session");
+    assert_eq!(goal.accepts(), 1);
+    assert_eq!(setup.moves(), (1, 0));
+}
+
 /// Two logins at once are lent one account; a test beside a session borrows its own.
 #[tokio::test]
 async fn logins_at_once_share_a_lease_and_a_test_does_not() {

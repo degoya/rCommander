@@ -4,7 +4,7 @@ use super::*;
 use crate::test_support;
 use crate::test_support::expect_tabs;
 use crate::{
-    Chord, Command, CursorTarget, Keymap, PanelView, SortKey, TabView,
+    Chord, Command, CursorTarget, Keymap, PanelView, SortKey, TabId, TabView,
     tabs::requests::{
         LockTabRequest, MoveTabRequest, NextTabRequest, OpenTabRequest, PanelRequest,
         SelectTabRequest, TabRequest,

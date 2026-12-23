@@ -6,6 +6,8 @@
 #   copy that differs, a `min_app_version` or a CI pin that is not the workspace version, a
 #   template folder no world names, a template file the executable does not compile in, a
 #   template that names rc-plugin-kit and a shape that differs from the crate's (RC-120-29);
+#   a world without an example or a bundled plugin to read, and an example without its README,
+#   changes, tests, licence or place in the workspace (RC-130-17);
 # - wit-reference.sh reads the tree's contract completely, refuses a construct it does not know
 #   and a job id outside a parenthesis, writes the wiki page between its markers, and --check
 #   tells a current page from a stale one;
@@ -38,11 +40,61 @@ cp -R "$ROOT/crates/rc-plugin-api/wit" "$TREE/crates/rc-plugin-api/"
 cp "$ROOT/crates/rc-plugin-api/src/lib.rs" "$TREE/crates/rc-plugin-api/src/"
 cp "$ROOT/crates/rcommander/src/plugin_cli/scaffold/templates.rs" "$TREE/crates/rcommander/src/plugin_cli/scaffold/"
 cp -R "$ROOT/sdk" "$TREE/"
+# Of the bundled plugins the script reads the manifests alone.
+for manifest in "$ROOT"/plugins/*/manifest.toml; do
+    plugin="$(basename "$(dirname "$manifest")")"
+    mkdir -p "$TREE/plugins/$plugin"
+    cp "$manifest" "$TREE/plugins/$plugin/"
+done
 TEMPLATE="$TREE/sdk/templates/viewer"
 
 run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"
 expect_status "the tree's SDK is complete" 0
 expect_output "it counts the worlds" "8 world(s), 8 template(s)"
+
+# A kind without a plugin to read: an example gone, a bundled plugin gone, a new world.
+EXAMPLE="$TREE/sdk/examples/subtitle-compare"
+mv "$EXAMPLE" "$SCRATCH/kept"
+run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"
+expect_status "a kind without its example fails" 1
+expect_output "and is named" "world compare-plugin has no example"
+expect_output "nothing else is" "1 finding(s)"
+mv "$SCRATCH/kept" "$EXAMPLE"
+mv "$TREE/plugins/cpio-packer" "$SCRATCH/kept"
+run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"
+expect_status "a kind whose bundled plugin is gone fails" 1
+expect_output "and is named" "world packer-plugin has no example"
+mv "$SCRATCH/kept" "$TREE/plugins/cpio-packer"
+cp "$TREE/crates/rc-plugin-api/wit/rcommander.wit" "$SCRATCH/kept.wit"
+printf 'world commands-plugin {\n}\n' >> "$TREE/crates/rc-plugin-api/wit/rcommander.wit"
+run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"
+expect_status "a new kind fails" 1
+expect_output "without a template" "world commands-plugin has no template at sdk/templates/commands"
+expect_output "and without an example" "world commands-plugin has no example"
+mv "$SCRATCH/kept.wit" "$TREE/crates/rc-plugin-api/wit/rcommander.wit"
+
+# An example with a gap in each place.
+cp -R "$EXAMPLE" "$SCRATCH/kept"
+rm "$EXAMPLE/README.md"
+printf '# Changes\n' > "$EXAMPLE/CHANGES.md"
+sed -i 's/^#\[test\]$//' "$EXAMPLE"/src/*.rs
+sed -i 's/^license = "MIT"$/license = "GPL-3.0-or-later"/' "$EXAMPLE/Cargo.toml" "$EXAMPLE/manifest.toml"
+sed -i 's/^min_app_version = ".*"$/min_app_version = "0.0.1"/; s/^api_version = ".*"$/api_version = "0.0.1"/' "$EXAMPLE/manifest.toml"
+sed -i 's/, "sdk\/examples\/subtitle-compare"//' "$TREE/Cargo.toml"
+run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"
+expect_status "an example with gaps fails" 1
+expect_output "no README" "sdk/examples/subtitle-compare has no README.md"
+expect_output "no changes of its version" "sdk/examples/subtitle-compare/CHANGES.md has no section ## 0.1.0"
+expect_output "no test" "sdk/examples/subtitle-compare has no unit test under src/"
+expect_output "another licence of the crate" 'sdk/examples/subtitle-compare/Cargo.toml does not say license = "MIT"'
+expect_output "and of the plugin" 'sdk/examples/subtitle-compare/manifest.toml does not say license = "MIT"'
+expect_output "an old min_app_version" "sdk/examples/subtitle-compare/manifest.toml says min_app_version 0.0.1"
+expect_output "a contract nobody runs" "sdk/examples/subtitle-compare/manifest.toml declares api_version 0.0.1"
+expect_output "not in the workspace" "sdk/examples/subtitle-compare is no member of the workspace"
+expect_output "every finding counted" "8 finding(s)"
+rm -rf "$EXAMPLE"
+mv "$SCRATCH/kept" "$EXAMPLE"
+cp "$ROOT/Cargo.toml" "$TREE/"
 
 echo "// changed" >> "$TEMPLATE/wit/rcommander.wit"
 sed -i 's/^min_app_version = ".*"$/min_app_version = "0.0.1"/' "$TEMPLATE/manifest.toml"

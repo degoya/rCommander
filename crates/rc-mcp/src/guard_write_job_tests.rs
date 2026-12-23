@@ -101,6 +101,33 @@ async fn a_folder_changed_while_its_job_waits_is_judged_again() {
     }
 }
 
+/// A folder that gets a file of a protected name while its copy or move waits (RC-130-21): that
+/// file stays where it is, the others arrive.
+#[tokio::test]
+async fn a_file_that_came_while_its_job_waited_is_judged_again() {
+    let built = Fixture::new().build().await;
+    let client = built.client().await;
+    let at = |rel: &str| built.root.path().join(rel);
+    fs::create_dir_all(at("out")).expect("mkdir");
+    for tool in ["ops_copy", "ops_move"] {
+        fs::create_dir_all(at(tool)).expect("mkdir");
+        fs::write(at(tool).join("a.txt"), b"a").expect("write");
+        built.engine.ops().pause_list(0).expect("the default list");
+        let queued = json!({ "sources": [tool], "target": "out" });
+        let queued = call(&client, tool, queued).await;
+        fs::write(at(tool).join(".gitconfig"), b"g").expect("write");
+        built.engine.ops().start_list(0).expect("started");
+
+        let done = finished(&built.context, &queued).await;
+        let out = at("out").join(tool);
+        assert!(out.join("a.txt").is_file(), "{done:?}");
+        assert!(!out.join(".gitconfig").exists(), "{tool}: {done:?}");
+        assert!(at(tool).join(".gitconfig").is_file(), "{tool}: {done:?}");
+        let codes: Vec<_> = done.failures.iter().map(|f| f.code.as_str()).collect();
+        assert_eq!(codes, ["protected_target"], "{done:?}");
+    }
+}
+
 /// The multi-rename of `names` to `new_names` as it ended, with `change` made while it waited.
 async fn renamed_after(
     names: Value,
@@ -189,4 +216,76 @@ async fn a_temporary_name_does_not_hide_the_first_one() {
         };
         assert_eq!(guard.refuses(&dir, step).await.is_some(), refused, "{was}");
     }
+}
+
+/// RC-130-21: a list saved through MCP and loaded at the next start, with no MCP server there:
+/// its jobs keep to the protected places and files; a plain copy arrives.
+#[tokio::test]
+async fn a_list_restored_at_the_start_keeps_its_guards() {
+    let fixture = Fixture::new();
+    let at = |rel: &str| fixture.root().join(rel);
+    for dir in [".ssh", "out"] {
+        fs::create_dir_all(at(dir)).expect("mkdir");
+    }
+    fs::write(at(".ssh/id_rsa"), b"key").expect("write");
+    fs::write(at("a.txt"), b"a").expect("write");
+    fs::write(at("b.txt"), b"b").expect("write");
+    let built = fixture.build().await;
+    let client = built.client().await;
+    built.engine.ops().pause_list(0).expect("the default list");
+    let mut jobs = Vec::new();
+    for (source, target) in [("a.txt", ".ssh"), (".ssh/id_rsa", "out"), ("b.txt", "out")] {
+        let request = rc_engine::TransferRequest {
+            panel: None,
+            sources: vec![source.into()],
+            target: Some(target.into()),
+            options: rc_engine::JobOptions {
+                on_error: rc_engine::ErrorPolicy::Skip,
+                ..rc_engine::JobOptions::default()
+            },
+            rename_mask: None,
+        };
+        let queued = built
+            .engine
+            .dispatch(rc_engine::Command::OpsCopy(request))
+            .await;
+        match queued.expect("queued") {
+            rc_engine::Outcome::Job(job) => jobs.push(job.id),
+            other => panic!("a job, got {other:?}"),
+        }
+    }
+    let created = json!({ "name": "Later", "jobs": jobs });
+    let created = call(&client, "queue_create", created).await;
+    let list = created["lists"][1]["id"].as_u64().expect("the new list");
+    let saved = json!({ "list": list, "restore_on_start": true });
+    let saved = call(&client, "queue_save", saved).await;
+    assert_eq!(saved["saved"]["entries"], 3, "{saved}");
+
+    let engine = crate::test_support::headless(built.root.path()).await;
+    assert!(engine.attach_db(built.db.clone()));
+    crate::attach_guards(&engine, &built.db);
+    let restored = engine.restore_queue_lists().await.expect("restored");
+    let [rc_engine::Outcome::QueueLoaded { list, jobs, .. }] = restored.as_slice() else {
+        panic!("one list, got {restored:?}");
+    };
+    assert_eq!(jobs.len(), 3, "{restored:?}");
+    engine.ops().start_list(list.id).expect("started");
+    let mut codes = Vec::new();
+    for job in jobs {
+        let done = tokio::time::timeout(Duration::from_secs(10), engine.ops().wait(job.id))
+            .await
+            .expect("in time")
+            .expect("known");
+        assert!(done.options.read_guarded, "{done:?}");
+        codes.push(done.failures.first().map(|failure| failure.code.clone()));
+    }
+    let codes: Vec<Option<&str>> = codes.iter().map(Option::as_deref).collect();
+    assert_eq!(
+        codes,
+        [Some("protected_target"), Some("sensitive_path"), None]
+    );
+    let at = |rel: &str| built.root.path().join(rel);
+    assert!(!at(".ssh/a.txt").exists());
+    assert!(!at("out/id_rsa").exists());
+    assert!(at("out/b.txt").is_file());
 }

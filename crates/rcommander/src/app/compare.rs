@@ -249,7 +249,7 @@ impl App {
     /// Opens the diff window on two files; one already open makes way - one with changes not
     /// saved asks first, and the new comparison is asked for again after the answer.
     fn open_diff(&mut self, left: VfsPath, right: VfsPath) -> Vec<Effect> {
-        if self.compare.diff.as_ref().is_some_and(DiffWindow::dirty) {
+        if self.compare.diff.as_ref().is_some_and(DiffWindow::unsaved) {
             return self.unless_unsaved(Then::Close);
         }
         let generation = self.compare.next_generation();

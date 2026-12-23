@@ -40,6 +40,7 @@ pub(crate) use placement::fold;
 use placement::{check_placement, check_placement_as};
 pub(crate) use placement::{one_backend, same_files};
 pub use restore::is_saveable;
+pub(crate) use setup::LiveJobs;
 pub(crate) use shared::JobShared;
 use task::run;
 

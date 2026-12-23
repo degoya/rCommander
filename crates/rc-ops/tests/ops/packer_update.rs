@@ -13,7 +13,7 @@ use crate::support::{
     Harness,
     flaky::wait_until,
     packer::{Fake, Flaw, Rec, encode, stored},
-    payload, write,
+    payload, stamp_now, write,
 };
 use rc_ops::{
     Answer, Backend, ConflictChoice, ErrorPolicy, JobChange, JobKind, JobOptions, JobSpec,
@@ -38,6 +38,7 @@ fn with(
             add,
             under: under.to_owned(),
             remove: remove.to_vec(),
+            stamp: stamp_now(archive),
             settings,
         },
         options: JobOptions {
@@ -120,6 +121,34 @@ async fn a_plugin_adds_and_deletes_by_index() {
     wanted.remove(1);
     assert_eq!(stored(&bed.archive), wanted);
     assert_eq!(fs::read_dir(bed.dir.path()).expect("list").count(), 2);
+}
+
+/// RC-130-19: two deletions chosen in the same listing: the second finds another archive and
+/// removes nothing; chosen anew it works.
+#[tokio::test]
+async fn a_deletion_chosen_before_another_one_ran_removes_nothing() {
+    let bed = bed(&old());
+    Fake::default().install(&bed.harness);
+    let delete = || {
+        let mut spec = update(&bed.archive, Vec::new(), "", &[0]);
+        spec.options.on_error = ErrorPolicy::Ask;
+        spec
+    };
+    let (first, second) = (delete(), delete());
+    let first = bed.harness.queue.submit(first).expect("accepted").id;
+    let second = bed.harness.queue.submit(second).expect("accepted").id;
+    let done = bed.harness.finish(first).await;
+    assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
+    let done = bed.harness.finish(second).await;
+    assert_eq!(done.state, JobState::Failed);
+    assert_eq!(done.failures[0].code, "archive_changed");
+    let mut wanted = old();
+    wanted.remove(0);
+    assert_eq!(stored(&bed.archive), wanted);
+    let done = bed.harness.run(delete()).await;
+    assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
+    wanted.remove(0);
+    assert_eq!(stored(&bed.archive), wanted);
 }
 
 #[tokio::test]

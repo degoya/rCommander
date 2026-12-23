@@ -39,6 +39,7 @@ use crate::{
     OpsError,
     control::Control,
     runner::{Runner, Step},
+    versions::Ending,
     walk::Item,
 };
 
@@ -81,6 +82,14 @@ impl Buffers {
     fn kept(&self) -> std::sync::MutexGuard<'_, Vec<Vec<u8>>> {
         self.0.lock_or_recover("stream_pair")
     }
+}
+
+/// The two streams of one file.
+pub(crate) struct Streams {
+    pub(crate) reader: rc_vfs::ReadStream,
+    pub(crate) writer: rc_vfs::WriteStream,
+    /// The writer hands the file over as it is shut down ([`Runner::kept_first`]).
+    pub(crate) kept_first: bool,
 }
 
 /// A buffer and how much of it one read filled.
@@ -253,13 +262,13 @@ impl Runner {
     /// turn (`pair`, [`Runner::one_ftp_pair`]) let go now that both streams are open, the
     /// [`Runner::pump`], the writer shut down - after a failure too, whose error then counts,
     /// but where writes are whole ([`Runner::writes_whole`]), whose stream a failure or a cancel
-    /// only lets go -, both
+    /// only lets go, as one that was to hand the file over at its end -, both
     /// streams let go, and [`Runner::check_copy`] on what landed at `to`, where `before`
     /// bytes were already.
     pub(crate) async fn land(
         &mut self,
         item: &Item,
-        streams: (rc_vfs::ReadStream, rc_vfs::WriteStream),
+        streams: Streams,
         pair: Option<OwnedMutexGuard<()>>,
         to: &Path,
         hasher: blake3::Hasher,
@@ -267,7 +276,12 @@ impl Runner {
     ) -> Result<(), Step> {
         // Both streams hold their connections: the next copy may open its own (RC-080-70).
         drop(pair);
-        let (mut reader, mut writer) = streams;
+        let Streams {
+            mut reader,
+            mut writer,
+            kept_first,
+        } = streams;
+        self.ending = Ending::default();
         let pumped = match self
             .pump(&mut reader, &mut writer, &item.path, to, hasher)
             .await
@@ -280,8 +294,17 @@ impl Runner {
             // what it has to the device or the tree, whole, to be removed after (RC-110-16).
             // Dropped, either kind stops and keeps nothing.
             Err(step) if self.writes_whole() => Err(step),
+            // Nor a file that breaks off: it would replace the target, or lengthen a part, with what
+            // may be of a source that changed (RC-130-13).
+            Err(step) if kept_first => {
+                self.ending = Ending::Unsent;
+                Err(step)
+            }
             Err(step) => {
-                let _ = writer.shutdown().await;
+                // The target may refuse it only now: then the file there is not ours.
+                if let Err(error) = writer.shutdown().await {
+                    self.ending = Ending::Refused(VfsError::from_io(error, to));
+                }
                 Err(step)
             }
         };
@@ -337,6 +360,7 @@ impl Runner {
     }
 
     fn note_target(&mut self, at: &Path) {
+        self.target_answered = true;
         self.failed_on = self.dst_id.clone().map(|backend| VfsPath {
             backend,
             path: at.to_path_buf(),

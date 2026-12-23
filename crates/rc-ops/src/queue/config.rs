@@ -13,19 +13,33 @@ use crate::{resume::RetryPolicy, trash::Trash};
 pub struct Backend {
     pub vfs: Arc<dyn Vfs>,
     pub trash: Option<Arc<dyn Trash>>,
+    /// The server it reaches, by a name that is another one for another server; `None` where
+    /// nobody told (`servers.rs`).
+    pub server: Option<String>,
 }
 
 impl Backend {
     /// A backend without a recycle bin.
     #[must_use]
     pub fn new(vfs: Arc<dyn Vfs>) -> Self {
-        Self { vfs, trash: None }
+        Self {
+            vfs,
+            trash: None,
+            server: None,
+        }
     }
 
     /// The same backend with `trash` as its recycle bin.
     #[must_use]
     pub fn with_trash(mut self, trash: Option<Arc<dyn Trash>>) -> Self {
         self.trash = trash;
+        self
+    }
+
+    /// The same backend, reaching `server`.
+    #[must_use]
+    pub fn on_server(mut self, server: Option<String>) -> Self {
+        self.server = server;
         self
     }
 }

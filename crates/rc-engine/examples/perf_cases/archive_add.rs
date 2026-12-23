@@ -56,6 +56,7 @@ pub(super) async fn run(dir: &Path) -> Result<(), Box<dyn Error>> {
         add: vec![VfsPath::local(&add)],
         under: String::new(),
         remove: Vec::new(),
+        stamp: None,
         settings: UpdateSettings::default(),
     };
     let started = Instant::now();

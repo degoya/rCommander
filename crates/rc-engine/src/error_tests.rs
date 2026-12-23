@@ -15,6 +15,7 @@ fn one_of_each_own() -> Vec<EngineError> {
         },
         EngineError::CursorOutOfRange { index: 1, len: 0 },
         EngineError::BackendUnavailable,
+        EngineError::NotConnected,
         EngineError::VaultLocked,
         EngineError::DatabaseUnavailable,
         EngineError::GuiOnly {
@@ -298,6 +299,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::EntryNotFound { .. }
             | EngineError::CursorOutOfRange { .. }
             | EngineError::BackendUnavailable
+            | EngineError::NotConnected
             | EngineError::VaultLocked
             | EngineError::DatabaseUnavailable
             | EngineError::GuiOnly { .. }

@@ -317,11 +317,12 @@ rust() {
     stage wasm32-clippy wasm_clippy
 }
 
-# The plugins' guest code (`cfg(target_arch = "wasm32")`, src/guest.rs) and the crates they share,
-# for the target they ship on: nothing else here compiles it. Lib only; the tests run natively.
+# The guest code (`cfg(target_arch = "wasm32")`, src/guest.rs) of the plugins and the SDK's
+# examples, and the crates they share, for the target they ship on: nothing else here compiles it.
+# Lib only; the tests run natively.
 wasm_clippy() {
     local packages=(-p rc-plugin-types -p rc-plugin-text -p rc-plugin-kit -p rc-plugin-api) manifest
-    for manifest in plugins/*/Cargo.toml; do
+    for manifest in plugins/*/Cargo.toml sdk/examples/*/Cargo.toml; do
         [[ -e "$manifest" ]] || continue
         packages+=(-p "$(sed -n '/^name = /{s/^name = "\(.*\)"/\1/p;q}' "$manifest")")
     done

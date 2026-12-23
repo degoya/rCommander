@@ -6,7 +6,7 @@ use std::sync::{
 };
 
 use async_trait::async_trait;
-use rc_plugin_api::filesystem::{Entry, EntryKind, Listing, Prompt, WriteMode};
+use rc_plugin_api::filesystem::{Entry, EntryKind, Listing, Prompt, WriteMode, version_changed};
 use rc_plugin_host::{Asker, SinkWriter, SourceReader};
 use rc_plugin_types::{Failure, FailureKind};
 
@@ -53,17 +53,24 @@ impl FakeStore {
         let failure = {
             let mut state = self.tree.state();
             let line = format!("{call} {path}");
-            if let Some((_, path, bytes)) = state
+            while state
                 .meanwhile
-                .take_if(|(starts, ..)| line.starts_with(starts.as_str()))
+                .front()
+                .is_some_and(|(starts, ..)| line.starts_with(starts.as_str()))
+                && let Some((_, path, bytes)) = state.meanwhile.pop_front()
             {
-                let time = "2026-02-03T04:05:06+00:00".to_owned();
-                state.modified.insert(path.clone(), time);
-                state.nodes.insert(path, Some(bytes));
+                if !self.tree.versions.load(Ordering::SeqCst) {
+                    let time = "2026-02-03T04:05:06+00:00".to_owned();
+                    state.modified.insert(path.clone(), time);
+                }
+                state.put(&path, bytes);
             }
             state.calls.push(line);
             state.fail.take()
         };
+        if self.tree.silent.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         if self.tree.asks.load(Ordering::SeqCst) {
             let question = Prompt {
                 code: "mem.go_on".to_owned(),
@@ -78,6 +85,43 @@ impl FakeStore {
             return Err(Failure::coded(FailureKind::Other, "plugin_crashed"));
         }
         failure.map_or(Ok(()), Err)
+    }
+}
+
+impl FakeStore {
+    /// Whether the file at `path` is `version`.
+    fn holds(&self, path: &str, version: &str) -> Result<(), Failure> {
+        match self.tree.version(path) {
+            None => Err(missing()),
+            Some(now) if now == version => Ok(()),
+            Some(_) => Err(version_changed()),
+        }
+    }
+
+    /// The bytes from `offset` into `out`, and how many.
+    async fn hand_out(
+        &self,
+        path: &str,
+        (offset, length): (u64, u64),
+        mut out: Box<dyn SinkWriter>,
+    ) -> Result<u64, Failure> {
+        let bytes = self.tree.bytes(path).ok_or_else(missing)?;
+        let from = usize::try_from(offset).expect("small").min(bytes.len());
+        let to = bytes
+            .len()
+            .min(from + usize::try_from(length).expect("small"));
+        let to = match self.tree.cut_short.swap(false, Ordering::SeqCst) {
+            true => from + (to - from) / 2,
+            false => to,
+        };
+        let mut done = 0;
+        for piece in bytes[from..to].chunks(100_000) {
+            out.write_at(done, piece)
+                .await
+                .map_err(|_| Failure::coded(FailureKind::Io, "plugin_sink_failed"))?;
+            done += piece.len() as u64;
+        }
+        Ok(done)
     }
 }
 
@@ -136,7 +180,7 @@ impl Store for FakeStore {
         path: &str,
         offset: u64,
         length: u64,
-        mut out: Box<dyn SinkWriter>,
+        out: Box<dyn SinkWriter>,
     ) -> Result<u64, Failure> {
         self.begin(asker, "read", &format!("{path} {offset}+{length}"))
             .await?;
@@ -147,23 +191,7 @@ impl Store for FakeStore {
             }
             tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         }
-        let bytes = self.tree.bytes(path).ok_or_else(missing)?;
-        let from = usize::try_from(offset).expect("small").min(bytes.len());
-        let to = bytes
-            .len()
-            .min(from + usize::try_from(length).expect("small"));
-        let to = match self.tree.cut_short.swap(false, Ordering::SeqCst) {
-            true => from + (to - from) / 2,
-            false => to,
-        };
-        let mut done = 0;
-        for piece in bytes[from..to].chunks(100_000) {
-            out.write_at(done, piece)
-                .await
-                .map_err(|_| Failure::coded(FailureKind::Io, "plugin_sink_failed"))?;
-            done += piece.len() as u64;
-        }
-        Ok(done)
+        self.hand_out(path, (offset, length), out).await
     }
 
     async fn write(
@@ -237,9 +265,9 @@ impl Store for FakeStore {
         }
         for from in moved {
             let node = state.nodes.remove(&from).flatten();
-            state
-                .nodes
-                .insert(format!("{new}{}", &from[old.len()..]), node);
+            let to = format!("{new}{}", &from[old.len()..]);
+            *state.written.entry(to.clone()).or_default() += 1;
+            state.nodes.insert(to, node);
         }
         Ok(())
     }
@@ -299,6 +327,72 @@ impl Store for FakeStore {
     ) -> Result<Option<u64>, Failure> {
         self.begin(asker, "free_space", path).await?;
         Ok(Some(1 << 30))
+    }
+
+    async fn stat_version(
+        &mut self,
+        asker: &Arc<dyn Asker>,
+        path: &str,
+    ) -> Result<Option<String>, Failure> {
+        // As the host has it for a plugin of an earlier contract, which is not called.
+        if !self.tree.versions.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        self.begin(asker, "stat_version", path).await?;
+        let version = self.tree.version(path).ok_or_else(missing)?;
+        Ok((!self.tree.weak.load(Ordering::SeqCst)).then_some(version))
+    }
+
+    async fn read_version(
+        &mut self,
+        asker: &Arc<dyn Asker>,
+        path: &str,
+        version: &str,
+        (offset, length): (u64, u64),
+        out: Box<dyn SinkWriter>,
+    ) -> Result<u64, Failure> {
+        let what = format!("{path} {offset}+{length}");
+        self.begin(asker, "read_version", &what).await?;
+        self.holds(path, version)?;
+        self.hand_out(path, (offset, length), out).await
+    }
+
+    async fn write_version(
+        &mut self,
+        asker: &Arc<dyn Asker>,
+        path: &str,
+        version: &str,
+        src: Arc<dyn SourceReader>,
+    ) -> Result<(), Failure> {
+        let what = format!("{path} {}", src.info().size);
+        self.begin(asker, "write_version", &what).await?;
+        self.holds(path, version)?;
+        self.write(asker, path, WriteMode::Truncate, src).await
+    }
+
+    async fn rename_version(
+        &mut self,
+        asker: &Arc<dyn Asker>,
+        old: &str,
+        new: &str,
+        version: &str,
+    ) -> Result<(), Failure> {
+        let what = format!("{old} {new}");
+        self.begin(asker, "rename_version", &what).await?;
+        self.holds(new, version)?;
+        self.rename(asker, old, new, true).await
+    }
+
+    async fn remove_version(
+        &mut self,
+        asker: &Arc<dyn Asker>,
+        path: &str,
+        version: &str,
+    ) -> Result<(), Failure> {
+        self.begin(asker, "remove_version", path).await?;
+        self.holds(path, version)?;
+        self.tree.state().nodes.remove(path);
+        Ok(())
     }
 }
 

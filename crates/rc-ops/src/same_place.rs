@@ -101,6 +101,13 @@ impl Runner {
         item: &Item,
         dest: &Path,
     ) -> Result<rc_vfs::Result<()>, Step> {
+        if let (Some(versions), Some(version)) = (
+            self.src.versions(),
+            self.replaced(dest, WriteMode::Truncate),
+        ) {
+            let renamed = versions.rename_onto_version(&item.path, dest, version);
+            return Ok(renamed.await);
+        }
         match self.src.rename_replacing(&item.path, dest).await {
             Err(VfsError::AlreadyExists { .. }) => {}
             renamed => return Ok(renamed),

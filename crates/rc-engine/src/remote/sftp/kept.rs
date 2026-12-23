@@ -16,7 +16,10 @@ use rc_remote::SftpVfs;
 use rc_vfs::BackendId;
 
 use crate::recover::LockOrRecover as _;
-use crate::{Engine, Inner, sessions::ChannelLease};
+use crate::{
+    Engine, Inner,
+    sessions::{ChannelLease, Live},
+};
 
 /// The references the engine itself holds to a kept backend: the SFTP map, the open backends
 /// and the operations queue's registry. Any more means a call or a job has it.
@@ -63,17 +66,22 @@ pub(crate) struct Opened {
     pub used: Arc<Use>,
     /// The session's idle time, if it has one.
     pub idle: Option<Duration>,
+    /// The session it runs on.
+    pub live: Arc<Live>,
 }
 
 impl Opened {
-    /// `vfs` holding the `leases` of its channels.
-    pub(crate) fn new(vfs: SftpVfs, leases: Vec<ChannelLease>, idle: Option<Duration>) -> Self {
+    /// `vfs` holding the `leases` of its two channels, both on one session.
+    pub(crate) fn new(vfs: SftpVfs, leases: [ChannelLease; 2]) -> Self {
         let used = Use::new();
-        let leases = Leases::new(leases, Arc::clone(&used));
+        let live = Arc::clone(leases[0].live());
+        let idle = leases[0].idle_close();
+        let leases = Leases::new(leases.into(), Arc::clone(&used));
         Self {
             vfs: Arc::new(vfs.holding(Box::new(leases))),
             used,
             idle,
+            live,
         }
     }
 }

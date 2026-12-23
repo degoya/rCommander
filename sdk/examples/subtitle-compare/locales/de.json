@@ -1,0 +1,10 @@
+{
+  "name": "Untertitelvergleich (Beispiel)",
+  "description": "Beispiel: vergleicht zwei SubRip-Untertiteldateien Einblendung für Einblendung nach Text und Zeit.",
+  "codes": {
+    "01a2a278-b9de-7342-81a3-344bfd7654ca.not_srt": "Eine der beiden Dateien enthält keine Untertitel im SubRip-Format.",
+    "01a2a278-b9de-7342-81a3-344bfd7654ca.not_utf8": "Eine der beiden Dateien ist kein UTF-8-Text. Als UTF-8 speichern und erneut vergleichen.",
+    "01a2a278-b9de-7342-81a3-344bfd7654ca.unreadable_new": "Neue Datei: ausgelassene Blöcke ohne lesbare Zeit: {count}. Der erste steht in Zeile {line}.",
+    "01a2a278-b9de-7342-81a3-344bfd7654ca.unreadable_old": "Alte Datei: ausgelassene Blöcke ohne lesbare Zeit: {count}. Der erste steht in Zeile {line}."
+  }
+}

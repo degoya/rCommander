@@ -9,7 +9,9 @@
 //! The engine opens at home; the start folders are looked at while the stored tabs' folders are
 //! looked for, side by side under the same limit, so a dead share under both holds the start
 //! once, not twice ([`place_panels`]). Then the tabs are shown, and a panel that got none moves
-//! to its start folder.
+//! to its start folder. The plugins are ready before ([`ready_plugins`]), so a tab on a plugin's drive
+//! is found too; a tab of a connection comes back unopened, and nothing here contacts its server
+//! (RC-130-14).
 
 use std::{
     future::Future,
@@ -40,6 +42,18 @@ pub(super) struct Placed {
     pub(super) silent: Option<PathBuf>,
     /// The restored tabs whose folder was gone, and where they are now.
     pub(super) relocated: Vec<Relocated>,
+}
+
+/// The installed plugins (RC-100-09): beside the database in `data_dir`, the bundled ones beside the
+/// executable; an update installed last run takes over now. No plugin runs for it.
+pub(super) async fn ready_plugins(engine: &Engine, data_dir: &Path) {
+    engine.attach_plugins(data_dir.to_path_buf(), rc_engine::bundled_plugins_dir());
+    if let Err(error) = engine.start_plugins().await {
+        tracing::warn!(
+            code = error.code(),
+            "the installed plugins were not checked"
+        );
+    }
 }
 
 /// Puts both panels of `engine`, opened at `home`, where they start: the stored tabs when

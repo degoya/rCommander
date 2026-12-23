@@ -5,6 +5,6 @@
     "{{PLUGIN_ID}}.not_ar": "This file is not an ar archive.",
     "{{PLUGIN_ID}}.broken": "The archive is damaged: a member's header or length does not fit the file.",
     "{{PLUGIN_ID}}.long_names": "The archive uses long member names, which this plugin does not read.",
-    "{{PLUGIN_ID}}.name": "An ar archive holds plain file names of at most 15 characters, without folders."
+    "{{PLUGIN_ID}}.name": "An ar archive holds plain file names of at most 15 characters, without folders. This is none: {name}"
   }
 }

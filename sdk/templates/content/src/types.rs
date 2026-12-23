@@ -17,6 +17,9 @@ pub struct Field {
     /// The key, `a-z0-9_`; its text is `<id>.field.<name>` of `locales/en.json`.
     pub name: &'static str,
     pub field_type: FieldType,
+    /// The keys of the units a person picks from; empty for a field without. Their texts are
+    /// `<id>.unit.<name>`, and `get` is told the unit by its place here.
+    pub units: &'static [&'static str],
     /// The keys of a `Choice`'s values, in the order they sort.
     pub choices: &'static [&'static str],
     /// Whether the first click on the column header sorts largest first.

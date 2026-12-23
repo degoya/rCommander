@@ -9,7 +9,7 @@ use iced::{
     Alignment, Element, Length,
     widget::{Column, column, container, mouse_area, pick_list, row, text_input},
 };
-use rc_engine::{KeyStatus, PluginInfo, PluginSettingInfo};
+use rc_engine::{PluginInfo, PluginSettingInfo};
 
 use super::{
     plugins::{PluginsMsg, PluginsPage, Preview, page_message},
@@ -74,25 +74,10 @@ fn preview_card<'a>(
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let preview = &shown.preview;
-    let key = match preview.key {
-        KeyStatus::Trusted => t!("settings.plugins.key_trusted"),
-        KeyStatus::Untrusted => t!("settings.plugins.key_untrusted"),
-        KeyStatus::Mismatch => t!("settings.plugins.key_mismatch"),
-        KeyStatus::Revoked => t!("settings.plugins.key_revoked"),
-        KeyStatus::Unsigned => t!("settings.plugins.key_unsigned"),
-        KeyStatus::Changed => t!("settings.plugins.key_changed"),
-    };
     let permissions = &preview.permissions;
     let claims = t!(
         "settings.plugins.claims",
-        // The claimed file names (RC-100-80) beside the extensions, as written in the manifest.
-        extensions = permissions
-            .extensions
-            .iter()
-            .chain(&permissions.names)
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-            .join(", "),
+        extensions = super::plugins_preview::files(permissions),
         outputs = permissions.outputs.join(", ")
     );
     let mut lines = column![
@@ -110,7 +95,7 @@ fn preview_card<'a>(
             tokens
         ),
         fit::prose(preview.description.clone()),
-        label(key),
+        label(super::plugins_preview::key(preview)),
     ]
     .spacing(4);
     // A tree claims no file by its name and has no view.
@@ -121,6 +106,9 @@ fn preview_card<'a>(
     } else {
         lines = lines.push(hint(claims, tokens));
     }
+    for line in super::plugins_preview::does(shown) {
+        lines = lines.push(hint(line, tokens));
+    }
     if let Some(fingerprint) = &preview.fingerprint {
         lines = lines.push(fit::cut(
             fingerprint.clone(),
@@ -130,17 +118,11 @@ fn preview_card<'a>(
             tokens,
         ));
     }
-    if !permissions.capabilities.is_empty() || !shown.added_permissions.is_empty() {
-        let asked: Vec<String> = permissions
-            .capabilities
-            .iter()
-            .chain(&shown.added_permissions)
-            .cloned()
-            .collect();
-        lines = lines.push(
-            fit::prose(t!("settings.plugins.added", permissions = asked.join(", ")))
-                .color(tokens.status.danger),
-        );
+    if let Some(rights) = super::plugins_preview::rights(shown) {
+        lines = lines.push(fit::prose(rights));
+    }
+    if let Some(added) = super::plugins_preview::added(shown) {
+        lines = lines.push(fit::prose(added).color(tokens.status.danger));
     }
     if !shown.installed_versions.is_empty() {
         lines = lines.push(hint(
@@ -430,7 +412,7 @@ fn details<'a>(
     container(column).padding([6, 0]).into()
 }
 
-/// One of the plugin's own settings: its name, and a choice or a text field.
+/// One of the plugin's own settings: its label in the plugin's words, and a choice or a text field.
 fn setting_row<'a>(page: &'a PluginsPage, setting: &'a PluginSettingInfo) -> Element<'a, Message> {
     let current = page
         .drafts
@@ -457,14 +439,14 @@ fn setting_row<'a>(page: &'a PluginsPage, setting: &'a PluginSettingInfo) -> Ele
         )
     } else {
         // A masked setting (a licence key) is typed hidden, as a password is (RC-100-36).
-        // field-label: the plugin setting's name in its row (`setting_row`)
+        // field-label: the plugin setting's label in its row (`setting_row`)
         text_input("", &current)
             .secure(setting.masked)
             .on_input(move |value| page_message(PluginsMsg::Setting(name.clone(), value)))
             .width(Length::Fill)
             .into()
     };
-    row![label(setting.name.clone()).width(160), control]
+    row![label(setting.label.clone()).width(200), control]
         .spacing(8)
         .align_y(Alignment::Center)
         .into()

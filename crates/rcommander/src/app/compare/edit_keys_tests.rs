@@ -21,18 +21,18 @@ use crate::app::{
     harness::Harness,
 };
 
-const LEFT: &str = "one\ntwo\nthree\n";
-const RIGHT: &str = "one\nTWO\nthree\n";
+pub(super) const LEFT: &str = "one\ntwo\nthree\n";
+pub(super) const RIGHT: &str = "one\nTWO\nthree\n";
 
-fn trees() -> TempDir {
+pub(super) fn trees() -> TempDir {
     crate::app::harness::tree(&[("left/a.txt", LEFT), ("right/a.txt", RIGHT)])
 }
 
-fn read(root: &TempDir, side: &str) -> String {
+pub(super) fn read(root: &TempDir, side: &str) -> String {
     fs::read_to_string(root.path().join(side).join("a.txt")).expect("read")
 }
 
-async fn send(harness: &mut Harness, message: EditMsg) {
+pub(super) async fn send(harness: &mut Harness, message: EditMsg) {
     harness
         .send(Message::Compare(CompareMsg::Edit(message)))
         .await;
@@ -56,7 +56,7 @@ async fn loaded(harness: &mut Harness) {
 }
 
 /// The diff of the text as it is now, handed over as the task does after a change.
-async fn computed(harness: &mut Harness) {
+pub(super) async fn computed(harness: &mut Harness) {
     let window = harness.app.compare.diff.as_ref().expect("open");
     let session = window.session.as_ref().expect("text");
     let (generation, at) = (window.generation, session.generation());
@@ -65,7 +65,7 @@ async fn computed(harness: &mut Harness) {
 }
 
 /// The saves running, carried out and answered as their tasks do.
-async fn saved(harness: &mut Harness) {
+pub(super) async fn saved(harness: &mut Harness) {
     let window = harness.app.compare.diff.as_ref().expect("open");
     let (generation, calls) = (window.generation, window.saving.clone());
     assert!(!calls.is_empty(), "a save runs");
@@ -77,7 +77,7 @@ async fn saved(harness: &mut Harness) {
 }
 
 /// The diff window on both `a.txt`, compared.
-async fn opened(root: &TempDir) -> Harness {
+pub(super) async fn opened(root: &TempDir) -> Harness {
     let mut harness = Harness::open(&root.path().join("left"), &root.path().join("right")).await;
     for panel in PanelId::BOTH {
         harness

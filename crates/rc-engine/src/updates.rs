@@ -24,7 +24,10 @@ mod task;
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, OnceLock, atomic::AtomicI64},
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock,
+        atomic::{AtomicBool, AtomicI64},
+    },
 };
 
 use rc_update::{
@@ -52,6 +55,8 @@ pub(crate) struct UpdateDesk {
     trust: OnceLock<TrustStore>,
     /// When the last key or click arrived, Unix seconds (`when_idle`).
     last_input: AtomicI64,
+    /// The window has edits not saved: an install asks before the hand-over.
+    unsaved: AtomicBool,
     /// One check at a time.
     checking: tokio::sync::Mutex<()>,
     /// The tests count the hand-overs here instead of starting the updater.

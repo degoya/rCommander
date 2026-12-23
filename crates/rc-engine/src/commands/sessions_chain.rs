@@ -24,20 +24,20 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     Connection, ConnectionKind, Engine, EngineError, HopLabel, MAX_JUMPS, SecretKind,
     secret_sources::LeaseClaim,
-    sessions::{EngineCredentials, EngineGate, SessionPrefs},
+    sessions::{EngineCredentials, EngineGate, Route, SessionPrefs, Way},
 };
 
 impl Engine {
     /// A new session for the SSH connection `connection`, through its jump hosts when it names
-    /// one, outside the pool; and the jump hosts' names, the first one first. What sources lend
-    /// for any of them is used by `leases`, the whole chain's.
+    /// one, outside the pool; and the way it took. What sources lend for any of them is used by
+    /// `leases`, the whole chain's.
     pub(super) async fn open_chain(
         &self,
         connection: Connection,
         announce: bool,
         cancel: &CancellationToken,
         leases: &Arc<LeaseClaim>,
-    ) -> Result<(SshSession, Vec<String>), EngineError> {
+    ) -> Result<(SshSession, Way), EngineError> {
         let chain = self.db()?.jump_chain(connection.id).await?;
         if chain.len() > MAX_JUMPS {
             return Err(
@@ -46,6 +46,7 @@ impl Engine {
         }
         let total = chain.len() + 1;
         let hops: Vec<String> = chain.iter().map(|hop| hop.name.clone()).collect();
+        let mut stops = Vec::with_capacity(chain.len());
         let mut via: Option<Arc<SshSession>> = None;
         for (index, hop) in chain.into_iter().enumerate() {
             let label = HopLabel {
@@ -69,6 +70,7 @@ impl Engine {
                 .await
                 .map_err(|error| error.at_hop(&label))?;
             via = Some(Arc::new(session));
+            stops.push(hop);
         }
         let label = (total > 1).then(|| HopLabel {
             index: total,
@@ -78,12 +80,13 @@ impl Engine {
         let session = self
             .hop_session(&connection, via, label, announce, cancel, leases)
             .await?;
-        Ok((session, hops))
+        let route = Some(Route::to(&stops, &connection));
+        Ok((session, Way { hops, route }))
     }
 
     /// The jump host `connection` with the user of its shared credential when it names none, as
     /// a login takes it ([`Engine::login_connection`] without marking it used).
-    async fn with_shared_user(
+    pub(super) async fn with_shared_user(
         &self,
         mut connection: Connection,
     ) -> Result<Connection, EngineError> {

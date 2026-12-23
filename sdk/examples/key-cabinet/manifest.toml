@@ -1,0 +1,34 @@
+manifest_version = 1
+plugin_type = "secrets"
+# `checkout-for`, which names the server a key is for, came with 0.9.0.
+api_version = "0.10.0"
+id = "01a2a278-b9de-7342-81a3-34494196bf0b"
+name = "Key cabinet (example)"
+version = "0.1.0"
+# The name of the key the package is signed with. Its public half is not here:
+# `rcommander plugin package --key` writes it into the manifest it signs.
+key_id = "sdk-example-v1"
+
+# The one place this plugin reaches: port 8741 of this machine, in plain HTTP. The install preview
+# shows the port.
+[capabilities]
+net_http = { loopback = 8741 }
+
+# The cabinet lends: rCommander asks `checkout-for` when it connects and `checkin` when the last
+# session with the key has ended, and never `get`.
+[secrets]
+checkout = true
+
+[metadata]
+description = "Example: borrows a connection's password or key from the invented key cabinet of the SDK."
+author = "rCommander SDK"
+license = "MIT"
+# The release this SDK came with (scripts/set-version.sh).
+min_app_version = "0.48.0"
+
+# For how long a key is asked for.
+[[settings]]
+key = "loan_minutes"
+type = "choice"
+values = ["15", "60", "240"]
+default = "60"

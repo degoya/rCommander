@@ -5,11 +5,11 @@
 //! - `desk.rs`, `known.rs` - which trees there are: the installed, enabled file-system plugins and
 //!   the connections of connection plugins (RC-130-09), each with its scheme; `place.rs` - how a
 //!   location names one; `ending.rs` - what happens to the panels and jobs of one that ends.
-//! - `store.rs`, `pool.rs`, `call.rs` - the plugin's instances: at most as many at once as the
+//! - `store.rs`, `session.rs`, `pool.rs`, `call.rs` - the plugin's instances: at most as many at once as the
 //!   manifest allows, listings before transfers, each call in a task of its own.
 //! - `vfs.rs` - the [`rc_vfs::Vfs`] over them, with `listing.rs` (what a hostile folder may say),
-//!   `read.rs` (windows of at most 16 MiB), `write.rs` (a source fed by the job's stream) and
-//!   `errors.rs`
+//!   `read.rs` (windows of at most 16 MiB), `write.rs` (a source fed by the job's stream),
+//!   `versions.rs` (the steps that act on one version of a file, RC-130-13) and `errors.rs`
 //!   (failures, with the plugin's own words).
 //!
 //! **Who is asked.** A tree has two backends. The one registered everywhere asks nobody: MCP,
@@ -29,9 +29,11 @@ mod listing;
 mod place;
 mod pool;
 mod read;
+mod session;
 mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+mod versions;
 mod vfs;
 mod write;
 

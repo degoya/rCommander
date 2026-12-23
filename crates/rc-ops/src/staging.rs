@@ -151,6 +151,8 @@ pub(crate) struct Unsettled {
     pub(crate) step: Step,
     /// The part is the only copy left on the target's backend ([`Unreplaced::target_gone`]).
     pub(crate) keep_part: bool,
+    /// The target is not the version agreed to any more: asked about again (`versions.rs`).
+    pub(crate) taken: bool,
 }
 
 /// What a file's conflict check comes to: where it is written, skipped by an answer, or - a
@@ -297,6 +299,9 @@ impl Runner {
         dest: &Path,
         mode: WriteMode,
     ) -> Result<(), Box<Unsettled>> {
+        if let Some(version) = self.replaced(dest, mode).cloned() {
+            return self.settle_onto(part, dest, &version).await;
+        }
         let sftp = matches!(self.dst_id, Some(BackendId::Sftp { .. }));
         let renamed = match mode {
             WriteMode::CreateNew if !sftp => self.dst.rename_no_replace(part, dest).await,
@@ -312,6 +317,7 @@ impl Runner {
                     return Err(Box::new(Unsettled {
                         step: self.target_refused(unreplaced.error, dest),
                         keep_part: true,
+                        taken: false,
                     }));
                 }
                 Err(unreplaced) => Err(unreplaced.error),
@@ -323,6 +329,7 @@ impl Runner {
             Box::new(Unsettled {
                 step: self.target_refused(error, dest),
                 keep_part: false,
+                taken: false,
             })
         })
     }
@@ -348,11 +355,14 @@ impl Runner {
 
     /// Whether the part of a copy that ended early - cancelled or failed - stays: on a plugin's
     /// tree that continues it (RC-120-41), as the next copy there offers. One that failed its check
-    /// is no start of the source.
+    /// is no start of the source, nor is one of a source that changed (RC-130-13).
     pub(crate) fn part_stays(&self, step: &Step) -> bool {
-        self.resumable
-            && self.dst.tree_features().is_some()
-            && !matches!(step, Step::Fail(OpsError::VerifyFailed { .. }))
+        let useless = match step {
+            Step::Fail(OpsError::VerifyFailed { .. }) => true,
+            Step::Fail(OpsError::Vfs(error)) => error.is_file_changed(),
+            _ => false,
+        };
+        self.resumable && self.dst.tree_features().is_some() && !useless
     }
 
     /// Whether what is under the name of a file written in place is the old file, or none, until

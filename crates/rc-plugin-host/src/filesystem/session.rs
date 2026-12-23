@@ -12,7 +12,7 @@ use std::sync::{
 
 use async_trait::async_trait;
 use rc_plugin_api::{
-    filesystem::{Entry, FilesystemFeature, Listing, WriteMode},
+    filesystem::{Entry, FilesystemFeature, Listing, WriteMode, is_version_changed},
     packer::ATTRIBUTE_MASK,
 };
 use rc_plugin_types::{Failure, FailureKind};
@@ -77,6 +77,17 @@ macro_rules! small_call {
         let result = $session.settle(ended)$(.and_then($check))?;
         $session.end(invocation, result)
     }};
+}
+
+mod versions;
+
+/// Which `read` a sink is opened for.
+struct Reading {
+    path: String,
+    /// The one version to read (`read-version`), which always has a length.
+    version: Option<String>,
+    offset: u64,
+    length: Option<u64>,
 }
 
 impl FilesystemSession {
@@ -164,7 +175,25 @@ impl FilesystemSession {
                 .size
                 .map_or(MAX_SIZE, |size| size.saturating_sub(offset)),
         };
-        let (invocation, _running) = self.start("read", asker).await?;
+        let reading = Reading {
+            path: path.to_owned(),
+            version: None,
+            offset,
+            length,
+        };
+        self.read_into(asker, "read", reading, limit, out).await
+    }
+
+    /// The call of [`Self::read`] and [`Self::read_version`]: at most `limit` bytes into `out`.
+    async fn read_into(
+        &mut self,
+        asker: &Arc<dyn Asker>,
+        operation: &'static str,
+        reading: Reading,
+        limit: u64,
+        out: Box<dyn SinkWriter>,
+    ) -> Result<u64, Failure> {
+        let (invocation, _running) = self.start(operation, asker).await?;
         let idle = self.tree.calls.sandbox.timeout();
         let out_of_order = Arc::new(AtomicBool::new(false));
         let writer = InOrder {
@@ -175,12 +204,25 @@ impl FilesystemSession {
         let state = self.store.data_mut();
         state.bulk(idle);
         let sink = state.streams.add_sink(Box::new(writer), limit);
-        let ended =
-            unbounded(
-                self.guest
-                    .call_read(&mut self.store, path.to_owned(), offset, length, sink),
-            )
-            .await;
+        let Reading {
+            path,
+            version,
+            offset,
+            length,
+        } = reading;
+        let (guest, store) = (&self.guest, &mut self.store);
+        let ended = unbounded(async move {
+            match (&guest.versions, version) {
+                (Some(versions), Some(version)) => {
+                    let length = length.unwrap_or(limit);
+                    versions
+                        .call_read(store, path, version, offset, length, sink)
+                        .await
+                }
+                _ => guest.call_read(store, path, offset, length, sink).await,
+            }
+        })
+        .await;
         let slot = self.store.data_mut().streams.take_sink(sink);
         let result = match self.settle(ended) {
             Ok(()) if out_of_order.load(Ordering::Relaxed) => {
@@ -390,10 +432,11 @@ impl FilesystemSession {
 
     /// Files a call that failed. What went well is not filed, and neither is `not-found`: a copy
     /// asks once per file and once per window, which would push every other plugin's records out
-    /// of the bounded table.
+    /// of the bounded table. That a file is another version now is an answer like it.
     fn end<T>(&mut self, invocation: Invocation, result: Result<T, Failure>) -> Result<T, Failure> {
         if let Err(failed) = &result
             && failed.kind != FailureKind::NotFound
+            && !is_version_changed(failed)
         {
             self.tree.calls.finish(invocation, &result);
         }

@@ -34,6 +34,7 @@ fn folder() -> PanelState {
         columns: Default::default(),
         listing: None,
         git: None,
+        unconnected: false,
     }
 }
 

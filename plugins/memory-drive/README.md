@@ -12,6 +12,8 @@ times and attributes and says how much room is left.
 - Names differ by case. A name may not be empty, `.` or `..`, hold `/`, `\` or a control character,
   or be longer than 255 bytes.
 - An overwritten file loses its old contents first; a write that is stopped leaves what arrived.
+- Every write is a version of its own, from a count that starts anew with each drive: rCommander tells
+  a file from one of the same size and time by it.
 - `max_concurrent` is 1. Stores share no memory, so a second one would be a second drive.
 
 It needs no capability: it reads and writes what it is handed and nothing else.

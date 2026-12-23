@@ -11,7 +11,7 @@ wit_bindgen::generate!({
 });
 
 use exports::rcommander::plugin::compare::{self as wit, Guest};
-use rcommander::plugin::{source, types as wit_types};
+use rcommander::plugin::{settings, source, types as wit_types};
 
 use crate::types::{ChangeKind, Failure, FailureKind};
 
@@ -26,7 +26,7 @@ fn read_all(src: wit_types::Source) -> Result<Vec<u8>, Failure> {
     let mut bytes = Vec::new();
     while (bytes.len() as u64) < size {
         if source::should_stop() {
-            return Err(Failure::of(FailureKind::Io));
+            return Err(Failure::of(FailureKind::Cancelled));
         }
         let window = source::read_at(src, bytes.len() as u64, WINDOW)
             .map_err(|_| Failure::of(FailureKind::Io))?;
@@ -39,6 +39,7 @@ fn read_all(src: wit_types::Source) -> Result<Vec<u8>, Failure> {
 }
 
 impl Guest for Component {
+    // A paid plugin answers `Unlicensed` here while it has no valid licence.
     fn status() -> wit::CompareState {
         wit::CompareState::Ready
     }
@@ -47,9 +48,11 @@ impl Guest for Component {
         a: wit_types::Source,
         b: wit_types::Source,
     ) -> Result<wit::Comparison, wit_types::Failure> {
+        // What the person chose, else the manifest's default.
+        let ignore_case = settings::setting("ignore_case").as_deref() == Some("yes");
         let old = read_all(a).map_err(to_wit)?;
         let new = read_all(b).map_err(to_wit)?;
-        let found = crate::compare(&old, &new).map_err(to_wit)?;
+        let found = crate::compare(&old, &new, ignore_case).map_err(to_wit)?;
         let summary = wit::CompareSummary {
             added: found.count(ChangeKind::Added),
             removed: found.count(ChangeKind::Removed),
@@ -93,6 +96,7 @@ fn to_wit(failure: Failure) -> wit_types::Failure {
     wit_types::Failure {
         kind: match failure.kind {
             FailureKind::BadData => wit_types::FailureKind::BadData,
+            FailureKind::Cancelled => wit_types::FailureKind::Cancelled,
             FailureKind::Io => wit_types::FailureKind::Io,
         },
         code: failure.code,

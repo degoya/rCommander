@@ -96,6 +96,10 @@ fn a_typo_deeper_down_is_named_with_its_path() {
         error.contains("unknown argument `content.regexx`"),
         "{error}"
     );
+    let condition = |compare| json!({ "plugin_field": { "field": "image.width", "compare": compare, "value": "1" } });
+    assert_eq!(refusal("files_search", condition(">=")), None);
+    let error = message(refusal("files_search", condition("=>")));
+    assert!(error.contains("plugin_field.compare"), "{error}");
     let error = message(refusal(
         "login_scripts_create",
         json!({ "name": "a", "steps": [{ "step": "send_text", "text": "x", "newlin": true }] }),

@@ -2,7 +2,6 @@
 
 use std::{
     cmp::Ordering,
-    collections::HashMap,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -11,7 +10,8 @@ use rc_vfs::{Entry, EntryKind, TargetKind};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    ItemKind, Masks, PairState, SyncItem, SyncOptions, SyncPlan, SyncRow, proposed_action,
+    FieldSides, FieldVerdict, ItemKind, Masks, PairState, SyncItem, SyncOptions, SyncPlan, SyncRow,
+    field, naming::Naming, proposed_action,
 };
 use crate::{
     EngineError,
@@ -33,11 +33,15 @@ enum Work {
         path: PathBuf,
         left: Option<SyncItem>,
         right: Option<SyncItem>,
+        /// Both are plain files, no links: a content plugin may read them.
+        plain: bool,
     },
 }
 
 /// Compares the trees at `left` and `right` and proposes an action per row for
-/// `options.mode`. Checks `cancel` before every directory and every pair of files.
+/// `options.mode`. Checks `cancel` before every directory and every pair of files. No plugin runs
+/// here: with `options.by_field` every pair is judged without the field and says so
+/// ([`crate::Engine::plan_sync`] reads it).
 ///
 /// # Errors
 ///
@@ -49,22 +53,22 @@ pub async fn plan(
     options: &SyncOptions,
     cancel: &CancellationToken,
 ) -> Result<SyncPlan, EngineError> {
-    plan_with_lone_dirs(left, right, options, false, cancel).await
+    plan_walk(left, right, options, (false, None), cancel).await
 }
 
 /// [`plan`]; with `lone_dirs` and without `options.subdirs`, a directory only one side has still
 /// gets a row, `LeftOnly` or `RightOnly`, without being listed: the folders Shift+F2 selects when
 /// folders take part in the selection (RC-020-08). A directory on both sides is left out as
-/// before.
+/// before. `fields` reads the field of `options.by_field` (RC-130-03).
 ///
 /// # Errors
 ///
 /// As [`plan`].
-pub(crate) async fn plan_with_lone_dirs(
+pub(crate) async fn plan_walk(
     left: Side<'_>,
     right: Side<'_>,
     options: &SyncOptions,
-    lone_dirs: bool,
+    (lone_dirs, mut fields): (bool, Option<FieldSides>),
     cancel: &CancellationToken,
 ) -> Result<SyncPlan, EngineError> {
     let walk = Walker {
@@ -88,7 +92,15 @@ pub(crate) async fn plan_with_lone_dirs(
             return Err(EngineError::Cancelled);
         }
         match work {
-            Work::Pair { path, left, right } => rows.push(walk.pair(path, left, right).await?),
+            Work::Pair {
+                path,
+                left,
+                right,
+                plain,
+            } => {
+                let fields = fields.as_mut().filter(|_| plain);
+                rows.push(walk.pair(path, left, right, fields).await?);
+            }
             Work::Dir { path, left, right } => {
                 skipped += walk.dir(path, (left, right), &mut rows, &mut stack).await?;
             }
@@ -122,25 +134,59 @@ impl Walker<'_> {
         path: PathBuf,
         l: Option<SyncItem>,
         r: Option<SyncItem>,
+        fields: Option<&mut FieldSides>,
     ) -> Result<SyncRow, EngineError> {
+        let mut by_field = None;
         let state = match (&l, &r) {
             (Some(a), Some(b)) if a.kind != b.kind => PairState::KindMismatch,
-            (Some(a), Some(b)) => {
-                file_state(
-                    self.left,
-                    self.right,
-                    &path,
-                    a,
-                    b,
-                    self.options,
-                    self.cancel,
-                )
-                .await?
+            (Some(a), Some(b)) if self.options.by_field.is_some() => {
+                let (state, verdict) = self.pair_by_field(&path, a, b, fields).await?;
+                by_field = Some(verdict);
+                state
             }
+            (Some(a), Some(b)) => self.file_state(&path, a, b).await?,
             (Some(_), None) => PairState::LeftOnly,
             _ => PairState::RightOnly,
         };
-        Ok(row(path, l, r, state, self.options))
+        let mut made = row(path, l, r, state, self.options);
+        made.field = by_field;
+        made.action = made.proposed(self.options.mode);
+        Ok(made)
+    }
+
+    /// How two files compare by the plugin's field that `fields` reads; as without it, and said so,
+    /// where it tells nothing. A file the read guard of an MCP call keeps tells nothing either.
+    async fn pair_by_field(
+        &self,
+        path: &Path,
+        l: &SyncItem,
+        r: &SyncItem,
+        fields: Option<&mut FieldSides>,
+    ) -> Result<(PairState, FieldVerdict), EngineError> {
+        let sides = (self.left, self.right);
+        let mut same = match fields {
+            Some(fields) => fields.same(sides, path, (l, r), self.cancel).await?,
+            None => None,
+        };
+        if same.is_some() && guarded(self.left, self.right, path).await {
+            same = None;
+        }
+        // Equal values settle it; the files' bytes are not read for by_content then.
+        let without = match same {
+            Some(true) => PairState::Equal,
+            _ => self.file_state(path, l, r).await?,
+        };
+        Ok(field::judged(same, without))
+    }
+
+    async fn file_state(
+        &self,
+        path: &Path,
+        l: &SyncItem,
+        r: &SyncItem,
+    ) -> Result<PairState, EngineError> {
+        let (left, right) = (self.left, self.right);
+        file_state(left, right, path, l, r, self.options, self.cancel).await
     }
 
     /// The directory pair `path`, on the sides `has`: both listed at once, its own row (the roots
@@ -171,6 +217,8 @@ impl Walker<'_> {
                 partial = true;
                 continue;
             }
+            let file = |entry: &Option<Entry>| matches!(entry, Some(entry) if entry.kind == EntryKind::File);
+            let plain = file(&l) && file(&r);
             let (l, r) = (left_item, right_item);
             let kinds = (l.as_ref().map(|i| i.kind), r.as_ref().map(|i| i.kind));
             let dir = matches!(
@@ -185,7 +233,7 @@ impl Walker<'_> {
                 mismatch || self.masks.includes_file(&name)
             };
             if wanted {
-                children.push((name, l, r, dir));
+                children.push((name, l, r, dir, plain));
             } else {
                 partial = true;
             }
@@ -195,8 +243,9 @@ impl Walker<'_> {
         }
         // Files first, then directories, each by name; pushed in reverse to pop in order. The
         // keys are made once per entry, not twice per comparison.
-        children.sort_by_cached_key(|(name, _, _, dir)| (*dir, name.to_lowercase(), name.clone()));
-        for (name, l, r, dir) in children.into_iter().rev() {
+        children
+            .sort_by_cached_key(|(name, _, _, dir, _)| (*dir, name.to_lowercase(), name.clone()));
+        for (name, l, r, dir, plain) in children.into_iter().rev() {
             let path = path.join(name);
             // Without subdirectories a directory here is a lone one: a row, never listed.
             stack.push(if dir && self.options.subdirs {
@@ -210,6 +259,7 @@ impl Walker<'_> {
                     path,
                     left: l,
                     right: r,
+                    plain,
                 }
             });
         }
@@ -260,6 +310,7 @@ fn row(
         state,
         action: proposed_action(state, options.mode),
         partial: false,
+        field: None,
     }
 }
 
@@ -299,75 +350,6 @@ fn item(entry: &Entry) -> Option<SyncItem> {
         },
         modified: entry.modified,
     })
-}
-
-/// How names of the two sides are matched.
-struct Naming {
-    ignore_case: bool,
-    right_spelling: bool,
-}
-
-impl Naming {
-    /// As the sides' file systems compare names.
-    fn of(left: Side<'_>, right: Side<'_>) -> Self {
-        let left_cs = left.vfs.capabilities().case_sensitive;
-        let right_cs = right.vfs.capabilities().case_sensitive;
-        Self {
-            ignore_case: !left_cs || !right_cs,
-            // A name that differs only in case is spelled as the case-sensitive side spells it;
-            // the other side finds it either way.
-            right_spelling: right_cs && !left_cs,
-        }
-    }
-
-    /// The entries of both sides by name: the name as the row spells it, then each side's
-    /// entry. An exact match goes first, then (on a case-insensitive side) one ignoring case.
-    fn pair(
-        &self,
-        left: Vec<Entry>,
-        right: Vec<Entry>,
-    ) -> Vec<(String, Option<Entry>, Option<Entry>)> {
-        let mut exact: HashMap<String, usize> = HashMap::new();
-        let mut folded: HashMap<String, Vec<usize>> = HashMap::new();
-        for (index, entry) in right.iter().enumerate() {
-            exact.insert(entry.name.clone(), index);
-            if self.ignore_case {
-                folded
-                    .entry(entry.name.to_lowercase())
-                    .or_default()
-                    .push(index);
-            }
-        }
-        let mut right: Vec<Option<Entry>> = right.into_iter().map(Some).collect();
-        let mut pairs = Vec::new();
-        let mut unmatched = Vec::new();
-        for entry in left {
-            match exact
-                .get(&entry.name)
-                .and_then(|&index| right[index].take())
-            {
-                Some(other) => pairs.push((entry.name.clone(), Some(entry), Some(other))),
-                None => unmatched.push(entry),
-            }
-        }
-        for entry in unmatched {
-            let other = folded
-                .get(&entry.name.to_lowercase())
-                .and_then(|indices| indices.iter().find_map(|&index| right[index].take()));
-            let name = match &other {
-                Some(other) if self.right_spelling => other.name.clone(),
-                _ => entry.name.clone(),
-            };
-            pairs.push((name, Some(entry), other));
-        }
-        pairs.extend(
-            right
-                .into_iter()
-                .flatten()
-                .map(|entry| (entry.name.clone(), None, Some(entry))),
-        );
-        pairs
-    }
 }
 
 /// How two files of the same path compare.

@@ -27,6 +27,24 @@ pub(crate) fn error_result(code: &str, message: &str) -> CallToolResult {
 pub(crate) fn respond<T: Serialize>(result: Result<T, EngineError>) -> ToolResult {
     match result {
         Ok(value) => json_result(&value),
-        Err(error) => Ok(error_result(error.code(), &error.to_string())),
+        Err(error) => Ok(refused(&error)),
     }
 }
+
+/// `error` as a tool's answer: the stable code, and a plugin's own words for it behind the
+/// message, marked as the plugin's.
+pub(crate) fn refused(error: &EngineError) -> CallToolResult {
+    let mut message = error.to_string();
+    if let Some(said) = error.plugin_words() {
+        let marked = format!("the plugin {:?} says: {:?}", said.plugin, said.text);
+        // A tree's message has them already.
+        if !message.contains(&marked) {
+            message = format!("{message}; {marked}");
+        }
+    }
+    error_result(error.code(), &message)
+}
+
+#[cfg(test)]
+#[path = "answer_tests.rs"]
+mod tests;

@@ -41,7 +41,8 @@ pub(crate) struct AddParams {
     /// The panel the sources are in; the active one when omitted.
     #[serde(default)]
     pub panel: Option<PanelArg>,
-    /// 0 stores, 9 packs hardest; 6 when omitted.
+    /// 0 stores, 9 packs hardest; 6 when omitted. Without effect for a packer plugin that lacks the
+    /// feature level (plugins_list: packer.features).
     #[serde(default)]
     pub level: Option<u8>,
     /// 7z: the new files in one solid block (default) instead of one per file.

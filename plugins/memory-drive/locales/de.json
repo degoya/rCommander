@@ -1,0 +1,11 @@
+{
+  "name": "Speicherlaufwerk",
+  "description": "Ein Laufwerk von 32 MiB im Arbeitsspeicher für Dateien, die Sie nur kurz brauchen. Sein Inhalt ist weg, sobald das Laufwerk geschlossen wird.",
+  "codes": {
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.full": "Das Speicherlaufwerk ist voll.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.into_itself": "Ein Ordner kann nicht in sich selbst verschoben werden.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.name": "Das Speicherlaufwerk nimmt diesen Namen nicht an.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.not_empty": "Der Ordner ist nicht leer.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.wrong_kind": "Hier liegt ein Ordner, wo eine Datei gebraucht wird, oder eine Datei, wo ein Ordner gebraucht wird."
+  }
+}

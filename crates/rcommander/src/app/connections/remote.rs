@@ -8,9 +8,9 @@
 
 use iced::Task;
 use rc_db::TrustedCertificate;
-use rc_engine::{Command, ConnectionId, ConnectionKind, DefaultView, TreeItem};
+use rc_engine::{Command, ConnectionId, ConnectionKind, DefaultView};
 
-use super::{ConnMsg, ConnectionManager, jobs::Then, run};
+use super::{ConnMsg, ConnectionManager, TreeItem, jobs::Then, run};
 use crate::app::{App, Effect, Message};
 
 impl ConnectionManager {

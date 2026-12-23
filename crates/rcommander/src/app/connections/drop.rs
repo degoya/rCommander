@@ -5,9 +5,10 @@
 //! then connections, then shared credentials), as the tree cannot show it elsewhere. The view
 //! draws the insertion line or the target folder's highlight from the same [`DropAt`].
 
-use rc_engine::{FolderId, TreeItem};
+use rc_engine::FolderId;
 
 use super::{
+    TreeItem,
     arrange::{Move, moved, place},
     tree::TreeState,
 };
@@ -76,7 +77,7 @@ pub fn plan(tree: &TreeState, item: TreeItem, at: DropAt) -> Option<Move> {
         }
     }
     Some(Move {
-        command: moved(item, parent, to),
+        command: moved(tree, item, parent, to)?,
         open: parent,
     })
 }

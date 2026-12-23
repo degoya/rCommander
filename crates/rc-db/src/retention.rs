@@ -123,6 +123,15 @@ pub const DURABLE_TABLES: &[(&str, &str)] = &[
         "one row per login script a person made; a person removes them",
     ),
     (
+        "plugin_connection_secrets",
+        "at most one row per plugin connection and secret slot a person stored; replaced when \
+         changed and deleted with the connection or its address",
+    ),
+    (
+        "plugin_connections",
+        "one row per connection of a plugin a person set up; a person removes them (RC-130-09)",
+    ),
+    (
         "plugin_digest_revocations",
         "one row per package version a person withdrew by its digest; never appended by use",
     ),
@@ -147,6 +156,16 @@ pub const DURABLE_TABLES: &[(&str, &str)] = &[
     (
         "saved_queues",
         "one row per transfer list a person saved under a name; a person removes them",
+    ),
+    (
+        "secret_source_access",
+        "at most one row per installed secret source: the address a person entered; replaced when \
+         changed and deleted with the plugin (RC-130-11)",
+    ),
+    (
+        "secret_source_access_secrets",
+        "at most one row per source and secret slot a person stored; replaced when changed and \
+         deleted with the source's address",
     ),
     (
         "secret_sources",

@@ -30,19 +30,19 @@ source "$ROOT/scripts/tests/lib/expect.sh"
 
 # --- check-sdk-templates.sh ---------------------------------------------------------------
 
-mkdir -p "$TREE/crates/rc-plugin-api/src" "$TREE/crates/rcommander/src/plugin_cli" "$TREE/scripts/lib" \
+mkdir -p "$TREE/crates/rc-plugin-api/src" "$TREE/crates/rcommander/src/plugin_cli/scaffold" "$TREE/scripts/lib" \
     "$TREE/crates/rc-plugin-kit/src"
 cp "$ROOT/crates/rc-plugin-kit/src/types.rs" "$TREE/crates/rc-plugin-kit/src/"
 cp "$ROOT/Cargo.toml" "$TREE/"
 cp -R "$ROOT/crates/rc-plugin-api/wit" "$TREE/crates/rc-plugin-api/"
 cp "$ROOT/crates/rc-plugin-api/src/lib.rs" "$TREE/crates/rc-plugin-api/src/"
-cp "$ROOT/crates/rcommander/src/plugin_cli/scaffold.rs" "$TREE/crates/rcommander/src/plugin_cli/"
+cp "$ROOT/crates/rcommander/src/plugin_cli/scaffold/templates.rs" "$TREE/crates/rcommander/src/plugin_cli/scaffold/"
 cp -R "$ROOT/sdk" "$TREE/"
 TEMPLATE="$TREE/sdk/templates/viewer"
 
 run_status bash "$ROOT/scripts/check-sdk-templates.sh" "$TREE"
 expect_status "the tree's SDK is complete" 0
-expect_output "it counts the worlds" "6 world(s), 6 template(s)"
+expect_output "it counts the worlds" "8 world(s), 8 template(s)"
 
 echo "// changed" >> "$TEMPLATE/wit/rcommander.wit"
 sed -i 's/^min_app_version = ".*"$/min_app_version = "0.0.1"/' "$TEMPLATE/manifest.toml"

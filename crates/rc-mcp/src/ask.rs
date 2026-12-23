@@ -324,7 +324,8 @@ async fn headless(
     let run = frozen
         .as_ref()
         .map_or(arguments, |frozen| Some(&frozen.arguments));
-    named.extend(remote_ask::shown(remote, tool, run, engine));
+    let told = remote.map(Remote::told);
+    named.extend(remote_ask::shown(told.as_ref(), tool, run, engine));
     let code = confirmations.ask_for(session, tool, subject.as_deref(), frozen);
     Ok(Gate::Answer(json_result(&question(
         tool,

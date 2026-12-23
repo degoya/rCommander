@@ -27,6 +27,7 @@ mod copy_watch;
 mod device;
 mod entry;
 mod error;
+mod listed_name;
 mod local;
 #[cfg(any(test, feature = "memory"))]
 mod memory;
@@ -39,6 +40,7 @@ mod system_folder;
 pub mod testing;
 mod timeout;
 mod times;
+mod tree;
 mod vfs;
 mod work;
 pub mod wsl;
@@ -64,7 +66,8 @@ pub use entry::{
     Attributes, Capabilities, Entry, EntryKind, Owner, SetAttributes, TargetKind, WindowsFlags,
     unix_seconds, unix_time,
 };
-pub use error::{Result, VfsError};
+pub use error::{PluginWords, Result, VfsError};
+pub use listed_name::safe_listed_name;
 pub use local::cloud::only_in_cloud;
 pub use local::space::disk_space;
 pub use local::{LocalFs, umask};
@@ -81,6 +84,7 @@ pub use timeout::{
     DEFAULT_LISTING_TIMEOUT, DEFAULT_REQUEST_TIMEOUT, IoCancel, TimeoutFs, Timeouts,
 };
 pub use times::{dos_time, file_time, local_civil_time};
+pub use tree::TreeFeatures;
 pub use vfs::{ReadSeek, ReadStream, SeekStream, Settled, Vfs, WriteMode, WriteStream};
 pub use wsl::{WslCatalog, WslDistro, windows_build};
 
@@ -125,6 +129,16 @@ pub enum BackendId {
         /// The device's WPD id.
         device: String,
     },
+    /// The tree of a file-system plugin, or of a connection of a connection plugin (RC-120-41,
+    /// RC-130-09). Shown as `<scheme>:///<path>` and `<scheme>://<connection name>/<path>`, the
+    /// scheme from the plugin's manifest; the path is absolute in the plugin's tree.
+    Plugin {
+        /// The plugin's id, as its manifest has it.
+        plugin: String,
+        /// The connection's id in `rcommander.db`; `None` for a file-system plugin's one tree.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        connection_id: Option<i64>,
+    },
 }
 
 /// The login's own files, which a stored location does not mention.
@@ -162,8 +176,14 @@ impl BackendId {
         matches!(self, Self::Sftp { .. } | Self::Ftp { .. })
     }
 
+    /// Whether this is a plugin's tree, with or without a connection.
+    #[must_use]
+    pub fn is_plugin(&self) -> bool {
+        matches!(self, Self::Plugin { .. })
+    }
+
     /// The id of the connection that reaches this backend: a server's, over SFTP or FTP; `None`
-    /// for every other backend.
+    /// for every other backend, a plugin's connection included - its id is in the variant.
     #[must_use]
     pub fn connection_id(&self) -> Option<i64> {
         match self {

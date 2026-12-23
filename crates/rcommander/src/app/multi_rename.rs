@@ -13,20 +13,22 @@
 //! `multi_rename.undo`. The presets are the engine's (`multi_rename.preset_*`).
 //!
 //! While the dialog is open it has the keyboard and the mouse (`keys.rs`); jobs keep running.
+//! Content plugins' fields in the masks are `fields.rs` (RC-130-02).
 //! The name lists, the editor and the next step (F5) are `names.rs` (RC-100-96).
 
 mod call;
 mod controls;
+mod fields;
 mod form;
 mod keys;
 mod list;
 mod names;
 mod run;
+mod state;
 mod table;
 mod view;
 
 use std::{
-    fmt,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -42,56 +44,14 @@ use rc_engine::{
 pub(super) use self::view::{body, overlay};
 pub use self::{
     call::{Answer, Call, PreviewError, Queued},
+    fields::FieldPlaceholder,
     form::{CaseChoice, Field, Flag, Form, Placeholder},
     list::RenameList,
     names::NamesMsg,
+    state::{PresetChoice, Preview, Status},
 };
 use super::{App, Effect, Message};
 use crate::i18n::{error_text, t};
-
-/// A choice of the presets' drop-down.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PresetChoice {
-    /// Total Commander's `<Default>`: every field reset.
-    Default,
-    /// The rule of the last run.
-    Last,
-    Named(String),
-}
-
-impl fmt::Display for PresetChoice {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Default => formatter.write_str(t!("multi_rename.preset_default")),
-            Self::Last => formatter.write_str(t!("multi_rename.preset_last")),
-            Self::Named(name) => formatter.write_str(name),
-        }
-    }
-}
-
-/// Where the preview stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Preview {
-    /// Asked for, not answered yet.
-    Pending,
-    Ready {
-        changes: usize,
-        conflicts: usize,
-    },
-    /// The rule does not work: a mask, a regular expression, a missing entry.
-    Failed(PreviewError),
-    /// A counter field is no number.
-    Invalid(Field),
-}
-
-/// The status line: what the dialog last did.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Status {
-    None,
-    Busy,
-    Info(String),
-    Error(String),
-}
 
 /// A run or an undo of this dialog while its job runs.
 #[derive(Debug, Clone)]
@@ -147,6 +107,10 @@ pub struct MultiRenameDialog {
     formats: (Option<String>, Option<String>),
     /// The number of the latest preview asked for, shared with the waiting previews.
     generation: u64,
+    /// How long the next preview waits for the values of plugin fields, in milliseconds.
+    wait: u64,
+    /// The fields of the content plugins, once read (`fields.rs`).
+    fields: Vec<FieldPlaceholder>,
     latest: Arc<AtomicU64>,
 }
 
@@ -180,6 +144,8 @@ impl MultiRenameDialog {
             clipboard: None,
             formats: crate::platform::locale_format::formats(),
             generation: 0,
+            wait: fields::FIRST_WAIT,
+            fields: Vec::new(),
             latest: Arc::new(AtomicU64::new(0)),
         }
     }
@@ -215,12 +181,15 @@ impl MultiRenameDialog {
                 date_format: self.formats.0.clone(),
                 time_format: self.formats.1.clone(),
             },
+            values_within: Some(self.wait),
+            expected: None,
         })
     }
 
     /// A new preview of the input; the earlier ones are stale from now on.
     fn refresh(&mut self, debounce: bool) -> Option<Call> {
         self.generation = self.latest.fetch_add(1, Ordering::AcqRel) + 1;
+        self.wait = fields::FIRST_WAIT;
         match self.request() {
             Ok(request) => {
                 self.preview = Preview::Pending;
@@ -311,6 +280,8 @@ pub enum MrMsg {
     Flag(Flag, bool),
     Case(CaseChoice),
     Insert(Placeholder),
+    /// A plugin field's placeholder, as the mask has it.
+    InsertField(String),
     Preset(PresetChoice),
     SavePreset,
     RenamePreset,
@@ -370,6 +341,7 @@ impl App {
         self.multi_rename = Some(MultiRenameDialog::new(panel, dir, names, selected));
         let mut effects = vec![
             Effect::MultiRename(Call::Presets(Command::MultiRenamePresetList)),
+            Effect::MultiRename(Call::Fields),
             keys::focus(Field::NameMask),
         ];
         effects.extend(self.mr_refresh(false));
@@ -403,7 +375,11 @@ impl App {
                 return self.mr_refresh(false);
             }
             MrMsg::Insert(placeholder) => {
-                dialog.form.insert(placeholder);
+                dialog.form.insert(placeholder.text());
+                return self.mr_mask_changed(false);
+            }
+            MrMsg::InsertField(text) => {
+                dialog.form.insert(&text);
                 return self.mr_mask_changed(false);
             }
             MrMsg::Preset(choice) => {
@@ -469,7 +445,12 @@ impl App {
     fn close_multi_rename(&mut self) {
         match self.multi_rename.as_mut() {
             Some(dialog) if dialog.busy() => dialog.open = false,
-            _ => self.multi_rename = None,
+            Some(dialog) => {
+                // A preview still reading files for it stops.
+                dialog.latest.fetch_add(1, Ordering::AcqRel);
+                self.multi_rename = None;
+            }
+            None => {}
         }
     }
 }

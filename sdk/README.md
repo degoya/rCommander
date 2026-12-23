@@ -19,9 +19,10 @@ Each kind of the contract has a scaffold, one per `--type`:
 | `compare` | Two files compared by what they hold (JSON, CSV, your format) as the compare window's Structure view, beside the line diff | two `key=value` files compared by key; a key found twice is a notice |
 | `packer` | An archive format rCommander has not built in, opened in a panel like a folder and, by its manifest's `features`, packed into | Unix `ar` archives with short member names: list, extract, pack |
 | `content` | Values read from a file, shown as columns of a panel and sorted by | the lines, line ending and first line of a text file; a large file's lines are counted in the background |
+| `filesystem` | A tree of files of the plugin's own, opened from the drive bar and used in a panel like any other; written to by its manifest's `features` | a small tree in memory: list, read, write, create folders, delete |
+| `connection` | A server of your own as a drive | a file listing over two HTTP requests, the token sent as a `{{secret:api_token}}` marker |
 
-The file system, connection and command kinds follow with their stages, each with its
-scaffold.
+The command kind follows with its stage and its scaffold.
 
 A scaffold is a small, working plugin of its kind rather than a set of signatures, with the
 promises the host makes to that kind written at the top of `src/lib.rs`. They shape the code, so
@@ -98,6 +99,8 @@ its kind declares (`world`), and asks it one question of its kind without a netw
 | `viewer_empty_source` | viewer | `probe`, `open` and the first output the document names, on an empty file named like one `[match]` claims, end in an answer or a refusal - never a trap, an exhausted budget or an answer against the rules |
 | `compare_identical` | compare | `status`, then `compare` of two identical empty files named like one `[match]` claims, ends in an answer without a change or a refusal - never a trap, an exhausted budget or an answer against the rules |
 | `content_empty_source` | content | `fields`, then `get` of every field and unit of an empty file named like one `[match]` claims, without and with slow values allowed, end in values the host accepts, in none or in a refusal - never a trap, an exhausted budget or an answer against the rules |
+| `filesystem_tree` | filesystem | `/` is a folder and lists to its end, a path that is not there answers `not-found` to `stat` and `list`, and `stat` finds nothing at paths with `..` in them - never a trap, an exhausted budget or an answer against the rules |
+| `connection_offline` | connection | without a server - every request denied - `stat` and `list` end in an answer or a refusal, and `stat` finds nothing at paths with `..` in them - never a trap, an exhausted budget or an answer against the rules |
 | `packer_empty_archive` | packer | `open` of an empty file named like one `[match]` claims, then `list` to its end, end in answers the host accepts or a refusal - never a trap, an exhausted budget or an answer against the rules |
 
 It does **not** check that your viewer shows a real file correctly. A package that passes every

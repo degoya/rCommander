@@ -61,6 +61,7 @@ fn manager() -> ConnectionManager {
         state: "ready".to_owned(),
         code: None,
         lends: false,
+        access: None,
     }];
     let follow = manager.source_answer(
         Then::Sources,
@@ -248,6 +249,7 @@ fn a_lending_source_offers_the_reason_and_set_hands_it_over() {
         state: "ready".to_owned(),
         code: None,
         lends: true,
+        access: None,
     }];
     manager.sources.connection = Some(ConnectionId(7));
     assert!(!manager.sources.wants_reason());
@@ -316,6 +318,7 @@ fn the_one_time_code_is_offered_from_a_password_manager_alone() {
             state: "ready".to_owned(),
             code: None,
             lends: false,
+            access: None,
         },
     );
     let offered = |kind| {

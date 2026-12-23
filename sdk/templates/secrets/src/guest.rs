@@ -65,13 +65,22 @@ impl Guest for Component {
     }
 
     /// A password manager lends nothing: only a PAM system's plugin, whose manifest says
-    /// `[secrets] checkout = true`, answers these two (contract 0.5.0), and rCommander asks no
-    /// other.
+    /// `[secrets] checkout = true`, answers these three (contract 0.5.0, `checkout-for` 0.9.0),
+    /// and rCommander asks no other.
     fn checkout(
         _id: String,
         _field: wit::SecretField,
         _reason: Option<String>,
     ) -> Result<wit::Lease, wit_types::Failure> {
+        Err(not_supported())
+    }
+
+    fn checkout_for(
+        _id: String,
+        _field: wit::SecretField,
+        _reason: Option<String>,
+        _target: wit::LeaseTarget,
+    ) -> Result<wit::Grant, wit_types::Failure> {
         Err(not_supported())
     }
 

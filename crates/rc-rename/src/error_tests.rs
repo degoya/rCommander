@@ -29,6 +29,9 @@ fn every_error_has_a_listed_code() {
         mask_error(PatternErrorKind::Arguments {
             text: "N0".to_owned(),
         }),
+        mask_error(PatternErrorKind::UnknownField {
+            text: "image.depth".to_owned(),
+        }),
         RenameError::Regex {
             message: "x".to_owned(),
         },

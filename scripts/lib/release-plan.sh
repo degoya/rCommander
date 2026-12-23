@@ -47,7 +47,7 @@
 #                        refused unless the same gate holds
 #   push                 GitLab origin: main, development, the tag (only with --push)
 #   publish-public       the three scripts of stage-public again with --push: the same trees,
-#                        pushed (only with --push)
+#                        pushed, then the Release run of the tag waited for (only with --push)
 RC_RELEASE_STEPS=(
     preflight version-bump docs-gate archive-jobs commit public-ci-start test package-windows
     package-linux-x64 verify-artifacts merge-main public-ci stage-public

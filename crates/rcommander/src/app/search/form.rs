@@ -3,15 +3,18 @@
 //! Commander lays them out. Every field is text as typed; [`Form::query`] reads it and says
 //! which field it could not read. "Search archives" and "Everything" sit on the first tab too
 //! (RC-100-93); `ev:` before the masks asks Everything as its box does, as in Total Commander.
+//! A content plugin's field with its comparison and value sits on the second tab (RC-130-01,
+//! `plugin.rs`).
 //! "Find duplicate files" with its three criteria sits on the second tab (RC-100-98): name and size
 //! are ticked at first, as in Total Commander.
 
 use jiff::{Span, civil::Date};
 use rc_engine::{
     SearchQuery,
-    search::{ContentQuery, DuplicateQuery, Filters, KindFilter, TextEncoding},
+    search::{ContentQuery, DuplicateQuery, FieldCompare, Filters, KindFilter, TextEncoding},
 };
 
+use super::plugin::PluginOffer;
 use crate::format::parse_size;
 
 /// Seconds of a day, for "not older than n days".
@@ -38,6 +41,8 @@ pub enum Field {
     After,
     /// Modified on or before this day.
     Before,
+    /// What the plugin field is compared with.
+    PluginValue,
 }
 
 /// A switch of the form.
@@ -126,6 +131,10 @@ pub struct Form {
     pub readonly: Tri,
     pub system: Tri,
     pub archive: Tri,
+    /// The plugin field asked for; `None` for no condition.
+    pub plugin: Option<PluginOffer>,
+    pub plugin_compare: FieldCompare,
+    pub plugin_value: String,
     pub follow_links: bool,
     pub skip_hidden: bool,
     pub archives: bool,
@@ -159,6 +168,7 @@ impl Form {
             Field::Days => &mut self.days,
             Field::After => &mut self.after,
             Field::Before => &mut self.before,
+            Field::PluginValue => &mut self.plugin_value,
         }
     }
 
@@ -249,6 +259,7 @@ impl Form {
             case_sensitive: self.name_case,
             content,
             filters,
+            field: self.plugin_query()?,
             max_depth: optional(&self.depth, |depth| depth.parse().ok()).ok_or(Field::Depth)?,
             follow_symlinks: self.follow_links,
             skip_hidden: self.skip_hidden,

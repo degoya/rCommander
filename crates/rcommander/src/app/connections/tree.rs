@@ -2,14 +2,17 @@
 //! folders. The tree is the engine's (`connections.list`), read again after every change; this
 //! keeps only what the window adds - which folders are closed and where the cursor stands, by
 //! node rather than by row, so a reload keeps both. A folder lists its folders, its connections,
-//! then its shared credentials (RC-050-12) - those only while the setting offers them.
+//! the connections of connection plugins (RC-130-09, a list of their own in the engine), then its
+//! shared credentials (RC-050-12) - those only while the setting offers them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rc_engine::{
     Connection, ConnectionId, ConnectionTree, Credential, CredentialId, FolderId, FolderNode,
-    TreeItem,
+    PluginConnectionId, PluginConnectionInfo,
 };
+
+use super::{TreeItem, plugin_connection::state_text};
 
 /// One visible row; its texts are the tree's own, not copied for every frame (RC-080-53).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,7 +21,7 @@ pub struct Row<'a> {
     /// Folders above it.
     pub depth: usize,
     pub name: &'a str,
-    /// A connection's host, a credential's user; empty for a folder.
+    /// A connection's host, a credential's user, a plugin connection's state; empty for a folder.
     pub detail: &'a str,
     /// A folder whose rows are shown.
     pub open: bool,
@@ -30,6 +33,8 @@ pub struct Row<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct TreeState {
     pub tree: ConnectionTree,
+    /// The connections of connection plugins, by name (`plugin_connections.list`).
+    pub plugins: Vec<PluginConnectionInfo>,
     /// Folders the person closed; every other one is open.
     closed: HashSet<FolderId>,
     /// Only connections whose name or host contains this (ignoring case), and their folders.
@@ -45,14 +50,15 @@ impl TreeState {
     pub fn rows(&self) -> Vec<Row<'_>> {
         let needle = self.filter.trim().to_lowercase();
         // What the filter shows, each name lowercased once; `None` shows everything.
-        let shown = (!needle.is_empty()).then(|| Matches::of(&self.tree, &needle));
+        let plugins = by_folder(&self.plugins);
+        let shown = (!needle.is_empty()).then(|| Matches::of(&self.tree, &plugins, &needle));
         let mut rows = Vec::new();
         let level = Level {
             folders: &self.tree.folders,
             connections: &self.tree.connections,
             credentials: &self.tree.credentials,
         };
-        self.push_level(level, None, 0, shown.as_ref(), &mut rows);
+        self.push_level(level, None, 0, (shown.as_ref(), &plugins), &mut rows);
         rows
     }
 
@@ -61,7 +67,7 @@ impl TreeState {
         level: Level<'a>,
         parent: Option<FolderId>,
         depth: usize,
-        shown: Option<&Matches>,
+        (shown, plugins): (Option<&Matches>, &ByFolder<'a>),
         rows: &mut Vec<Row<'a>>,
     ) {
         let Level {
@@ -92,7 +98,7 @@ impl TreeState {
                     connections: &node.connections,
                     credentials: &node.credentials,
                 };
-                self.push_level(level, Some(id), depth + 1, inner, rows);
+                self.push_level(level, Some(id), depth + 1, (inner, plugins), rows);
             }
         }
         for connection in connections {
@@ -106,6 +112,20 @@ impl TreeState {
                 depth,
                 name: &connection.name,
                 detail: &connection.host,
+                open: false,
+                parent,
+            });
+        }
+        for info in plugins.get(&parent).into_iter().flatten() {
+            let item = TreeItem::Plugin(info.id);
+            if shown.is_some_and(|shown| !shown.items.contains(&item)) {
+                continue;
+            }
+            rows.push(Row {
+                item,
+                depth,
+                name: &info.name,
+                detail: state_text(info),
                 open: false,
                 parent,
             });
@@ -185,8 +205,7 @@ impl TreeState {
     pub fn target_folder(&self, item: Option<TreeItem>) -> Option<FolderId> {
         match item {
             Some(TreeItem::Folder(id)) => Some(id),
-            Some(TreeItem::Connection(id)) => self.connection(id).and_then(|c| c.folder_id),
-            Some(TreeItem::Credential(id)) => self.credential(id).and_then(|c| c.folder_id),
+            Some(item) => self.parent_of(item),
             None => None,
         }
     }
@@ -197,6 +216,7 @@ impl TreeState {
             TreeItem::Folder(id) => self.folder(id).and_then(|node| node.folder.parent_id),
             TreeItem::Connection(id) => self.connection(id).and_then(|c| c.folder_id),
             TreeItem::Credential(id) => self.credential(id).and_then(|c| c.folder_id),
+            TreeItem::Plugin(id) => self.plugin(id).and_then(|info| info.folder),
         }
     }
 
@@ -239,6 +259,11 @@ impl TreeState {
         found
     }
 
+    /// The plugin connection `id`, in whichever folder.
+    pub fn plugin(&self, id: PluginConnectionId) -> Option<&PluginConnectionInfo> {
+        self.plugins.iter().find(|info| info.id == id)
+    }
+
     pub fn connection(&self, id: ConnectionId) -> Option<&Connection> {
         fn find(nodes: &[FolderNode], id: ConnectionId) -> Option<&Connection> {
             nodes.iter().find_map(|node| {
@@ -272,6 +297,7 @@ impl TreeState {
             TreeItem::Folder(id) => self.folder(id).map(|node| node.folder.name.clone()),
             TreeItem::Connection(id) => self.connection(id).map(|c| c.name.clone()),
             TreeItem::Credential(id) => self.credential(id).map(|c| c.name.clone()),
+            TreeItem::Plugin(id) => self.plugin(id).map(|info| info.name.clone()),
         }
         .unwrap_or_default()
     }
@@ -291,12 +317,17 @@ impl TreeState {
     }
 }
 
-/// What deleting a folder takes with it: its folders (itself included) and connections.
-pub fn contents(node: &FolderNode) -> (u64, u64) {
+/// What deleting a folder takes with it: its folders (itself included) and connections, those of
+/// plugins (`plugins`) among them.
+pub fn contents(node: &FolderNode, plugins: &[PluginConnectionInfo]) -> (u64, u64) {
+    let of_plugins = plugins
+        .iter()
+        .filter(|info| info.folder == Some(node.folder.id))
+        .count();
     node.folders.iter().fold(
-        (1, node.connections.len() as u64),
+        (1, (node.connections.len() + of_plugins) as u64),
         |(folders, connections), inner| {
-            let (more_folders, more_connections) = contents(inner);
+            let (more_folders, more_connections) = contents(inner, plugins);
             (folders + more_folders, connections + more_connections)
         },
     )
@@ -318,6 +349,17 @@ fn credential_matches(credential: &Credential, needle: &str) -> bool {
             .is_some_and(|user| contains(user, needle))
 }
 
+/// The plugin connections by the folder they lie in, each folder's in the list's order.
+type ByFolder<'a> = HashMap<Option<FolderId>, Vec<&'a PluginConnectionInfo>>;
+
+fn by_folder(plugins: &[PluginConnectionInfo]) -> ByFolder<'_> {
+    let mut folders = ByFolder::new();
+    for info in plugins {
+        folders.entry(info.folder).or_default().push(info);
+    }
+    folders
+}
+
 /// What one level of the tree holds.
 #[derive(Clone, Copy)]
 struct Level<'a> {
@@ -337,21 +379,37 @@ struct Matches {
 }
 
 impl Matches {
-    fn of(tree: &ConnectionTree, needle: &str) -> Self {
+    fn of(tree: &ConnectionTree, plugins: &ByFolder, needle: &str) -> Self {
         let mut matches = Self::default();
-        matches.level(&tree.folders, &tree.connections, &tree.credentials, needle);
+        let level = Level {
+            folders: &tree.folders,
+            connections: &tree.connections,
+            credentials: &tree.credentials,
+        };
+        matches.level(level, None, plugins, needle);
         matches
     }
 
     /// Marks what matches on one level and below; whether anything did.
     fn level(
         &mut self,
-        folders: &[FolderNode],
-        connections: &[Connection],
-        credentials: &[Credential],
+        level: Level,
+        parent: Option<FolderId>,
+        plugins: &ByFolder,
         needle: &str,
     ) -> bool {
+        let Level {
+            folders,
+            connections,
+            credentials,
+        } = level;
         let mut any = false;
+        for info in plugins.get(&parent).into_iter().flatten() {
+            if contains(&info.name, needle) || contains(&info.plugin_name, needle) {
+                self.items.insert(TreeItem::Plugin(info.id));
+                any = true;
+            }
+        }
         for connection in connections {
             if connection_matches(connection, needle) {
                 self.items.insert(TreeItem::Connection(connection.id));
@@ -367,7 +425,12 @@ impl Matches {
         for node in folders {
             let id = node.folder.id;
             let named = contains(&node.folder.name, needle);
-            let inside = self.level(&node.folders, &node.connections, &node.credentials, needle);
+            let level = Level {
+                folders: &node.folders,
+                connections: &node.connections,
+                credentials: &node.credentials,
+            };
+            let inside = self.level(level, Some(id), plugins, needle);
             if named {
                 self.named.insert(id);
             }

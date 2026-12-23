@@ -60,10 +60,10 @@ for target in "${TARGETS[@]}"; do
     cargo tree "${cargo_flags[@]}" --package rcommander --target "$target" \
         --edges normal,no-proc-macro --prefix none --format '{p}' >> "$scratch/linked.txt"
 done
-# The bundled plugins: every folder of plugins/ with a manifest (scripts/build-plugins.sh), built
-# for wasm32-unknown-unknown.
+# The bundled plugins: every folder of plugins/ with a manifest and without a file EXAMPLE
+# (scripts/build-plugins.sh), built for wasm32-unknown-unknown.
 for manifest in plugins/*/manifest.toml; do
-    [[ -e "$manifest" ]] || continue
+    [[ -e "$manifest" && ! -e "${manifest%/*}/EXAMPLE" ]] || continue
     cargo tree "${cargo_flags[@]}" --manifest-path "$(dirname "$manifest")/Cargo.toml" \
         --target wasm32-unknown-unknown --edges normal,no-proc-macro --prefix none --format '{p}' \
         >> "$scratch/linked.txt"

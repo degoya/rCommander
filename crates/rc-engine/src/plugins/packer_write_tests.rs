@@ -66,6 +66,12 @@ async fn a_plugin_packs_and_the_archive_appears_once_it_lists() {
     assert_eq!(formats[0].format, tst());
     assert_eq!(formats[0].extension, "tst");
     assert!(formats[0].pack && formats[0].delete && !formats[0].modify);
+    // Its manifest does not name `level`: it is told what a pack uses when nobody chose one.
+    assert!(!formats[0].level);
+    assert_eq!(
+        PackSettings::default().level,
+        rc_plugin_api::packer::DEFAULT_LEVEL
+    );
     let done = run(&engine, pack(root.path())).await;
     assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
     let packed = root.path().join("out/new.tst");

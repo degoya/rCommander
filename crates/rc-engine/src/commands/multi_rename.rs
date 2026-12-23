@@ -20,6 +20,11 @@
 //! its run up one by one, since the folder's listing does not show them. A run that went through
 //! leaves its rule as the one last used (`multi_rename_presets.rs`).
 //!
+//! `[=prefix.field.unit]` in a mask is a content plugin's field (RC-130-02): the files are read
+//! before the plan (`multi_rename_fields.rs`), and an entry without a value is a conflict. A
+//! caller that shows a preview gives `apply` the names it showed (`expected`); a plan that comes
+//! out otherwise - a file or a value changed - renames nothing.
+//!
 //! The request brings what only the window knows (RC-100-96): the clipboard's text for `[X]`, the
 //! moments of `[T2]` and `[T3]` - the time of the call where it gives none - and the local date
 //! and time formats. The undo and the next step are `multi_rename_undo.rs`.
@@ -31,20 +36,20 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use async_trait::async_trait;
 use rc_db::{Db, DbError};
 use rc_ops::{ErrorPolicy, JobKind, JobOptions, JobSpec, OpsError, StepJournal};
 use rc_rename::{
-    Change, FsRules, PlanInput, RenameContext, RenameError, RenamePlan, RenameRule, RenameSource,
-    RenameStep, SUBFOLDER_SEPARATOR, nested_path,
+    Change, FieldValues, FsRules, PlanInput, RenameContext, RenameError, RenamePlan, RenameRule,
+    RenameSource, RenameStep, SUBFOLDER_SEPARATOR, nested_path,
 };
 use rc_vfs::{BackendId, Capabilities, Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 
-use super::panel::resolve_path;
+use super::{multi_rename_fields, panel::resolve_path};
 use crate::{
     Engine, EngineError, MultiRenameError, Outcome, PanelId, PanelState,
     settings::RENAME_UNDO_ON_FAILURE_KEY,
@@ -66,6 +71,12 @@ pub struct MultiRenameRequest {
     /// The clipboard's text, the dialog's moments and the local formats the placeholders read;
     /// a moment not given is the time of the call.
     pub context: RenameContext,
+    /// How long the values of plugin fields are read, in milliseconds; an entry whose value is
+    /// not there by then has the conflict `field_pending`. `None`: until every file has answered.
+    pub values_within: Option<u64>,
+    /// The new names the caller was shown, one per entry in the plan's order: `apply` renames
+    /// exactly to them or, when the plan gives others now, nothing (`rename_preview_outdated`).
+    pub expected: Option<Vec<String>>,
 }
 
 /// The claim on starting a multi-rename run ([`Engine::claim_rename`]); released when dropped,
@@ -156,15 +167,16 @@ fn plan_in(
     sources: &[RenameSource],
     existing: &[String],
     fs: FsRules,
-    request: (&RenameRule, &RenameContext),
+    request: (&RenameRule, &RenameContext, &FieldValues),
 ) -> Result<RenamePlan, RenameError> {
-    let (rule, context) = request;
+    let (rule, context, values) = request;
     let input = PlanInput {
         dir,
         sources,
         existing,
         fs,
         context,
+        values,
     };
     rc_rename::plan(&input, rule)
 }
@@ -252,6 +264,11 @@ impl Engine {
         let db = self.db()?.clone();
         let _claim = self.claim_rename()?;
         let Planned { dir, plan } = self.plan_rename(request).await?;
+        if let Some(expected) = &request.expected
+            && !plan.items.iter().map(|item| &item.new).eq(expected)
+        {
+            return Err(EngineError::MultiRename(MultiRenameError::PreviewOutdated));
+        }
         let last = db.clone();
         let run = run_tag();
         // Refuses a plan with conflicts before anything is written.
@@ -312,13 +329,15 @@ impl Engine {
             .collect();
         let mut seen = HashSet::new();
         let mut sources = Vec::with_capacity(wanted.len());
+        let mut files = Vec::with_capacity(wanted.len());
         for name in &wanted {
             if !seen.insert(name.as_str()) {
                 continue;
             }
-            let entry = by_name
+            let entry = *by_name
                 .get(name.as_str())
                 .ok_or_else(|| EngineError::EntryNotFound { name: name.clone() })?;
+            files.push(entry);
             sources.push(RenameSource {
                 name: entry.name.clone(),
                 modified: entry.modified.map(rc_rename::local_time),
@@ -330,7 +349,9 @@ impl Engine {
         let dir_text = dir.path.to_string_lossy();
         let fs = fs_rules(&dir, vfs.capabilities());
         let context = with_moments(&request.context, SystemTime::now());
-        let rule = (&request.rule, &context);
+        let within = request.values_within.map(Duration::from_millis);
+        let values = multi_rename_fields::values(self, &dir, &request.rule, &files, within).await;
+        let rule = (&request.rule, &context, &values);
         let mut plan = plan_in(&dir_text, &sources, &existing, fs, rule)?;
         let nested = nested_entries(vfs.as_ref(), &dir.path, &plan).await;
         if !nested.is_empty() {

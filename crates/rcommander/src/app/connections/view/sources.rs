@@ -200,7 +200,7 @@ fn kind_label(kind: SecretKind) -> &'static str {
     }
 }
 
-fn state_label(state: &str) -> &'static str {
+pub(super) fn state_label(state: &str) -> &'static str {
     match state {
         "ready" => t!("connections.source.state.ready"),
         "locked" => t!("connections.source.state.locked"),

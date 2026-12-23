@@ -17,7 +17,7 @@ use crate::recover::LockOrRecover as _;
 use crate::{
     Engine, EngineError, Outcome, PanelId, read_guard,
     search::{
-        Finder, SearchCancel, SearchEvent, SearchHit, SearchQuery, Walk,
+        FieldCheck, Finder, SearchCancel, SearchEvent, SearchHit, SearchQuery, Walk,
         everything::{self, Everything, EverythingError},
         pages::{PageKey, Pages},
     },
@@ -98,18 +98,16 @@ impl Engine {
             guarded: guard.is_some(),
             offset,
         };
+        let compiled = query.compile()?;
+        let cancel = SearchCancel::default();
+        let field = self.field_check(query, &cancel).await?;
         let resumed = kept.and_then(|id| self.search_pages().take(id, key(offset), Instant::now()));
         let (mut walk, mut hits, mut seen) = match resumed {
-            Some(paged) => (paged.walk, vec![paged.first], offset + 1),
+            Some(paged) => (paged.walk.with_field(field), vec![paged.first], offset + 1),
             None => {
-                let walk = Walk::new(
-                    vfs,
-                    backend,
-                    roots,
-                    query.compile()?,
-                    SearchCancel::default(),
-                )
-                .guarded(guard);
+                let walk = Walk::new(vfs, backend, roots, compiled, cancel)
+                    .guarded(guard)
+                    .with_field(field);
                 (self.with_archive_limits(walk).await, Vec::new(), 0)
             }
         };
@@ -129,6 +127,8 @@ impl Engine {
         let stats = walk.stats();
         let next_cursor = first_of_next.map(|first| {
             let next = offset + limit;
+            // The engine keeps the walk, and the condition holds the engine.
+            let walk = walk.with_field(None);
             let id = self
                 .search_pages()
                 .keep(key(next), PagedWalk { walk, first }, Instant::now());
@@ -141,6 +141,23 @@ impl Engine {
         })
     }
 
+    /// What answers the field condition of `query`, if it has one; `cancel` stops a plugin that
+    /// reads. A call that is dropped - an MCP client's cancel - ends the plugin with it.
+    ///
+    /// # Errors
+    ///
+    /// The field is not on offer, or the comparison or the value does not fit it.
+    pub(super) async fn field_check(
+        &self,
+        query: &SearchQuery,
+        cancel: &SearchCancel,
+    ) -> Result<Option<FieldCheck>, EngineError> {
+        match &query.field {
+            Some(field) => Ok(Some(FieldCheck::new(self, field, cancel).await?)),
+            None => Ok(None),
+        }
+    }
+
     /// `walk` opening archives as the engine opens them, with `archive.decoder_memory_mib` and
     /// the installed packer plugins (RC-120-40), when it enters any.
     async fn with_archive_limits(&self, walk: Walk) -> Walk {
@@ -149,7 +166,7 @@ impl Engine {
         }
         self.read_archive_limits().await;
         walk.with_archive_limits(self.inner.archives.limits())
-            .with_packers(self.packer_slot(), self.packer_claims().await)
+            .with_packers(self.packer_slot(), self.packer_choice().await)
     }
 
     fn search_pages(&self) -> std::sync::MutexGuard<'_, SearchPages> {
@@ -163,7 +180,8 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// A start folder is missing or no folder, too many are given, or a pattern is invalid.
+    /// A start folder is missing or no folder, too many are given, a pattern is invalid, or the
+    /// plugin field is not on offer or its value does not fit it.
     pub async fn start_search(
         &self,
         panel: Option<PanelId>,
@@ -204,7 +222,11 @@ impl Engine {
         let finder = query
             .duplicates
             .map(|duplicates| Finder::new(Arc::clone(&vfs), duplicates, cancel.clone(), guard));
-        let walk = Walk::new(vfs, backend, roots, query.compile()?, cancel.clone()).guarded(guard);
+        let compiled = query.compile()?;
+        let field = self.field_check(query, &cancel).await?;
+        let walk = Walk::new(vfs, backend, roots, compiled, cancel.clone())
+            .guarded(guard)
+            .with_field(field);
         let mut walk = self.with_archive_limits(walk).await;
         let (sender, events) = mpsc::channel(EVENT_BUFFER);
         let asking = cancel.clone();
@@ -347,3 +369,8 @@ impl Hasher for Fnv {
 #[cfg(test)]
 #[path = "search_tests.rs"]
 mod tests;
+
+// A condition on a plugin's field; a file of its own to stay under 500 lines.
+#[cfg(test)]
+#[path = "search_field_tests.rs"]
+mod field_tests;

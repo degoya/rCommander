@@ -474,3 +474,19 @@ fn counted_folders_sort_by_their_size() {
     assert!(dirs_by_size(&largest, true, counted).is_none());
     assert!(dirs_by_size(&listing, true, |_| None).is_none());
 }
+
+#[test]
+fn an_order_is_written_by_and_read_as_key_too() {
+    let order = SortOrder {
+        key: SortKey::Size,
+        descending: true,
+    };
+    let written = serde_json::to_string(&order).expect("written");
+    assert_eq!(written, r#"{"by":"size","descending":true}"#);
+    for stored in [written.as_str(), r#"{"key":"size","descending":true}"#] {
+        assert_eq!(
+            serde_json::from_str::<SortOrder>(stored).expect("read"),
+            order
+        );
+    }
+}

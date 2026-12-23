@@ -1,7 +1,9 @@
 //! `files.stat`, the FTP test `connections.test` calls, and how a written location becomes a [`VfsPath`]: a
 //! path of the panel's backend, `ftp://<connection name>/<path>` on an FTP connection,
 //! `sftp://<connection name>/<path>` on an SSH one (`crate::remote`) or
-//! `device://<device name>/<path>` on a portable device (`commands/devices.rs`), or
+//! `device://<device name>/<path>` on a portable device (`commands/devices.rs`),
+//! `<scheme>:///<path>` in a plugin's tree (RC-120-41), `<scheme>://<connection>/<path>` in the
+//! one of a plugin's connection (RC-130-09), or
 //! `file:///<absolute path>` on this machine (`crate::file_url`, RC-120-51).
 
 use rc_vfs::{BackendId, VfsPath};
@@ -17,6 +19,8 @@ impl Engine {
     /// `target` as a location: `ftp://<name>/<path>` (or `ftps://`) on that FTP connection,
     /// `sftp://<name>/<path>` on that SSH connection ([`Engine::locate_sftp`]),
     /// `device://<name>/<path>` on that portable device ([`Engine::locate_device`]),
+    /// `<scheme>:///<path>` in the tree of an enabled plugin or `<scheme>://<connection>/<path>`
+    /// in a connection's ([`Engine::locate_tree`]),
     /// `file:///<absolute path>` on this machine wherever `current` is
     /// ([`crate::file_url::place`]), anything else resolved against `current`
     /// ([`resolve_path`]). `ftp://<name>` alone is the connection's start directory, or where
@@ -25,7 +29,8 @@ impl Engine {
     /// # Errors
     ///
     /// No FTP connection has the name (`ftp_connection_not_found`), several have it
-    /// (`ftp_connection_ambiguous`), a `file://` location that is not read (`invalid_params`),
+    /// (`ftp_connection_ambiguous`), a connection plugin's scheme names none
+    /// (`plugin_connection_needed`, `plugin_connection_not_found`), a `file://` location that is not read (`invalid_params`),
     /// or the database fails.
     pub(crate) async fn locate(
         &self,
@@ -42,6 +47,9 @@ impl Engine {
             return self.locate_device(rest).await;
         }
         let Some(rest) = strip_ftp_scheme(target) else {
+            if let Some(place) = self.place_in_tree(target).await {
+                return place;
+            }
             return Ok(resolve_path(current, target));
         };
         let (name, path) = split_location(rest);
@@ -105,12 +113,17 @@ impl Engine {
         if !connection.kind.is_ftp() {
             return Err(crate::remote::ftp::not_ftp(&connection));
         }
-        let vfs = self.connect_ftp(id, announce).await?;
-        Ok(Outcome::ConnectionTested(FtpTestReport {
+        // It borrows for itself: what a kept session holds may be good once only.
+        let leases = self.lone_claim();
+        let vfs = self.connect_ftp(id, announce, &leases).await?;
+        let report = FtpTestReport {
             connection: id,
             protocol: connection.kind,
             key_exchange: vfs.key_exchange().map(str::to_owned),
-        }))
+        };
+        drop(vfs);
+        self.end_claim(&leases).await;
+        Ok(Outcome::ConnectionTested(report))
     }
 
     /// `files.stat`: one entry, by its location.

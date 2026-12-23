@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rc_vfs::BackendId;
+use rc_vfs::{BackendId, Vfs};
 
 use super::{Backend, Hooks, JobShared, Queue, lock};
 use crate::{
@@ -40,6 +40,12 @@ impl Queue {
         let hooks = self.hooks();
         resume.retry = config.retry;
         resume.reconnect = hooks.reconnect;
+        // A plugin's tree puts its questions to the person at the window, never on a job an MCP
+        // call submitted (RC-120-41): `read_guarded` marks every one of those.
+        let seen = |vfs: Arc<dyn Vfs>| match vfs.attended() {
+            Some(attended) if !options.read_guarded => attended,
+            _ => vfs,
+        };
         let read_guard = JobGuard::of(options.read_guarded, hooks.read_guards.as_ref());
         Setup {
             job: Arc::clone(job),
@@ -47,9 +53,9 @@ impl Queue {
             buffer_size: config.buffer_size,
             progress_interval: config.progress_interval,
             src_id: source.0,
-            src: source.1.vfs,
+            src: seen(source.1.vfs),
             trash: source.1.trash,
-            dst: target.vfs,
+            dst: seen(target.vfs),
             journal,
             archive: config.archive,
             resume,

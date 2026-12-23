@@ -2,10 +2,10 @@
 # plugins/metadata.toml; `scripts/build-plugins.sh` writes them into the manifest it packages.
 # A failure code starts with the plugin's id (locales/en.json).
 plugin_type = "packer"
-api_version = "0.8.0"
+api_version = "0.9.0"
 id = "01a29e6f-2a34-7e25-b881-981bb624fb57"
 name = "cpio archives"
-version = "0.1.0"
+version = "0.1.1"
 
 [match]
 extensions = ["cpio"]

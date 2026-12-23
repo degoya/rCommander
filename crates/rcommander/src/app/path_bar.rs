@@ -2,9 +2,10 @@
 //! beside them a free space whose click turns the bar into a text field for a path to go to.
 //! Inside an archive the segments run through the archive file (`archive_view.rs`). A directory
 //! on a server starts with its location, `sftp://<connection name>/` or `ftp://<connection
-//! name>/` (RC-070-03), one on a portable device with `device://<device name>/` (RC-110-16),
-//! and is separated by `/` on every platform. The segments are in the file list's chosen font
-//! (RC-010-17).
+//! name>/` (RC-070-03), one on a portable device with `device://<device name>/` (RC-110-16), one
+//! in a plugin's tree with `<scheme>:///` (RC-120-41), `<scheme>://<connection name>/` in that of
+//! a plugin's connection (RC-130-09), and is separated by `/` on every platform.
+//! The segments are in the file list's chosen font (RC-010-17).
 //!
 //! With `panels.path_breadcrumbs` on, the bar is the one in `crumbs.rs`.
 
@@ -16,16 +17,18 @@ use iced::{
     Element, Length,
     widget::{Space, column, container, mouse_area, row, text, text_input},
 };
-use rc_engine::{DEVICE_SCHEME, FTP_SCHEME, PanelId, SFTP_SCHEME, VfsPath};
+use rc_engine::{
+    Command, DEVICE_SCHEME, Drive, DriveGroup, FTP_SCHEME, PanelId, SFTP_SCHEME, VfsPath,
+};
 use rc_vfs::BackendId;
 
 use super::{
-    App, Message,
-    drive_bar::free_bytes,
+    App, Effect, Message,
+    drive_bar::{DriveMessage, free_bytes},
     file_list::divider,
     keys::{PROMPT_ID, PromptKind},
 };
-use crate::theme::{self, Tokens};
+use crate::theme::{self, Tokens, ellipsis::visible};
 
 /// The segments of `path`, each with the directory it stands for: the root (`C:\`, `/`,
 /// `\\server\share\`) and then one per directory.
@@ -63,12 +66,36 @@ pub fn remote_breadcrumb(prefix: &str, path: &Path) -> Vec<(String, PathBuf)> {
     segments
 }
 
+/// Where a plugin's tree starts, `<scheme>:///` or `<scheme>://<connection>/`, as the engine's list
+/// gives it; `None` for every
+/// other entry.
+pub(in crate::app) fn plugin_location(drive: &Drive) -> Option<&str> {
+    match drive.group {
+        DriveGroup::Plugins => drive.remote.as_deref(),
+        _ => None,
+    }
+}
+
+/// A folder of the path bar was clicked: `panel` goes there, inside the file system it shows.
+pub(super) fn go_to(panel: PanelId, folder: &Path) -> Vec<Effect> {
+    let navigate = Command::Navigate {
+        panel: Some(panel),
+        path: folder.to_string_lossy().into_owned(),
+    };
+    vec![Effect::Dispatch(panel, vec![navigate])]
+}
+
 impl App {
     /// A panel's directory as text: the path here, `sftp://<name>/<path>` or
-    /// `ftp://<name>/<path>` on a server, `device://<name>/<path>` on a portable device - what
-    /// the path prompt and the copy dialog start with and the engine takes back.
+    /// `ftp://<name>/<path>` on a server, `device://<name>/<path>` on a portable device,
+    /// `<scheme>:///<path>` in a plugin's tree, `<scheme>://<id>/<path>` in that of a connection -
+    /// what the path prompt and the copy dialog start with and the engine takes back.
     pub(super) fn location_text(&self, path: &VfsPath) -> String {
-        match self.remote_prefix(path) {
+        let prefix = match &path.backend {
+            BackendId::Plugin { .. } => Some(self.plugin_prefix(&path.backend)),
+            _ => self.remote_prefix(path),
+        };
+        match prefix {
             Some(prefix) => {
                 let names: Vec<String> = remote_breadcrumb("", &path.path)
                     .into_iter()
@@ -83,8 +110,21 @@ impl App {
 
     /// `sftp://<connection name>` or `ftp://<connection name>` for a location on a server, by the
     /// drive bar's name for it; `device://<device name>` on a portable device's own backend
-    /// (RC-110-16), its id where several devices share the name; `None` on this machine.
+    /// (RC-110-16), its id where several devices share the name; `<scheme>://` in a plugin's tree
+    /// (RC-120-41), with the connection's name behind it for one of a connection plugin
+    /// (RC-130-09); `None` on this machine.
     pub(super) fn remote_prefix(&self, path: &VfsPath) -> Option<String> {
+        if let BackendId::Plugin { connection_id, .. } = &path.backend {
+            let prefix = self.plugin_prefix(&path.backend);
+            let drive = self.plugin_drive(&path.backend);
+            // Only shown: what the engine takes back has the connection's id (`location_text`).
+            return Some(match (connection_id, drive, prefix.split_once("://")) {
+                (Some(_), Some(drive), Some((scheme, _))) => {
+                    format!("{scheme}://{}", visible(&drive.label))
+                }
+                _ => prefix,
+            });
+        }
         let (scheme, id, fallback) = match &path.backend {
             BackendId::Sftp { connection_id, .. } => (
                 SFTP_SCHEME,
@@ -119,6 +159,37 @@ impl App {
             None => fallback,
         };
         Some(format!("{scheme}{name}"))
+    }
+
+    /// The drive bar's entry for the plugin's tree on `backend`.
+    fn plugin_drive(&self, backend: &BackendId) -> Option<&Drive> {
+        let shows = |drive: &&Drive| {
+            let root = drive.root.as_ref();
+            root.is_some_and(|root| root.backend == *backend)
+        };
+        self.drive_bar.drives.iter().find(shows)
+    }
+
+    /// A plugin's connection inside a folder of the manager is a drive only while a panel shows it
+    /// (RC-130-09), and only its drive names it: the bar's list is read once `panel` has come to
+    /// one it does not know.
+    pub(super) fn plugin_drive_wanted(&mut self, panel: PanelId) -> Vec<Effect> {
+        let backend = &self.pane(panel).state.path.backend;
+        let unknown =
+            matches!(backend, BackendId::Plugin { .. }) && self.plugin_drive(backend).is_none();
+        if unknown {
+            self.on_drive(DriveMessage::Poll)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// `<scheme>://` of the plugin's tree on `backend`, `<scheme>://<id>` of a connection's, as the
+    /// drive bar's entry for it says; `plugin://` once the plugin is off and its entry gone.
+    fn plugin_prefix(&self, backend: &BackendId) -> String {
+        let location = self.plugin_drive(backend).and_then(plugin_location);
+        let prefix = location.and_then(|location| location.strip_suffix('/'));
+        prefix.unwrap_or("plugin://").to_owned()
     }
 
     /// What the breadcrumb bar's line says of `side`'s folder: the entries the panel lists so far

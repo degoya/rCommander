@@ -13,8 +13,9 @@
 //! for a secret source (RC-100-33), 0.4.0 nothing but the inventory world (RC-100-39), 0.5.0
 //! nothing but two exports of a secret source (RC-100-38), 0.6.0 nothing but the compare world
 //! (RC-100-41) and 0.7.0 nothing but the packer world with its `entry-sinks` and `pack-sources`
-//! (RC-120-40, `packer/link.rs`), 0.8.0 nothing but the content world (RC-120-42), so the
-//! functions of `host_impls.rs` serve every version in [`crate::SUPPORTED_API_VERSIONS`].
+//! (RC-120-40, `packer/link.rs`), 0.8.0 nothing but the content world (RC-120-42), 0.9.0 nothing
+//! but the file-system and connection worlds with their own interfaces (RC-120-41, RC-130-09) and
+//! an export of a secret source (RC-130-11), so the functions of `host_impls.rs` serve every version in [`crate::SUPPORTED_API_VERSIONS`].
 
 use wasmtime::{StoreContextMut, component::Linker};
 
@@ -167,7 +168,10 @@ fn link_settings(linker: &mut Linker<PluginStoreState>, api_version: &str) -> wa
     Ok(())
 }
 
-fn link_http(linker: &mut Linker<PluginStoreState>, api_version: &str) -> wasmtime::Result<()> {
+pub(crate) fn link_http(
+    linker: &mut Linker<PluginStoreState>,
+    api_version: &str,
+) -> wasmtime::Result<()> {
     type Request = (String, String, Vec<(String, String)>, Vec<u8>);
     let mut instance = linker.instance(&versioned("rcommander:plugin/http", api_version))?;
     instance.func_wrap_async::<Request, (Result<http::HttpResponse, types::Failure>,), _>(
@@ -192,7 +196,10 @@ async fn metered_read(
     length: u32,
 ) -> wasmtime::Result<Result<Vec<u8>, types::Failure>> {
     let read = source::Host::read_at(store.data_mut(), src, offset, length).await;
-    if let Ok(bytes) = &read {
+    // An empty window is no byte moved: a loop over the end of a file would never go idle.
+    if let Ok(bytes) = &read
+        && !bytes.is_empty()
+    {
         store.data_mut().moved_bytes();
         let credit = store.data_mut().streams.take_read_credit(bytes.len());
         credit_fuel(store, credit)?;
@@ -208,7 +215,7 @@ async fn metered_write(
 ) -> wasmtime::Result<Result<(), types::Failure>> {
     let length = bytes.len();
     let written = sink::Host::write_at(store.data_mut(), out, offset, bytes).await;
-    if written.is_ok() {
+    if written.is_ok() && length > 0 {
         store.data_mut().moved_bytes();
         let credit = store.data_mut().streams.take_write_credit(length);
         credit_fuel(store, credit)?;

@@ -4,8 +4,9 @@
 use rc_db::TrustedCertificate;
 use rc_engine::{
     AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionKind, DefaultView, Outcome,
-    TreeItem,
 };
+
+use crate::app::connections::TreeItem;
 use tempfile::TempDir;
 
 use super::super::ConnMsg;

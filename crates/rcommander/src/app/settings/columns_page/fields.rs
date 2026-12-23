@@ -5,11 +5,14 @@
 use std::{borrow::Cow, fmt};
 
 use rc_engine::{
-    Align, Field, PluginField,
+    Align, Field,
     columns::{ContentCatalogue, FieldType},
 };
 
-use crate::{app::resize::field_label, i18n::t};
+use crate::{
+    app::resize::{field_label, offered_fields},
+    i18n::t,
+};
 
 /// A field in the pick list, shown by its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,29 +60,14 @@ pub(super) fn choices(
             name: Cow::Borrowed(own_name(field)),
         })
         .collect();
-    for plugin in &plugins.plugins {
-        for info in &plugin.fields {
-            let units: Vec<_> = if info.units.is_empty() {
-                vec![None]
-            } else {
-                info.units.iter().map(Some).collect()
-            };
-            for unit in units {
-                let unit_key = unit.map(|unit| unit.key.as_str());
-                let Ok(field) = PluginField::new(&plugin.id, &info.key, unit_key) else {
-                    continue;
-                };
-                choices.push(FieldChoice {
-                    field: Field::Plugin(field),
-                    name: Cow::Owned(t!(
-                        "settings.columns.plugin_field",
-                        plugin = plugin.name,
-                        field = field_label(info, unit)
-                    )),
-                });
-            }
-        }
-    }
+    choices.extend(
+        offered_fields(plugins)
+            .into_iter()
+            .map(|(field, name)| FieldChoice {
+                field: Field::Plugin(field),
+                name: Cow::Owned(name),
+            }),
+    );
     let found = choices
         .iter()
         .find(|choice| choice.field == chosen)

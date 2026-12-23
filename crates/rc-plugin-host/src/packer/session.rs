@@ -174,7 +174,7 @@ impl PackerSession {
 
 /// A bulk call: no wall clock of the caller's, since it may run as long as bytes move; the idle
 /// deadline and the fuel end it.
-pub(super) async fn unbounded<T>(call: impl Future<Output = wasmtime::Result<T>>) -> Ended<T> {
+pub(crate) async fn unbounded<T>(call: impl Future<Output = wasmtime::Result<T>>) -> Ended<T> {
     match call.await {
         Ok(value) => Ended::Returned(value),
         Err(error) => Ended::Trapped(error),

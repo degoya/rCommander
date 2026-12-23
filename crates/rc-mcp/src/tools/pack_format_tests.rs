@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use rc_engine::{Command, PackFormat};
+use rc_engine::{Command, PackFormat, settings::ASSOCIATIONS_KEY};
 use rc_plugin_host::test_support::{current_packer_component, packer_package, signing_key};
 use serde_json::json;
 
@@ -43,6 +43,15 @@ async fn a_plugins_format_is_listed_and_taken() {
         .await
         .expect("the window installs");
 
+    // Its manifest does not name `level` (RC-130-05): said before a job is made.
+    let mut levelled = arguments.clone();
+    levelled["level"] = json!(9);
+    let refused = call(&client, "archives_pack", levelled).await;
+    assert_eq!(refused["code"], "packer_feature_missing", "{refused}");
+    let text = refused["error"].as_str().unwrap_or_default();
+    assert!(text.contains("level"), "{text}");
+    assert!(engine.ops().jobs().is_empty());
+
     // This plugin says it packed and wrote nothing: the job finds out, and leaves nothing.
     let answer = call(&client, "archives_pack", arguments).await;
     let id = answer["id"]
@@ -78,6 +87,21 @@ async fn a_plugins_format_is_listed_and_taken() {
         plugin["packer"],
         json!({ "format": "tst", "features": ["pack", "delete"] })
     );
+
+    // The person takes the extension from the plugin (RC-130-06): no tool opens its archives, and
+    // no tool gives it back.
+    let there = json!({ "path": archive });
+    let listed = call(&client, "archives_list", there.clone()).await;
+    assert_eq!(listed["total"], json!(0), "{listed}");
+    engine
+        .set_protected_setting(ASSOCIATIONS_KEY, &json!("tst=no-packer"))
+        .await
+        .expect("the window stores");
+    let refused = call(&client, "archives_list", there).await;
+    assert_eq!(refused["code"], "not_an_archive", "{refused}");
+    let set = json!({ "key": ASSOCIATIONS_KEY, "value": "" });
+    let refused = call(&client, "settings_set", set).await;
+    assert_eq!(refused["code"], "setting_protected", "{refused}");
 }
 
 #[test]

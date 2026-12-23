@@ -245,6 +245,7 @@ async fn a_grant_for_the_session_holds_for_its_server_only() {
     let engine = &built.engine;
     let settings = GateSettings::load(&built.db).await.expect("settings");
     let server = Remote {
+        named: None,
         host: "ftp://srv (files.example:21)".to_owned(),
         root: None,
     };
@@ -260,6 +261,7 @@ async fn a_grant_for_the_session_holds_for_its_server_only() {
     let granted = copy_onto(&built, &settings, &server).await;
     assert!(matches!(granted, Gate::Run(Some(_))), "{granted:?}");
     let other = Remote {
+        named: None,
         host: "ftp://other (files.example:2121)".to_owned(),
         root: None,
     };
@@ -270,26 +272,27 @@ async fn a_grant_for_the_session_holds_for_its_server_only() {
 #[tokio::test]
 async fn a_server_is_named_by_its_connection_and_address() {
     let (built, srv) = setup(false).await;
-    let db = &built.db;
+    let (engine, db) = (&built.engine, &built.db);
+    let named = |backend| async move {
+        let server = backend_server(engine, db, &backend).await;
+        server.map(|server| server.host)
+    };
     assert_eq!(
-        backend_server(db, &BackendId::Ftp { connection_id: srv }).await,
+        named(BackendId::Ftp { connection_id: srv }).await,
         Some("ftp://srv (files.example:21)".to_owned())
     );
     assert_eq!(
-        backend_server(db, &BackendId::sftp(999)).await,
+        named(BackendId::sftp(999)).await,
         Some("connection 999".to_owned())
     );
     assert_eq!(
-        backend_server(
-            db,
-            &BackendId::Device {
-                device: "phone".to_owned()
-            }
-        )
+        named(BackendId::Device {
+            device: "phone".to_owned()
+        })
         .await,
         Some("device://phone".to_owned())
     );
-    assert_eq!(backend_server(db, &BackendId::Local).await, None);
+    assert_eq!(named(BackendId::Local).await, None);
 }
 
 #[test]

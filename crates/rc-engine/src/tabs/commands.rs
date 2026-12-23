@@ -403,11 +403,12 @@ impl Engine {
         sort: SortOrder,
         show_hidden: bool,
     ) -> Result<(VfsPath, Vec<Entry>, Option<Arc<ArchiveInfo>>), EngineError> {
+        self.tree_ready(path).await;
         let mut first = None;
         let mut candidate = Some(path.clone());
         while let Some(folder) = candidate {
             let listed = match self.vfs(&folder) {
-                Ok(vfs) => list_sorted(&vfs, &folder, sort, show_hidden).await,
+                Ok(vfs) => list_sorted(&self.attended(vfs), &folder, sort, show_hidden).await,
                 Err(error) => Err(error),
             };
             match listed {

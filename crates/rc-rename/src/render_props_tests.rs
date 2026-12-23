@@ -1,12 +1,21 @@
 //! Properties of the rendering (RC-110-70): any name, any extension, any range - the examples
 //! of `render_tests.rs` are the cases Total Commander documents, these hold for every input.
 
+use std::sync::OnceLock;
+
 use proptest::prelude::*;
 
 use super::{Fields, Switches, Times, path_levels, render, slice};
 use crate::clock::{DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT};
+use crate::field::FieldValues;
 use crate::pattern::{Range, parse};
 use crate::plan::CounterSettings;
+
+/// No plugin's field.
+fn no_values() -> &'static FieldValues {
+    static NONE: OnceLock<FieldValues> = OnceLock::new();
+    NONE.get_or_init(FieldValues::default)
+}
 
 /// `name.extension` in `C:\a\b`, without a time: a mask with a date does not render.
 fn fields<'a>(name: &'a str, extension: &'a str, file_name: &'a str) -> Fields<'a> {
@@ -25,6 +34,7 @@ fn fields<'a>(name: &'a str, extension: &'a str, file_name: &'a str) -> Fields<'
         clipboard: "",
         date_format: DEFAULT_DATE_FORMAT,
         time_format: DEFAULT_TIME_FORMAT,
+        values: no_values(),
     }
 }
 

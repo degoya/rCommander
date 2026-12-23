@@ -63,6 +63,7 @@ sensitive_path	"/x is x: its contents are never shown through MCP. A person can 
 endpoint_change_needs_gui	"connection 1 has stored secrets: its host, port, kind and user change only in rCommander's window"
 rename_busy	"a multi-rename is still running; wait until it has finished"
 rename_no_changes	"the rule changes no name; nothing was renamed"
+rename_preview_outdated	"the new names are no longer those of the preview; nothing was renamed"
 rename_nothing_to_undo	"there is no multi-rename to undo"
 rename_undo_incomplete	"the latest multi-rename is no longer complete in the undo log and cannot be undone"
 rename_undo_mismatch	"0 entries no longer fit the undo, nothing was renamed: "

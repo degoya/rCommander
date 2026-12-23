@@ -5,6 +5,8 @@
 
 use std::{io, path::PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 /// The result of every [`crate::Vfs`] operation.
 pub type Result<T, E = VfsError> = std::result::Result<T, E>;
 
@@ -89,11 +91,36 @@ pub enum VfsError {
     /// No UnRAR program was found to read a RAR archive with (RC-120-08).
     #[error("{}: no UnRAR program was found", path.display())]
     UnrarMissing { path: PathBuf },
+    /// A plugin's tree failed (RC-120-41): in a way none of the other variants names, `code` one
+    /// of the plugin host's own (`rc_engine::plugins::ALL_CODES`), whose texts lie there, so it is
+    /// not in [`VfsError::ALL_CODES`]; or with the plugin's own words for it, `code` then what
+    /// the failure is without them.
+    #[error("{}: the plugin's file system failed ({code}){}", path.display(), spoken(said.as_deref()))]
+    Plugin {
+        path: PathBuf,
+        code: &'static str,
+        said: Option<Box<PluginWords>>,
+    },
+}
+
+/// What a plugin says of its failure, in the text its own locales have for it: cleaned, cut, and
+/// always shown with the plugin's name, so it passes for nobody else's words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginWords {
+    /// The plugin's name.
+    pub plugin: String,
+    pub text: String,
+}
+
+fn spoken(said: Option<&PluginWords>) -> String {
+    said.map_or_else(String::new, |said| {
+        format!("; the plugin {:?} says: {:?}", said.plugin, said.text)
+    })
 }
 
 impl VfsError {
-    /// Every code [`VfsError::code`] returns, for what needs one entry per code (the i18n
-    /// catalogue).
+    /// Every code [`VfsError::code`] returns but a plugin's ([`VfsError::Plugin`]), for what needs
+    /// one entry per code (the i18n catalogue).
     pub const ALL_CODES: &[&str] = &[
         "not_found",
         "permission_denied",
@@ -156,6 +183,15 @@ impl VfsError {
         }
     }
 
+    /// The plugin's own words for it, where a plugin failed and has some.
+    #[must_use]
+    pub fn plugin_words(&self) -> Option<&PluginWords> {
+        match self {
+            Self::Plugin { said, .. } => said.as_deref(),
+            _ => None,
+        }
+    }
+
     /// This error as an I/O error, for a stream that fails mid-read: [`VfsError::from_io`] gets
     /// it back intact, code and all.
     #[must_use]
@@ -199,6 +235,7 @@ impl VfsError {
             Self::RarEncrypted { .. } => "rar_encrypted",
             Self::RarReadOnly { .. } => "rar_read_only",
             Self::UnrarMissing { .. } => "unrar_missing",
+            Self::Plugin { code, .. } => code,
         }
     }
 }

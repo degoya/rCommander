@@ -138,6 +138,7 @@ impl Engine {
         if path.backend == BackendId::Local {
             return Ok(path.path.clone());
         }
+        self.tree_ready(path).await;
         self.open_backend(path)?;
         self.open_server(path).await?;
         self.unpack_to_temp(path).await
@@ -163,7 +164,7 @@ impl Engine {
             CompareSide::Right => &right,
         };
         refuse_archive_change(target)?;
-        let (left_vfs, right_vfs) = (self.vfs(&left)?, self.vfs(&right)?);
+        let (left_vfs, right_vfs) = (self.attended_vfs(&left)?, self.attended_vfs(&right)?);
         let cancel = call_token();
         let (left_side, right_side) = (
             Side {
@@ -232,7 +233,7 @@ impl Engine {
         right: &VfsPath,
         cancel: &CancellationToken,
     ) -> Result<Option<EditSession>, EngineError> {
-        let (left_vfs, right_vfs) = (self.vfs(left)?, self.vfs(right)?);
+        let (left_vfs, right_vfs) = (self.attended_vfs(left)?, self.attended_vfs(right)?);
         save::load(
             Side {
                 vfs: &*left_vfs,
@@ -259,7 +260,7 @@ impl Engine {
         bytes: &[u8],
         force: bool,
     ) -> Result<Origin, EngineError> {
-        let vfs = self.vfs(&origin.path)?;
+        let vfs = self.attended_vfs(&origin.path)?;
         save::save(&*vfs, origin, bytes, force).await
     }
 }

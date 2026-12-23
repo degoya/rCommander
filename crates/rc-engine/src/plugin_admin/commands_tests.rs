@@ -5,7 +5,9 @@ use rc_db::{Db, NewPluginExecution};
 use rc_plugin_host::{
     key_fingerprint, sha256_hex,
     test_support::{
-        component_importing_http, signing_key, viewer_package, viewer_package_unchecked,
+        component_importing_http, connection_package, current_connection_component,
+        current_filesystem_component, filesystem_package, signing_key, viewer_package,
+        viewer_package_unchecked,
     },
 };
 use serde_json::json;
@@ -172,4 +174,45 @@ async fn a_package_that_does_not_compile_leaves_no_trusted_key() {
         db.plugin_keys().await.expect("keys").is_empty(),
         "the key is not trusted"
     );
+}
+
+/// The preview names the tree of a file-system and of a connection plugin, as the list does once
+/// one is installed; a viewer has none.
+#[tokio::test]
+async fn a_preview_names_the_tree() {
+    let (root, engine, _db) = installed().await;
+    let key = signing_key(7);
+    let packages = [
+        (
+            filesystem_package(ID, "author-v1", &key, &current_filesystem_component()),
+            Some(("testfs", "append")),
+        ),
+        (
+            connection_package(ID, "author-v1", &key, &current_connection_component()),
+            Some(("teststore", "whole_writes")),
+        ),
+        (viewer_package(ID, "1.0.1", "author-v1", &key, true), None),
+    ];
+    for (at, (bytes, expected)) in packages.into_iter().enumerate() {
+        let path = root.path().join(format!("{at}.rcplug"));
+        std::fs::write(&path, bytes).expect("write");
+        let path = path.display().to_string();
+        let shown = engine
+            .dispatch(Command::PreviewPlugin { path })
+            .await
+            .expect("a preview");
+        let Outcome::Plugins(shown) = shown else {
+            panic!("a plugins outcome, got {shown:?}");
+        };
+        let PluginsOutcome::Preview { filesystem, .. } = *shown else {
+            panic!("a preview");
+        };
+        let Some((scheme, feature)) = expected else {
+            assert_eq!(filesystem, None);
+            continue;
+        };
+        let tree = filesystem.expect("a tree");
+        assert_eq!(tree.scheme, scheme);
+        assert!(tree.features.iter().any(|own| own == feature), "{tree:?}");
+    }
 }

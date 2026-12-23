@@ -22,6 +22,10 @@ pub const MAX_OPEN_PACK_SOURCES: usize = 16;
 /// The highest `pack-options.level`; 0 stores.
 pub const MAX_LEVEL: u8 = 9;
 
+/// The `pack-options.level` of a packer whose manifest does not name [`PackerFeature::Level`],
+/// whatever was asked; it is also what a pack uses while nobody chose a level.
+pub const DEFAULT_LEVEL: u8 = 6;
+
 /// The `attributes` bits the host keeps: read-only, hidden, system and archive.
 pub const ATTRIBUTE_MASK: u32 = 0x1 | 0x2 | 0x4 | 0x20;
 
@@ -86,7 +90,7 @@ pub struct PackEntry {
 /// How to pack.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PackOptions {
-    /// 0 (store) to [`MAX_LEVEL`].
+    /// 0 (store) to [`MAX_LEVEL`]; [`DEFAULT_LEVEL`] without the feature `level`.
     pub level: u8,
     /// Only for a manifest with the feature `encrypt`.
     pub password: Option<String>,
@@ -106,6 +110,9 @@ pub enum PackerFeature {
     /// `pack-options.password`; in the contract, refused in a manifest until the pack dialog has
     /// its field.
     Encrypt,
+    /// `pack-options.level` changes what `pack` writes: the pack dialog shows the level, and
+    /// `archives_pack` takes one. Only beside [`PackerFeature::Pack`] (RC-130-05).
+    Level,
 }
 
 impl PackerFeature {
@@ -117,6 +124,7 @@ impl PackerFeature {
             Self::Modify => "modify",
             Self::Delete => "delete",
             Self::Encrypt => "encrypt",
+            Self::Level => "level",
         }
     }
 }

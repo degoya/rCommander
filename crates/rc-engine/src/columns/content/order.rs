@@ -22,7 +22,7 @@ use crate::{
     Engine, EngineEvent, Outcome, PanelChange, PanelId, SortKey, SortOrder,
     columns::PluginField,
     recover::{LockOrRecover as _, LogPanic as _},
-    sort::{OFF_THREAD, names_for},
+    sort::{Names, OFF_THREAD, names_for},
 };
 
 /// How many files are looked at before the task lets others run, as one that is known costs no
@@ -213,20 +213,8 @@ impl Sorting {
             descending,
         };
         let names = names_for(&self.path);
-        let work = {
-            let (listed, order) = (Arc::clone(&self.listed), Arc::clone(&order));
-            move || sort_by_content(listed.to_vec(), descending, names, &order)
-        };
-        let sorted = if self.listed.len() < OFF_THREAD {
-            work()
-        } else {
-            match tokio::task::spawn_blocking(work)
-                .await
-                .log_panic("engine.content_sort")
-            {
-                Ok(sorted) => sorted,
-                Err(_) => return,
-            }
+        let Some(sorted) = in_order(&self.listed, descending, names, &order).await else {
+            return;
         };
         {
             let sorts = self
@@ -262,6 +250,24 @@ impl Sorting {
             change: PanelChange::Listing,
         });
     }
+}
+
+/// `listed` sorted by the values in `order` ([`sort_by_content`]), a long list on the blocking
+/// pool; `None` when that is shutting down.
+pub(crate) async fn in_order(
+    listed: &Arc<[Entry]>,
+    descending: bool,
+    names: Names,
+    order: &Arc<ContentOrder>,
+) -> Option<Vec<Entry>> {
+    if listed.len() < OFF_THREAD {
+        return Some(sort_by_content(listed.to_vec(), descending, names, order));
+    }
+    let (listed, order) = (Arc::clone(listed), Arc::clone(order));
+    tokio::task::spawn_blocking(move || sort_by_content(listed.to_vec(), descending, names, &order))
+        .await
+        .log_panic("engine.content_sort")
+        .ok()
 }
 
 #[cfg(test)]

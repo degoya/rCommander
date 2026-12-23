@@ -117,6 +117,9 @@ fn images_and_markdown_stay_built_in_unless_assigned() {
 fn an_association_to_a_plugin_not_installed_is_no_association() {
     let set = two(&[("csv", "019d0000-0000-7000-8000-0000000000ff")]);
     assert_eq!(claimed(&set, "data.csv", b"a,b", 10), ["Alpha", "Beta"]);
+    // The word that takes an extension from the packers is none for a viewer (RC-130-06).
+    let set = two(&[("csv", crate::settings::NO_PACKER)]);
+    assert_eq!(claimed(&set, "data.csv", b"a,b", 10), ["Alpha", "Beta"]);
 }
 
 /// Five plugins, sorted by name: Alpha, Diff viewer and Omega by the magic `--- ` alone, YAML

@@ -43,7 +43,7 @@ use crate::theme::fonts;
 mod content;
 mod sets;
 
-pub(super) use content::field_label;
+pub(super) use content::{field_label, fields_language, offered_fields};
 
 /// The divider's width: the gap between the panels.
 pub const DIVIDER_WIDTH: f32 = 8.0;

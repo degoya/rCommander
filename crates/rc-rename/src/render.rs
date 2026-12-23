@@ -5,6 +5,7 @@ use jiff::civil::DateTime;
 use crate::case::{CaseMode, lower_small_words};
 use crate::clock::{self, TimeSource, TimeSwitch};
 use crate::counter;
+use crate::field::{FieldValue, FieldValues};
 use crate::pattern::{DatePart, Pattern, Range, Token};
 use crate::plan::CounterSettings;
 
@@ -40,6 +41,8 @@ pub(crate) struct Fields<'a> {
     pub date_format: &'a str,
     /// The local time format of `[t]`.
     pub time_format: &'a str,
+    /// The values of the plugins' fields; the entry's row is [`Fields::index`].
+    pub values: &'a FieldValues,
 }
 
 /// The three moments of `[T1]`, `[T2]` and `[T3]`, local.
@@ -60,9 +63,16 @@ pub(crate) struct Switches {
     time: TimeSwitch,
 }
 
-/// A mask with a date placeholder for an entry without the time it reads.
+/// Why a mask gives no name for an entry: nothing is put in the place of what it lacks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct NoTimestamp;
+pub(crate) enum Lacks {
+    /// A date placeholder, and the entry has no time it reads.
+    Timestamp,
+    /// A plugin's field the entry has no value for.
+    Field,
+    /// A plugin's field that is not read yet.
+    FieldYet,
+}
 
 /// `pattern` rendered for one entry, after the switches `switches` holds; leaves them as the
 /// mask set them.
@@ -70,7 +80,7 @@ pub(crate) fn render(
     pattern: &Pattern,
     fields: &Fields<'_>,
     switches: &mut Switches,
-) -> Result<String, NoTimestamp> {
+) -> Result<String, Lacks> {
     let mut out = String::new();
     let mut case = CaseMode::Unchanged;
     let mut titled = Vec::new();
@@ -110,6 +120,14 @@ pub(crate) fn render(
             Token::Date(part) => date(*part, moment(fields, switches.time)?),
             Token::LocalDate => clock::local(fields.date_format, moment(fields, switches.time)?),
             Token::LocalTime => clock::local(fields.time_format, moment(fields, switches.time)?),
+            Token::Field { name, range, .. } => {
+                let entry = usize::try_from(fields.index).unwrap_or(usize::MAX);
+                match fields.values.get(entry, name) {
+                    FieldValue::Text(text) => slice(text, *range),
+                    FieldValue::Missing => return Err(Lacks::Field),
+                    FieldValue::Pending => return Err(Lacks::FieldYet),
+                }
+            }
         };
         let start = out.len();
         case.append(&mut out, &piece);
@@ -122,14 +140,14 @@ pub(crate) fn render(
 }
 
 /// The time a date placeholder reads after `switch`.
-fn moment(fields: &Fields<'_>, switch: TimeSwitch) -> Result<DateTime, NoTimestamp> {
+fn moment(fields: &Fields<'_>, switch: TimeSwitch) -> Result<DateTime, Lacks> {
     let time = match switch.source {
         TimeSource::Modified => fields.times.modified,
         TimeSource::Opened => fields.times.opened,
         TimeSource::Changed => fields.times.changed,
     };
     time.and_then(|time| clock::shifted(time, switch.offset))
-        .ok_or(NoTimestamp)
+        .ok_or(Lacks::Timestamp)
 }
 
 /// The folder `level` levels above the parent (0 the parent); empty above the root.

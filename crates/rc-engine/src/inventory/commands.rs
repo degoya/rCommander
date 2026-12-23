@@ -192,12 +192,13 @@ impl Engine {
         .into())
     }
 
-    /// The TLS of an HTTPS `address` (RC-100-40): the system roots, then the certificate a
+    /// The TLS of an HTTPS `address` of an inventory (RC-100-40) or a plugin's connection
+    /// (RC-130-09): the system roots, then the certificate a
     /// person trusted for its host and port and an "accept once" waiting for it (RC-070-02) -
     /// the FTPS trust, so a self-signed Proxmox node is asked about, never let through. `None`
     /// for any other address (the plugin host refuses what it must) or when the TLS cannot be
     /// set up: then the system roots alone decide.
-    pub(super) async fn inventory_tls(
+    pub(crate) async fn inventory_tls(
         &self,
         address: &str,
     ) -> Result<Option<HttpsTls>, EngineError> {

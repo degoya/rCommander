@@ -14,7 +14,11 @@ use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{call_cancel, paging};
+use super::{
+    call_cancel,
+    listed_fields::{FieldsView, ListedFields},
+    paging,
+};
 use crate::{
     RcMcpServer,
     answer::{ToolResult, error_result, json_result, respond},
@@ -43,8 +47,9 @@ impl From<PanelArg> for PanelId {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ListDirParams {
-    /// The directory: absolute, relative to the panel's directory (`..` goes up), or
-    /// file:///<absolute path> on this machine. Omitted: the panel's own directory.
+    /// The directory: absolute, relative to the panel's directory (`..` goes up),
+    /// <scheme>:///<path> in the tree of an enabled file-system plugin (plugins_list has the
+    /// scheme), or file:///<absolute path> on this machine. Omitted: the panel's own directory.
     #[serde(default)]
     pub path: Option<String>,
     /// The panel a relative path starts from; the active one when omitted.
@@ -57,6 +62,11 @@ pub(crate) struct ListDirParams {
     /// The next_cursor of the previous page, with otherwise the same arguments.
     #[serde(default)]
     pub cursor: Option<String>,
+    /// Fields content plugins read from the files, <prefix>.<field>[.<unit>] as image.width.px;
+    /// at most 8.
+    #[serde(default)]
+    #[schemars(length(max = 8))]
+    pub fields: Vec<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -70,7 +80,8 @@ pub(crate) struct PanelParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NavigateParams {
-    /// The directory to show: absolute, relative to the panel's directory (`..` goes up), or
+    /// The directory to show: absolute, relative to the panel's directory (`..` goes up),
+    /// <scheme>:///<path> in a file-system plugin's tree, or
     /// file:///<absolute path> on this machine, also from inside an archive or a server's panel.
     pub path: String,
     /// `left` or `right`; the active panel when omitted.
@@ -112,14 +123,14 @@ struct ListingView {
 /// A folder's listing as `list_dir` keeps it between its pages.
 pub(crate) struct DirListing {
     path: VfsPath,
-    entries: Vec<EntryView>,
+    entries: Vec<Entry>,
 }
 
 /// One page of a listing as `list_dir` answers it.
 #[derive(Serialize)]
 struct ListingPage<'a> {
     path: &'a VfsPath,
-    entries: &'a [EntryView],
+    entries: Vec<EntryView>,
     /// The folder's entries, on every page.
     total: usize,
     truncated: bool,
@@ -143,6 +154,9 @@ pub(crate) struct EntryView {
     /// User and group, where the backend names them (SFTP, local Unix; RC-060-02).
     #[serde(skip_serializing_if = "Option::is_none")]
     owner: Option<Owner>,
+    /// The plugin fields asked for, of a file only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fields: Option<FieldsView>,
 }
 
 impl From<Entry> for EntryView {
@@ -165,6 +179,7 @@ impl From<Entry> for EntryView {
             readonly: entry.attributes.readonly,
             link_target,
             owner: entry.owner,
+            fields: None,
         }
     }
 }
@@ -219,14 +234,18 @@ impl RcMcpServer {
 #[tool_router(router = panels_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "List a directory's entries (name, kind file/dir/symlink/other, size, modified_unix, hidden, readonly, link_target, owner with user and group where the backend names them: SFTP, local Unix) in the panel's order (directories first, then by its sort key), hidden entries included. Moves no panel. path is absolute or relative to the panel's directory; omitted, the panel's own directory. Answers path, entries, total (the folder's entries) and truncated; at most limit entries (1000 when omitted, at most 1000) per call: with truncated true, call again with next_cursor as cursor and otherwise the same arguments for the next page. Errors: not_found, not_a_directory, permission_denied, invalid_params (a cursor of another listing), ..."
+        description = "List a directory's entries (name, kind file/dir/symlink/other, size, modified_unix, hidden, readonly, link_target, owner with user and group where the backend names them: SFTP, local Unix) in the panel's order (directories first, then by its sort key), hidden entries included. Moves no panel. path is absolute or relative to the panel's directory; omitted, the panel's own directory. Answers path, entries, total (the folder's entries) and truncated; at most limit entries (1000 when omitted, at most 1000) per call: with truncated true, call again with next_cursor as cursor and otherwise the same arguments for the next page. Errors: not_found, not_a_directory, permission_denied, invalid_params (a cursor of another listing, more than 8 fields), plugin_field_unknown (names the fields there are), ... fields asks content plugins for values of the page's files, each named <prefix>.<field>[.<unit>] (image.width.px): every file then has fields, by name an object with value - a number, a boolean, a text (cut to 256 characters), a date, time or date-time as text, a choice by its key -, null for a file without one; a slow value is null with pending true and is not waited for (panel_sort by the field reads the slow ones of the panel's folder in the background). Only files on local drives and in WSL are read; a file whose contents are protected has null like any file without a value."
     )]
     pub(crate) async fn list_dir(
         &self,
         Parameters(params): Parameters<ListDirParams>,
     ) -> ToolResult {
         let pages = &self.context.list_pages.dirs;
-        let request = paging::print(&("list_dir", params.panel, &params.path));
+        let fields = match ListedFields::named(&self.context.engine, &params.fields).await {
+            Ok(fields) => fields,
+            Err(refused) => return Ok(refused),
+        };
+        let request = paging::print(&("list_dir", params.panel, &params.path, &params.fields));
         let start = match pages.start(request, params.cursor.as_deref()) {
             Ok(start) => start,
             Err(refused) => return Ok(refused),
@@ -243,10 +262,9 @@ impl RcMcpServer {
                     .dispatch_mcp_cancellable(command, call_cancel())
                     .await
                 {
-                    Ok(Outcome::Listing { path, entries }) => Arc::new(DirListing {
-                        path,
-                        entries: entries.into_iter().map(EntryView::from).collect(),
-                    }),
+                    Ok(Outcome::Listing { path, entries }) => {
+                        Arc::new(DirListing { path, entries })
+                    }
                     other => return respond(other.map(view)),
                 }
             }
@@ -262,9 +280,21 @@ impl RcMcpServer {
             Ok(page) => page,
             Err(refused) => return Ok(refused),
         };
+        let shown = listing.entries.get(page.from..page.to).unwrap_or_default();
+        let mut entries: Vec<EntryView> = shown.iter().cloned().map(EntryView::from).collect();
+        if let Some(fields) = fields {
+            let engine = &self.context.engine;
+            let read = match fields.read(engine, &listing.path, shown).await {
+                Ok(read) => read,
+                Err(error) => return Ok(error_result(error.code(), &error.to_string())),
+            };
+            for (entry, values) in entries.iter_mut().zip(read) {
+                entry.fields = values;
+            }
+        }
         json_result(&ListingPage {
             path: &listing.path,
-            entries: listing.entries.get(page.from..page.to).unwrap_or_default(),
+            entries,
             total,
             truncated: page.truncated(),
             next_cursor: page.next_cursor,
@@ -272,7 +302,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Read a panel: its path, whether it is active, the cursor (index and name), the selected names (selection: the first 1000, sorted; selected_count: all of them; selection_truncated: true when there are more), the entry count, its sort, its view mode (full or brief) and whether hidden entries are shown; loading true while a long listing still arrives. A panel showing its terminal (view terminal) also has terminal: the session id, the folder the shell last reported (absent without shell integration), prompt (at_prompt, running, or unknown without shell integration) and follow (why the shell is not in the panel's folder: no_integration, running, line_not_empty, unreachable). The active panel when panel is omitted."
+        description = "Read a panel: its path, whether it is active, the cursor (index and name), the selected names (selection: the first 1000, sorted; selected_count: all of them; selection_truncated: true when there are more), the entry count, its sort, its view mode (full or brief) and whether hidden entries are shown; loading true while a long listing still arrives, sorting true while a plugin's field it is sorted by is still read from the files. A panel showing its terminal (view terminal) also has terminal: the session id, the folder the shell last reported (absent without shell integration), prompt (at_prompt, running, or unknown without shell integration) and follow (why the shell is not in the panel's folder: no_integration, running, line_not_empty, unreachable). The active panel when panel is omitted."
     )]
     pub(crate) async fn get_panel_state(
         &self,

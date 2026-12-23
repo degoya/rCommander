@@ -38,7 +38,7 @@ impl Engine {
         let (target, is_dir) = match path {
             Some(path) => {
                 let target = resolve_path(&directory, path);
-                let entry = self.vfs(&target)?.stat(&target.path).await?;
+                let entry = self.attended_vfs(&target)?.stat(&target.path).await?;
                 let is_dir = entry.is_dir_like();
                 (target, is_dir)
             }
@@ -66,7 +66,7 @@ impl Engine {
         }
         // An archive opens in the panel, as a folder does (RC-030-02).
         if target.backend == BackendId::Local
-            && (opens_on_enter(&name) || self.packer_opens(&name).await)
+            && (opens_on_enter(&name) || self.packer_choice().await.opens(&name))
             && self.enter_opens_archives().await
             && let Ok(Some(root)) = self.archive_root(&target).await
         {
@@ -75,8 +75,10 @@ impl Engine {
         let server = target.backend.is_server();
         let file = match target.backend {
             BackendId::Local => target.path,
-            // Inside an archive the system gets a read-only copy.
-            BackendId::Archive { .. } => self.unpack_to_temp(&target).await?,
+            // Inside an archive and in a plugin's tree the system gets a read-only copy.
+            BackendId::Archive { .. } | BackendId::Plugin { .. } => {
+                self.unpack_to_temp(&target).await?
+            }
             // On a server a watched copy, whose saves go back up (RC-110-01).
             _ if server => {
                 let how = OpenRemote {
@@ -127,7 +129,11 @@ impl Engine {
         if !unresolved {
             return Ok(entry.is_dir_like());
         }
-        Ok(self.vfs(path)?.stat(&path.path).await?.is_dir_like())
+        Ok(self
+            .attended_vfs(path)?
+            .stat(&path.path)
+            .await?
+            .is_dir_like())
     }
 }
 

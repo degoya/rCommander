@@ -34,6 +34,7 @@ mod validate;
 
 use guest::{ContentGuest, ContentIndices};
 pub use session::ContentSession;
+pub(crate) use validate::datetime;
 
 /// The compute time of `fields`, whatever the manifest's `timeout_milliseconds`: it is asked once
 /// per installed version, not per file.

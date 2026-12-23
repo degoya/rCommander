@@ -29,11 +29,16 @@ mod view;
 
 pub(crate) use auto::FolderRule;
 pub use auto::{AutoDefault, mask_matches, matching_set};
+#[cfg(test)]
+pub(crate) use content::fake as content_fake;
 pub use content::{
     ContentCatalogue, ContentFieldInfo, ContentLabel, ContentOrder, ContentPluginInfo,
-    ContentProgress, ContentScreen, ContentValue, ContentValues, FieldType,
+    ContentProgress, ContentScreen, ContentValue, ContentValues, FieldType, ListedValue,
+    MAX_LISTED_FIELDS,
 };
-pub(crate) use content::{ContentDesk, ContentFile, ContentReader, ContentSource, ReadError};
+pub(crate) use content::{
+    ContentDesk, ContentFile, ContentReader, ContentSource, FieldReader, ReadError, Slow, in_order,
+};
 pub use error::ColumnSetError;
 pub use panel::{FolderComments, PanelColumns};
 pub use plugin_field::{PluginField, PluginFieldError};

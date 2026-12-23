@@ -145,6 +145,7 @@ impl Engine {
             sources.iter().try_for_each(refuse_archive_change)?;
         }
         if let Some(first) = sources.first() {
+            self.tree_ready(first).await;
             self.open_backend(first)?;
             self.open_server(first).await?;
         }
@@ -187,7 +188,7 @@ impl Engine {
 
     /// Whether `path` is an existing directory; a missing entry is not.
     async fn is_directory(&self, path: &VfsPath) -> Result<bool, EngineError> {
-        match self.vfs(path)?.stat(&path.path).await {
+        match self.attended_vfs(path)?.stat(&path.path).await {
             Ok(entry) => Ok(entry.is_dir_like()),
             Err(VfsError::NotFound { .. }) => Ok(false),
             Err(error) => Err(error.into()),
@@ -264,8 +265,10 @@ impl Engine {
         let file = match &target.backend {
             BackendId::Local => target.path,
             // A file inside an archive goes as a read-only copy under the temporary folder
-            // (RC-030-02); nothing is written back into the archive.
-            BackendId::Archive { .. } => self.unpack_to_temp(&target).await?,
+            // (RC-030-02); nothing is written back into the archive. So does one of a plugin's tree.
+            BackendId::Archive { .. } | BackendId::Plugin { .. } => {
+                self.unpack_to_temp(&target).await?
+            }
             // A server's file went through a watched copy before (RC-110-01); a device's is not
             // fetched.
             _ => {
@@ -289,7 +292,7 @@ impl Engine {
     /// `target` is a file: it exists, or with `create` it is made empty (its name checked like
     /// a typed one).
     async fn ensure_file(&self, target: &VfsPath, create: bool) -> Result<(), EngineError> {
-        let vfs = self.vfs(target)?;
+        let vfs = self.attended_vfs(target)?;
         match vfs.stat(&target.path).await {
             Ok(entry) if entry.is_dir_like() => Err(VfsError::IsADirectory {
                 path: target.path.clone(),

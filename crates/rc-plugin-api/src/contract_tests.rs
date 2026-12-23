@@ -8,6 +8,8 @@ fn the_package_line_names_the_api_version() {
     assert!(WIT.contains(&format!("package {PACKAGE}@{API_VERSION};")));
     // The viewer, since 0.3.0 the secret source, since 0.4.0 the inventory, since 0.6.0 the
     // compare plugin (RC-100-41) and since 0.7.0 the packer (RC-120-40)
-    // and since 0.8.0 the content plugin (RC-120-42); the others come with their stages. 0.5.0 adds functions to the secret source, no world (RC-100-38).
-    assert_eq!(WIT.matches("\nworld ").count(), 6);
+    // and since 0.8.0 the content plugin (RC-120-42), since 0.9.0 the file system and the
+    // connection (RC-120-41, RC-130-09); the others come with their stages. 0.5.0 and 0.9.0 add
+    // functions to the secret source, no world (RC-100-38, RC-130-11).
+    assert_eq!(WIT.matches("\nworld ").count(), 8);
 }

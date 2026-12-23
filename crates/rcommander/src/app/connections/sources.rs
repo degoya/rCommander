@@ -17,11 +17,11 @@
 
 use rc_db::MAX_SOURCE_LABEL_CHARS;
 use rc_engine::{
-    Command, ConnectionId, Outcome, SecretKind, SecretSourceRef, SecretSourcesOutcome, TreeItem,
+    Command, ConnectionId, Outcome, SecretKind, SecretSourceRef, SecretSourcesOutcome,
     secret_sources::{SecretSourceInfo, SourceEntry, WINCRED_SOURCE},
 };
 
-use super::{ConnectionManager, form::Form, jobs::Then, run};
+use super::{ConnectionManager, TreeItem, form::Form, jobs::Then, run};
 use crate::{
     app::{App, Effect},
     i18n::{error_text, t},
@@ -306,6 +306,8 @@ impl ConnectionManager {
                 self.note = Some((text.to_owned(), false));
             }
             SecretSourcesOutcome::Reason { .. } => {}
+            // The access form asks for these itself (`source_access.rs`).
+            SecretSourcesOutcome::Access(_) | SecretSourcesOutcome::Tested { .. } => {}
         }
         Vec::new()
     }

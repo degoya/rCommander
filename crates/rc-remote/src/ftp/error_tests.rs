@@ -100,3 +100,19 @@ fn reply_texts_lose_their_code() {
     assert_eq!(reply_text(b"550 No such file.\r\n"), "No such file.");
     assert_eq!(reply_text(b"550"), "550");
 }
+
+/// What a server says of a refused login never names the account: it may be a lent one.
+#[test]
+fn a_login_error_does_not_name_the_user() {
+    let said = |text: &str| FtpError::TooManySessions(text.to_owned());
+    let error = said("Too many sessions for Lent-Admin (lent-admin), not lent-admins");
+    assert_eq!(
+        error.without_user("lent-admin").to_string(),
+        "the FTP server takes no further session: Too many sessions for [user] ([user]), \
+         not lent-admins"
+    );
+    let protocol = FtpError::Protocol("550 lent-admin".to_owned()).without_user("lent-admin");
+    assert!(!protocol.to_string().contains("lent-admin"), "{protocol}");
+    let unnamed = said("Too many").without_user("");
+    assert!(unnamed.to_string().ends_with("Too many"));
+}

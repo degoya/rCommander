@@ -10,7 +10,7 @@ use rc_plugin_host::testbed::{
 use serde_json::json;
 
 use super::{tests::Setup, *};
-use crate::{Command, ConnectionId, Outcome, SecretRef, test_support};
+use crate::{Command, ConnectionId, Outcome, SecretKind, SecretRef, test_support};
 
 /// A ready source whose `get` answers `not_found`: the entry is gone, not the source broken.
 #[tokio::test]

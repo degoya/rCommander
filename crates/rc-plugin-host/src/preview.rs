@@ -15,7 +15,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    PluginManifest, check_app_version, format_package_digest, key_fingerprint,
+    FilesystemSection, PluginManifest, check_app_version, format_package_digest, key_fingerprint,
     package::{MAX_PACKAGE_BYTES, read_archive},
     package_digest, parse_manifest,
     sign::{decode_public_key, verify_detached_bytes},
@@ -139,6 +139,10 @@ pub struct PackagePreview {
     pub withdrawn: bool,
     /// Why this build cannot run it, when it cannot; the install refuses it for the same reason.
     pub incompatible: Option<String>,
+    /// The tree of a file-system or connection plugin; whoever shows a preview names it in a
+    /// shape of its own.
+    #[serde(skip)]
+    pub filesystem: Option<FilesystemSection>,
 }
 
 impl PackagePreview {
@@ -222,6 +226,7 @@ pub fn preview_package(bytes: &[u8], verifier: &PluginVerifier) -> Result<Packag
         permissions: Permissions::of(&manifest),
         withdrawn: verifier.revoked.contains(&digest)?,
         incompatible,
+        filesystem: manifest.filesystem,
     })
 }
 

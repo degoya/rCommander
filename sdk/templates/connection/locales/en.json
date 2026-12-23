@@ -1,0 +1,9 @@
+{
+  "name": "{{PLUGIN_NAME}}",
+  "description": "Opens a file listing served over HTTP as a drive.",
+  "codes": {
+    "{{PLUGIN_ID}}.bad_listing": "The server's answer is not a file listing. Check the address.",
+    "{{PLUGIN_ID}}.field.api_token": "API token",
+    "{{PLUGIN_ID}}.field.share": "Share (empty: everything)"
+  }
+}

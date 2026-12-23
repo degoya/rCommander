@@ -11,6 +11,7 @@ use rc_engine::MaskField;
 use super::{
     CaseChoice, Field, Flag, MrMsg, MultiRenameDialog, Placeholder, PresetChoice, Preview, Status,
     controls::{field, field_sized, flag, indented, labelled, mask_field, small_button, wrap},
+    fields,
     names::more_row,
     table::table,
 };
@@ -44,7 +45,7 @@ pub fn body<'a>(dialog: &'a MultiRenameDialog, tokens: &'static Tokens) -> Eleme
     let danger = tokens.status.danger;
     column![
         masks(dialog, danger),
-        placeholders(dialog.form.names.is_some()),
+        placeholders(dialog),
         more_row(dialog),
         search(dialog),
         case_and_counter(dialog),
@@ -102,8 +103,10 @@ fn masks(dialog: &MultiRenameDialog, danger: Color) -> Element<'_, Message> {
 }
 
 /// The buttons `[N]`, `[N#-#]`, `[C]`, `[YMD]`, `[hms]` and the menu with all the others; each
-/// goes into the mask typed in last. The buttons are off while a name list is `locked` in.
-fn placeholders(locked: bool) -> Element<'static, Message> {
+/// goes into the mask typed in last; after it the content plugins' fields, if there are any. The
+/// buttons are off while a name list is `locked` in.
+fn placeholders(dialog: &MultiRenameDialog) -> Element<'_, Message> {
+    let locked = dialog.form.names.is_some();
     let mut buttons = Row::new().spacing(6).align_y(Alignment::Center);
     for placeholder in Placeholder::BUTTONS {
         // A placeholder is the mask's own text: its button shows that text alone.
@@ -125,7 +128,13 @@ fn placeholders(locked: bool) -> Element<'static, Message> {
         None,
         insert,
     );
-    indented(buttons.push(more))
+    // Wraps where a narrow window has no room for both lists.
+    indented(
+        buttons
+            .push(more)
+            .push(fields::picker(&dialog.fields))
+            .wrap(),
+    )
 }
 
 fn search(dialog: &MultiRenameDialog) -> Element<'_, Message> {
@@ -322,6 +331,10 @@ fn status<'a>(
         (Status::Info(info), _) => (info.clone(), tokens.accent),
         (Status::None, Preview::Pending) => (
             t!("multi_rename.previewing").to_owned(),
+            tokens.text_secondary,
+        ),
+        (Status::None, Preview::Reading { left }) => (
+            t!("multi_rename.reading", count = *left),
             tokens.text_secondary,
         ),
         (Status::None, Preview::Failed(error)) if error.mask.is_none() => {

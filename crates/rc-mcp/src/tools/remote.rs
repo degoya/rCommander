@@ -51,7 +51,8 @@ impl From<FtpEncodingArg> for FtpEncoding {
 #[serde(deny_unknown_fields)]
 pub(crate) struct StatParams {
     /// The entry: absolute, relative to the panel's directory, ftp://<connection name>/<path>,
-    /// sftp://<connection name>/<path>, or file:///<absolute path> on this machine.
+    /// sftp://<connection name>/<path>, <scheme>:///<path> in a file-system plugin's tree, or
+    /// file:///<absolute path> on this machine.
     pub path: String,
     /// The panel a relative path starts from; the active one when omitted.
     #[serde(default)]
@@ -62,7 +63,10 @@ pub(crate) struct StatParams {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum View {
-    Stat { path: VfsPath, entry: EntryView },
+    Stat {
+        path: VfsPath,
+        entry: Box<EntryView>,
+    },
     Other(Box<Outcome>),
 }
 
@@ -70,7 +74,7 @@ fn view(outcome: Outcome) -> View {
     match outcome {
         Outcome::Stat { path, entry } => View::Stat {
             path,
-            entry: entry.into(),
+            entry: Box::new(entry.into()),
         },
         other => View::Other(Box::new(other)),
     }

@@ -66,7 +66,10 @@ impl Engine {
         id: PanelId,
         target: &VfsPath,
     ) -> Result<Option<Outcome>, EngineError> {
-        if !matches!(target.backend, BackendId::Local | BackendId::Archive { .. }) {
+        if !matches!(
+            target.backend,
+            BackendId::Local | BackendId::Archive { .. } | BackendId::Plugin { .. }
+        ) {
             return Ok(None);
         }
         let associations = self.file_associations().await;
@@ -98,7 +101,7 @@ impl Engine {
         let target = match (path, cursor) {
             (Some(path), _) => {
                 let target = resolve_path(&directory, path);
-                let entry = self.vfs(&target)?.stat(&target.path).await?;
+                let entry = self.attended_vfs(&target)?.stat(&target.path).await?;
                 if entry.is_dir_like() {
                     return Err(UserCommandError::NoAssociation.into());
                 }
@@ -129,8 +132,11 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let file = match &target.backend {
             BackendId::Local => target.path.clone(),
-            // A read-only copy, as Enter hands a file inside an archive to the system.
-            BackendId::Archive { .. } => self.unpack_to_temp(target).await?,
+            // A read-only copy, as Enter hands a file inside an archive or a plugin's tree to the
+            // system.
+            BackendId::Archive { .. } | BackendId::Plugin { .. } => {
+                self.unpack_to_temp(target).await?
+            }
             // On a server a file would have to be fetched first.
             _ => {
                 return Err(VfsError::Unsupported {

@@ -23,10 +23,10 @@
 //! access key (`theme::mnemonic`) moves the ring as Tab does: the keys follow it the same way.
 
 use iced::widget::{Id, operation};
-use rc_engine::{AuthMethod, Chord, ConnectionKind, CredentialId, DefaultView, TreeItem};
+use rc_engine::{AuthMethod, Chord, ConnectionKind, CredentialId, DefaultView};
 
 use super::{
-    ConnMsg, ConnectionManager, Pending,
+    ConnMsg, ConnectionManager, Pending, TreeItem,
     arrange::Arrange,
     form::{Field, Form, jump_choices, theme_choices},
     tree_actions::unfocus,
@@ -60,7 +60,8 @@ impl ConnectionManager {
             || self.import.is_some()
             || self.tc_import.is_some()
             || self.rdm_import.is_some()
-            || self.inventory.is_some())
+            || self.inventory.is_some()
+            || self.source_access.is_some())
             && let Some(effects) = field_walk::walk_key(chord)
         {
             return effects;
@@ -76,6 +77,9 @@ impl ConnectionManager {
         }
         if self.inventory.is_some() && !self.asks() {
             return self.inventory_key(chord, captured);
+        }
+        if self.source_access.is_some() && !self.asks() {
+            return self.source_access_key(chord, captured);
         }
         if self.login_password.is_some() {
             if escape {
@@ -138,6 +142,10 @@ impl ConnectionManager {
             Focus::Ring => {
                 if escape && chord.is_plain() {
                     self.close = true;
+                }
+                // The form of a plugin's connection has the ring's stops alone: Enter saves it.
+                if chord.key == "Enter" && chord.is_plain() && self.plugin_form.is_some() {
+                    return self.save();
                 }
                 Vec::new()
             }

@@ -17,7 +17,7 @@ pub(super) fn ask(engine: Engine) -> Effect {
 }
 
 /// Whether `format` takes the options of the built-in ones: a solid block, links stored as
-/// links. A plugin is told the level and nothing else.
+/// links. A plugin is told the level, if its manifest names it, and nothing else.
 pub(super) fn built_in(format: PackFormat) -> bool {
     !matches!(format, PackFormat::Plugin { .. })
 }
@@ -41,15 +41,27 @@ impl PackDialog {
             .collect()
     }
 
-    /// The ending of an archive of `format`: a plugin's is its manifest's.
-    fn ending(&self, format: PackFormat) -> String {
-        let plugin = self.plugins.iter().find(|info| {
+    /// What the engine said about the plugin of `format`; `None` for a built-in one, and until
+    /// the answer came.
+    fn plugin(&self, format: PackFormat) -> Option<&PluginFormatInfo> {
+        self.plugins.iter().find(|info| {
             format
                 == PackFormat::Plugin {
                     format: info.format,
                 }
-        });
-        plugin.map_or_else(
+        })
+    }
+
+    /// Whether the level is shown: always for a built-in format, for a plugin's when its manifest
+    /// names the feature (RC-130-05).
+    pub(super) fn has_level(&self) -> bool {
+        let format = self.settings.format;
+        built_in(format) || self.plugin(format).is_some_and(|info| info.level)
+    }
+
+    /// The ending of an archive of `format`: a plugin's is its manifest's.
+    fn ending(&self, format: PackFormat) -> String {
+        self.plugin(format).map_or_else(
             || format.extension().to_owned(),
             |info| info.extension.clone(),
         )

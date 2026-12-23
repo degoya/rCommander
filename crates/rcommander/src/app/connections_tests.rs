@@ -4,12 +4,12 @@
 
 use rc_engine::{
     Command, Connection, ConnectionDraft, ConnectionId, DriveGroup, FolderId, Outcome, SecretKind,
-    TreeItem, VaultStateKind,
+    VaultStateKind,
 };
 use rc_vault::SecretString;
 use tempfile::TempDir;
 
-use super::{ConnMsg, ConnectionManager, Focus, Pending, form::Edit, vault::Ask};
+use super::{ConnMsg, ConnectionManager, Focus, Pending, TreeItem, form::Edit, vault::Ask};
 use crate::app::{
     Message,
     harness::{self, Harness},

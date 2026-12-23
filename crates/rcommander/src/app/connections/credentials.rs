@@ -5,10 +5,10 @@
 //! user and secrets. Saving it asks for the master password first when it stores a secret and
 //! the vault is not open, as a connection's does.
 
-use rc_engine::{Command, Outcome, SHARED_CREDENTIALS_KEY, TreeItem};
+use rc_engine::{Command, Outcome, SHARED_CREDENTIALS_KEY};
 
 use super::{
-    ConnectionManager, Focus,
+    ConnectionManager, Focus, TreeItem,
     form::{Field, Form},
     jobs::Then,
     keys::focus_id,
@@ -36,6 +36,7 @@ impl ConnectionManager {
             return Vec::new();
         }
         let folder = self.tree.target_folder(self.tree.current());
+        self.plugin_form = None;
         self.form = Some(Form::new_credential(folder));
         self.pending = None;
         self.focus = Focus::Field(Field::Name);

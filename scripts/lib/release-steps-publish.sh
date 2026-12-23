@@ -272,11 +272,15 @@ step_push() {
 # The wiki and the website may belong to another account than the one that runs the chain
 # (RC-120-92): a push refused there (exit 4 of the two scripts, everything before it green) is
 # handed over, named with its command, and leaves the step green. Any other failure is red.
+#
+# Last the Release run the tag started (RC-130-07): waited for, its jobs that never got a runner
+# started again. Red, the pushes stand; --resume finds them made and looks at the run again.
 step_publish_public() {
     local script status handed=0
     scripts/export-public.sh "$VERSION" --push || return 1
     if [[ "$PRERELEASE" -eq 1 ]]; then
         echo "pre-release: the public wiki and the website stay on the last stable release"
+        scripts/public-ci.sh --release "$VERSION" || return 1
         return 0
     fi
     for script in export-wiki update-website; do
@@ -293,6 +297,7 @@ step_publish_public() {
     else
         echo "published $VERSION and pushed"
     fi
+    scripts/public-ci.sh --release "$VERSION" || return 1
 }
 
 # From merge-main on the checkout stands on main (the gate and the tag need HEAD there); when the

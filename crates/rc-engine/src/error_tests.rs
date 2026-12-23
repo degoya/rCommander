@@ -173,6 +173,7 @@ fn one_of_each_own() -> Vec<EngineError> {
         EngineError::EndpointChangeNeedsGui { id: 1 },
         EngineError::MultiRename(MultiRenameError::Busy),
         EngineError::MultiRename(MultiRenameError::NoChanges),
+        EngineError::MultiRename(MultiRenameError::PreviewOutdated),
         EngineError::MultiRename(MultiRenameError::NothingToUndo),
         EngineError::MultiRename(MultiRenameError::UndoIncomplete),
         EngineError::MultiRename(MultiRenameError::UndoMismatch {
@@ -272,13 +273,16 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::Update(_)
             | EngineError::Workspace(_)
             | EngineError::Inventory(_)
+            | EngineError::PluginConnection(_)
             | EngineError::ColumnSet(_)
+            | EngineError::SearchField(_)
             | EngineError::UserCommand(_)
             | EngineError::RemoteEdit(_)
             | EngineError::Forward(_)
             | EngineError::Hop { .. }
             | EngineError::MultiRename(MultiRenameError::Busy)
             | EngineError::MultiRename(MultiRenameError::NoChanges)
+            | EngineError::MultiRename(MultiRenameError::PreviewOutdated)
             | EngineError::MultiRename(MultiRenameError::NothingToUndo)
             | EngineError::MultiRename(MultiRenameError::UndoIncomplete)
             | EngineError::MultiRename(MultiRenameError::UndoMismatch { .. })

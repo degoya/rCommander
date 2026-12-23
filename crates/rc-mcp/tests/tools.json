@@ -2093,6 +2093,13 @@
           "default": false,
           "type": "boolean"
         },
+        "by_field": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "ignore_date": {
           "default": false,
           "type": "boolean"
@@ -2241,6 +2248,13 @@
         "by_content": {
           "default": false,
           "type": "boolean"
+        },
+        "by_field": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "confirmation": {
           "default": null,
@@ -2956,6 +2970,18 @@
     "class": "read",
     "input_schema": {
       "$defs": {
+        "CompareArg": {
+          "enum": [
+            "=",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">=",
+            "contains"
+          ],
+          "type": "string"
+        },
         "ContentParams": {
           "additionalProperties": false,
           "properties": {
@@ -3018,6 +3044,26 @@
             "right"
           ],
           "type": "string"
+        },
+        "PluginFieldParams": {
+          "additionalProperties": false,
+          "properties": {
+            "compare": {
+              "$ref": "#/$defs/CompareArg"
+            },
+            "field": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "field",
+            "compare",
+            "value"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3173,6 +3219,16 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "plugin_field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PluginFieldParams"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "readonly": {
           "default": null,
@@ -3373,6 +3429,18 @@
     "class": "read",
     "input_schema": {
       "$defs": {
+        "CompareArg": {
+          "enum": [
+            "=",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">=",
+            "contains"
+          ],
+          "type": "string"
+        },
         "ContentParams": {
           "additionalProperties": false,
           "properties": {
@@ -3435,6 +3503,26 @@
             "right"
           ],
           "type": "string"
+        },
+        "PluginFieldParams": {
+          "additionalProperties": false,
+          "properties": {
+            "compare": {
+              "$ref": "#/$defs/CompareArg"
+            },
+            "field": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "field",
+            "compare",
+            "value"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3590,6 +3678,16 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "plugin_field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PluginFieldParams"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "readonly": {
           "default": null,
@@ -4646,6 +4744,14 @@
             "null"
           ]
         },
+        "fields": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
         "limit": {
           "default": null,
           "format": "uint",
@@ -5317,6 +5423,16 @@
             "null"
           ]
         },
+        "expected_names": {
+          "default": null,
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "extension_mask": {
           "default": null,
           "type": [
@@ -5717,6 +5833,16 @@
           "default": null,
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "expected_names": {
+          "default": null,
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
             "null"
           ]
         },
@@ -7134,7 +7260,8 @@
             "date",
             "created",
             "accessed",
-            "comment"
+            "comment",
+            "plugin"
           ],
           "type": "string"
         }
@@ -7146,6 +7273,13 @@
           "default": null,
           "type": [
             "boolean",
+            "null"
+          ]
+        },
+        "field": {
+          "default": null,
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -7239,6 +7373,13 @@
       "required": [
         "to"
       ],
+      "type": "object"
+    }
+  },
+  "plugin_connections_list": {
+    "class": "read",
+    "input_schema": {
+      "properties": {},
       "type": "object"
     }
   },

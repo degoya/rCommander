@@ -107,6 +107,7 @@ async fn sort_view_and_hidden_change_the_panel() {
         &server
             .panel_sort(Parameters(SortParams {
                 key: SortKeyArg::Size,
+                field: None,
                 descending: None,
                 panel: None,
             }))
@@ -115,7 +116,7 @@ async fn sort_view_and_hidden_change_the_panel() {
     );
     assert_eq!(
         sorted["sort"],
-        serde_json::json!({ "key": "size", "descending": true })
+        serde_json::json!({ "by": "size", "descending": true })
     );
     let names: Vec<String> = engine
         .panel(PanelId::Left)

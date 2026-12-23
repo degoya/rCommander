@@ -45,6 +45,21 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "The connection's password its login script needs, for the next shell or stored in the vault",
     },
     CommandSpec {
+        id: "secrets.source_access",
+        class: CommandClass::GuiOnly,
+        summary: "The address entered for a secret source, whether it is approved and which fields hold a value",
+    },
+    CommandSpec {
+        id: "secrets.source_access_delete",
+        class: CommandClass::GuiOnly,
+        summary: "Remove a secret source's address with its approval and the values stored for it",
+    },
+    CommandSpec {
+        id: "secrets.source_access_save",
+        class: CommandClass::GuiOnly,
+        summary: "Enter the address of a secret source, approve it and store the values it is opened with",
+    },
+    CommandSpec {
         id: "secrets.source_map",
         class: CommandClass::GuiOnly,
         summary: "Take a connection's password, key, passphrase or one-time code from an entry of a secret source instead of the vault",
@@ -53,6 +68,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         id: "secrets.source_search",
         class: CommandClass::Read,
         summary: "Search a secret source: entry ids, titles, users and addresses, never a value",
+    },
+    CommandSpec {
+        id: "secrets.source_test",
+        class: CommandClass::GuiOnly,
+        summary: "Ask a secret source at its address whether it answers",
     },
     CommandSpec {
         id: "secrets.source_unmap",
@@ -80,11 +100,22 @@ macro_rules! commands {
             "secrets.import_key" => ImportKey(ImportKeyRequest),
             /// The answer to `login_password_needed` (RC-120-76).
             "secrets.provide_password" => ProvidePassword(ProvidePasswordRequest),
+            /// A source at an address the person entered (RC-130-11).
+            "secrets.source_access" => GetSourceAccess {
+                source: String,
+            },
+            "secrets.source_access_delete" => DeleteSourceAccess {
+                source: String,
+            },
+            "secrets.source_access_save" => SaveSourceAccess(SourceAccessRequest),
             "secrets.source_map" => MapSecretSource(SecretSourceRef),
             "secrets.source_search" => SearchSecretSource {
                 /// `plugin:<id>`, as `secrets.sources` names it.
                 source: String,
                 query: String,
+            },
+            "secrets.source_test" => TestSecretSource {
+                source: String,
             },
             "secrets.source_unmap" => UnmapSecretSource {
                 connection_id: ConnectionId,

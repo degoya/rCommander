@@ -158,7 +158,7 @@ impl Engine {
     ///
     /// The backend is not available, or the path is a directory, a device or missing.
     pub async fn open_for_view(&self, path: &VfsPath) -> Result<FileWindow, EngineError> {
-        let vfs = self.vfs(path)?;
+        let vfs = self.attended_vfs(path)?;
         Ok(FileWindow::open(vfs, path.path.clone()).await?)
     }
 }

@@ -19,8 +19,12 @@ pub const OUTPUT_LIMIT_KEY: &str = "plugins.viewer_output_limit_mib";
 /// Whether a viewer plugin's coloured text (`highlighted`) shows its colours; off shows it as
 /// plain text.
 pub const VIEWER_TOKEN_COLORS_KEY: &str = "plugins.viewer_token_colors";
-/// Which plugin shows an extension, ahead of what the manifests claim: `csv=<plugin id> ...`.
+/// Which plugin shows or opens an extension, ahead of what the manifests claim:
+/// `csv=<plugin id> ...`; a viewer's id decides the viewers, a packer's the packers (RC-130-06).
 pub const ASSOCIATIONS_KEY: &str = "plugins.associations";
+/// Instead of an id in [`ASSOCIATIONS_KEY`]: no packer opens the extension (`cpio=no-packer`). It
+/// says nothing about the viewers.
+pub const NO_PACKER: &str = "no-packer";
 /// Unsigned packages are accepted, marked as such everywhere.
 pub const DEVELOPMENT_MODE_KEY: &str = "plugins.development_mode";
 /// How many of a plugin's latest calls its details show and `plugins.list` answers with; 0

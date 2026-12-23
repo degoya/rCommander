@@ -14,7 +14,7 @@ use super::{FileOpsMsg, PROPOSAL_ID, SAFE_ID, jobs::Tracked, wrap};
 use crate::{
     app::Message,
     format,
-    i18n::{error_text, t},
+    i18n::{error_text, said::failure_text, t},
     theme::{
         self, Tokens,
         fit::{self, line},
@@ -103,7 +103,10 @@ pub(super) fn card<'a>(job: &'a Tracked, tokens: &'static Tokens) -> Card<'a> {
                     ));
             }
             let body = body
-                .push(fit::prose(error_text(&failure.code)).color(tokens.status.danger))
+                .push(
+                    fit::prose(failure_text(&failure.code, failure.said.as_deref()))
+                        .color(tokens.status.danger),
+                )
                 .push(buttons);
             let title = line(t!("ops.error.title")).font(theme::UI_FONT_STRONG);
             (title.into(), body.into())

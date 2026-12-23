@@ -10,7 +10,7 @@ use rc_plugin_host::testbed::{
 use rc_remote::login_script::SecretSource as _;
 
 use super::{tests::Setup, *};
-use crate::{Command, LoginScriptId};
+use crate::{Command, LoginScriptId, SecretKind};
 
 const SOURCE: &str = "plugin:019d0000-0000-7000-8000-0000000000b1";
 /// The code the test manager makes.

@@ -1,4 +1,4 @@
-// The plugin contract of rCommander (RC-100-08): `rcommander:plugin@0.8.0`.
+// The plugin contract of rCommander (RC-100-08): `rcommander:plugin@0.9.0`.
 //
 // Copied and adapted from rDownloader's `crates/rd-plugin-api/wit/rdownloader.wit` at commit
 // 26c8592a6. The interfaces below and the viewer world are written byte for byte as
@@ -24,17 +24,20 @@
 // view, and packing and changing such an archive - with `entry-sinks` and `pack-sources`; `types`'
 // `entry` and `entry-kind`, reserved until now, are what its listing answers.
 // 0.8.0 (RC-120-42): the content world - fields read from a file, for columns and sorting.
+// 0.9.0 (RC-120-41, RC-130-09, RC-130-11): the file-system world - a plugin's own tree in the drive
+// bar - with `ask`; the connection world, the same tree on the server of a connection, with
+// `connection` and `http-streams`; `checkout-for` in `secrets`, a lease for one server that may
+// name the account it is for.
 
-package rcommander:plugin@0.8.0;
+package rcommander:plugin@0.9.0;
 
 interface types {
   enum failure-kind { not-found, exists, access-denied, not-supported, bad-data,
                       wrong-password, cancelled, io, other }
   record failure { kind: failure-kind, code: option<string>, params: list<tuple<string, string>> }
-  // Used by the packer world (`list`, `pack-entry`); reserved for the file-system world (`list`,
-  // `stat`), which is not in the contract yet.
+  // Used by the packer world (`list`, `pack-entry`) and the file-system world (`list`, `stat`).
   enum entry-kind { file, folder, link }
-  // Used and reserved like `entry-kind`. `modified` as in `source-info`; `attributes` the Windows
+  // Used like `entry-kind`. `modified` as in `source-info`; `attributes` the Windows
   // `FILE_ATTRIBUTE_*` bits read-only (0x1), hidden (0x2), system (0x4) and archive (0x20), every
   // other bit cleared by the host; a folder or a link is its `kind`, never a bit.
   record entry { name: string, kind: entry-kind, size: option<u64>,
@@ -75,12 +78,38 @@ interface settings {   // by manifest; rDownloader's `destination-settings`
   setting: func(name: string) -> option<string>;
 }
 
+interface ask {      // by kind: a question in rCommander's dialog, titled "<plugin name> asks"
+  /// A text of the plugin's locales: `code`, with `params` for its placeholders.
+  record prompt { code: string, params: list<tuple<string, string>> }
+  confirm: func(question: prompt) -> bool;                        // false when nobody can answer
+  choice: func(question: prompt, options: list<prompt>) -> option<u32>;   // at most 16 options
+  text: func(question: prompt, default: option<string>) -> option<string>;  // never for a password
+}
+
+interface connection {   // by kind: the connection a call belongs to
+  /// What the person entered in the form's field `name`; none for an empty or an undeclared one.
+  /// A secret slot is no field: its value is never answered.
+  field: func(name: string) -> option<string>;
+}
+
 interface http {     // capability `net_http`; rDownloader's `http` without templates or cookies
   use types.{failure};
   record http-response { status: u16, headers: list<tuple<string, string>>, body: list<u8> }
   /// One request to a target the manifest grants; a redirect is answered, never followed.
   request: func(method: string, url: string, headers: list<tuple<string, string>>,
                 body: list<u8>) -> result<http-response, failure>;
+}
+
+interface http-streams {  // capability `net_http`, connection kind: bodies past `http`'s 1 MiB
+  use types.{failure, source, sink};
+  use http.{http-response};
+  /// As `http.request`, the body `length` bytes of `body` from `offset`, at most 64 MiB.
+  send: func(method: string, url: string, headers: list<tuple<string, string>>, body: source,
+             offset: u64, length: u64) -> result<http-response, failure>;
+  /// A GET whose 2xx body goes into `out` from its start, at most `length` bytes; the answer's
+  /// `body` is empty then. Any other status is answered as `http.request` answers it.
+  receive: func(url: string, headers: list<tuple<string, string>>, out: sink, length: u64)
+             -> result<http-response, failure>;
 }
 
 world viewer-plugin {
@@ -151,6 +180,39 @@ interface packer {
   delete: func(base: source, target: sink, indices: list<u64>) -> result<_, failure>;
 }
 
+world filesystem-plugin {
+  import host; import source; import sink; import settings; import ask;
+  export filesystem;
+}
+world connection-plugin {
+  import host; import source; import sink; import settings; import ask;
+  import connection; import http; import http-streams;
+  export filesystem;
+}
+interface filesystem {
+  use types.{failure, entry, source, sink};
+  /// `append` continues a file at its current length.
+  enum write-mode { create-new, truncate, append }
+  /// One batch of a folder, at most 4096 entries; `next` the cursor of the following one.
+  record listing { entries: list<entry>, next: option<string> }
+  // Every path is absolute in the plugin's tree, `/`-separated, from `/`; the host sends only names
+  // the plugin listed or the person typed, checked - never `.`, `..` or an empty name.
+  %list: func(path: string, cursor: option<string>) -> result<listing, failure>;
+  stat: func(path: string) -> result<entry, failure>;                // a link described, not followed
+  /// `length` bytes from `offset` into `out`, to the end when none.
+  read: func(path: string, offset: u64, length: option<u64>, out: sink) -> result<_, failure>;
+  /// The file from `src`, read front to back; `source.info` has its size. `exists` for `create-new`
+  /// onto an entry. In `append` mode the source starts at the file's current length.
+  write: func(path: string, mode: write-mode, src: source) -> result<_, failure>;
+  rename: func(old-path: string, new-path: string, replace: bool) -> result<_, failure>;
+  mkdir: func(path: string) -> result<_, failure>;                    // one level; the host recurses
+  remove-file: func(path: string) -> result<_, failure>;
+  remove-dir: func(path: string) -> result<_, failure>;               // empty only; the host recurses
+  set-mtime: func(path: string, modified: string) -> result<_, failure>;
+  set-attributes: func(path: string, attributes: u32) -> result<_, failure>;
+  free-space: func(path: string) -> option<u64>;
+}
+
 world content-plugin {
   import host; import source; import settings;
   export content;
@@ -189,6 +251,14 @@ interface secrets {
   get: func(id: string, field: secret-field) -> result<string, failure>;  // the one secret answer
   checkout: func(id: string, field: secret-field, reason: option<string>) -> result<lease, failure>;
   checkin: func(lease-id: string) -> result<_, failure>;   // a lease checkout handed out
+  /// The server a lent secret is for: `host` as the connection names it, `address` its IP address
+  /// when rCommander knows it.
+  record lease-target { host: string, address: option<string>, port: u16, user: option<string> }
+  /// `user`: the account the system lent, when it is another than the connection's.
+  record grant { id: string, value: string, user: option<string>, expires: option<u64> }
+  /// Asked in place of `checkout` from contract 0.9.0 on; `checkin` gives it back.
+  checkout-for: func(id: string, field: secret-field, reason: option<string>,
+                     target: lease-target) -> result<grant, failure>;
 }
 
 world inventory-plugin {

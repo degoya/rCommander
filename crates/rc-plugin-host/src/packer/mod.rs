@@ -40,6 +40,7 @@ pub(crate) use call::PackerCall;
 pub use call::{EntrySinks, PackSources};
 use guest::{PackerGuest, PackerIndices};
 pub use session::PackerSession;
+pub(crate) use session::unbounded;
 pub use validate::{MAX_FOLDER_BYTES, MAX_NAME_BYTES};
 pub use write::{DeleteRequest, PackRequest};
 

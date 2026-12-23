@@ -1,0 +1,28 @@
+# rCommander's memory drive (RC-120-41), the example of a file system plugin. The fields every
+# bundled plugin shares are in plugins/metadata.toml; `scripts/build-plugins.sh` writes them into
+# the manifest it packages. A failure code starts with the plugin's id (locales/en.json).
+plugin_type = "filesystem"
+api_version = "0.9.0"
+id = "01a2a06d-9a27-7c53-af7a-efdc6f26f650"
+name = "Memory drive"
+version = "0.1.0"
+
+[filesystem]
+scheme = "memory"
+# Everything but `whole_writes`, which is for a target that cannot rename cheaply and which
+# excludes `append`.
+features = ["write", "append", "rename", "rename_folders", "mkdir", "delete", "set_mtime",
+            "set_attributes", "free_space"]
+case_sensitive = true
+
+# Nothing granted: the plugin reads and writes what it is handed and nothing else.
+[capabilities]
+
+[metadata]
+description = "A drive of 32 MiB in memory for files you need for a moment. Its contents are gone when the drive is closed."
+min_app_version = "0.47.0"
+
+[limits]
+# 32 MiB of files, their names, and the window being moved. `max_concurrent` stays 1, its default:
+# a second store would be a second, empty drive.
+memory_bytes = 100663296

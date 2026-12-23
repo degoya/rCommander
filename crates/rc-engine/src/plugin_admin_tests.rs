@@ -307,6 +307,13 @@ async fn settings_set_refuses_every_plugin_key_and_the_window_reaches_the_state(
         [("csv".to_owned(), ID.to_owned())]
     );
     assert!(parse_associations("csv=not-an-id").is_none());
+    // RC-130-06: beside the ids, the word that takes an extension from the packers.
+    let taken = setup
+        .engine
+        .set_protected_setting(ASSOCIATIONS_KEY, &json!(format!("csv={ID} CPIO=No-Packer")))
+        .await
+        .expect("a word instead of an id");
+    assert_eq!(taken.value, json!(format!("csv={ID} cpio=no-packer")));
 }
 
 #[tokio::test]

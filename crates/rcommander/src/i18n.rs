@@ -15,6 +15,7 @@ use std::{collections::HashMap, sync::OnceLock};
 use crate::locale::{self, Lang};
 
 pub mod counted;
+pub mod said;
 
 /// One language's strings, by key.
 type Catalogue = HashMap<String, String>;

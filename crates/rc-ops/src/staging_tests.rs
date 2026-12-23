@@ -187,3 +187,57 @@ async fn a_missing_file_fails_with_the_target_still_there() {
     assert!(!unreplaced.target_gone);
     assert_eq!(server.holds(TARGET).await, Some(3));
 }
+
+/// RC-120-41: a plugin's tree says itself whether files go there through parts and are continued;
+/// out of one a download is continued as from a server, but not kept across a restart.
+#[test]
+fn a_plugin_tree_says_how_it_takes_files() {
+    let plugin = BackendId::Plugin {
+        plugin: "drive".to_owned(),
+        connection_id: None,
+    };
+    let memory = MemoryFs::new();
+    assert!(!is_staged(&plugin) && !is_resumable(&plugin, &BackendId::Local));
+    assert!(continues_parts(&plugin, &BackendId::Local, &memory));
+    assert!(continues_parts(&plugin, &BackendId::sftp(1), &memory));
+    let as_root = BackendId::Sftp {
+        connection_id: 1,
+        root: true,
+    };
+    assert!(!continues_parts(&plugin, &as_root, &memory));
+    assert!(!takes_parts(&plugin, &memory), "no features, no parts");
+    let features = rc_vfs::TreeFeatures {
+        write: true,
+        append: true,
+        rename: true,
+        ..rc_vfs::TreeFeatures::default()
+    };
+    assert!(features.takes_parts() && features.continues_parts());
+    let whole = rc_vfs::TreeFeatures {
+        append: false,
+        whole_writes: true,
+        ..features
+    };
+    assert!(!whole.takes_parts() && !whole.continues_parts());
+}
+
+/// A write into a tree fed from a tree is told no size, so the target keeps the file whole first
+/// and never holds a store while another one is needed.
+#[test]
+fn what_an_archive_in_a_tree_reads_comes_out_of_the_tree() {
+    let plugin = BackendId::Plugin {
+        plugin: "drive".to_owned(),
+        connection_id: None,
+    };
+    let archive = |outer: BackendId| BackendId::Archive {
+        outer: Box::new(VfsPath {
+            backend: outer,
+            path: "/a.zip".into(),
+        }),
+        format: rc_vfs::ArchiveFormat::Zip,
+    };
+    assert!(reads_a_tree(&plugin));
+    assert!(reads_a_tree(&archive(plugin)));
+    assert!(!reads_a_tree(&archive(BackendId::Local)));
+    assert!(!reads_a_tree(&BackendId::sftp(1)));
+}

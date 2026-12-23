@@ -17,6 +17,7 @@ use crate::PluginLimits;
 
 mod complete;
 mod content;
+mod filesystem;
 mod grants;
 mod names;
 mod packer;
@@ -25,9 +26,10 @@ mod settings;
 mod validate;
 
 pub use complete::{COMPLETED_MARKER, ManifestDefaults, complete_manifest};
+pub use filesystem::{ConnectionField, ConnectionSection, FilesystemSection};
 pub use grants::{
-    MAX_SECRET_SLOTS, NET_HTTP, NetHttp, SECRETS, describe_capability, net_http, net_http_entered,
-    secret_slots, valid_slot,
+    MAX_SECRET_SLOTS, NET_HTTP, NetHttp, SECRETS, SIGN, Sign, SignScheme, describe_capability,
+    net_http, net_http_entered, secret_slots, sign, valid_slot,
 };
 pub use names::{NAMES_MIN_APP_VERSION, name_matches};
 pub use sections::{
@@ -46,8 +48,9 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// before it. A viewer's interfaces are the same in each, 0.1.0 without `settings` (RC-100-14);
 /// 0.3.0 adds `http` and the secrets world (RC-100-33), 0.4.0 the inventory world (RC-100-39),
 /// 0.5.0 `checkout` and `checkin` to the secrets world (RC-100-38), 0.6.0 the compare world
-/// (RC-100-41), 0.7.0 the packer world (RC-120-40), 0.8.0 the content world (RC-120-42) - a 0.3.0
-/// viewer or secret source runs unchanged.
+/// (RC-100-41), 0.7.0 the packer world (RC-120-40), 0.8.0 the content world (RC-120-42), 0.9.0 the
+/// file-system and connection worlds and `checkout-for` (RC-120-41, RC-130-09, RC-130-11) - a
+/// 0.3.0 viewer or secret source runs unchanged.
 pub const SUPPORTED_API_VERSIONS: &[&str] = &[
     "0.1.0",
     "0.2.0",
@@ -56,6 +59,7 @@ pub const SUPPORTED_API_VERSIONS: &[&str] = &[
     "0.5.0",
     "0.6.0",
     "0.7.0",
+    "0.8.0",
     rc_plugin_api::API_VERSION,
 ];
 
@@ -121,6 +125,12 @@ pub struct PluginManifest {
     /// Required for `plugin_type = "content"` (contract 0.8.0; RC-120-42).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<ContentSection>,
+    /// Required for `plugin_type = "filesystem"` and `"connection"` (contract 0.9.0; RC-120-41).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filesystem: Option<FilesystemSection>,
+    /// Only for `plugin_type = "connection"` (contract 0.9.0; RC-130-09).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<ConnectionSection>,
     #[serde(default)]
     pub capabilities: Capabilities,
     pub metadata: PluginMetadata,
@@ -143,6 +153,13 @@ impl PluginManifest {
     pub fn lends_secrets(&self) -> bool {
         self.plugin_type == PluginType::Secrets
             && self.secrets.is_some_and(|section| section.checkout)
+    }
+
+    /// Whether such a source is told the server a secret is for and may lend an account with it
+    /// (`checkout-for`, contract 0.9.0; RC-130-11).
+    #[must_use]
+    pub fn lends_for_target(&self) -> bool {
+        self.lends_secrets() && !validate::older_than(&self.api_version, "0.9.0")
     }
 }
 

@@ -1,4 +1,7 @@
-use rc_engine::columns::{ContentFieldInfo, ContentLabel, ContentPluginInfo};
+use rc_engine::{
+    PluginField,
+    columns::{ContentFieldInfo, ContentLabel, ContentPluginInfo},
+};
 
 use super::*;
 
@@ -27,6 +30,7 @@ fn plugins() -> ContentCatalogue {
             id: ID.to_owned(),
             name: "Image facts".to_owned(),
             version: "1.0.0".to_owned(),
+            prefix: "image".to_owned(),
             matching: rc_plugin_host::MatchSection::default(),
             fields: vec![
                 info("width", "Width", FieldType::Integer, &["px", "cm"]),

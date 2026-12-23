@@ -4,7 +4,10 @@
 use rc_engine::{Command, Engine, EngineError, JobSnapshot, Outcome, PanelId, RenameError};
 
 use super::FollowUp;
-use crate::{app::cert_trust, i18n::t};
+use crate::{
+    app::cert_trust,
+    i18n::{said::shown, t},
+};
 
 /// A job command for the engine, with what the window does with its job.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,7 +57,7 @@ impl Submit {
                     asked = Some((question, again));
                 }
                 detail = named(&error);
-                Err(error.code())
+                Err(shown(&error))
             }
         };
         Submitted {

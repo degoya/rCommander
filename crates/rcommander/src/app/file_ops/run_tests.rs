@@ -114,6 +114,7 @@ async fn a_note_is_named_not_counted_as_failed() {
         code: "attributes_not_kept".to_owned(),
         message: String::new(),
         target: None,
+        said: None,
     });
     let jobs = &mut harness.app.file_ops.jobs;
     let _ = jobs.adopt(snapshot, PanelId::Left, FollowUp::Refresh, true);

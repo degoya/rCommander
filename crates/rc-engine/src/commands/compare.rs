@@ -22,8 +22,8 @@ use crate::{
     read_guard,
     settings::SELECT_FOLDERS_KEY,
     sync::{
-        self, DirCompareRequest, ItemKind, PairState, SyncApplyRequest, SyncOptions, SyncPlan,
-        SyncRun,
+        self, DirCompareRequest, FieldSides, ItemKind, PairState, SyncApplyRequest, SyncOptions,
+        SyncPlan, SyncRun,
     },
 };
 
@@ -42,7 +42,7 @@ impl Engine {
                 guard.check(&side.path).await?;
             }
         }
-        let (left_vfs, right_vfs) = (self.vfs(&left)?, self.vfs(&right)?);
+        let (left_vfs, right_vfs) = (self.attended_vfs(&left)?, self.attended_vfs(&right)?);
         let mut comparison = compare::compare_files(
             Side {
                 vfs: &*left_vfs,
@@ -72,20 +72,9 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let left = self.panel_relative(PanelId::Left, request.left.as_deref());
         let right = self.panel_relative(PanelId::Right, request.right.as_deref());
-        let (left_vfs, right_vfs) = (self.vfs(&left)?, self.vfs(&right)?);
-        let plan = sync::plan(
-            Side {
-                vfs: &*left_vfs,
-                path: &left,
-            },
-            Side {
-                vfs: &*right_vfs,
-                path: &right,
-            },
-            &request.options,
-            &call_token(),
-        )
-        .await?;
+        let plan = self
+            .plan_sync(&left, &right, &request.options, &call_token())
+            .await?;
         Ok(Outcome::DirComparison(
             plan.comparison(request.show, request.limit),
         ))
@@ -122,8 +111,8 @@ impl Engine {
             ..SyncOptions::default()
         };
         let folders = self.setting_on(SELECT_FOLDERS_KEY).await;
-        let (left_vfs, right_vfs) = (self.vfs(&left)?, self.vfs(&right)?);
-        let plan = sync::plan_with_lone_dirs(
+        let (left_vfs, right_vfs) = (self.attended_vfs(&left)?, self.attended_vfs(&right)?);
+        let plan = sync::plan_walk(
             Side {
                 vfs: &*left_vfs,
                 path: &left,
@@ -133,7 +122,7 @@ impl Engine {
                 path: &right,
             },
             &options,
-            folders,
+            (folders, None),
             &call_token(),
         )
         .await?;
@@ -220,7 +209,7 @@ impl Engine {
         options: &TextOptions,
         cancel: &CancellationToken,
     ) -> Result<Option<TextDiff>, EngineError> {
-        let (left_vfs, right_vfs) = (self.vfs(left)?, self.vfs(right)?);
+        let (left_vfs, right_vfs) = (self.attended_vfs(left)?, self.attended_vfs(right)?);
         compare::diff_files(
             Side {
                 vfs: &*left_vfs,
@@ -248,7 +237,7 @@ impl Engine {
         right: &VfsPath,
         cancel: &CancellationToken,
     ) -> Result<FileComparison, EngineError> {
-        let (left_vfs, right_vfs) = (self.vfs(left)?, self.vfs(right)?);
+        let (left_vfs, right_vfs) = (self.attended_vfs(left)?, self.attended_vfs(right)?);
         compare::compare_files(
             Side {
                 vfs: &*left_vfs,
@@ -265,7 +254,8 @@ impl Engine {
         .await
     }
 
-    /// Compares two trees ([`sync::plan`]).
+    /// Compares two trees ([`sync::plan`]), files by the plugin's field `options.by_field` when it
+    /// names one (RC-130-03).
     ///
     /// # Errors
     ///
@@ -277,8 +267,12 @@ impl Engine {
         options: &SyncOptions,
         cancel: &CancellationToken,
     ) -> Result<SyncPlan, EngineError> {
-        let (left_vfs, right_vfs) = (self.vfs(left)?, self.vfs(right)?);
-        sync::plan(
+        let (left_vfs, right_vfs) = (self.attended_vfs(left)?, self.attended_vfs(right)?);
+        let fields = match options.by_field {
+            Some(field) => Some(FieldSides::new(self, field).await),
+            None => None,
+        };
+        sync::plan_walk(
             Side {
                 vfs: &*left_vfs,
                 path: left,
@@ -288,6 +282,7 @@ impl Engine {
                 path: right,
             },
             options,
+            (false, fields),
             cancel,
         )
         .await

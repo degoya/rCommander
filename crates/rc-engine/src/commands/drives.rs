@@ -7,7 +7,9 @@
 //! its own (the tree's root level unless the connection manager's marks say otherwise,
 //! `favourites.rs`, RC-050-04), and with the folders above it the drive bar shows as buttons
 //! that open the menu at their servers (the root level's unless marked otherwise). Then the quick
-//! connections of this run (Ctrl+N), favourites all. An SSH server opens over SFTP (RC-060-02),
+//! connections of this run (Ctrl+N), favourites all, and the trees of the file-system plugins
+//! (RC-120-41) with the connections of connection plugins, as long as a tab shows one or it lies at
+//! the connection manager's root level (RC-130-09). An SSH server opens over SFTP (RC-060-02),
 //! an FTP or FTPS server over FTP (RC-070-03): changing to it connects and shows the directory
 //! last shown there, else the connection's start directory or where the server's login starts.
 
@@ -21,6 +23,7 @@ use crate::{
     Connection, ConnectionId, ConnectionKind, DefaultView, Drive, DriveGroup, DriveKind,
     DriveState, Engine, EngineError, EngineEvent, FolderNode, Outcome, PanelId,
     drives::{self, drive_key},
+    plugins::{PluginTree, tree_drive_id},
     settings::{FOLLOW_ON_OWN_DRIVE_KEY, FOLLOW_OTHER_PANEL_KEY},
 };
 
@@ -60,7 +63,12 @@ impl Engine {
         typed: bool,
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
-        let entries = self.drive_entries(false).await;
+        let mut entries = Vec::new();
+        if wanted.starts_with("plugin:") {
+            // A connection the bar has no button for opens by its id too.
+            entries.extend(self.plugin_trees().await.into_iter().map(tree_entry));
+        }
+        entries.extend(self.drive_entries(false).await);
         let drive = drives::find(&entries, wanted).ok_or_else(|| EngineError::DriveNotFound {
             drive: wanted.to_owned(),
         })?;
@@ -176,7 +184,8 @@ impl Engine {
         Outcome::Panel(snapshot)
     }
 
-    /// The drives, the portable devices, the WSL distributions and the servers, in this order;
+    /// The drives, the portable devices, the WSL distributions, the servers and the plugins'
+    /// trees, in this order;
     /// their roots are kept for the last directory per drive.
     async fn drive_entries(&self, refresh: bool) -> Vec<Drive> {
         let mut entries = self.inner.drives.list(refresh).await;
@@ -192,6 +201,15 @@ impl Engine {
         }
         entries.extend(self.server_entries().await);
         entries.extend(self.quick_drives());
+        // The trees known now: the bar waits for no plugin, a change announces itself.
+        self.read_trees_soon();
+        let open = self.open_trees();
+        entries.extend(
+            self.known_trees()
+                .into_iter()
+                .filter(|tree| tree.pinned || open.contains(&tree.backend))
+                .map(tree_entry),
+        );
         self.inner.drives.set_roots(drives::roots_of(&entries));
         entries
     }
@@ -285,6 +303,31 @@ fn server_backend(connection: &Connection) -> BackendId {
         ConnectionKind::Ftp | ConnectionKind::Ftps | ConnectionKind::FtpsImplicit => {
             BackendId::Ftp { connection_id }
         }
+    }
+}
+
+/// The entry of a plugin's tree; choosing it opens `<scheme>:///`, a connection's
+/// `<scheme>://<connection>/`.
+fn tree_entry(tree: PluginTree) -> Drive {
+    let connection = match &tree.backend {
+        BackendId::Plugin { connection_id, .. } => *connection_id,
+        _ => None,
+    };
+    let host = connection.map(|id| id.to_string()).unwrap_or_default();
+    Drive {
+        id: tree_drive_id(&tree.plugin, connection),
+        group: DriveGroup::Plugins,
+        kind: DriveKind::Plugin,
+        root: Some(tree.root()),
+        remote: Some(format!("{}://{host}/", tree.scheme)),
+        label: tree.name,
+        state: DriveState::Unknown,
+        volume: None,
+        space: None,
+        folder: Vec::new(),
+        folder_buttons: Vec::new(),
+        favourite: false,
+        terminal: false,
     }
 }
 

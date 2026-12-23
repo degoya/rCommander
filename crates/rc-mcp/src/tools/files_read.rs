@@ -44,8 +44,8 @@ impl From<EncodingArg> for TextEncoding {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReadTextParams {
     /// The file: absolute, relative to the panel's directory, on a server as
-    /// sftp://<connection name>/<path> or ftp://<connection name>/<path>, or
-    /// file:///<absolute path> on this machine.
+    /// sftp://<connection name>/<path> or ftp://<connection name>/<path>, in a
+    /// file-system plugin's tree as <scheme>:///<path>, or file:///<absolute path> on this machine.
     pub path: String,
     /// The byte to start at (the end of the previous window to read on); 0 when omitted.
     #[serde(default)]
@@ -65,8 +65,8 @@ pub(crate) struct ReadTextParams {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReadHexParams {
     /// The file: absolute, relative to the panel's directory, on a server as
-    /// sftp://<connection name>/<path> or ftp://<connection name>/<path>, or
-    /// file:///<absolute path> on this machine.
+    /// sftp://<connection name>/<path> or ftp://<connection name>/<path>, in a
+    /// file-system plugin's tree as <scheme>:///<path>, or file:///<absolute path> on this machine.
     pub path: String,
     /// The first byte to show; 0 when omitted.
     #[serde(default)]

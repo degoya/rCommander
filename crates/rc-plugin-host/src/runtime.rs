@@ -60,6 +60,9 @@ pub(crate) const EPOCH_TICK: Duration = Duration::from_millis(10);
 pub(crate) const MAX_TABLE_ELEMENTS: usize = 10_000;
 /// How long a cancelled call may still run to answer `should-stop` itself.
 pub const CANCEL_GRACE: Duration = Duration::from_millis(200);
+/// The HTTP time a plugin has to take back at the server what it began there (RC-130-09): a call
+/// that sends parts keeps it of its budget, a cancelled one is given it on top of its grace.
+pub(crate) const CLEANUP_TIME: Duration = Duration::from_secs(10);
 /// The most host HTTP time one plugin call is credited back in all (RC-080-69).
 pub(crate) const HTTP_TIME_BUDGET: Duration = Duration::from_secs(60);
 
@@ -78,6 +81,8 @@ pub(crate) struct PluginStoreState {
     cancel: Arc<AtomicBool>,
     /// When a cancelled call has to have ended.
     cancel_deadline: Option<Instant>,
+    /// What is left of [`CLEANUP_TIME`] for the running call.
+    cleanup_left: Duration,
     /// The lines the running call may still log.
     pub(crate) log_budget: LogBudget,
     /// The sources of the store and the sinks of the running call.
@@ -98,6 +103,15 @@ pub(crate) struct PluginStoreState {
     /// What a packer's running `extract` or `pack` asks the host for (RC-120-40); `None` in
     /// every other store and call.
     pub(crate) packer: Option<crate::packer::PackerCall>,
+    /// Who answers what the running call of a tree of files asks (RC-120-41); `None` in every
+    /// other store and between calls.
+    pub(crate) questions: Option<crate::filesystem::Questions>,
+    /// The codes of the failures the host's network functions answered during the running call of a
+    /// tree of files: the ones the plugin may hand on as its own answer (RC-130-09).
+    pub(crate) handed_codes: Vec<String>,
+    /// What `connection.field` answers: the form's fields that hold something (RC-130-09); none in
+    /// every other store.
+    pub(crate) connection: Arc<[(String, String)]>,
 }
 
 impl PluginStoreState {
@@ -115,6 +129,12 @@ impl PluginStoreState {
         !self.http_over_budget
     }
 
+    /// How long the running call may still wait for the answer to a part it sends: what is left of its
+    /// HTTP time but [`CLEANUP_TIME`], so that an upload that fails can be taken back.
+    pub(crate) fn sending_time_left(&self) -> Duration {
+        (HTTP_TIME_BUDGET - CLEANUP_TIME).saturating_sub(self.http_credited)
+    }
+
     /// Credits one HTTP request's time, at most `per_request` (its time limit) and at most what
     /// is left of [`HTTP_TIME_BUDGET`]; whether the call stays within it. Past it, the call ends
     /// at the next tick (`plugin_http_time_budget`).
@@ -124,6 +144,11 @@ impl PluginStoreState {
         let credit = wanted.min(left);
         self.credit_host_time(credit);
         self.http_credited += credit;
+        if let Some(deadline) = &mut self.cancel_deadline {
+            let more = credit.min(self.cleanup_left);
+            *deadline += more;
+            self.cleanup_left -= more;
+        }
         if wanted > left {
             self.http_over_budget = true;
         }
@@ -148,6 +173,11 @@ impl PluginStoreState {
     /// with a flag of its own (RC-120-42). Every other store keeps the one it was made with.
     pub(crate) fn cancelled_by(&mut self, cancel: Arc<AtomicBool>) {
         self.cancel = cancel;
+    }
+
+    /// The flag [`Self::cancelled`] reads, for a wait that holds no borrow of the state.
+    pub(crate) fn cancel_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cancel)
     }
 
     /// Whether the caller asked the running call to stop.
@@ -240,6 +270,7 @@ impl SandboxEngine {
             execution_deadline: Instant::now() + self.timeout,
             cancel,
             cancel_deadline: None,
+            cleanup_left: CLEANUP_TIME,
             log_budget: LogBudget::new(plugin_id.to_owned(), version.to_owned()),
             streams: Streams::default(),
             settings: Vec::new(),
@@ -248,6 +279,9 @@ impl SandboxEngine {
             http_over_budget: false,
             idle_timeout: None,
             packer: None,
+            questions: None,
+            handed_codes: Vec::new(),
+            connection: Arc::from(Vec::new()),
         };
         let mut store = Store::new(self.engine(), state);
         store.limiter(|state| &mut state.limits);
@@ -296,10 +330,12 @@ impl SandboxEngine {
         let state = store.data_mut();
         state.execution_deadline = Instant::now() + timeout;
         state.cancel_deadline = None;
+        state.cleanup_left = CLEANUP_TIME;
         state.http_credited = Duration::ZERO;
         state.http_over_budget = false;
         state.idle_timeout = None;
         state.packer = None;
+        state.questions = None;
         state.log_budget.begin(operation);
         state.streams.begin_call();
         Ok(())

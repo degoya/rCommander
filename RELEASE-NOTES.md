@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.47.0
+
+- Find files can look for facts a plugin reads from your files, such as pictures at least 1920 pixels wide: choose a field, a comparison and a value on the Advanced tab.
+- Multi-rename can put such a fact into the new name, for example a picture's width. Start renames exactly to the names you saw, or not at all.
+- Synchronize directories can compare files by such a fact. A difference in it alone is shown, but nothing is copied or deleted for it unless you choose so.
+- You decide which archives a packer plugin opens, by extension. The pack dialog shows the compression level only where it changes something.
+- S3-compatible storage opens as a drive: connect with address, region and access key, then browse, copy, rename and delete. Large files go up in parts, and a stopped upload cleans up after itself.
+- Plugins can add their own drives and kinds of connection. A plugin reaches only the address you entered and allowed, and never sees your passwords or keys.
+- Secret sources can be servers: enter an address, allow it, and connections take their password from there, even with an account lent for one session.
+- Security: a server whose identity changes in the middle of an SSH session is now refused. Updating is recommended.
+
 ## 0.46.0
 
 - New columns with facts from inside your files: width, height, colour depth and megapixels of PNG, JPEG, GIF, BMP and WebP pictures. Add them to a column set and sort by them.

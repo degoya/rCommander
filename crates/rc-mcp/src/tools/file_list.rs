@@ -7,7 +7,7 @@ use rc_engine::{Command, FavoritesSection, InspectorSection, ListMode, SortKey};
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::Deserialize;
 
-use super::panels::PanelArg;
+use super::{panels::PanelArg, plugin_field};
 use crate::{
     RcMcpServer,
     answer::{ToolResult, error_result},
@@ -23,19 +23,22 @@ pub(crate) enum SortKeyArg {
     Created,
     Accessed,
     Comment,
+    Plugin,
 }
 
-impl From<SortKeyArg> for SortKey {
-    fn from(key: SortKeyArg) -> Self {
-        match key {
-            SortKeyArg::Name => Self::Name,
-            SortKeyArg::Ext => Self::Ext,
-            SortKeyArg::Size => Self::Size,
-            SortKeyArg::Date => Self::Date,
-            SortKeyArg::Created => Self::Created,
-            SortKeyArg::Accessed => Self::Accessed,
-            SortKeyArg::Comment => Self::Comment,
-        }
+impl SortKeyArg {
+    /// The key where it needs nothing beside it; `None` for a plugin's field.
+    fn own(self) -> Option<SortKey> {
+        Some(match self {
+            SortKeyArg::Name => SortKey::Name,
+            SortKeyArg::Ext => SortKey::Ext,
+            SortKeyArg::Size => SortKey::Size,
+            SortKeyArg::Date => SortKey::Date,
+            SortKeyArg::Created => SortKey::Created,
+            SortKeyArg::Accessed => SortKey::Accessed,
+            SortKeyArg::Comment => SortKey::Comment,
+            SortKeyArg::Plugin => return None,
+        })
     }
 }
 
@@ -98,10 +101,15 @@ pub(crate) enum SelectAction {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SortParams {
-    /// `name`, `ext`, `size`, `date` (modified), `created`, `accessed` or `comment`.
+    /// `name`, `ext`, `size`, `date` (modified), `created`, `accessed`, `comment` or `plugin` (the
+    /// content plugin's field `field`).
     pub key: SortKeyArg,
+    /// The field for the key `plugin`, <prefix>.<field>[.<unit>] as image.width.px.
+    #[serde(default)]
+    pub field: Option<String>,
     /// Omitted: the panel's key again turns the direction around, another key starts largest
-    /// and newest first for size and date, from A for name and ext.
+    /// and newest first for size and date, from A for name and ext, a plugin's field as its
+    /// plugin says.
     #[serde(default)]
     pub descending: Option<bool>,
     /// `left` or `right`; the active panel when omitted.
@@ -254,15 +262,28 @@ fn select_command(params: SelectParams) -> Command {
 #[tool_router(router = file_list_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Sort a panel's entries by name, ext, size, date (modified), created, accessed or comment (descript.ion; by name until the panel shows comments); directories stay on top and names compare naturally (file2 before file10), ignoring case. Without descending the same key again turns the direction around. The cursor stays on its entry. Answers the panel's state with its sort."
+        description = "Sort a panel's entries by name, ext, size, date (modified), created, accessed or comment (descript.ion; by name until the panel shows comments); directories stay on top and names compare naturally (file2 before file10), ignoring case. Without descending the same key again turns the direction around. The cursor stays on its entry. key plugin with field (<prefix>.<field>[.<unit>], image.width.px) sorts by what a content plugin reads: every file of the folder is asked in the background, the state has sorting true until all have answered, and then list_dir of the panel's folder and the panel are in that order; files without a value come last, by name, whichever the direction, and so do files whose contents are protected - they are never read. Answers the panel's state with its sort (by, descending). Errors: plugin_field_unknown (names the fields there are), invalid_params (plugin without field, field without plugin)."
     )]
     pub(crate) async fn panel_sort(
         &self,
         Parameters(params): Parameters<SortParams>,
     ) -> ToolResult {
+        let key = match (params.key.own(), params.field.as_deref()) {
+            (Some(key), None) => key,
+            (None, Some(name)) => match plugin_field::named(&self.context.engine, name).await {
+                Ok(field) => SortKey::Plugin(field),
+                Err(refused) => return Ok(refused),
+            },
+            _ => {
+                return Ok(error_result(
+                    "invalid_params",
+                    "field names a content plugin's field and goes with key plugin, and only with it",
+                ));
+            }
+        };
         self.run(Command::Sort {
             panel: params.panel.map(Into::into),
-            key: params.key.into(),
+            key,
             descending: params.descending,
         })
         .await

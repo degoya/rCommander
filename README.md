@@ -18,13 +18,18 @@ A two-panel file manager written in Rust.
 - WSL distributions, SSH servers, network drives (Windows and macOS) and phones or cameras on USB
   (MTP, Windows and Linux) in the drive bar, next to the local drives; each open server
   connection has a button there that leads back to it or disconnects it.
+- S3-compatible storage as a drive, through a bundled plugin that reaches only the address you
+  entered and never sees your keys; plugins can add drives and connections of their own.
 - A small SSH connection manager: servers, keys, credentials, login scripts and one-time codes
   for two-factor logins, stored encrypted behind an optional master password; inventory plugins
-  keep connections in step with NetBox, Proxmox or another system.
+  keep connections in step with NetBox, Proxmox or another system, and a secret source plugin can
+  take a password from a password manager or a server when a connection opens.
 - Copying local to remote and remote to remote over SFTP and FTP/FTPS, with rename masks;
   multi-rename; files on a server open for editing through a local copy whose saves go back up.
   SSH connections can go through jump hosts, forward ports and log in with OpenSSH user
   certificates.
+- Facts from inside your files, such as a picture's width: as columns, as a condition in Find files, in
+  new names in multi-rename and when synchronizing folders.
 - Your own commands, a Start menu, button bars with icons (they import Total Commander's .bar
   files) and internal associations; find files inside archives and through Everything, duplicate
   files and a disk usage view; archives changed in place.

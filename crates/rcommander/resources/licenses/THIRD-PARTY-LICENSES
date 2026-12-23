@@ -1056,7 +1056,7 @@ unicode-segmentation 1.14.0 (MIT OR Apache-2.0): LICENSE-APACHE
 unicode-vo 0.1.0 (MIT/Apache-2.0): LICENSE-APACHE
 unicode-width 0.2.3 (MIT OR Apache-2.0): LICENSE-APACHE
 url 2.5.9 (MIT OR Apache-2.0): LICENSE-APACHE
-uuid 1.29.3 (Apache-2.0 OR MIT): LICENSE-APACHE
+uuid 1.30.0 (Apache-2.0 OR MIT): LICENSE-APACHE
 wasm-encoder 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-APACHE
 wasmparser 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-APACHE
 wasmprinter 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-APACHE
@@ -1640,7 +1640,7 @@ proc-macro2 1.0.107 (MIT OR Apache-2.0): LICENSE-APACHE
 profiling 1.0.18 (MIT OR Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 quote 1.0.47 (MIT OR Apache-2.0): LICENSE-APACHE
 ref-cast 1.0.27 (MIT OR Apache-2.0): LICENSE-APACHE
-russh 0.66.2 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
+russh 0.67.1 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 russh-cryptovec 0.66.2 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 russh-util 0.66.0 (Apache-2.0): the standard Apache-2.0 text, the crate's archive carries no licence file
 rustc-hash 2.1.5 (Apache-2.0 OR MIT): LICENSE-APACHE
@@ -2445,7 +2445,7 @@ ctutils 0.4.9 (Apache-2.0 OR MIT): LICENSE-APACHE
 encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause): LICENSE-APACHE
 kurbo 0.10.4 (MIT OR Apache-2.0): LICENSE-APACHE
 kurbo 0.13.2 (Apache-2.0 OR MIT): LICENSE-APACHE
-lzma-rust2 0.26.1 (Apache-2.0): LICENSE
+lzma-rust2 0.27.0 (Apache-2.0): LICENSE
 memfd 0.6.6 (MIT OR Apache-2.0): LICENSE-APACHE
 mundy 0.2.3 (Apache-2.0): license.txt
 polycool 0.4.0 (MIT OR Apache-2.0): LICENSE-APACHE
@@ -2453,7 +2453,7 @@ russh-sftp 4.0.0 (Apache-2.0): LICENSE
 rustls-platform-verifier 0.7.1 (MIT OR Apache-2.0): LICENSE-APACHE
 secrecy 0.10.3 (Apache-2.0 OR MIT): LICENSE-APACHE
 self_cell 1.3.0 (Apache-2.0 OR GPL-2.0-only): LICENSE-APACHE
-sevenz-rust2 0.29.0 (Apache-2.0): LICENSE
+sevenz-rust2 0.30.0 (Apache-2.0): LICENSE
 siphasher 1.0.5 (MIT OR Apache-2.0): LICENSE-APACHE
 sse-stream 0.2.6 (MIT OR Apache-2.0): LICENSE-APACHE
 static_assertions 1.1.0 (MIT OR Apache-2.0): LICENSE-APACHE
@@ -5982,18 +5982,18 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 === Licence ====================================================================
-cranelift-assembler-x64 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE of cranelift-codegen 0.139.0, the crate's archive carries none
-cranelift-bforest 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-bitset 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE of cranelift-codegen 0.139.0, the crate's archive carries none
-cranelift-codegen 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-codegen-shared 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-control 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-entity 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-frontend 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-cranelift-native 0.139.0 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-assembler-x64 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE of cranelift-codegen 0.139.1, the crate's archive carries none
+cranelift-bforest 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-bitset 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE of cranelift-codegen 0.139.1, the crate's archive carries none
+cranelift-codegen 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-codegen-shared 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-control 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-entity 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-frontend 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+cranelift-native 0.139.1 (Apache-2.0 WITH LLVM-exception): LICENSE
 linux-raw-sys 0.12.1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 linux-raw-sys 0.4.15 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
-pulley-interpreter 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 52.0.0, the crate's archive carries none
+pulley-interpreter 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 52.0.1, the crate's archive carries none
 regalloc2 0.15.4 (Apache-2.0 WITH LLVM-exception): LICENSE
 rustix 0.38.44 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 rustix 1.1.7 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
@@ -6002,15 +6002,15 @@ target-lexicon 0.13.6 (Apache-2.0 WITH LLVM-exception): LICENSE
 wasm-encoder 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 wasmparser 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 wasmprinter 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
-wasmtime 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-environ 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-internal-cache 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-internal-component-util 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 52.0.0, the crate's archive carries none
-wasmtime-internal-core 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 52.0.0, the crate's archive carries none
-wasmtime-internal-cranelift 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-internal-fiber 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE
-wasmtime-internal-jit-icache-coherence 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 52.0.0, the crate's archive carries none
-wasmtime-internal-unwinder 52.0.0 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-environ 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-internal-cache 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-internal-component-util 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 52.0.1, the crate's archive carries none
+wasmtime-internal-core 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 52.0.1, the crate's archive carries none
+wasmtime-internal-cranelift 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-internal-fiber 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
+wasmtime-internal-jit-icache-coherence 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE of wasmtime 52.0.1, the crate's archive carries none
+wasmtime-internal-unwinder 52.0.1 (Apache-2.0 WITH LLVM-exception): LICENSE
 wit-bindgen 0.64.1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): LICENSE-Apache-2.0_WITH_LLVM-exception
 --- Text -----------------------------------------------------------------------
                                  Apache License
@@ -17316,7 +17316,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 === Licence ====================================================================
-rmcp 3.16.0 (Apache-2.0): LICENSE
+rmcp 3.17.0 (Apache-2.0): LICENSE
 --- Text -----------------------------------------------------------------------
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
 
@@ -19169,7 +19169,7 @@ SOFTWARE.
 
 === Licence ====================================================================
 spin 0.9.9 (MIT): LICENSE
-zip 9.10.0 (MIT): LICENSE
+zip 9.10.1 (MIT): LICENSE
 --- Text -----------------------------------------------------------------------
 The MIT License (MIT)
 
@@ -20916,7 +20916,7 @@ Test code is dedicated to the Public Domain when so designated (see
 the individual files for PD/CC0-dedicated sections).
 
 === Licence ====================================================================
-uuid 1.29.3 (Apache-2.0 OR MIT): LICENSE-MIT
+uuid 1.30.0 (Apache-2.0 OR MIT): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 Copyright (c) 2014 The Rust Project Developers
 Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
@@ -22407,9 +22407,9 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 === Licence ====================================================================
-zstd 0.14.5 (BSD-3-Clause): LICENSE
-zstd-safe 8.4.0 (BSD-3-Clause): LICENSE
-zstd-sys 2.2.0+zstd.1.6.0 (BSD-3-Clause AND BSD-2-Clause): LICENSE
+zstd 0.14.6 (BSD-3-Clause): LICENSE
+zstd-safe 8.5.0 (BSD-3-Clause): LICENSE
+zstd-sys 2.2.1+zstd.1.6.0 (BSD-3-Clause AND BSD-2-Clause): LICENSE
 --- Text -----------------------------------------------------------------------
 BSD 3-Clause License
 
@@ -22441,7 +22441,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 === Licence ====================================================================
-zstd-sys 2.2.0+zstd.1.6.0 (BSD-3-Clause AND BSD-2-Clause): LICENSE.BSD-2-Clause
+zstd-sys 2.2.1+zstd.1.6.0 (BSD-3-Clause AND BSD-2-Clause): LICENSE.BSD-2-Clause
 --- Text -----------------------------------------------------------------------
 The decoders for legacy formats, in zstd/lib/legacy/, include code under the
 2-clause BSD license:
@@ -22474,7 +22474,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 === Licence ====================================================================
-zstd-sys 2.2.0+zstd.1.6.0 (BSD-3-Clause AND BSD-2-Clause): LICENSE.BSD-3-Clause
+zstd-sys 2.2.1+zstd.1.6.0 (BSD-3-Clause AND BSD-2-Clause): LICENSE.BSD-3-Clause
 --- Text -----------------------------------------------------------------------
 The auto-generated bindings are under the 3-clause BSD license:
 

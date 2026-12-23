@@ -49,12 +49,16 @@ impl Engine {
     }
 
     /// `path` as the path line shows it: `sftp://<connection>/<path>` and `ftp://...` on a
-    /// server, the archive file's path with the path inside appended in an archive.
+    /// server, `<scheme>:///<path>` in a plugin's tree, the archive file's path with the path
+    /// inside appended in an archive.
     async fn shown_location(&self, path: &VfsPath) -> String {
         if path.backend.is_server()
             && let Some((name, written)) = self.connection_writer(path).await
         {
             return written(&name, &path.path);
+        }
+        if let Some(location) = self.tree_location(path) {
+            return location;
         }
         shown_path(path).display().to_string()
     }

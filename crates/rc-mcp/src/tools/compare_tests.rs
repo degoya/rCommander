@@ -83,6 +83,7 @@ fn dirs(mode: Option<ModeArg>) -> DirsCompareParams {
         time_tolerance_secs: None,
         ignore_dst_hour: false,
         masks: None,
+        by_field: None,
         show: None,
         limit: None,
     }
@@ -207,6 +208,7 @@ fn apply(mode: Option<ModeArg>) -> DirsSyncApplyParams {
         time_tolerance_secs: None,
         ignore_dst_hour: false,
         masks: None,
+        by_field: None,
         proposed: None,
         actions: Vec::new(),
         allow_deletes: false,
@@ -419,4 +421,28 @@ async fn files_compare_apply_never_writes_a_shell_start_up_file() {
         fs::read_to_string(root.path().join(".bashrc")).expect("read"),
         "one\nTWO\n"
     );
+}
+
+/// RC-130-03: a field no plugin has is refused by both tools before anything is compared.
+#[tokio::test]
+async fn an_unknown_plugin_field_is_refused() {
+    let (root, server) = server().await;
+    let by_field = || Some("image.width".to_owned());
+    let compared = server
+        .dirs_compare(Parameters(DirsCompareParams {
+            by_field: by_field(),
+            ..dirs(None)
+        }))
+        .await
+        .expect("answer");
+    assert_eq!(body(&compared)["code"], "plugin_field_unknown");
+    let applied = server
+        .dirs_sync_apply(Parameters(DirsSyncApplyParams {
+            by_field: by_field(),
+            ..apply(None)
+        }))
+        .await
+        .expect("answer");
+    assert_eq!(body(&applied)["code"], "plugin_field_unknown");
+    assert!(!root.path().join("left").join("extra.txt").exists());
 }

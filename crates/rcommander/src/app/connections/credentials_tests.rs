@@ -4,7 +4,9 @@
 use std::{sync::Arc, time::Duration};
 
 use rc_db::{Db, SECRET_COLUMNS};
-use rc_engine::{Command, CredentialId, Outcome, SecretKind, SecretParam, TreeItem};
+use rc_engine::{Command, CredentialId, Outcome, SecretKind, SecretParam};
+
+use crate::app::connections::TreeItem;
 use rc_vault::{KdfParams, ManualClock, SecretString, Vault, VaultOptions};
 use tempfile::TempDir;
 

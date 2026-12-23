@@ -4,10 +4,10 @@
 # (locales/en.json).
 plugin_type = "content"
 # Contract 0.8.0: the content world.
-api_version = "0.8.0"
+api_version = "0.9.0"
 id = "01a29e53-cab3-7755-af8a-75f727d1c09e"
 name = "Image facts"
-version = "0.1.0"
+version = "0.1.1"
 
 # The formats src/header.rs reads. No magic: a picture under another name is not asked for. And
 # no `max_size`: only headers are read, however large the picture.

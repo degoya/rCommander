@@ -41,11 +41,14 @@ async fn engine_with_vault() -> (tempfile::TempDir, Engine, ConnectionId) {
 
 fn credentials(engine: &Engine, connection: ConnectionId) -> EngineCredentials {
     EngineCredentials {
+        leases: engine.lease_claim(),
         engine: engine.clone(),
         connection,
         key_path: None,
         password_login: true,
         announce: false,
+        lent: crate::secret_sources::LentLogin::default(),
+        source_failure: std::sync::Mutex::default(),
     }
 }
 

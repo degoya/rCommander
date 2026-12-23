@@ -34,6 +34,10 @@ format's own reading.
 - A password is never asked by the plugin: when `open` answers `wrong-password`, rCommander asks
   the person and calls `open` again with what they typed.
 
+A format that compresses names the feature `level` beside `pack`: the pack dialog then shows the
+compression level and `pack` gets it in `options.level`. Without it no level is shown and the
+value is always 6.
+
 `extract`, `pack` and `delete` may run as long as bytes move; a call that moves none for the
 plugin's time limit is ended. Testing an archive is `extract` into sinks that discard, so a
 packer has no test of its own to write.

@@ -4,7 +4,7 @@ use rc_engine::EntryKind;
 
 use super::{
     attributes, count, count_in, date, date_in, date_pattern, day, day_pattern, fraction_in,
-    from_local, instant, parse_size, percent, rights, scaled, size, written_day,
+    from_local, instant, parse_size, percent, rights, scaled, size, typed_fraction_in, written_day,
 };
 use crate::locale::Lang;
 
@@ -238,6 +238,15 @@ fn a_fraction_keeps_three_places_and_the_languages_mark() {
     }
     assert_eq!(fraction_in(Lang::De, 8.294_4), "8,294");
     assert_eq!(fraction_in(Lang::Fr, 0.5), "0,5");
+}
+
+#[test]
+fn a_fraction_is_read_back_as_the_language_writes_it() {
+    assert_eq!(typed_fraction_in(Lang::En, "8.294"), "8.294");
+    // No decimal mark in English: left for the engine to refuse.
+    assert_eq!(typed_fraction_in(Lang::En, "8,294"), "8,294");
+    assert_eq!(typed_fraction_in(Lang::De, "8,294"), "8.294");
+    assert_eq!(typed_fraction_in(Lang::Fr, "-0,5"), "-0.5");
 }
 
 #[test]

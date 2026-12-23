@@ -88,7 +88,7 @@ pub enum CertificateError {
     /// The server's certificate is not trusted yet. The fingerprint is public - it is what a
     /// person compares - and only the app can trust it.
     #[error(
-        "the FTPS server {host}:{port} presented a certificate that is not trusted ({fingerprint}); \
+        "the server {host}:{port} presented a certificate that is not trusted ({fingerprint}); \
          a person has to decide about it in the rCommander window"
     )]
     Unknown {
@@ -98,7 +98,7 @@ pub enum CertificateError {
     },
     /// Another certificate is stored for the server: stopped.
     #[error(
-        "the FTPS server {host}:{port} presented another certificate ({fingerprint}) than the \
+        "the server {host}:{port} presented another certificate ({fingerprint}) than the \
          stored one ({stored_fingerprint}); the connection is stopped, only a person can remove \
          the stored certificate in the rCommander window"
     )]
@@ -110,13 +110,25 @@ pub enum CertificateError {
     },
     /// The stored certificate's validity ended.
     #[error(
-        "the trusted certificate of the FTPS server {host}:{port} ({fingerprint}) has expired; a \
+        "the trusted certificate of the server {host}:{port} ({fingerprint}) has expired; a \
          person has to decide about it in the rCommander window"
     )]
     Expired {
         host: String,
         port: u16,
         fingerprint: String,
+    },
+    /// The certificate of a secret source's server (RC-130-11), under the code of the three above:
+    /// without the server's name, which only the person knows. `question` is the open one the
+    /// window shows, for the person's own call.
+    #[error(
+        "the certificate of the secret source {name} is refused ({code}); a person has to decide \
+         about it in the rCommander window"
+    )]
+    Source {
+        name: String,
+        code: &'static str,
+        question: Option<u64>,
     },
     /// A plain FTP connection waits for a person to allow its password in clear.
     #[error(
@@ -154,6 +166,7 @@ impl CertificateError {
             Self::Unknown { .. } => rc_remote::ftp::CERTIFICATE_UNKNOWN,
             Self::Changed { .. } => "certificate_changed",
             Self::Expired { .. } => "certificate_expired",
+            Self::Source { code, .. } => code,
             Self::Plaintext { .. } => "ftp_plaintext_unconfirmed",
             Self::QuestionNotFound { .. } => "certificate_question_not_found",
             Self::Unreadable => "certificate_unreadable",
@@ -209,37 +222,75 @@ impl Engine {
     /// What a connection whose handshake refused `rejection` fails with: the coded error, after
     /// filing a [`CertificateQuestion`] for the GUI. Public so a test can file one.
     pub async fn certificate_refused(&self, rejection: CertificateRejection) -> EngineError {
-        let host = normalize_host(&rejection.host);
-        let stored = match self.db() {
-            Ok(db) => match db.trusted_certificate_for(&host, rejection.port).await {
-                Ok(stored) => stored,
-                Err(error) => return error.into(),
-            },
+        match self.certificate_question_for(&rejection).await {
+            Ok(Some(question)) => question_error(&self.ask_about_certificate(question)),
+            // Trusted meanwhile (another window stored it): no question, the plain refusal.
+            Ok(None) => rc_remote::FtpError::CertificateUnknown(Box::new(rejection)).into(),
+            Err(error) => error,
+        }
+    }
+
+    /// As [`Engine::certificate_refused`] for the server of the secret source `name`: the error
+    /// does not say which server it is, and a question is filed only when `ask` is set.
+    pub(crate) async fn source_certificate_error(
+        &self,
+        name: String,
+        rejection: CertificateRejection,
+        ask: bool,
+    ) -> EngineError {
+        let question = match self.certificate_question_for(&rejection).await {
+            Ok(question) => question,
             Err(error) => return error,
         };
-        let kind = match certificate_verdict(stored.as_ref(), &rejection, unix_now()) {
+        let code = match question.as_ref().map(|question| &question.kind) {
+            Some(CertificateQuestionKind::Changed { .. }) => "certificate_changed",
+            Some(CertificateQuestionKind::Expired { .. }) => "certificate_expired",
+            _ => rc_remote::ftp::CERTIFICATE_UNKNOWN,
+        };
+        let question = question
+            .filter(|_| ask)
+            .map(|question| self.ask_about_certificate(question).id);
+        EngineError::Certificate(CertificateError::Source {
+            name,
+            code,
+            question,
+        })
+    }
+
+    /// The question for `rejection`, not filed yet; `None` when it is trusted meanwhile.
+    async fn certificate_question_for(
+        &self,
+        rejection: &CertificateRejection,
+    ) -> Result<Option<CertificateQuestion>, EngineError> {
+        let host = normalize_host(&rejection.host);
+        let stored = self
+            .db()?
+            .trusted_certificate_for(&host, rejection.port)
+            .await?;
+        let kind = match certificate_verdict(stored.as_ref(), rejection, unix_now()) {
             CertificateVerdict::Unknown => CertificateQuestionKind::Unknown,
             CertificateVerdict::Changed { stored } => CertificateQuestionKind::Changed { stored },
             CertificateVerdict::Expired { stored } => CertificateQuestionKind::Expired { stored },
-            // Trusted meanwhile (another window stored it): no question, the plain refusal.
-            CertificateVerdict::Trusted => {
-                return rc_remote::FtpError::CertificateUnknown(Box::new(rejection)).into();
-            }
+            CertificateVerdict::Trusted => return Ok(None),
         };
-        let question = self.inner.certificates.ask(CertificateQuestion {
+        Ok(Some(CertificateQuestion {
             id: 0,
             host,
             port: rejection.port,
             info: describe_certificate(&rejection.end_entity),
-            fingerprint: rejection.fingerprint,
-            reason: rejection.reason,
+            fingerprint: rejection.fingerprint.clone(),
+            reason: rejection.reason.clone(),
             kind,
-        });
-        let error = question_error(&question);
+        }))
+    }
+
+    /// Files `question` for the GUI, or finds the same one open already.
+    fn ask_about_certificate(&self, question: CertificateQuestion) -> CertificateQuestion {
+        let question = self.inner.certificates.ask(question);
         self.publish(EngineEvent::CertificateQuestion {
-            question: Box::new(question),
+            question: Box::new(question.clone()),
         });
-        error
+        question
     }
 
     /// Whether a plain FTP connection to `host` on `port` may send its password: allowed for the

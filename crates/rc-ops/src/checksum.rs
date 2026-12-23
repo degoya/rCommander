@@ -145,12 +145,13 @@ impl Runner {
                 Ok(())
             }
             Err(ChecksumError::Cancelled) => Err(Stop::Cancelled),
-            Err(error) => Err(Stop::Failed(Failure {
+            Err(error) => Err(Stop::Failed(Box::new(Failure {
                 path: at.clone(),
                 target: None,
+                said: None,
                 code: error.code().to_owned(),
                 message: error.to_string(),
-            })),
+            }))),
         }
     }
 

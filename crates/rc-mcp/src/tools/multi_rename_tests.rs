@@ -299,3 +299,45 @@ async fn the_context_and_new_names_reach_the_plan() {
     .await;
     assert_eq!(bad["code"], "invalid_params", "{bad}");
 }
+
+#[tokio::test]
+async fn apply_holds_to_the_names_the_agent_was_shown() {
+    let (root, context) = setup().await;
+    let client = connect(&context).await;
+    let args = |shown: &str| json!({ "names": ["a.txt"], "name_mask": "[N]_[S]", "expected_names": [shown] });
+    // The file grew since the preview: another size, another name.
+    fs::write(root.path().join("a.txt"), "longer").expect("write");
+    let refused = call(&client, "multi_rename_apply", args("a_5.txt")).await;
+    assert_eq!(refused["code"], "rename_preview_outdated", "{refused}");
+    assert_eq!(content(&root, "a.txt"), "longer");
+
+    let applied = call(&client, "multi_rename_apply", args("a_6.txt")).await;
+    assert_eq!(finished(&context, &applied).await, JobState::Completed);
+    assert_eq!(content(&root, "a_6.txt"), "longer");
+}
+
+/// Without a content plugin a field is unknown, not an empty text (RC-130-02); a preset keeps it.
+#[tokio::test]
+async fn a_plugin_field_nobody_has_is_named_with_its_place() {
+    let (root, context) = setup().await;
+    let client = connect(&context).await;
+    let args = json!({ "names": ["a.txt"], "name_mask": "[N]_[=image.width.px]" });
+    for tool in ["multi_rename_preview", "multi_rename_apply"] {
+        let refused = call(&client, tool, args.clone()).await;
+        assert_eq!(refused["code"], "rename_mask_field_unknown", "{refused}");
+        let message = refused.to_string();
+        assert!(message.contains("position 4"), "{message}");
+        assert!(message.contains("image.width.px"), "{message}");
+    }
+    assert_eq!(content(&root, "a.txt"), "a.txt");
+    let saved = call(
+        &client,
+        "multi_rename_preset_save",
+        json!({ "name": "Sizes", "name_mask": "[=image.width.px]" }),
+    )
+    .await;
+    assert_eq!(
+        saved["presets"][0]["rule"]["name_mask"], "[=image.width.px]",
+        "{saved}"
+    );
+}

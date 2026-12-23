@@ -95,7 +95,9 @@ impl Engine {
                     (true, Some((connection, written))) => {
                         written(connection, &folder.path.join(&name))
                     }
-                    (true, None) => shown.join(&name).display().to_string(),
+                    (true, None) => self
+                        .tree_location(&folder.join(&name))
+                        .unwrap_or_else(|| shown.join(&name).display().to_string()),
                 };
                 name + &details
             })

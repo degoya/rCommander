@@ -14,7 +14,7 @@ use super::{
     archive_ops, browse, cert_trust, checksum, cmdline, compare, connections, context_menu,
     database_dialog::{DatabaseJob, DatabaseMsg},
     dialog_windows, drag, drive_bar, file_ops, hostkeys, icons, login_scripts, mcp_confirm,
-    multi_rename, palette,
+    multi_rename, palette, plugin_ask,
     properties::{PropsJob, PropsMsg},
     queue_window, quick_connect, quit, resize, search, settings, ssh_exec, tabs,
     terminal_pane::TermMessage,
@@ -132,6 +132,8 @@ pub enum Message {
     SshExec(ssh_exec::ExecMsg),
     /// The FTPS certificate dialogs (RC-070-02).
     CertTrust(cert_trust::CertTrustMsg),
+    /// The question of a file-system plugin: its controls and the engine's answer (RC-120-41).
+    PluginAsk(plugin_ask::PluginAskMsg),
     /// The offer to remove an unused vault: remove or keep (RC-050-03).
     VaultOffer(VaultOfferMsg),
     /// The dialog that changes the master password and the engine's answer (RC-080-68).
@@ -256,6 +258,9 @@ pub enum Effect {
     Plugins(settings::PluginsCall),
     /// A folder tree's level to read, or the folder a panel follows to (RC-100-88).
     Tree(tree::TreeCall),
+    /// An answer to a plugin's question, beside the job queue: a job in it may wait for it
+    /// (RC-120-41).
+    PluginAsk(Box<plugin_ask::PluginAskJob>),
     /// A change of the master password; the engine's answer comes back to its dialog
     /// (RC-080-68).
     VaultPassword(vault_password::Change),

@@ -5,15 +5,17 @@
 
 use rc_engine::{
     Command, ConnectionId, ConnectionPatch, CredentialFields, CredentialPatch, FolderId, Outcome,
-    SaveCredentialRequest, TreeItem,
+    SaveCredentialRequest,
 };
 
 use super::{
-    ConnectionManager, Focus, NameFor, Pending,
+    ConnectionManager, Focus, NameFor, Pending, TreeItem,
+    arrange::moved,
     drop::{DropAt, Zone},
     form::{Field, Form},
     jobs::Then,
     keys::focus_id,
+    plugin_connection::kept,
     run,
     tree::contents,
     tree_edit::TreeEdit,
@@ -29,6 +31,7 @@ impl ConnectionManager {
     /// Insert: an empty form for a connection in the folder at the cursor.
     pub(super) fn new_connection(&mut self) -> Vec<Effect> {
         let folder = self.tree.target_folder(self.tree.current());
+        self.plugin_form = None;
         self.form = Some(Form::new(folder));
         self.fit_form();
         self.pending = None;
@@ -99,6 +102,9 @@ impl ConnectionManager {
         let Some(item) = self.tree.current() else {
             return Vec::new();
         };
+        if self.refuses_change(item) {
+            return Vec::new();
+        }
         self.pending = Some(Pending::Name {
             target: NameFor::Rename(item),
             text: self.tree.name_of(item),
@@ -144,6 +150,13 @@ impl ConnectionManager {
                     secrets: Vec::new(),
                 })
             }
+            NameFor::Rename(TreeItem::Plugin(id)) => {
+                let Some(mut request) = self.tree.plugin(id).and_then(kept) else {
+                    return vec![unfocus()];
+                };
+                request.name = name;
+                Command::SavePluginConnection(request)
+            }
         };
         vec![run(Then::Select, command), unfocus()]
     }
@@ -155,8 +168,11 @@ impl ConnectionManager {
             return Vec::new();
         };
         let (folders, connections) = match item {
-            TreeItem::Folder(id) => self.tree.folder(id).map_or((1, 0), contents),
-            TreeItem::Connection(_) => (0, 1),
+            TreeItem::Folder(id) => self
+                .tree
+                .folder(id)
+                .map_or((1, 0), |node| contents(node, &self.tree.plugins)),
+            TreeItem::Connection(_) | TreeItem::Plugin(_) => (0, 1),
             TreeItem::Credential(id) => (0, self.tree.credential(id).map_or(0, |c| c.connections)),
         };
         self.pending = Some(Pending::Delete {
@@ -184,6 +200,7 @@ impl ConnectionManager {
             },
             TreeItem::Connection(id) => Command::DeleteConnection { id },
             TreeItem::Credential(id) => Command::DeleteCredential { id },
+            TreeItem::Plugin(id) => Command::DeletePluginConnection { connection: id },
         };
         self.show(self.tree.cursor);
         vec![run(Then::Changed, command)]
@@ -209,28 +226,15 @@ impl ConnectionManager {
 
     /// `item` into `folder` (the root for `None`), after what is there.
     fn move_into(&mut self, item: TreeItem, folder: Option<FolderId>) -> Vec<Effect> {
-        if self.tree.parent_of(item) == folder {
+        if self.tree.parent_of(item) == folder || self.refuses_change(item) {
             return Vec::new();
         }
         if let Some(folder) = folder {
             self.tree.fold(folder, Some(true));
         }
         self.tree.cursor = Some(item);
-        let command = match item {
-            TreeItem::Folder(id) => Command::MoveFolder(rc_engine::MoveFolderRequest {
-                id,
-                parent_id: folder,
-                sort_order: None,
-            }),
-            TreeItem::Connection(id) => Command::MoveConnection(rc_engine::MoveConnectionRequest {
-                id,
-                folder_id: folder,
-                sort_order: None,
-            }),
-            TreeItem::Credential(id) => Command::MoveCredential {
-                id,
-                folder_id: folder,
-            },
+        let Some(command) = moved(&self.tree, item, folder, None) else {
+            return Vec::new();
         };
         vec![run(Then::Select, command)]
     }
@@ -261,11 +265,12 @@ impl ConnectionManager {
     }
 
     /// Enter or a double click: a folder opens or closes, an SSH server opens in the active
-    /// panel (`remote.rs`), a shared credential's name takes the keys.
+    /// panel (`remote.rs`), a plugin's connection there too, a shared credential's name takes the keys.
     pub(super) fn activate(&mut self, item: TreeItem) -> Vec<Effect> {
         match item {
             TreeItem::Folder(id) => self.tree.fold(id, None),
             TreeItem::Connection(id) => return self.open_connection(id),
+            TreeItem::Plugin(id) => return self.open_plugin_connection(id),
             TreeItem::Credential(_) => {
                 self.focus = Focus::Field(Field::Name);
                 return vec![focus_id(Field::Name.id())];

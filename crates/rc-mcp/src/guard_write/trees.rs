@@ -13,7 +13,7 @@ use super::{
     is_local,
     links::{Tree, Walk},
 };
-use crate::answer::error_result;
+use crate::answer::{error_result, refused};
 
 /// Where `at` really is on the local backend: its longest existing part with links and junctions
 /// resolved, the rest appended; `None` on another backend, on another machine (never opened,
@@ -102,7 +102,7 @@ impl RealFolders {
 
 /// The entries below `source`: a local folder's with its links as `walk` reads them, an archive's
 /// folder's as the panel showing the archive lists it. Nothing below a file, and nothing of a
-/// folder on a server or a device, which is judged by its own name (R-INJECT in
+/// folder on a server, a device or in a plugin's tree, which is judged by its own name (R-INJECT in
 /// `docs/security/mcp.md`). An archive that cannot be listed is answered with the engine's
 /// error, as an unpack is.
 pub(super) async fn source_tree(
@@ -202,7 +202,7 @@ pub(super) async fn archive_tree(
             Ok(_) => break,
             Err(error) if rel.as_os_str().is_empty() && error.code() == "not_a_directory" => break,
             // As `respond` answers an engine error.
-            Err(error) => return Err(error_result(error.code(), &error.to_string())),
+            Err(error) => return Err(refused(&error)),
         };
         for item in entries {
             let path = rel.join(&item.entry.name);

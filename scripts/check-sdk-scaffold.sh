@@ -7,9 +7,10 @@
 # scripts/check-sdk-templates.sh holds the templates' texts together and the scaffold tests
 # package a test-bed component; only this one compiles the template itself.
 #
-# The scaffolds lie in target/sdk-scaffold/<kind>, made anew by every run - below the checkout,
-# so rust-toolchain.toml's compiler builds them. What stays is
-# target/sdk-scaffold/<kind>.rcplug, which scripts/perf.sh --packer measures.
+# The scaffolds lie in target/sdk-scaffold/<kind>, made anew by every run. rust-toolchain.toml's
+# compiler builds them, named to rustup by the script itself: where target/ is a link to another
+# disk they lie outside the checkout, and rustup would take the machine's default (RC-130-08).
+# What stays is target/sdk-scaffold/<kind>.rcplug, which scripts/perf.sh --packer measures.
 #
 # Needs the pinned wasm-tools, and crates.io for a scaffold's dependencies: a scaffold has no
 # lock file. In no check.sh mode, as that asks no network.
@@ -74,8 +75,15 @@ RCOMMANDER="${CARGO_TARGET_DIR:-$ROOT/target}/debug/rcommander"
 SCAFFOLDS="$ROOT/target/sdk-scaffold"
 mkdir -p "$SCAFFOLDS"
 
+toolchain="$(rc_rust_version "$ROOT")"
+[[ -n "$toolchain" ]] || { echo "!! rust-toolchain.toml names no channel" >&2; exit 1; }
+
+# In the checkout rustup reads rust-toolchain.toml itself, its targets included; a caller's
+# RUSTUP_TOOLCHAIN would win over it.
+unset RUSTUP_TOOLCHAIN
 echo "==> building rcommander (dev profile, jobs: $JOBS)"
 cargo build --locked --quiet -j "$JOBS" -p rcommander
+export RUSTUP_TOOLCHAIN="$toolchain"
 
 # The value of `key = "..."` in TOML file $2, the first one.
 toml_value() { sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" "$2" | head -n 1; }

@@ -12,8 +12,10 @@
 //! page of the dialog (`import.rs`), as is the import from Remote Desktop Manager (`rdm_import.rs`,
 //! RC-050-11); so is the Total Commander import, which the settings open (`tc_import.rs`,
 //! RC-050-10). Shared credentials (RC-050-12) are rows of the tree with a form of their own
-//! (`credentials.rs`), offered while the setting `vault.shared_credentials` is on.
+//! (`credentials.rs`), offered while the setting `vault.shared_credentials` is on; so are the
+//! connections of connection plugins (`plugin_connection.rs`, RC-130-09).
 
+mod answers;
 mod arrange;
 mod credentials;
 mod drop;
@@ -23,16 +25,19 @@ mod form;
 mod forwards;
 mod import;
 pub(super) mod inventory;
+mod item;
 mod jobs;
 mod keys;
 mod login_password;
 mod open;
+mod plugin_connection;
 mod preview;
 mod rdm_import;
 mod remote;
 mod root_files;
 mod save;
 mod session;
+mod source_access;
 mod sources;
 mod start;
 mod tc_import;
@@ -48,12 +53,13 @@ mod view;
 use std::collections::HashMap;
 
 use rc_engine::{
-    AuthMethod, Command, ConnectionId, ConnectionKind, DefaultView, DriveGroup, EngineEvent,
-    Outcome, SecretKind, TreeItem, VaultStateKind,
+    AuthMethod, Command, ConnectionId, ConnectionKind, DefaultView, EngineEvent, Outcome,
+    SecretKind, VaultStateKind,
 };
 use rc_vault::SecretString;
 
 pub use self::events::concerns;
+pub use self::item::TreeItem;
 pub use self::jobs::ConnJob;
 pub use self::keys::Focus;
 #[cfg(test)]
@@ -78,7 +84,6 @@ use self::{
     vault::VaultPrompt,
 };
 use super::{App, Effect, Message};
-use crate::i18n::error_text;
 
 /// A name being typed into the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +114,10 @@ pub struct ConnectionManager {
     pub tree: TreeState,
     /// The connection shown on the right; `None` before one is chosen.
     pub form: Option<Form>,
+    /// The form of a plugin's connection, shown in its place (RC-130-09).
+    pub plugin_form: Option<plugin_connection::PluginForm>,
+    /// The plugins that have connections, for a new one's form.
+    pub plugin_kinds: plugin_connection::PluginKinds,
     pub focus: Focus,
     pub pending: Option<Pending>,
     /// Cut with Ctrl+X, moved with Ctrl+V.
@@ -149,6 +158,8 @@ pub struct ConnectionManager {
     pub rdm_import: Option<RdmImportDialog>,
     /// The page of the server inventories (RC-100-39), while it is shown.
     pub inventory: Option<inventory::InventoryPage>,
+    /// The page of the secret sources' addresses (RC-130-11), while it is shown.
+    pub source_access: Option<source_access::SourceAccessPage>,
     /// The shown connection's files as root, as stored (RC-120-78).
     root: root_files::StoredRoot,
     /// Opened by the settings for that import alone: leaving its page closes the manager.
@@ -221,6 +232,9 @@ pub enum ConnMsg {
     RdmImport(RdmImportMsg),
     /// The page of the server inventories (RC-100-39).
     Inventory(inventory::InventoryMsg),
+    SourceAccess(source_access::SourceAccessMsg),
+    /// The form of a plugin's connection (RC-130-09).
+    Plugin(plugin_connection::PluginConnMsg),
     /// Test, open or close a stored connection (`connections.test`, `.connect`, `.disconnect`).
     Test(ConnectionId),
     Connect(ConnectionId),
@@ -255,6 +269,9 @@ impl App {
             ConnMsg::LoginScripts => self.open_login_scripts(),
             ConnMsg::Files(_) | ConnMsg::Terminal(_) | ConnMsg::RunCommand(_) => {
                 self.connection_action(message)
+            }
+            ConnMsg::Plugin(plugin_connection::PluginConnMsg::Open(id)) => {
+                self.show_plugin_connection(id)
             }
             ConnMsg::Close => {
                 self.connections = None;
@@ -330,10 +347,13 @@ impl App {
             // The drive bar's servers follow the tree: a new root connection is one.
             EngineEvent::ConnectionTree { .. } => vec![
                 run(Then::Tree, Command::ListConnections),
+                // A deleted folder takes them with it.
+                plugin_connection::list_plugin_connections(),
                 run(Then::Drives, Command::ListDrives { refresh: false }),
             ],
             EngineEvent::Drives => vec![run(Then::Drives, Command::ListDrives { refresh: false })],
             EngineEvent::TrustedCertificatesChanged => vec![remote::list_certificates()],
+            EngineEvent::PluginConnections => vec![plugin_connection::list_plugin_connections()],
             EngineEvent::Forward { connection, .. } => manager.forwards_changed(*connection),
             EngineEvent::SettingChanged { .. } => vec![credentials::read_setting()],
             EngineEvent::LoginScript { .. } => vec![run(Then::Scripts, Command::ListLoginScripts)],
@@ -396,88 +416,15 @@ impl ConnectionManager {
             ConnMsg::ForgetCertificate(id) => self.forget_certificate(id),
             ConnMsg::Source(message) => self.on_source(message),
             ConnMsg::Forward(message) => self.on_forward(message),
+            ConnMsg::Plugin(message) => self.on_plugin_connection(message),
             ConnMsg::Import(message) => self.on_import(message),
             ConnMsg::TcImport(message) => self.on_tc_import(message),
             ConnMsg::RdmImport(message) => self.on_rdm_import(message),
             ConnMsg::Inventory(message) => self.on_inventory(message),
+            ConnMsg::SourceAccess(message) => self.on_source_access(message),
             ConnMsg::LoginPassword(message) => self.on_login_password(message),
             message => self.form_message(message),
         }
-    }
-
-    /// The engine answered a command.
-    fn answer(&mut self, then: Then, result: Result<Outcome, &'static str>) -> Vec<Effect> {
-        match (then, result) {
-            (Then::Tree, Ok(Outcome::ConnectionTree { tree })) => {
-                self.tree.tree = tree;
-                self.refresh_form();
-                return self.place_start();
-            }
-            (Then::FocusSetting, result) => return self.focus_setting(result),
-            (Then::Duplicated(id), result) => return self.duplicated(id, result),
-            (Then::Drives, Ok(Outcome::Drives { drives })) => {
-                self.favourites = drives
-                    .iter()
-                    .filter(|drive| drive.group == DriveGroup::Servers && drive.favourite)
-                    .filter_map(|drive| drive.id.strip_prefix("server:")?.parse().ok())
-                    .map(ConnectionId)
-                    .collect();
-                self.refresh_form();
-            }
-            (Then::Vault, Ok(Outcome::Vault(status))) => self.vault = Some(status.state),
-            (Then::Scripts, Ok(Outcome::LoginScripts { scripts })) => {
-                self.script_needs = scripts
-                    .iter()
-                    .map(|script| (script.id.0, form::ScriptNeeds::of(script)))
-                    .collect();
-                self.scripts = scripts
-                    .into_iter()
-                    .map(|script| (script.id.0, script.name))
-                    .collect();
-            }
-            // A list of scripts that cannot be read leaves only "none" to choose.
-            (Then::Scripts, Err(_)) => self.scripts.clear(),
-            (Then::Select, Ok(Outcome::Connection { connection })) => {
-                self.tree.cursor = Some(TreeItem::Connection(connection.id));
-                self.refresh_form();
-            }
-            (Then::Select, Ok(Outcome::Folder { folder })) => {
-                self.tree.cursor = Some(TreeItem::Folder(folder.id));
-                self.refresh_form();
-            }
-            (Then::Select | Then::CredentialSaved | Then::SharedSetting, result) => {
-                return self.credential_answer(then, result);
-            }
-            (Then::VaultOpened, result) => return self.vault_opened(result),
-            (Then::Preview(_) | Then::Imported, result) => return self.import_answer(then, result),
-            (Then::Connect(id) | Then::Tested(id), Err("vault_locked")) => {
-                return self.session_refused(then, id);
-            }
-            (Then::Tested(_), result) => self.tested(result),
-            (Then::Certificates, Ok(Outcome::TrustedCertificates { certificates })) => {
-                self.certificates = certificates;
-            }
-            (Then::TcPreview(_) | Then::TcImported | Then::TcPasswords, result) => {
-                return self.tc_import_answer(then, result);
-            }
-            (Then::RdmPreview(_) | Then::RdmImported, result) => {
-                return self.rdm_import_answer(then, result);
-            }
-            (
-                Then::Sources | Then::SourceFound(_) | Then::SourceMapped | Then::SourceReason,
-                result,
-            ) => {
-                return self.source_answer(then, result);
-            }
-            (Then::RootFiles(id), result) => return self.root_answer(id, result),
-            (Then::Forwards | Then::ForwardDone | Then::ForwardsLan, result) => {
-                return self.forward_answer(then, result);
-            }
-            (_, Err(code)) => self.note = Some((error_text(code), true)),
-            // Every other answer is announced as an event too.
-            (_, Ok(_)) => {}
-        }
-        Vec::new()
     }
 
     /// Whether the drive bar lists `id`.

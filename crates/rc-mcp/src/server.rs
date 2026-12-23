@@ -166,6 +166,7 @@ impl RcMcpServer {
             + Self::archive_ops_router()
             + Self::archive_update_router()
             + Self::properties_router()
+            + Self::plugin_connections_router()
             + Self::plugins_router()
             + Self::favourites_router()
             + Self::ssh_exec_router()

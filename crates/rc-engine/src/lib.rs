@@ -104,6 +104,7 @@ mod login_scripts;
 mod mask;
 mod mcp_questions;
 mod plugin_admin;
+pub mod plugin_connections;
 pub mod plugins;
 mod properties;
 mod question_desk;
@@ -222,6 +223,8 @@ struct Inner {
     remotes: remote::Remotes,
     /// The MCP calls waiting for the person in the window (RC-010-13).
     mcp_questions: mcp_questions::McpDesk,
+    /// The questions of file-system plugins waiting for the person (RC-120-41).
+    plugin_asks: plugins::PluginAskDesk,
     /// The archives open as backends (RC-030-02).
     archives: archives::ArchiveCatalog,
     /// The FTPS certificate questions waiting for a person (RC-070-02).
@@ -242,6 +245,8 @@ struct Inner {
     git: git::GitDesk,
     /// The columns content plugins fill (RC-120-42, `columns/content.rs`).
     content: columns::ContentDesk,
+    /// The trees of the file-system plugins (RC-120-41, `plugins/filesystem/desk.rs`).
+    trees: plugins::TreeDesk,
     /// The panels' file watcher (RC-110-02, `watch.rs`).
     watch: watch::WatchDesk,
     /// The server files edited through watched copies (RC-110-01).
@@ -347,6 +352,7 @@ impl Engine {
                 sessions: sessions::SessionPool::default(),
                 remotes: remote::Remotes::default(),
                 mcp_questions: mcp_questions::McpDesk::default(),
+                plugin_asks: plugins::PluginAskDesk::default(),
                 archives: archives::ArchiveCatalog::default(),
                 certificates: certs::CertificateDesk::default(),
                 plugins: OnceLock::new(),
@@ -357,6 +363,7 @@ impl Engine {
                 tree: tree::TreeStore::default(),
                 git: git::GitDesk::default(),
                 content: columns::ContentDesk::default(),
+                trees: plugins::TreeDesk::default(),
                 watch: watch::WatchDesk::default(),
                 remote_edits: remote_edit::RemoteEdits::default(),
             }),
@@ -414,6 +421,8 @@ impl Engine {
         match path.backend {
             BackendId::Local => Ok(Arc::clone(&self.inner.local)),
             BackendId::Archive { .. } => Ok(self.archive_fs(&path.backend)?),
+            // The one that asks nobody; `Engine::attended` is the window's.
+            BackendId::Plugin { .. } => self.tree_vfs(path),
             // A remote backend once it is open (`Engine::open_vfs` opens one); a quick
             // connection's never for an MCP call.
             _ => {
@@ -465,6 +474,10 @@ impl Engine {
         }
         // So is what content plugins read for the columns (RC-120-42).
         self.content_notes(&event);
+        // The trees come and go with their plugins (RC-120-41).
+        self.tree_notes(&event);
+        // And what a plugin asks is over (RC-120-41).
+        self.plugin_ask_notes(&event);
         // No subscriber is not an error: a headless engine may have none.
         let _ = self.inner.events.send(event);
     }

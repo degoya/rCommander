@@ -30,6 +30,7 @@ mod edit_view;
 mod structure;
 mod structure_view;
 mod sync;
+mod sync_confirm_view;
 mod sync_input;
 mod sync_view;
 
@@ -37,9 +38,11 @@ use std::sync::Arc;
 
 use iced::{Element, Size, Task, widget::stack};
 use rc_engine::{
-    CancellationToken, Chord, Command, Engine, EngineEvent, JobId, JobSnapshot, Question, VfsPath,
+    CancellationToken, Chord, Command, Engine, EngineEvent, JobId, JobSnapshot, PluginField,
+    Question, VfsPath,
+    columns::ContentCatalogue,
     compare::{ByContentRequest, TextOptions},
-    sync::{ItemKind, RowFilter, SyncMode, SyncPlan, proposed_action},
+    sync::{ItemKind, RowFilter, SyncMode, SyncPlan},
 };
 
 use self::structure::StructureMsg;
@@ -93,6 +96,9 @@ pub enum CompareMsg {
     SyncFlag(Flag, bool),
     SyncTolerance(String),
     SyncMasks(String),
+    /// The fields the content plugins offer, read as the dialog opened.
+    SyncFields(Arc<ContentCatalogue>),
+    SyncField(Option<PluginField>),
     SyncCompare,
     SyncStop,
     /// A comparison of the dialog, numbered so.
@@ -138,8 +144,8 @@ pub(super) async fn load(
             .compare_paths(&left, &right, &cancel)
             .await
             .map(|comparison| Loaded::Bytes(Box::new(comparison)))
-            .map_err(|error| error.code()),
-        Err(error) => Err(error.code()),
+            .map_err(|error| crate::i18n::said::shown(&error)),
+        Err(error) => Err(crate::i18n::said::shown(&error)),
     }
 }
 
@@ -163,10 +169,9 @@ impl App {
                 return Some(Vec::new());
             }
             Message::Engine(EngineEvent::SyncDirs { left, right }) => {
-                // The dialog it replaces stops its comparison first (RC-080-44).
-                self.close_sync();
-                self.compare.sync = Some(SyncDialog::new(left.clone(), right.clone()));
-                return Some(self.dialog_window_front(DialogWindow::Compare));
+                let mut effects = self.open_sync(left.clone(), right.clone());
+                effects.extend(self.dialog_window_front(DialogWindow::Compare));
+                return Some(effects);
             }
             _ => {}
         }
@@ -226,7 +231,10 @@ impl App {
 
     /// The question before synchronizing while it is asked, filling its window of its own.
     pub(super) fn sync_confirm_body(&self) -> Option<Element<'_, Message>> {
-        self.compare.sync.as_ref().and_then(sync_view::confirm_body)
+        self.compare
+            .sync
+            .as_ref()
+            .and_then(sync_confirm_view::confirm_body)
     }
 
     /// The compare window's title: the diff window's while it is open.
@@ -442,18 +450,6 @@ impl App {
         }
         let (left, right) = (plan.left.join(&row.path), plan.right.join(&row.path));
         self.compare_pair(left, right)
-    }
-
-    /// The mode changed: a shown plan takes the new mode's proposals.
-    fn set_mode(dialog: &mut SyncDialog, mode: SyncMode) {
-        dialog.form.mode = mode;
-        if let Some(plan) = dialog.plan.as_mut() {
-            let plan = Arc::make_mut(plan);
-            plan.options.mode = mode;
-            for row in &mut plan.rows {
-                row.action = proposed_action(row.state, mode);
-            }
-        }
     }
 
     /// The queue took the jobs: they are the file operations' now - the first in the progress

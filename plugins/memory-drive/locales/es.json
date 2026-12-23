@@ -1,0 +1,11 @@
+{
+  "name": "Unidad en memoria",
+  "description": "Una unidad de 32 MiB en memoria para archivos que necesita solo un momento. Su contenido desaparece al cerrar la unidad.",
+  "codes": {
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.full": "La unidad en memoria está llena.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.into_itself": "Una carpeta no se puede mover dentro de sí misma.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.name": "La unidad en memoria no admite este nombre.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.not_empty": "La carpeta no está vacía.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.wrong_kind": "Hay una carpeta donde se necesita un archivo, o un archivo donde se necesita una carpeta."
+  }
+}

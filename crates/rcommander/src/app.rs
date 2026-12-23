@@ -53,6 +53,7 @@ mod multi_rename;
 mod palette;
 mod panel;
 mod path_bar;
+mod plugin_ask;
 mod popup;
 mod properties;
 mod queue_window;
@@ -175,7 +176,7 @@ pub struct App {
     /// The connection manager, while it is open.
     pub connections: Option<connections::ConnectionManager>,
     /// Where the manager's cursor was when it closed last; it opens there again (RC-050-15).
-    connections_cursor: Option<rc_engine::TreeItem>,
+    connections_cursor: Option<connections::TreeItem>,
     /// The context menu, from the right click until it closes (RC-080-02).
     context_menu: Option<context_menu::ContextMenu>,
     /// The login-script editor, opened from the connection manager (RC-050-08).
@@ -188,6 +189,8 @@ pub struct App {
     cert_trust: cert_trust::CertTrustDialogs,
     /// The window's connections those questions stopped, run again after a yes (RC-110-37).
     cert_attempts: cert_trust::Attempts,
+    /// The questions of file-system plugins and their dialog (RC-120-41).
+    plugin_ask: plugin_ask::PluginAsk,
     /// The offer to remove the vault, open after the last secret went (RC-050-03).
     vault_offer: bool,
     /// Changing the master password, while its dialog is open (RC-080-68).
@@ -277,6 +280,7 @@ impl App {
             ssh_exec: None,
             cert_trust: cert_trust::CertTrustDialogs::default(),
             cert_attempts: cert_trust::Attempts::default(),
+            plugin_ask: plugin_ask::PluginAsk::default(),
             vault_offer: false,
             vault_password: None,
             checksum: None,
@@ -427,13 +431,7 @@ impl App {
                 };
                 return vec![Effect::Dispatch(panel, vec![sort])];
             }
-            Message::PathSegment(panel, path) => {
-                let navigate = Command::Navigate {
-                    panel: Some(panel),
-                    path: path.to_string_lossy().into_owned(),
-                };
-                return vec![Effect::Dispatch(panel, vec![navigate])];
-            }
+            Message::PathSegment(panel, path) => return path_bar::go_to(panel, &path),
             Message::EditPath(panel) => return self.open_prompt(panel, keys::PromptKind::Path),
             Message::PromptInput(text) => self.prompt_input(text),
             Message::PromptSubmit => return self.submit_prompt(),
@@ -479,6 +477,7 @@ impl App {
             Message::QuickConnect(message) => return self.on_quick_connect(message),
             Message::SshExec(message) => return self.on_ssh_exec(message),
             Message::CertTrust(message) => return self.on_cert_trust(message),
+            Message::PluginAsk(message) => return self.on_plugin_ask(message),
             Message::VaultOffer(message) => return self.on_vault_offer(message),
             Message::VaultPassword(message) => return self.on_vault_password(message),
             Message::Quit(message) => return self.on_quit(message),

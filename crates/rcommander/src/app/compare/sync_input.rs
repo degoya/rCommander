@@ -4,12 +4,21 @@
 use std::sync::Arc;
 
 use iced::Task;
-use rc_engine::Chord;
+use rc_engine::{Chord, VfsPath};
 
 use super::{CompareMsg, Flag, Phase, SyncDialog, sync_view, wrap};
 use crate::app::{App, Effect};
 
 impl App {
+    /// The dialog on two folders, and the plugins' fields it offers read in the background. The
+    /// dialog it replaces stops its comparison first (RC-080-44).
+    pub(super) fn open_sync(&mut self, left: VfsPath, right: VfsPath) -> Vec<Effect> {
+        self.close_sync();
+        self.compare.sync = Some(SyncDialog::new(left, right));
+        let fields = self.read_content_fields(|catalogue| wrap(CompareMsg::SyncFields(catalogue)));
+        vec![Effect::Task(fields)]
+    }
+
     pub(super) fn on_sync(&mut self, message: CompareMsg) -> Vec<Effect> {
         if let CompareMsg::SyncStarted(result) = message {
             // Also once the dialog is closed: the jobs run and are followed.
@@ -19,13 +28,15 @@ impl App {
             return Vec::new();
         };
         match message {
-            CompareMsg::SyncMode(mode) => Self::set_mode(dialog, mode),
+            CompareMsg::SyncMode(mode) => dialog.set_mode(mode),
             CompareMsg::SyncFlag(flag, on) => set_flag(dialog, flag, on),
             CompareMsg::SyncTolerance(text) => {
                 dialog.form.tolerance = text;
                 dialog.invalid = false;
             }
             CompareMsg::SyncMasks(text) => dialog.form.masks = text,
+            CompareMsg::SyncFields(catalogue) => dialog.offer(&catalogue),
+            CompareMsg::SyncField(field) => dialog.form.by_field = field,
             CompareMsg::SyncCompare => return self.sync_compare(),
             CompareMsg::SyncStop => dialog.stop(),
             CompareMsg::SyncPlanned(generation, result) => {

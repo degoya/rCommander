@@ -125,7 +125,7 @@ fn a_bad_placeholder_is_an_error_at_its_position() {
         ("[R]", 0, unknown("R")),
         ("[T4]", 0, unknown("T4")),
         ("[T4+1D]", 0, unknown("T4+1D")),
-        ("[=plugin.field]", 0, unknown("=plugin.field")),
+        ("[=plugin]", 0, arguments("=plugin")),
         ("[X-]", 0, unknown("X-")),
         ("[I2]", 0, unknown("I2")),
         ("[2-5]", 0, unknown("2-5")),

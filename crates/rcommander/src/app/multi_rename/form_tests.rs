@@ -81,12 +81,12 @@ fn a_counter_that_is_no_number_names_its_field() {
 #[test]
 fn a_placeholder_goes_into_the_mask_typed_in_last() {
     let mut form = Form::default();
-    form.insert(Placeholder::Counter);
+    form.insert(Placeholder::Counter.text());
     assert_eq!(form.name_mask, "[N][C]");
     form.text_mut(Field::ExtensionMask);
-    form.insert(Placeholder::Upper);
+    form.insert(Placeholder::Upper.text());
     assert_eq!(form.extension_mask, "[E][U]");
-    form.insert(Placeholder::NameRange);
+    form.insert(Placeholder::NameRange.text());
     assert_eq!(form.extension_mask, "[E][U][N1-]");
 }
 
@@ -117,11 +117,11 @@ fn every_placeholder_inserts_one_the_engine_parses() {
 #[test]
 fn a_name_list_locks_the_masks_and_flags_the_clipboard_off() {
     let mut form = Form::default();
-    form.insert(Placeholder::Clipboard);
+    form.insert(Placeholder::Clipboard.text());
     assert!(form.reads_clipboard());
     form.names = Some(vec!["x".to_owned()]);
     assert!(!form.reads_clipboard());
-    form.insert(Placeholder::Counter);
+    form.insert(Placeholder::Counter.text());
     assert_eq!(form.name_mask, "[N][X]");
     assert_eq!(
         form.rule().expect("reads").names,

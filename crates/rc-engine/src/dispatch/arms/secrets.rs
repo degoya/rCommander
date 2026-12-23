@@ -16,12 +16,20 @@ macro_rules! arms {
                 on_heap(|| $self.import_key(connection_id, &path, passphrase.as_ref())).await
             }
             Command::ProvidePassword(request) => on_heap(|| $self.provide_password(&request)).await,
+            Command::GetSourceAccess { source } => on_heap(|| $self.source_access(&source)).await,
+            Command::DeleteSourceAccess { source } => {
+                on_heap(|| $self.delete_source_access(&source)).await
+            }
+            Command::SaveSourceAccess(request) => {
+                on_heap(|| $self.save_source_access(request)).await
+            }
             Command::MapSecretSource(reference) => {
                 on_heap(|| $self.map_secret_source(reference)).await
             }
             Command::SearchSecretSource { source, query } => {
                 on_heap(|| $self.search_secret_source(&source, &query)).await
             }
+            Command::TestSecretSource { source } => on_heap(|| $self.test_source(&source)).await,
             Command::UnmapSecretSource {
                 connection_id,
                 kind,

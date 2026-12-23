@@ -37,7 +37,7 @@ pub use rc_db::{SecretFlags, SecretKind, SecretOwner, StoredKey};
 pub use rc_remote::{KeyFormat, KeyInfo, MAX_KEY_BYTES};
 
 use crate::recover::LockOrRecover as _;
-use crate::{ConnectionId, Engine, EngineError, EngineEvent};
+use crate::{ConnectionId, Engine, EngineError, EngineEvent, secret_sources::LeaseClaim};
 
 pub(crate) use fingerprints::Fingerprints;
 pub(crate) use key_path::local_key_path;
@@ -173,7 +173,8 @@ impl Engine {
     /// The stored secret `secret` refers to, decrypted - from the shared credential the
     /// connection points at (RC-050-12), or asked from the source the person mapped it to
     /// (`secret_sources.rs`); `None` when neither is set - then the vault is not
-    /// touched and nobody is asked. Counts as the person's use of the vault, except
+    /// touched and nobody is asked. While a session of the connection is up it is that session's
+    /// ([`Engine::session_secret`]); what a source lends without one goes back at once. Counts as the person's use of the vault, except
     /// in an MCP dispatch.
     ///
     /// # Errors
@@ -186,17 +187,24 @@ impl Engine {
         &self,
         secret: SecretRef,
     ) -> Result<Option<SecretString>, EngineError> {
-        self.secret_for(secret, true).await
+        if let Some(live) = self.inner.sessions.slot(secret.connection).live() {
+            return Box::pin(self.session_secret(secret, &live.leases)).await;
+        }
+        let claim = self.lease_claim();
+        let value = Box::pin(self.secret_for(secret, true, &claim)).await;
+        self.end_claim(&claim).await;
+        value
     }
 
     /// [`Engine::resolve_secret`], announcing a locked vault ([`EngineEvent::SecretNeeded`]) only
     /// when `announce` is set: a call an agent made over MCP opens no unlock dialog in the window
     /// and answers `vault_locked`. The read defers the idle lock only for the window's own call
-    /// (`announce` set and no MCP dispatch).
+    /// (`announce` set and no MCP dispatch). What a source lends is used by `claim`, a login's.
     pub(crate) async fn secret_for(
         &self,
         secret: SecretRef,
         announce: bool,
+        claim: &LeaseClaim,
     ) -> Result<Option<SecretString>, EngineError> {
         // A shared credential stands in for the connection's own secrets (RC-050-12).
         if let Some(credential) = self.shared_credential(secret.connection).await? {
@@ -210,7 +218,7 @@ impl Engine {
             .await?
         {
             return self
-                .secret_from_source(&reference, announce)
+                .secret_from_source(&reference, announce, claim)
                 .await
                 .map(Some);
         }

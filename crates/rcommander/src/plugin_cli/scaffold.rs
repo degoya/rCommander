@@ -15,6 +15,10 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 
+mod templates;
+
+use templates::{COMPARE, CONNECTION, CONTENT, FILESYSTEM, INVENTORY, PACKER, SECRETS, VIEWER};
+
 /// The kinds `plugin new` can scaffold: one per world of the contract that has a template.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, clap::ValueEnum)]
 pub enum PluginKind {
@@ -30,6 +34,10 @@ pub enum PluginKind {
     Packer,
     /// Fields read from a file, for columns and sorting (contract 0.8.0).
     Content,
+    /// A tree of files of its own, opened from the drive bar (contract 0.9.0).
+    Filesystem,
+    /// A server of a connection as a drive (contract 0.9.0).
+    Connection,
 }
 
 impl PluginKind {
@@ -42,277 +50,11 @@ impl PluginKind {
             Self::Compare => COMPARE,
             Self::Packer => PACKER,
             Self::Content => CONTENT,
+            Self::Filesystem => FILESYSTEM,
+            Self::Connection => CONNECTION,
         }
     }
 }
-
-/// `sdk/templates/viewer`, file by file.
-pub(super) const VIEWER: &[(&str, &str)] = &[
-    (
-        "CHANGES.md",
-        include_str!("../../../../sdk/templates/viewer/CHANGES.md"),
-    ),
-    (
-        "Cargo.toml",
-        include_str!("../../../../sdk/templates/viewer/Cargo.toml"),
-    ),
-    (
-        "README.md",
-        include_str!("../../../../sdk/templates/viewer/README.md"),
-    ),
-    (
-        "locales/en.json",
-        include_str!("../../../../sdk/templates/viewer/locales/en.json"),
-    ),
-    (
-        "manifest.toml",
-        include_str!("../../../../sdk/templates/viewer/manifest.toml"),
-    ),
-    (
-        "src/guest.rs",
-        include_str!("../../../../sdk/templates/viewer/src/guest.rs"),
-    ),
-    (
-        "src/lib.rs",
-        include_str!("../../../../sdk/templates/viewer/src/lib.rs"),
-    ),
-    (
-        "src/lib_tests.rs",
-        include_str!("../../../../sdk/templates/viewer/src/lib_tests.rs"),
-    ),
-    (
-        "src/table.rs",
-        include_str!("../../../../sdk/templates/viewer/src/table.rs"),
-    ),
-    (
-        "src/types.rs",
-        include_str!("../../../../sdk/templates/viewer/src/types.rs"),
-    ),
-    (
-        "wit/rcommander.wit",
-        include_str!("../../../../sdk/templates/viewer/wit/rcommander.wit"),
-    ),
-];
-
-/// `sdk/templates/secrets`, file by file.
-pub(super) const SECRETS: &[(&str, &str)] = &[
-    (
-        "CHANGES.md",
-        include_str!("../../../../sdk/templates/secrets/CHANGES.md"),
-    ),
-    (
-        "Cargo.toml",
-        include_str!("../../../../sdk/templates/secrets/Cargo.toml"),
-    ),
-    (
-        "README.md",
-        include_str!("../../../../sdk/templates/secrets/README.md"),
-    ),
-    (
-        "locales/en.json",
-        include_str!("../../../../sdk/templates/secrets/locales/en.json"),
-    ),
-    (
-        "manifest.toml",
-        include_str!("../../../../sdk/templates/secrets/manifest.toml"),
-    ),
-    (
-        "src/guest.rs",
-        include_str!("../../../../sdk/templates/secrets/src/guest.rs"),
-    ),
-    (
-        "src/lib.rs",
-        include_str!("../../../../sdk/templates/secrets/src/lib.rs"),
-    ),
-    (
-        "src/lib_tests.rs",
-        include_str!("../../../../sdk/templates/secrets/src/lib_tests.rs"),
-    ),
-    (
-        "src/types.rs",
-        include_str!("../../../../sdk/templates/secrets/src/types.rs"),
-    ),
-    (
-        "wit/rcommander.wit",
-        include_str!("../../../../sdk/templates/secrets/wit/rcommander.wit"),
-    ),
-];
-
-/// `sdk/templates/inventory`, file by file (RC-100-39).
-pub(super) const INVENTORY: &[(&str, &str)] = &[
-    (
-        "CHANGES.md",
-        include_str!("../../../../sdk/templates/inventory/CHANGES.md"),
-    ),
-    (
-        "Cargo.toml",
-        include_str!("../../../../sdk/templates/inventory/Cargo.toml"),
-    ),
-    (
-        "README.md",
-        include_str!("../../../../sdk/templates/inventory/README.md"),
-    ),
-    (
-        "locales/en.json",
-        include_str!("../../../../sdk/templates/inventory/locales/en.json"),
-    ),
-    (
-        "manifest.toml",
-        include_str!("../../../../sdk/templates/inventory/manifest.toml"),
-    ),
-    (
-        "src/guest.rs",
-        include_str!("../../../../sdk/templates/inventory/src/guest.rs"),
-    ),
-    (
-        "src/lib.rs",
-        include_str!("../../../../sdk/templates/inventory/src/lib.rs"),
-    ),
-    (
-        "src/lib_tests.rs",
-        include_str!("../../../../sdk/templates/inventory/src/lib_tests.rs"),
-    ),
-    (
-        "src/types.rs",
-        include_str!("../../../../sdk/templates/inventory/src/types.rs"),
-    ),
-    (
-        "wit/rcommander.wit",
-        include_str!("../../../../sdk/templates/inventory/wit/rcommander.wit"),
-    ),
-];
-
-/// `sdk/templates/compare`, file by file (RC-100-41).
-pub(super) const COMPARE: &[(&str, &str)] = &[
-    (
-        "CHANGES.md",
-        include_str!("../../../../sdk/templates/compare/CHANGES.md"),
-    ),
-    (
-        "Cargo.toml",
-        include_str!("../../../../sdk/templates/compare/Cargo.toml"),
-    ),
-    (
-        "README.md",
-        include_str!("../../../../sdk/templates/compare/README.md"),
-    ),
-    (
-        "locales/en.json",
-        include_str!("../../../../sdk/templates/compare/locales/en.json"),
-    ),
-    (
-        "manifest.toml",
-        include_str!("../../../../sdk/templates/compare/manifest.toml"),
-    ),
-    (
-        "src/guest.rs",
-        include_str!("../../../../sdk/templates/compare/src/guest.rs"),
-    ),
-    (
-        "src/lib.rs",
-        include_str!("../../../../sdk/templates/compare/src/lib.rs"),
-    ),
-    (
-        "src/lib_tests.rs",
-        include_str!("../../../../sdk/templates/compare/src/lib_tests.rs"),
-    ),
-    (
-        "src/types.rs",
-        include_str!("../../../../sdk/templates/compare/src/types.rs"),
-    ),
-    (
-        "wit/rcommander.wit",
-        include_str!("../../../../sdk/templates/compare/wit/rcommander.wit"),
-    ),
-];
-
-/// `sdk/templates/packer`, file by file (RC-120-40).
-pub(super) const PACKER: &[(&str, &str)] = &[
-    (
-        "CHANGES.md",
-        include_str!("../../../../sdk/templates/packer/CHANGES.md"),
-    ),
-    (
-        "Cargo.toml",
-        include_str!("../../../../sdk/templates/packer/Cargo.toml"),
-    ),
-    (
-        "README.md",
-        include_str!("../../../../sdk/templates/packer/README.md"),
-    ),
-    (
-        "locales/en.json",
-        include_str!("../../../../sdk/templates/packer/locales/en.json"),
-    ),
-    (
-        "manifest.toml",
-        include_str!("../../../../sdk/templates/packer/manifest.toml"),
-    ),
-    (
-        "src/guest.rs",
-        include_str!("../../../../sdk/templates/packer/src/guest.rs"),
-    ),
-    (
-        "src/lib.rs",
-        include_str!("../../../../sdk/templates/packer/src/lib.rs"),
-    ),
-    (
-        "src/lib_tests.rs",
-        include_str!("../../../../sdk/templates/packer/src/lib_tests.rs"),
-    ),
-    (
-        "src/types.rs",
-        include_str!("../../../../sdk/templates/packer/src/types.rs"),
-    ),
-    (
-        "wit/rcommander.wit",
-        include_str!("../../../../sdk/templates/packer/wit/rcommander.wit"),
-    ),
-];
-
-/// `sdk/templates/content`, file by file (RC-120-42).
-pub(super) const CONTENT: &[(&str, &str)] = &[
-    (
-        "CHANGES.md",
-        include_str!("../../../../sdk/templates/content/CHANGES.md"),
-    ),
-    (
-        "Cargo.toml",
-        include_str!("../../../../sdk/templates/content/Cargo.toml"),
-    ),
-    (
-        "README.md",
-        include_str!("../../../../sdk/templates/content/README.md"),
-    ),
-    (
-        "locales/en.json",
-        include_str!("../../../../sdk/templates/content/locales/en.json"),
-    ),
-    (
-        "manifest.toml",
-        include_str!("../../../../sdk/templates/content/manifest.toml"),
-    ),
-    (
-        "src/guest.rs",
-        include_str!("../../../../sdk/templates/content/src/guest.rs"),
-    ),
-    (
-        "src/lib.rs",
-        include_str!("../../../../sdk/templates/content/src/lib.rs"),
-    ),
-    (
-        "src/lib_tests.rs",
-        include_str!("../../../../sdk/templates/content/src/lib_tests.rs"),
-    ),
-    (
-        "src/types.rs",
-        include_str!("../../../../sdk/templates/content/src/types.rs"),
-    ),
-    (
-        "wit/rcommander.wit",
-        include_str!("../../../../sdk/templates/content/wit/rcommander.wit"),
-    ),
-];
 
 /// The scaffold's private signing key, next to its manifest.
 pub(super) const SIGNING_KEY_FILE: &str = "plugin-signing.key";

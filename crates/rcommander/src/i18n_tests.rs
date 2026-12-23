@@ -114,6 +114,7 @@ fn every_error_code_has_a_message() {
         .chain(rc_engine::PluginAdminError::ALL_CODES)
         .chain(rc_engine::WorkspaceError::ALL_CODES)
         .chain(rc_engine::ColumnSetError::ALL_CODES)
+        .chain(rc_engine::search::SearchFieldError::ALL_CODES)
         .chain(rc_engine::UserCommandError::ALL_CODES)
         .chain(rc_engine::RemoteEditError::ALL_CODES)
         .chain(rc_engine::ButtonBarError::ALL_CODES)
@@ -135,6 +136,8 @@ fn every_error_code_has_a_message() {
             "mcp_start_failed",
         ])
         .chain(rc_engine::plugins::ALL_CODES)
+        .chain(rc_engine::PluginConnectionsError::ALL_CODES)
+        .chain(rc_db::PluginConnectionError::ALL_CODES)
         .chain(rc_engine::settings::themes::ThemeFileError::ALL_CODES)
         .chain(&["theme_file_unreadable", "theme_file_unwritable"]);
     let missing: Vec<String> = codes

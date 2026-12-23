@@ -2,10 +2,10 @@
 # plugins/metadata.toml; `scripts/build-plugins.sh` writes them into the manifest it packages.
 # A failure code starts with the plugin's id (locales/en.json).
 plugin_type = "viewer"
-api_version = "0.8.0"
+api_version = "0.9.0"
 id = "01a1b720-fdd6-75dd-a577-079e819e4742"
 name = "PDF viewer"
-version = "0.1.3"
+version = "0.1.4"
 
 [match]
 extensions = ["pdf"]

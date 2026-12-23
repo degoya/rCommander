@@ -236,6 +236,7 @@ impl Engine {
         let removed = self.db()?.delete_folder(id, recursive).await?;
         if removed.connections > 0 {
             self.forget_remotes().await;
+            self.plugin_connections_gone().await;
         }
         let item = TreeItem::Folder(id);
         self.announce(item, TreeChange::Deleted);

@@ -56,6 +56,20 @@ pub fn current_content_component() -> Vec<u8> {
     testbed::content::ContentBed::new().build()
 }
 
+/// A file system built against the current contract with an empty root (RC-120-41) - standing in
+/// for the SDK's `filesystem` scaffold.
+#[must_use]
+pub fn current_filesystem_component() -> Vec<u8> {
+    testbed::filesystem::FilesystemBed::new().build()
+}
+
+/// A connection plugin built against the current contract with an empty root (RC-130-09) - standing
+/// in for the SDK's `connection` scaffold.
+#[must_use]
+pub fn current_connection_component() -> Vec<u8> {
+    testbed::filesystem::FilesystemBed::connection().build()
+}
+
 /// A component importing `http`, which no viewer is granted.
 #[must_use]
 pub fn component_importing_http() -> Vec<u8> {
@@ -186,6 +200,22 @@ pub fn secrets_package_with(
     component: &[u8],
     extra: &str,
 ) -> Vec<u8> {
+    secrets_package_speaking(id, (key_id, key), component, extra, &[])
+}
+
+/// [`secrets_package_with`] and its texts, a `locales/<language>.json` each.
+///
+/// # Panics
+///
+/// The packager refuses it, which a test helper may.
+#[must_use]
+pub fn secrets_package_speaking(
+    id: &str,
+    (key_id, key): (&str, &SigningKey),
+    component: &[u8],
+    extra: &str,
+    locales: &[(String, Vec<u8>)],
+) -> Vec<u8> {
     let public_key = public_key_base64(key);
     let manifest = format!(
         r#"manifest_version = 1
@@ -208,7 +238,8 @@ timeout_milliseconds = 1000
 {extra}"#,
         api = rc_plugin_api::API_VERSION,
     );
-    package_plugin(manifest.as_bytes(), component, &[], Some(key)).expect("a valid test package")
+    package_plugin(manifest.as_bytes(), component, locales, Some(key))
+        .expect("a valid test package")
 }
 
 /// A package of the inventory `component` (a `testbed::inventory::InventoryBed` built) as plugin
@@ -351,6 +382,93 @@ prefix = "test"
 
 [metadata]
 description = "A content plugin for tests."
+author = "rCommander tests"
+license = "MIT"
+min_app_version = "0.1.0"
+
+[limits]
+timeout_milliseconds = 1000
+"#,
+        api = rc_plugin_api::API_VERSION,
+    );
+    package_plugin(manifest.as_bytes(), component, &[], Some(key)).expect("a valid test package")
+}
+
+/// A package of the file system `component` (a `testbed::filesystem::FilesystemBed` built) as
+/// plugin `id` named `Test tree`, the scheme `testfs` with every feature but `whole_writes`,
+/// signed by `key` under `key_id`, with a 1 s time limit per call (RC-120-41's tests).
+///
+/// # Panics
+///
+/// The packager refuses it, which a test helper may.
+#[must_use]
+pub fn filesystem_package(id: &str, key_id: &str, key: &SigningKey, component: &[u8]) -> Vec<u8> {
+    let public_key = public_key_base64(key);
+    let manifest = format!(
+        r#"manifest_version = 1
+plugin_type = "filesystem"
+api_version = "{api}"
+id = "{id}"
+name = "Test tree"
+version = "1.0.0"
+key_id = "{key_id}"
+public_key = "{public_key}"
+
+[filesystem]
+scheme = "testfs"
+features = ["write", "append", "rename", "rename_folders", "mkdir", "delete", "set_mtime", "set_attributes", "free_space"]
+case_sensitive = true
+
+[metadata]
+description = "A file system for tests."
+author = "rCommander tests"
+license = "MIT"
+min_app_version = "0.1.0"
+
+[limits]
+timeout_milliseconds = 1000
+"#,
+        api = rc_plugin_api::API_VERSION,
+    );
+    package_plugin(manifest.as_bytes(), component, &[], Some(key)).expect("a valid test package")
+}
+
+/// A package of the connection `component` (a `testbed::filesystem::FilesystemBed::connection`
+/// built) as plugin `id` named `Test storage`: the scheme `teststore`, the fields `region`
+/// (required, `us-east-1`) and `bucket`, and the slots and the signature of S3-compatible storage
+/// (RC-130-09's tests).
+///
+/// # Panics
+///
+/// The packager refuses it, which a test helper may.
+#[must_use]
+pub fn connection_package(id: &str, key_id: &str, key: &SigningKey, component: &[u8]) -> Vec<u8> {
+    let public_key = public_key_base64(key);
+    let manifest = format!(
+        r#"manifest_version = 1
+plugin_type = "connection"
+api_version = "{api}"
+id = "{id}"
+name = "Test storage"
+version = "1.0.0"
+key_id = "{key_id}"
+public_key = "{public_key}"
+
+[filesystem]
+scheme = "teststore"
+features = ["write", "whole_writes", "rename", "mkdir", "delete"]
+case_sensitive = true
+
+[connection]
+fields = [{{ key = "region", required = true, default = "us-east-1" }}, {{ key = "bucket" }}]
+
+[capabilities]
+net_http = {{ entered = true }}
+secrets = ["access_key", "secret_key", "session_token"]
+sign = {{ scheme = "aws-sigv4", service = "s3", region = "region", key_id = "access_key", secret = "secret_key", token = "session_token" }}
+
+[metadata]
+description = "A connection for tests."
 author = "rCommander tests"
 license = "MIT"
 min_app_version = "0.1.0"

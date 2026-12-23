@@ -2,9 +2,11 @@
 //! duplicate's answer does to the tree.
 
 use rc_engine::{
-    Connection, ConnectionId, ConnectionTree, Outcome, SettingValue, TreeItem,
+    Connection, ConnectionId, ConnectionTree, Outcome, SettingValue,
     settings::CONNECTIONS_FOCUS_LIST_KEY,
 };
+
+use crate::app::connections::TreeItem;
 use serde_json::{Value, json};
 
 use crate::app::connections::{ConnectionManager, Focus, NameFor, Pending, tree::TreeState};

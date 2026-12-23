@@ -224,6 +224,7 @@ impl Engine {
     pub fn attach_read_judge(&self, judge: ReadJudge) -> bool {
         let attached = self.inner.read_judge.set(judge).is_ok();
         if attached {
+            self.content_judged();
             self.inner.ops.set_read_guards(Arc::new(QueueGuards {
                 read: judge,
                 write: Arc::clone(&self.inner.write_judge),

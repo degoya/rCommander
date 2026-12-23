@@ -54,6 +54,7 @@ fn info(section: &PackerSection, ending: Option<&String>) -> Option<PluginFormat
         pack: has(PackerFeature::Pack),
         modify: has(PackerFeature::Modify),
         delete: has(PackerFeature::Delete),
+        level: has(PackerFeature::Level),
     })
 }
 

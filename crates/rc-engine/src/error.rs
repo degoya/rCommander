@@ -368,6 +368,9 @@ pub enum EngineError {
     /// An inventory source refused or its sync failed (RC-100-39); keeps its error's code.
     #[error(transparent)]
     Inventory(crate::inventory::InventorySourceError),
+    /// A connection of a connection plugin refused (RC-130-09); keeps its error's code.
+    #[error(transparent)]
+    PluginConnection(crate::PluginConnectionsError),
     /// A jump host failed (RC-110-03): `hop` its name, `index` of `total` its place; keeps the code.
     #[error("jump host {hop} (hop {index} of {total}): {source}")]
     Hop {
@@ -382,12 +385,28 @@ pub enum EngineError {
     /// A column set or its spec was refused (RC-100-90); keeps its error's code.
     #[error(transparent)]
     ColumnSet(crate::ColumnSetError),
+    /// A search's plugin-field condition was refused (RC-130-01); keeps its error's code.
+    #[error(transparent)]
+    SearchField(crate::search::SearchFieldError),
     /// An own command, a Start menu row or a start as administrator refused (RC-100-86).
     #[error(transparent)]
     UserCommand(crate::UserCommandError),
     /// A server file was not opened or uploaded for editing (RC-110-01); keeps its error's code.
     #[error(transparent)]
     RemoteEdit(crate::RemoteEditError),
+}
+
+impl EngineError {
+    /// What a plugin says of its failure, in its own words (RC-120-41): shown with its name.
+    #[must_use]
+    pub fn plugin_words(&self) -> Option<&rc_vfs::PluginWords> {
+        match self {
+            Self::Vfs(error) | Self::Ops(OpsError::Vfs(error)) => error.plugin_words(),
+            Self::SecretSource(error) => error.plugin_words(),
+            Self::Hop { source, .. } => source.plugin_words(),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]

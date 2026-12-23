@@ -245,6 +245,9 @@ impl Harness {
                     Effect::Tree(call) => {
                         queue.push_back(call.run(self.app.engine().clone()).await);
                     }
+                    Effect::PluginAsk(job) => {
+                        queue.push_back(job.run(self.app.engine().clone()).await);
+                    }
                     Effect::VaultPassword(change) => {
                         queue.push_back(change.run(self.app.engine().clone()).await);
                     }

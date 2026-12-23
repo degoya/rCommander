@@ -7,9 +7,11 @@
 //! An archive file, when archives are searched, waits among the folders of its directory and is
 //! opened when its turn comes ([`super::archive`]); its folders carry the archive along and drop
 //! it with the last one. Fed Everything's candidates instead of start folders, the walk lists
-//! nothing and judges each candidate as it would have met it ([`candidates`]).
+//! nothing and judges each candidate as it would have met it ([`candidates`]). Whether an entry is
+//! a hit is decided in one place for both (`judge.rs`).
 
 mod candidates;
+mod judge;
 
 use std::{
     collections::HashSet,
@@ -18,17 +20,16 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use rc_plugin_host::MatchSection;
-use rc_vfs::{ArchiveLimits, BackendId, Entry, EntryKind, PluginSlot, Vfs, VfsError, VfsPath};
+use rc_vfs::{ArchiveLimits, BackendId, Entry, EntryKind, PluginSlot, Vfs, VfsPath};
 
 use self::candidates::Candidates;
 use super::{
-    Compiled, SearchCancel, SearchEvent, SearchHit, SearchStats,
+    Compiled, SearchCancel, SearchEvent, SearchStats,
     archive::{self, Opening, Scope},
-    content::{ContentMatcher, Scan},
+    field::FieldCheck,
     filters::shape,
 };
-use crate::read_guard::ReadGuard;
+use crate::{plugins::PackerChoice, read_guard::ReadGuard};
 
 /// How often a [`SearchEvent::Progress`] is reported at most.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
@@ -65,6 +66,8 @@ pub(crate) struct Walk {
     vfs: Arc<dyn Vfs>,
     backend: BackendId,
     query: Compiled,
+    /// The plugin that answers the query's field condition.
+    field: Option<FieldCheck>,
     cancel: SearchCancel,
     /// The read guard of an MCP search: the files whose contents it never reads.
     guard: Option<ReadGuard>,
@@ -109,6 +112,7 @@ impl Walk {
             vfs,
             backend,
             query,
+            field: None,
             cancel,
             guard: None,
             opening,
@@ -130,6 +134,13 @@ impl Walk {
         self
     }
 
+    /// The walk with what answers its field condition (RC-130-01); without it a query that has one
+    /// finds nothing. Taken off a walk that is kept: it holds the engine.
+    pub(crate) fn with_field(mut self, field: Option<FieldCheck>) -> Self {
+        self.field = field;
+        self
+    }
+
     /// The walk opening archives within `limits` (the engine's decoder memory), when it enters
     /// any.
     pub(crate) fn with_archive_limits(mut self, limits: ArchiveLimits) -> Self {
@@ -139,12 +150,12 @@ impl Walk {
         self
     }
 
-    /// The walk entering the archives of the packer plugins behind `plugins` as well, whose
-    /// manifests claim `claims` (RC-120-40), when it enters any.
-    pub(crate) fn with_packers(mut self, plugins: PluginSlot, claims: Vec<MatchSection>) -> Self {
+    /// The walk entering the archives of the packer plugins behind `plugins` as well, those that
+    /// `packers` opens (RC-120-40), when it enters any.
+    pub(crate) fn with_packers(mut self, plugins: PluginSlot, packers: PackerChoice) -> Self {
         if let Some(opening) = &mut self.opening {
             opening.settings.plugins = plugins;
-            opening.claims = claims;
+            opening.packers = packers;
         }
         self
     }
@@ -298,86 +309,28 @@ impl Walk {
             listing.subdirs.push(sub);
         }
         if let Some(opening) = &self.opening
-            && let Some(file) = archive_below(&self.query, &opening.claims, &listing.dir, &entry)
+            && let Some(file) = archive_below(&self.query, &opening.packers, &listing.dir, &entry)
         {
             listing.subdirs.push(file);
         }
         let scope = listing.dir.scope.clone();
         self.judge(path, scope, entry).await
     }
-
-    /// The entry at `path` (in the archive `scope`, if any) reported when it matches: by name,
-    /// the filters, and its content.
-    async fn judge(
-        &mut self,
-        path: PathBuf,
-        scope: Option<Arc<Scope>>,
-        entry: Entry,
-    ) -> Option<SearchEvent> {
-        let (file, dir) = shape(&entry);
-        if !self.query.names.matches(&entry.name, dir)
-            || !self.query.filters.admits(&entry, self.now)
-        {
-            return None;
-        }
-        let at = self.located(scope.as_deref(), &path);
-        if let Some(content) = &self.query.content {
-            let link = matches!(entry.kind, EntryKind::Symlink { .. });
-            if !file || (link && !self.query.follow_symlinks) {
-                return None;
-            }
-            // A guarded file is never read, so neither its presence among the hits nor its
-            // absence tells about its contents: it only counts as skipped. An archive's entry is
-            // judged by its name.
-            let guard = self.guard.map(|guard| {
-                if scope.is_some() {
-                    guard.by_name()
-                } else {
-                    guard
-                }
-            });
-            if let Some(guard) = guard
-                && guard.refuses_off_thread(&path).await.is_some()
-            {
-                self.stats.skipped += 1;
-                return Some(SearchEvent::Skipped {
-                    path: at,
-                    code: "sensitive_path",
-                });
-            }
-            let vfs = scope.as_ref().map_or(&self.vfs, |scope| &scope.vfs);
-            let scan = scan_file(&**vfs, &path, content, &mut self.buf, &self.cancel).await;
-            match scan {
-                Ok(Scan::Found) if !content.not_containing => {}
-                Ok(Scan::Absent) if content.not_containing => {}
-                Ok(_) => return None,
-                Err(error) => {
-                    self.stats.skipped += 1;
-                    return Some(SearchEvent::Skipped {
-                        path: at,
-                        code: error.code(),
-                    });
-                }
-            }
-        }
-        self.stats.hits += 1;
-        Some(SearchEvent::Hit(SearchHit { path: at, entry }))
-    }
 }
 
 /// The archive file `entry` of `parent` to search like a folder, if it is one by its name - a
-/// built-in format's or one of `claims` - and the depth limit and the directory exclusions allow
-/// it; never one inside an archive.
+/// built-in format's or one `packers` opens - and the depth limit and the directory exclusions
+/// allow it; never one inside an archive.
 fn archive_below(
     query: &Compiled,
-    claims: &[MatchSection],
+    packers: &PackerChoice,
     parent: &Dir,
     entry: &Entry,
 ) -> Option<Dir> {
     let depth = parent.depth + 1;
     let wanted = parent.scope.is_none()
         && matches!(entry.kind, EntryKind::File)
-        && archive::candidate(&entry.name, claims)
+        && archive::candidate(&entry.name, packers)
         && !query.max_depth.is_some_and(|max| depth > max)
         && query.names.enters(&entry.name);
     wanted.then(|| Dir {
@@ -434,21 +387,6 @@ fn descend(
         }
         _ => None,
     }
-}
-
-/// Reads one file through `matcher`.
-async fn scan_file(
-    vfs: &dyn Vfs,
-    path: &Path,
-    matcher: &ContentMatcher,
-    buf: &mut Vec<u8>,
-    cancel: &SearchCancel,
-) -> Result<Scan, VfsError> {
-    let mut stream = vfs.open_read(path).await?;
-    matcher
-        .scan(&mut stream, buf, cancel)
-        .await
-        .map_err(|error| VfsError::from_io(error, path))
 }
 
 /// `.` and `..` folded away without asking the file system (`..` at the root stays there).

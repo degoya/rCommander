@@ -1,5 +1,6 @@
 //! A named secret of an owner row, sealed for its own row (RC-120-32): a login script's secrets
-//! (`login_script_secrets`) and an inventory source's slots (`inventory_source_secrets`).
+//! (`login_script_secrets`), an inventory source's slots (`inventory_source_secrets`) and the access
+//! of a secret source (`secret_source_access_secrets`, RC-130-11).
 //!
 //! The ciphertext's associated data ends in the row id (`<table>/value_enc/<id>`, built by the
 //! caller's `seal` from the id it is handed here), so a new row is written first with an empty
@@ -15,6 +16,10 @@ pub(crate) enum SecretTable {
     LoginScript,
     /// `inventory_source_secrets`: a slot name per source.
     Inventory,
+    /// `secret_source_access_secrets`: a slot name per source.
+    SourceAccess,
+    /// `plugin_connection_secrets`: a slot name per connection.
+    PluginConnection,
 }
 
 impl SecretTable {
@@ -27,6 +32,14 @@ impl SecretTable {
             }
             Self::Inventory => {
                 "SELECT id, slot FROM inventory_source_secrets WHERE source_id = ? AND slot = ?"
+            }
+            Self::SourceAccess => {
+                "SELECT id, slot FROM secret_source_access_secrets \
+                 WHERE access_id = ? AND slot = ?"
+            }
+            Self::PluginConnection => {
+                "SELECT id, slot FROM plugin_connection_secrets \
+                 WHERE connection_id = ? AND slot = ?"
             }
         }
     }
@@ -42,6 +55,14 @@ impl SecretTable {
                 "INSERT INTO inventory_source_secrets (source_id, slot, value_enc) \
                  VALUES (?, ?, zeroblob(0))"
             }
+            Self::SourceAccess => {
+                "INSERT INTO secret_source_access_secrets (access_id, slot, value_enc) \
+                 VALUES (?, ?, zeroblob(0))"
+            }
+            Self::PluginConnection => {
+                "INSERT INTO plugin_connection_secrets (connection_id, slot, value_enc) \
+                 VALUES (?, ?, zeroblob(0))"
+            }
         }
     }
 
@@ -54,6 +75,14 @@ impl SecretTable {
             }
             Self::Inventory => {
                 "UPDATE inventory_source_secrets SET value_enc = ?, \
+                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
+            }
+            Self::SourceAccess => {
+                "UPDATE secret_source_access_secrets SET value_enc = ?, \
+                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
+            }
+            Self::PluginConnection => {
+                "UPDATE plugin_connection_secrets SET value_enc = ?, \
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
             }
         }

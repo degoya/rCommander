@@ -25,6 +25,10 @@
 //! against any `Vfs`; the undo log is the table `rename_log` in `rc-db`; the `multi_rename.*`
 //! commands (`rc-engine`) and their MCP tools put the two together.
 //!
+//! A mask may name a content plugin's field (`[=prefix.field.unit]`, RC-130-02): [`fields_of`] says
+//! which, the caller reads them and hands the values in ([`FieldValues`]), each made fit for a
+//! name here ([`FieldValue::of`]).
+//!
 //! A copy or move target with Total Commander's wildcards (`target\*.bak`, RC-110-04) is the
 //! other mask language here: [`apply_target_mask`] and [`mask_targets`].
 
@@ -34,6 +38,7 @@ mod chars;
 mod clock;
 mod counter;
 mod error;
+mod field;
 mod name_list;
 mod names;
 mod pattern;
@@ -55,6 +60,7 @@ pub use clock::{
     TimeSwitch,
 };
 pub use error::{MaskField, PatternError, PatternErrorKind, RenameError};
+pub use field::{FieldValue, FieldValues, MAX_FIELD_CHARS, fields_of};
 pub use name_list::{names_from_bytes, names_from_text, names_to_bytes};
 pub use names::{FsRules, InvalidName, NameRules, check_name, check_plain};
 pub use pattern::{

@@ -30,6 +30,7 @@ fn planned(names: &[&str], existing: &[&str], mask: &str) -> crate::plan::Rename
         existing: &existing,
         fs: FsRules::WINDOWS,
         context: &RenameContext::default(),
+        values: &crate::FieldValues::default(),
     };
     plan(&input, &rule(mask)).expect("the rule plans")
 }

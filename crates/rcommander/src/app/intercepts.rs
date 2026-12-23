@@ -42,6 +42,10 @@ impl App {
         if let Some(effects) = self.cert_trust_intercept(message) {
             return Some(effects);
         }
+        // A plugin's question waits for a person too, under every one of ours (RC-120-41).
+        if let Some(effects) = self.plugin_ask_intercept(message) {
+            return Some(effects);
+        }
         if let Some(effects) = self.vault_offer_intercept(message) {
             return Some(effects);
         }

@@ -1,13 +1,19 @@
 //! The `secrets.source*` commands: the installed sources and their state, a search in one, and
 //! a connection's references set and removed. Listing and searching are reads - titles, users and
-//! addresses, never a value; `secrets.source_map` and `secrets.source_unmap` are `GuiOnly`.
+//! addresses, never a value; `secrets.source_map` and `secrets.source_unmap` are `GuiOnly`. A source
+//! at an address the person entered (RC-130-11) is asked for the window only: MCP reads its state
+//! from what is stored, and its search is refused.
 
 use rc_db::{MAX_SOURCE_ENTRY_ID_CHARS, MAX_SOURCE_LABEL_CHARS};
 use rc_plugin_api::secrets::{SecretEntry, SourceState};
+use rc_plugin_host::InstalledPlugin;
 use serde::{Deserialize, Serialize};
 
-use super::{PLUGIN_SOURCE_PREFIX, SecretSourceError, SecretSourceRef, WINCRED_SOURCE};
-use crate::{ConnectionId, Engine, EngineError, Outcome, SecretKind};
+use super::{
+    PLUGIN_SOURCE_PREFIX, SecretSourceError, SecretSourceRef, SourceAccess, SourceAccessInfo,
+    WINCRED_SOURCE, access::needs_address, said::told_code,
+};
+use crate::{ConnectionId, Engine, EngineError, Outcome, SecretKind, read_guard::from_mcp};
 
 /// The most entries one search answers.
 pub const MAX_SOURCE_RESULTS: u32 = 50;
@@ -18,7 +24,8 @@ pub struct SecretSourceInfo {
     /// `plugin:<id>`: what a reference names.
     pub source: String,
     pub name: String,
-    /// `ready`, `locked`, `unreachable`, `unlicensed`, or `failed` with the host's `code`.
+    /// `ready`, `locked`, `unreachable`, `unlicensed`, or `failed` with the host's `code`; for MCP
+    /// `not_asked` of a source at an entered address.
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
@@ -26,6 +33,10 @@ pub struct SecretSourceInfo {
     /// RC-100-38).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lends: bool,
+    /// Whether an address is entered and approved, for a source that needs one (RC-130-11);
+    /// never which one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<SourceAccessInfo>,
 }
 
 /// One entry a search found: what the person picks it by, never a value.
@@ -76,6 +87,11 @@ pub enum SecretSourcesOutcome {
         connection_id: ConnectionId,
         held: bool,
     },
+    /// A source's address and the slots that hold a value, after `secrets.source_access`,
+    /// `secrets.source_access_save` or `secrets.source_access_delete` (RC-130-11).
+    Access(SourceAccess),
+    /// `secrets.source_test`: the source's `state`, as `secrets.sources` names it.
+    Tested { source: String, state: String },
 }
 
 pub(super) fn answer(outcome: SecretSourcesOutcome) -> Outcome {
@@ -121,7 +137,8 @@ pub(crate) fn check_reference(reference: &SecretSourceRef) -> Result<(), EngineE
 }
 
 impl Engine {
-    /// `secrets.sources`: each installed, enabled source asked for its state.
+    /// `secrets.sources`: each installed, enabled source asked for its state; for MCP one at an
+    /// entered address is not asked.
     pub(crate) async fn list_secret_sources(
         &self,
         connection: Option<ConnectionId>,
@@ -142,24 +159,18 @@ impl Engine {
                 state: SourceState::Ready.as_str().to_owned(),
                 code: None,
                 lends: false,
+                access: None,
             });
         }
         for package in self.installed_sources().await {
             let source = format!("{PLUGIN_SOURCE_PREFIX}{}", package.manifest.id);
             let name = package.manifest.name.clone();
             let lends = package.manifest.lends_secrets();
-            let (state, code) = match self.build_source(package).await {
-                Ok(loaded) => match loaded.status().await {
-                    Ok(state) => (state.as_str().to_owned(), None),
-                    Err(failure) => (
-                        "failed".to_owned(),
-                        Some(failure.code().unwrap_or("plugin_failed").to_owned()),
-                    ),
-                },
-                Err(EngineError::SecretSource(SecretSourceError::Failed { code, .. })) => {
-                    ("failed".to_owned(), Some(code))
-                }
-                Err(error) => return Err(error),
+            let access = self.source_access_info(&package.manifest).await?;
+            let (state, code) = if from_mcp() && needs_address(&package.manifest) {
+                self.source_state_unasked(&package.manifest).await?
+            } else {
+                self.source_state(package).await?
             };
             sources.push(SecretSourceInfo {
                 source,
@@ -167,6 +178,7 @@ impl Engine {
                 state,
                 code,
                 lends,
+                access,
             });
         }
         sources
@@ -174,24 +186,52 @@ impl Engine {
         Ok(answer(SecretSourcesOutcome::Sources { sources, mappings }))
     }
 
+    /// The state the source of `package` answers now, and the code that goes with `failed`.
+    async fn source_state(
+        &self,
+        package: InstalledPlugin,
+    ) -> Result<(String, Option<String>), EngineError> {
+        let failed = |code| Ok(("failed".to_owned(), Some(code)));
+        match self.build_source(package).await {
+            Ok(loaded) => match loaded.status().await {
+                Ok(state) => Ok((state.as_str().to_owned(), None)),
+                Err(failure) => {
+                    let words = self.source_words(&loaded, &failure).await;
+                    failed(told_code(&failure, words.as_deref()))
+                }
+            },
+            Err(EngineError::SecretSource(SecretSourceError::Failed { code, .. })) => failed(code),
+            // Not set up yet, or its access lies in a locked vault: the list says so.
+            Err(
+                error @ (EngineError::VaultLocked
+                | EngineError::SecretSource(SecretSourceError::NotSetUp { .. })),
+            ) => failed(error.code().to_owned()),
+            Err(error) => Err(error),
+        }
+    }
+
     /// `secrets.source_search`: at most [`MAX_SOURCE_RESULTS`] entries of `source` matching
-    /// `query`. A source that is not ready answers why, as a connect would.
+    /// `query`. A source that is not ready answers why, as a connect would; one at an entered
+    /// address is searched in the window only.
     pub(crate) async fn search_secret_source(
         &self,
         source: &str,
         query: &str,
     ) -> Result<Outcome, EngineError> {
+        if from_mcp()
+            && let Ok(package) = self.source_package(source).await
+            && needs_address(&package.manifest)
+        {
+            let name = package.manifest.name;
+            return Err(SecretSourceError::SearchGuiOnly { name }.into());
+        }
         let loaded = self.load_source(source).await?;
         match loaded.search(query, MAX_SOURCE_RESULTS).await {
             Ok(entries) => Ok(answer(SecretSourcesOutcome::Entries {
                 source: source.to_owned(),
                 entries: entries.into_iter().map(SourceEntry::from).collect(),
             })),
-            Err(failure) => {
-                let code = failure.code().unwrap_or("plugin_failed").to_owned();
-                let state = loaded.status().await.ok();
-                Err(SecretSourceError::from_state(loaded.name, state, failure.kind, code).into())
-            }
+            Err(failure) => Err(self.source_failed(&loaded, &failure, true).await),
         }
     }
 

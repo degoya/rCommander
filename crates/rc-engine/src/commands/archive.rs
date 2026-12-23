@@ -143,6 +143,7 @@ impl Engine {
         }
         let mut jobs = Vec::with_capacity(roots.len());
         for archive in roots {
+            self.tree_ready(&archive).await;
             self.open_backend(&archive)?;
             let spec = JobSpec {
                 kind: JobKind::TestArchive { archive },
@@ -181,7 +182,7 @@ impl Engine {
             .await
             .map_err(|error| VfsError::from_io(error, &target.path))?;
         let file = dir.join(name);
-        let mut reader = self.vfs(target)?.open_read(&target.path).await?;
+        let mut reader = self.attended_vfs(target)?.open_read(&target.path).await?;
         let written = async {
             let mut writer = tokio::fs::OpenOptions::new()
                 .write(true)

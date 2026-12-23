@@ -29,6 +29,7 @@ use crate::{
     AuthMethod, Connection, ConnectionError, ConnectionId, ConnectionKind, Engine, EngineError,
     EngineEvent, FtpDataMode, FtpEncoding, SecretKind, SecretRef, SessionError,
     remote::fold,
+    secret_sources::{LeaseClaim, LentLogin},
     sessions::SessionChange,
     settings::{FTP_ASK_PLAINTEXT_KEY, FTP_RESOLVE_LINKS_KEY, stored_bool},
 };
@@ -111,10 +112,18 @@ pub(crate) fn not_ftp(connection: &Connection) -> EngineError {
     })
 }
 
+/// The FTP session kept for a connection.
+pub(crate) struct KeptFtp {
+    session: FtpVfs,
+    /// What a secret source lent for it (RC-130-11).
+    leases: Arc<LeaseClaim>,
+}
+
 impl Engine {
     /// Connects to the FTP connection `id` and logs in, with the stored password unless it
     /// logs in anonymously. A new session every call; [`Engine::open_vfs`] keeps one. A locked
-    /// vault is announced only when `announce` (never for an agent's call over MCP).
+    /// vault is announced only when `announce` (never for an agent's call over MCP). What a
+    /// source lends is used by `leases`, which ends when the login fails.
     ///
     /// # Errors
     ///
@@ -130,23 +139,47 @@ impl Engine {
         &self,
         id: ConnectionId,
         announce: bool,
+        leases: &LeaseClaim,
     ) -> Result<FtpVfs, EngineError> {
-        let connection = self.login_connection(id).await?;
+        let opened = Box::pin(self.log_in_ftp(id, announce, leases)).await;
+        if opened.is_err() {
+            // As an SSH login that failed gives back what a source lent it (RC-100-38).
+            self.end_claim(leases).await;
+        }
+        opened
+    }
+
+    async fn log_in_ftp(
+        &self,
+        id: ConnectionId,
+        announce: bool,
+        leases: &LeaseClaim,
+    ) -> Result<FtpVfs, EngineError> {
+        let mut connection = self.login_connection(id).await?;
         if !connection.kind.is_ftp() {
             return Err(not_ftp(&connection));
         }
+        let mut lent = LentLogin::default();
         let password = if connection.auth_method == AuthMethod::Anonymous {
             None
         } else {
-            self.secret_for(
-                SecretRef {
-                    connection: id,
-                    kind: SecretKind::Password,
-                },
-                announce,
-            )
-            .await?
+            lent = self
+                .lent_login(&connection, &[SecretKind::Password], announce, leases)
+                .await?;
+            match lent.secret(SecretKind::Password) {
+                Some(password) => Some(password),
+                None => {
+                    let secret = SecretRef {
+                        connection: id,
+                        kind: SecretKind::Password,
+                    };
+                    self.secret_for(secret, announce, leases).await?
+                }
+            }
         };
+        if let Some(account) = &lent.user {
+            connection.username = Some(account.clone());
+        }
         let mut config = ftp_config(&connection, password)?;
         // Before the socket: "no" sends nothing, neither `USER` nor `PASS`.
         if connection.kind == ConnectionKind::Ftp
@@ -181,6 +214,7 @@ impl Engine {
                 {
                     tracing::warn!(%error, "could not note the use of a trusted certificate");
                 }
+                self.announce_lent_account(&connection, &lent);
                 Ok(vfs)
             }
             Err(FtpError::CertificateUnknown(rejection)) => {
@@ -211,45 +245,41 @@ impl Engine {
         announce: bool,
     ) -> Result<FtpVfs, EngineError> {
         let remotes = &self.inner.remotes;
+        // A second call waits for the first one's session: a lent password may be good once only.
+        let _turn = remotes.leases.ftp_logins.take(id).await;
         for _ in 0..OPEN_TRIES {
             let forgets = {
                 let kept = remotes.ftp();
                 if let Some(open) = kept.get(&id.0) {
-                    return Ok(open.clone());
+                    return Ok(open.session.clone());
                 }
                 remotes.ftp_forgets()
             };
-            let opened = self.connect_ftp(id, announce).await?;
+            let leases = self.lease_claim();
+            let opened = self.connect_ftp(id, announce, &leases).await?;
             let kept = {
                 let mut kept = remotes.ftp();
-                if remotes.ftp_forgets() != forgets {
-                    None
-                } else if let Some(other) = kept.get(&id.0) {
-                    // Another call opened one meanwhile: the first one stays.
-                    Some(Err(other.clone()))
-                } else {
+                let current = remotes.ftp_forgets() == forgets;
+                if current {
                     // Registered under the lock too, so a drop now takes all of it.
-                    kept.insert(id.0, opened.clone());
+                    let session = opened.clone();
+                    let leases = Arc::clone(&leases);
+                    kept.insert(id.0, KeptFtp { session, leases });
                     self.register_ftp(id, &opened);
-                    Some(Ok(()))
                 }
+                current
             };
-            match kept {
-                Some(Ok(())) => {
-                    // Announced as an SSH session's start is: the drive bar shows it as an open
-                    // connection (RC-110-38).
-                    self.announce_ftp(id, SessionChange::Connected);
-                    self.warn_if_plain_ftp(id).await;
-                    return Ok(opened);
-                }
-                Some(Err(other)) => {
-                    opened.disconnect().await;
-                    return Ok(other);
-                }
-                // Dropped meanwhile (the connection changed, a disconnect): its login may hold
-                // old data, so it closes and the next try logs in with what is stored now.
-                None => opened.disconnect().await,
+            if kept {
+                // Announced as an SSH session's start is: the drive bar shows it as an open
+                // connection (RC-110-38).
+                self.announce_ftp(id, SessionChange::Connected);
+                self.warn_if_plain_ftp(id).await;
+                return Ok(opened);
             }
+            // Dropped meanwhile (the connection changed, a disconnect): its login may hold old
+            // data, so it closes and the next try logs in with what is stored now.
+            opened.disconnect().await;
+            self.end_claim(&leases).await;
         }
         Err(EngineError::Cancelled)
     }
@@ -299,8 +329,9 @@ impl Engine {
         self.inner.remotes.open().remove(&backend(id));
         self.inner.ops.unregister(&backend(id));
         match kept {
-            Some(session) => {
-                session.disconnect().await;
+            Some(kept) => {
+                kept.session.disconnect().await;
+                self.end_claim(&kept.leases).await;
                 self.announce_ftp(id, SessionChange::Closed);
                 true
             }
@@ -310,14 +341,15 @@ impl Engine {
 
     /// Drops and closes every kept FTP session.
     pub(crate) async fn forget_all_ftp(&self) {
-        let kept: Vec<(i64, FtpVfs)> = {
+        let kept: Vec<(i64, KeptFtp)> = {
             let mut kept = self.inner.remotes.ftp();
             self.inner.remotes.note_ftp_forget();
             kept.drain().collect()
         };
-        for (id, session) in kept {
+        for (id, kept) in kept {
             self.inner.ops.unregister(&backend(ConnectionId(id)));
-            session.disconnect().await;
+            kept.session.disconnect().await;
+            self.end_claim(&kept.leases).await;
             self.announce_ftp(ConnectionId(id), SessionChange::Closed);
         }
     }

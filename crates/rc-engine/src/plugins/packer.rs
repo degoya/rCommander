@@ -1,8 +1,9 @@
 //! Packer plugins behind the archive backend (RC-120-40): the engine's side of
 //! [`rc_vfs::PluginPackers`], over the installed, enabled packers.
 //!
-//! `rc-vfs` asks two things. Which plugin claims a file no built-in format does - answered from
-//! the manifests' `[match]` alone, without running a plugin - and the archive opened by the
+//! `rc-vfs` asks two things. Which plugin opens a file no built-in format does - answered from
+//! `plugins.associations` and the manifests' `[match]` alone, without running a plugin, in one
+//! place for everybody who asks (`packer/choice.rs`, RC-130-06) - and the archive opened by the
 //! plugin of a format: the file handed over as a source on whatever backend it lies on, the
 //! listing and each entry's bytes handed back. What the plugin answers is decided upon by the
 //! backend as a zip's is (`rc_vfs::archive`); nothing here trusts a name or a size.
@@ -14,6 +15,7 @@
 //!
 //! Writing - the jobs' packing, adding and deleting - is in `packer/write.rs`.
 
+mod choice;
 mod opened;
 mod write;
 
@@ -31,7 +33,7 @@ use std::{
 use async_trait::async_trait;
 use rc_plugin_api::packer::{ArchiveEntry, EntryKind};
 use rc_plugin_host::{
-    InstalledPlugin, MatchSection, PackerOptions, PackerPlugin, PluginType, SourceReader, codes,
+    InstalledPlugin, PackerOptions, PackerPlugin, PluginType, SourceReader, codes,
 };
 use rc_plugin_types::{Failure, FailureKind};
 use rc_vfs::{
@@ -39,6 +41,7 @@ use rc_vfs::{
     PluginFormatInfo, PluginPackers, PluginSlot, PluginWrite, Vfs, VfsError,
 };
 
+pub(crate) use self::choice::PackerChoice;
 use self::opened::Opened;
 use super::{PLUGIN_FAILED, PluginSettings, streams::WindowSource};
 use crate::recover::{LockOrRecover as _, LogPanic as _};
@@ -95,7 +98,12 @@ impl Engine {
     /// The installed, enabled packers; none while `plugins.enabled` is off. Listed - every
     /// package verified - once, then kept until the plugins change.
     async fn packers(&self) -> Arc<Vec<InstalledPlugin>> {
-        if !PluginSettings::read(self.db().ok()).await.enabled {
+        let settings = PluginSettings::read(self.db().ok()).await;
+        self.packers_under(&settings).await
+    }
+
+    async fn packers_under(&self, settings: &PluginSettings) -> Arc<Vec<InstalledPlugin>> {
+        if !settings.enabled {
             return Arc::default();
         }
         let desk = &self.inner.archives.packers;
@@ -112,23 +120,13 @@ impl Engine {
         listed
     }
 
-    /// Whether an installed packer claims the file `name` by its name or extension: Enter opens
-    /// it as an archive, as it opens a zip (`file.open`).
-    pub(crate) async fn packer_opens(&self, name: &str) -> bool {
-        self.packers()
-            .await
-            .iter()
-            .any(|package| package.manifest.matching.matches(name, &[], 0))
-    }
-
-    /// What the installed, enabled packers claim: which files a search looks into besides those
-    /// of the built-in formats.
-    pub(crate) async fn packer_claims(&self) -> Vec<MatchSection> {
-        self.packers()
-            .await
-            .iter()
-            .map(|package| package.manifest.matching.clone())
-            .collect()
+    /// Which packer opens which file, by the installed, enabled ones and `plugins.associations` as
+    /// they are now: what Enter (`file.open`) and the search look into besides the built-in
+    /// formats, and what [`PluginPackers::claims`] answers.
+    pub(crate) async fn packer_choice(&self) -> PackerChoice {
+        let settings = PluginSettings::read(self.db().ok()).await;
+        let installed = self.packers_under(&settings).await;
+        PackerChoice::new(installed, settings.associations)
     }
 
     /// The installed, enabled packer of `format`, built; `None` when there is none, or it cannot
@@ -296,8 +294,8 @@ impl PluginPackers for Packers {
         let Some(inner) = self.0.upgrade() else {
             return Ok(None);
         };
-        let installed = Engine { inner }.packers().await;
-        if installed.is_empty() {
+        let choice = Engine { inner }.packer_choice().await;
+        if choice.is_empty() {
             return Ok(None);
         }
         let Some(name) = archive.file_name().map(|name| name.to_string_lossy()) else {
@@ -305,11 +303,7 @@ impl PluginPackers for Packers {
         };
         let window = FileWindow::open(Arc::clone(outer), archive).await?;
         let size = window.size();
-        let wanted = installed
-            .iter()
-            .map(|package| package.manifest.matching.head_length())
-            .fold(KEY_HEAD_BYTES, usize::max)
-            .min(MAX_HEAD_BYTES);
+        let wanted = choice.head_length().clamp(KEY_HEAD_BYTES, MAX_HEAD_BYTES);
         let length = usize::try_from(size).map_or(wanted, |size| size.min(wanted));
         let head = window.read_uncached(0, length).await?;
         // A key file is handed to no plugin, whatever its name claims (docs/plugins.md,
@@ -317,9 +311,8 @@ impl PluginPackers for Packers {
         if secret::has_private_key(&head[..head.len().min(KEY_HEAD_BYTES)]) {
             return Ok(None);
         }
-        Ok(installed
-            .iter()
-            .find(|package| package.manifest.matching.matches(&name, &head, size))
+        Ok(choice
+            .packer_for(&name, &head, size)
             .and_then(format_of)
             .and_then(PluginFormat::new))
     }

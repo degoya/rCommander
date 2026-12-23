@@ -59,6 +59,19 @@ pub fn fraction(number: f64) -> String {
     fraction_in(locale::current(), number)
 }
 
+/// A number typed with the decimal mark of the interface's language, as [`fraction`] shows it, with
+/// a point instead.
+pub fn typed_fraction(text: &str) -> String {
+    typed_fraction_in(locale::current(), text)
+}
+
+fn typed_fraction_in(lang: Lang, text: &str) -> String {
+    match marks(lang) {
+        ('.', _) => text.to_owned(),
+        (mark, _) => text.replace(mark, "."),
+    }
+}
+
 fn fraction_in(lang: Lang, number: f64) -> String {
     let (mark, _) = marks(lang);
     let text = if number.abs() < 1e15 {

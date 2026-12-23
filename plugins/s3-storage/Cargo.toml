@@ -1,0 +1,28 @@
+[package]
+name = "rc-plugin-s3-storage"
+description = "rCommander's bundled S3 plugin: a bucket of S3-compatible object storage as a drive"
+# The plugin's own version (manifest.toml, CHANGES.md), not the workspace's.
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+# Plugins are MIT, as rDownloader's (docs/plugins.md, "SDK").
+license = "MIT"
+publish = false
+
+# quick-xml reads the server's answers. The contract's shapes are the plugin's own (src/types.rs), as
+# in the other plugins: rc-plugin-api is GPL-3.0-or-later. There is no HTTP client and no signature
+# here: both are the host's. The guest binding (src/guest.rs) needs wit-bindgen on wasm32 only,
+# against `crates/rc-plugin-api/wit`.
+[dependencies]
+quick-xml = { version = "0.43", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen.workspace = true
+
+[lib]
+# `rlib`, as the other bundled plugins: `cargo test` runs the logic natively; the component is
+# linked for wasm32 by `scripts/build-plugins.sh` alone, with `cargo rustc --crate-type cdylib`.
+crate-type = ["rlib"]
+
+[lints]
+workspace = true

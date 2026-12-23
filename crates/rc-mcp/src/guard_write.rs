@@ -450,3 +450,11 @@ mod places_tests;
 #[cfg(test)]
 #[path = "guard_write_job_tests.rs"]
 mod job_tests;
+
+#[cfg(test)]
+#[path = "plugin_tree_tests.rs"]
+mod plugin_tree_tests;
+
+#[cfg(test)]
+#[path = "plugin_connection_tests.rs"]
+mod plugin_connection_tests;

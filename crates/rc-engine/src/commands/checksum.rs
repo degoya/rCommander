@@ -74,7 +74,7 @@ impl Engine {
         let mut files = Vec::with_capacity(paths.len());
         for path in paths {
             let path = self.resolve_from(panel, path);
-            let vfs = self.vfs(&path)?;
+            let vfs = self.attended_vfs(&path)?;
             let control = control(&path.backend);
             let (hex, code) =
                 match rc_checksum::hash_file(&vfs, &path.path, algorithm, &control).await {
@@ -97,7 +97,7 @@ impl Engine {
         layout: &Layout,
     ) -> Result<Outcome, EngineError> {
         let dir = self.dir_or_panel(panel, dir);
-        let vfs = self.vfs(&dir)?;
+        let vfs = self.attended_vfs(&dir)?;
         let report = rc_checksum::create(
             &vfs,
             &dir.path,
@@ -117,7 +117,7 @@ impl Engine {
         path: &str,
     ) -> Result<Outcome, EngineError> {
         let path = self.resolve_from(panel, path);
-        let vfs = self.vfs(&path)?;
+        let vfs = self.attended_vfs(&path)?;
         let report = rc_checksum::verify(&vfs, &path.path, &control(&path.backend)).await?;
         Ok(Outcome::ChecksumsVerified { path, report })
     }
@@ -132,7 +132,7 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let source = self.resolve_from(panel, path);
         let dir = self.target_dir(panel, &source, target_dir);
-        let (source_vfs, target_vfs) = (self.vfs(&source)?, self.vfs(&dir)?);
+        let (source_vfs, target_vfs) = (self.attended_vfs(&source)?, self.attended_vfs(&dir)?);
         let report = rc_checksum::split(
             &source_vfs,
             &source.path,
@@ -155,7 +155,7 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let first = self.resolve_from(panel, path);
         let dir = self.target_dir(panel, &first, target_dir);
-        let (source_vfs, target_vfs) = (self.vfs(&first)?, self.vfs(&dir)?);
+        let (source_vfs, target_vfs) = (self.attended_vfs(&first)?, self.attended_vfs(&dir)?);
         let report = rc_checksum::combine(
             &source_vfs,
             &first.path,

@@ -11,7 +11,7 @@
 #   - wit/rcommander.wit, byte for byte the contract,
 #   - README.md and CHANGES.md (a `## <version>` section per version),
 #   - at least one `#[test]` under src/, so `cargo test` in a fresh scaffold proves something,
-#   - an entry in crates/rcommander/src/plugin_cli/scaffold.rs, which compiles the template into
+#   - an entry in crates/rcommander/src/plugin_cli/scaffold/templates.rs, which compiles the template into
 #     the executable (`include_str!` of each file; a test there holds the files one by one).
 #
 # And the versions a template states have to fit together:
@@ -44,7 +44,7 @@ set -euo pipefail
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 WIT="$ROOT/crates/rc-plugin-api/wit/rcommander.wit"
 TEMPLATES="$ROOT/sdk/templates"
-SCAFFOLD="$ROOT/crates/rcommander/src/plugin_cli/scaffold.rs"
+SCAFFOLD="$ROOT/crates/rcommander/src/plugin_cli/scaffold/templates.rs"
 KIT_TYPES="$ROOT/crates/rc-plugin-kit/src/types.rs"
 
 findings=0
@@ -64,6 +64,7 @@ api_first_release() {
         0.6.0) echo 0.21.0 ;;
         0.7.0) echo 0.40.0 ;;
         0.8.0) echo 0.46.0 ;;
+        0.9.0) echo 0.47.0 ;;
     esac
 }
 
@@ -121,7 +122,12 @@ supported="$(sed -n 's/^pub const API_VERSION: &str = "\(.*\)";$/\1/p' \
 [[ -f "$KIT_TYPES" ]] \
     || finding "crates/rc-plugin-kit/src/types.rs is missing: the templates' types have nothing to be held to"
 
+# Worlds in the contract whose template comes with the job that builds their host half. A template
+# that is there is checked like every other, and a stale entry here is a finding.
+template_pending=" "
+
 worlds=()
+templates=0
 while read -r world; do
     worlds+=("$world")
 done < <(sed -n 's/^world \([a-z0-9-]*\)-plugin {$/\1/p' "$WIT")
@@ -129,10 +135,15 @@ done < <(sed -n 's/^world \([a-z0-9-]*\)-plugin {$/\1/p' "$WIT")
 
 for world in "${worlds[@]}"; do
     dir="$TEMPLATES/$world"
+    if [[ "$template_pending" == *" $world "* ]]; then
+        [[ ! -d "$dir" ]] || finding "world ${world}-plugin has its template: take it off template_pending"
+        [[ -d "$dir" ]] || { echo "-- world ${world}-plugin: its template is still to come"; continue; }
+    fi
     if [[ ! -d "$dir" ]]; then
         finding "world ${world}-plugin has no template at sdk/templates/${world}"
         continue
     fi
+    templates=$((templates + 1))
     grep -qE "^[[:space:]]*world: \"${world}-plugin\",\$" "$dir/src/guest.rs" 2> /dev/null \
         || finding "sdk/templates/${world}/src/guest.rs does not generate world ${world}-plugin"
     [[ "$(toml_value plugin_type "$dir/manifest.toml")" == "$world" ]] \
@@ -146,7 +157,7 @@ for world in "${worlds[@]}"; do
     while IFS= read -r -d '' file; do
         relative="${file#"$dir/"}"
         grep -qF "sdk/templates/${world}/${relative}\")" "$SCAFFOLD" \
-            || finding "sdk/templates/${world}/${relative} is not compiled in by crates/rcommander/src/plugin_cli/scaffold.rs"
+            || finding "sdk/templates/${world}/${relative} is not compiled in by crates/rcommander/src/plugin_cli/scaffold/templates.rs"
     done < <(find "$dir" -type f -print0)
 
     grep -rqE 'rc-plugin-kit|rc_plugin_kit' "$dir" 2> /dev/null \
@@ -195,4 +206,4 @@ if [[ "$findings" -gt 0 ]]; then
     echo "!! ${findings} finding(s) in the SDK templates" >&2
     exit 1
 fi
-echo "==> ${#worlds[@]} world(s), ${#worlds[@]} template(s), each complete"
+echo "==> ${#worlds[@]} world(s), $templates template(s), each complete"

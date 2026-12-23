@@ -1,5 +1,5 @@
-//! The kept FTP session against calls that cross (RC-080-51): two logins at once keep one
-//! session and close the other, a drop during a login keeps nothing of that login.
+//! The kept FTP session against calls that cross (RC-080-51): two calls at once share one
+//! login (RC-130-11), a drop during a login keeps nothing of that login.
 
 use rc_remote::ftp::test_server::{self, Options, TestServer};
 
@@ -33,20 +33,19 @@ async fn sessions_reach(server: &TestServer, count: usize) {
 }
 
 #[tokio::test]
-async fn two_logins_at_once_keep_one_session_and_close_the_other() {
+async fn two_calls_at_once_share_one_login() {
     let base = harness().await;
     let engine = &base.engine;
     let server = TestServer::start(Options::default()).await;
     let id = add_ftp(engine, &server).await;
     let (first, second) = tokio::join!(engine.open_ftp(id, true), engine.open_ftp(id, true));
     let (first, second) = (first.expect("first"), second.expect("second"));
-    assert_eq!(server.passwords_received(), 2, "both logged in");
+    assert_eq!(server.passwords_received(), 1, "the second waited");
     assert_eq!(first.home(), second.home());
-    // The loser said QUIT; the kept one still lists.
     sessions_reach(&server, 1).await;
     drop((first, second));
     let kept = engine.open_ftp(id, true).await.expect("kept");
-    assert_eq!(server.passwords_received(), 2, "no third login");
+    assert_eq!(server.passwords_received(), 1, "no second login");
     kept.list(Path::new("/")).await.expect("lists");
 }
 

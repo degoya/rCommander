@@ -66,7 +66,9 @@ pub(super) fn folder_pane<'a>(
     id: FolderId,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let name = manager.tree.name_of(rc_engine::TreeItem::Folder(id));
+    let name = manager
+        .tree
+        .name_of(crate::app::connections::TreeItem::Folder(id));
     let star = |_: bool| wrap(ConnMsg::Tree(TreeMsg::Action(TreeAction::Star)));
     column![
         label(name).font(theme::UI_FONT_STRONG),

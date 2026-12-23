@@ -6,6 +6,11 @@ use super::{CommandClass, CommandSpec};
 /// This group's rows, sorted by id.
 pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
+        id: "plugins.answer",
+        class: CommandClass::GuiOnly,
+        summary: "Answer the question an installed file-system or connection plugin asks",
+    },
+    CommandSpec {
         id: "plugins.disable",
         class: CommandClass::GuiOnly,
         summary: "Switch an installed plugin off; it is listed but never runs",
@@ -67,6 +72,12 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
 macro_rules! commands {
     ($next:ident, $rest:tt, { $($done:tt)* }) => {
         $next! { $rest, { $($done)*
+            /// Answers the question of a plugin the window shows (RC-120-41); one that ended
+            /// meanwhile, or that the answer does not fit, is `plugin_question_not_found`.
+            "plugins.answer" => AnswerPluginQuestion {
+                question: u64,
+                answer: crate::plugins::PluginAnswer,
+            },
             "plugins.disable" => DisablePlugin {
                 /// The plugin's id (a UUIDv7).
                 id: String,

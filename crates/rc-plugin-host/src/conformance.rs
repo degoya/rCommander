@@ -10,7 +10,8 @@
 //! inventory, what it does when its service does not answer (RC-100-33, RC-100-39); for a compare
 //! plugin, what it finds between two identical files (RC-100-41); for a packer, what it does with
 //! an empty file of its format (RC-120-40); for a content plugin, what it reads from an empty file
-//! (RC-120-42).
+//! (RC-120-42); for a file system, whether its root lists and a missing path is not found
+//! (RC-120-41).
 //!
 //! Adapted: rCommander's kinds (the viewer in stage 1; `docs/plugins.md`, "SDK" names the
 //! question of each later kind), no network to refuse (no viewer is granted one), and English
@@ -28,9 +29,10 @@ use serde::Serialize;
 mod questions;
 
 use crate::{
-    CompareOptions, ComparePlugin, ContentOptions, ContentPlugin, InventoryOptions,
-    InventoryPlugin, PackerOptions, PackerPlugin, PluginType, PluginVerifier, SecretsOptions,
-    SecretsPlugin, VerifiedPackage, ViewerOptions, ViewerPlugin, net_http,
+    CompareOptions, ComparePlugin, ConnectionOptions, ConnectionPlugin, ContentOptions,
+    ContentPlugin, FilesystemOptions, FilesystemPlugin, InventoryOptions, InventoryPlugin,
+    PackerOptions, PackerPlugin, PluginType, PluginVerifier, SecretsOptions, SecretsPlugin,
+    VerifiedPackage, ViewerOptions, ViewerPlugin, net_http,
 };
 
 /// What the `package` check covers, named because a run stops there when it fails.
@@ -151,6 +153,9 @@ pub(crate) enum Built {
     Compare(Box<ComparePlugin>),
     Packer(Box<PackerPlugin>),
     Content(Box<ContentPlugin>),
+    Filesystem(Box<FilesystemPlugin>),
+    /// A connection plugin's tree without a server (RC-130-09).
+    Connection(Box<FilesystemPlugin>),
 }
 
 /// Builds the package as the host would.
@@ -211,6 +216,23 @@ fn instantiate(package: &VerifiedPackage) -> Result<Built, String> {
             ContentOptions::default(),
         )
         .map(|content| Built::Content(Box::new(content)))
+        .map_err(|failure| format!("the component is refused: {failure}")),
+        // Nobody answers its questions: a tree has its root without a person.
+        PluginType::Filesystem => FilesystemPlugin::new(
+            &package.manifest,
+            &package.component,
+            FilesystemOptions::default(),
+        )
+        .map(|tree| Built::Filesystem(Box::new(tree)))
+        .map_err(|failure| format!("the component is refused: {failure}")),
+        // Without a connection: no field, no address, every request denied.
+        PluginType::Connection => ConnectionPlugin::new(
+            &package.manifest,
+            &package.component,
+            FilesystemOptions::default(),
+        )
+        .and_then(|plugin| plugin.connect(ConnectionOptions::default()))
+        .map(|tree| Built::Connection(Box::new(tree)))
         .map_err(|failure| format!("the component is refused: {failure}")),
         PluginType::Unknown(ref other) => Err(format!("unknown plugin type `{other}`")),
     }

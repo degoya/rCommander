@@ -225,7 +225,7 @@ impl JobShared {
             snapshot.progress.bytes_per_second = 0;
             snapshot.progress.eta_seconds = None;
             if let Err(Stop::Failed(failure)) = outcome {
-                snapshot.failures.push(failure);
+                snapshot.failures.push(*failure);
             }
             held.pending = None;
             held.password = None;

@@ -43,6 +43,7 @@ fn steps_for(
         existing: &existing,
         fs,
         context: &RenameContext::default(),
+        values: &rc_rename::FieldValues::default(),
     };
     let plan = plan(&input, &rule).expect("the rule plans");
     assert!(!plan.has_conflicts(), "{plan:?}");

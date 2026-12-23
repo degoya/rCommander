@@ -76,6 +76,7 @@ impl App {
             || !self.mcp_questions.is_empty()
             || self.host_keys.shown().is_some()
             || self.cert_trust.shown().is_some()
+            || self.plugin_ask.asks()
             || self.file_ops.modal()
             || self.drag.asking()
             || self.terms.paste.is_some()

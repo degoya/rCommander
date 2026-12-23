@@ -25,7 +25,7 @@ pub struct PluginSettings {
     /// `plugins.viewer_output_limit_mib` in bytes: the most one output may write.
     pub output_limit: u64,
     /// `plugins.associations`: extension (lower case, without the dot) to the id of the plugin
-    /// that shows it.
+    /// that shows it (a viewer) or opens it (a packer), or [`crate::settings::NO_PACKER`].
     pub associations: BTreeMap<String, String>,
 }
 

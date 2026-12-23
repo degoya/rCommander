@@ -41,6 +41,8 @@ pub const ALL_CODES: &[&str] = &[
     "property_invalid",
     // A packer plugin that only reads, asked to pack (RC-120-40).
     "packer_feature_missing",
+    // A content plugin's field no enabled plugin has (RC-130-03, RC-130-04).
+    "plugin_field_unknown",
 ];
 
 #[cfg(test)]

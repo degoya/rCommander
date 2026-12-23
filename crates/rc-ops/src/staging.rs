@@ -25,7 +25,8 @@
 use std::{path::Path, time::Duration};
 
 use rc_vfs::{
-    BackendId, Entry, SetAttributes, Settled, Vfs, VfsError, VfsPath, WriteMode, WriteStream,
+    BackendId, Entry, EntryKind, SetAttributes, Settled, Vfs, VfsError, VfsPath, WriteMode,
+    WriteStream,
 };
 
 use crate::{
@@ -57,6 +58,34 @@ pub(crate) fn is_resumable(src: &BackendId, dst: &BackendId) -> bool {
         && (is_remote(src)
             || is_remote(dst)
             || (*src == BackendId::Local && *dst == BackendId::Local))
+}
+
+/// [`is_staged`] with what a plugin's tree says for itself (RC-120-41): a part file where files are
+/// renamed there, none where a file appears whole or not at all.
+pub(crate) fn takes_parts(dst: &BackendId, vfs: &dyn Vfs) -> bool {
+    match vfs.tree_features() {
+        Some(tree) => tree.takes_parts(),
+        None => is_staged(dst),
+    }
+}
+
+/// [`is_resumable`] with a plugin's tree on either side (RC-120-41): onto one that continues its
+/// files, and out of one - which reads from any offset - onto a disk or a server. Such a transfer
+/// is continued while the program runs, and by the next copy that finds its part; it is not kept
+/// across a restart, as the plugin may be gone by then.
+pub(crate) fn continues_parts(src: &BackendId, dst: &BackendId, vfs: &dyn Vfs) -> bool {
+    match vfs.tree_features() {
+        Some(tree) => tree.continues_parts(),
+        None => is_resumable(src, dst) || (src.is_plugin() && is_staged(dst) && !dst.is_root()),
+    }
+}
+
+/// Whether what is read from `backend` comes out of a plugin's tree, an archive in one included.
+fn reads_a_tree(backend: &BackendId) -> bool {
+    match backend {
+        BackendId::Archive { outer, .. } => reads_a_tree(&outer.backend),
+        other => other.is_plugin(),
+    }
 }
 
 /// Removes what a file that did not complete left at `path`: its part, or the file written in
@@ -301,13 +330,57 @@ impl Runner {
     /// What the part of `item` for `dest` is given as it is closed, on a target that does it so
     /// ([`Vfs::settles_new_files`]): the owner and rights of the file it replaces, else the
     /// source's rights as [`Runner::preserve`] keeps them, and its time.
-    pub(crate) fn settled<'a>(&self, item: &Item, dest: &'a Path, mode: WriteMode) -> Settled<'a> {
+    pub(crate) fn settled<'a>(
+        &self,
+        item: &Item,
+        dest: &'a Path,
+        mode: WriteMode,
+        size: Option<u64>,
+    ) -> Settled<'a> {
         let keep = self.options.keep_attributes;
         Settled {
             replaces: (mode == WriteMode::Truncate).then_some(dest),
             mode: self.settled_mode(item),
             modified: item.entry.modified.filter(|_| keep),
+            size,
         }
+    }
+
+    /// Whether the part of a copy that ended early - cancelled or failed - stays: on a plugin's
+    /// tree that continues it (RC-120-41), as the next copy there offers. One that failed its check
+    /// is no start of the source.
+    pub(crate) fn part_stays(&self, step: &Step) -> bool {
+        self.resumable
+            && self.dst.tree_features().is_some()
+            && !matches!(step, Step::Fail(OpsError::VerifyFailed { .. }))
+    }
+
+    /// Whether what is under the name of a file written in place is the old file, or none, until
+    /// the new one is whole: on a portable device (RC-110-25) and on a plugin's tree whose writes
+    /// are whole (RC-120-41). A stream let go leaves nothing there.
+    pub(crate) fn writes_whole(&self) -> bool {
+        matches!(self.dst_id, Some(BackendId::Device { .. }))
+            || self
+                .dst
+                .tree_features()
+                .is_some_and(|tree| tree.whole_writes)
+    }
+
+    /// The size a portable device (RC-110-16) or a plugin's tree (RC-120-41) wants before a file's
+    /// first byte, so it streams the file instead of keeping it whole first: the source file's as
+    /// it is now, not as the walk listed it, so a file that changed since - and its retry - still
+    /// copies. `None` onto any other target, for a link, or when the source cannot say; the target
+    /// then keeps it. `None` too from one plugin's tree into another or itself: a write holds one
+    /// of the few stores of its tree until the last byte came, and would wait for ever for bytes
+    /// that a store which is not there has to read.
+    pub(crate) async fn size_first(&self, item: &Item) -> Option<u64> {
+        let wanted = matches!(self.dst_id, Some(BackendId::Device { .. }))
+            || (self.dst.tree_features().is_some() && !reads_a_tree(&self.src_id));
+        if !wanted || !matches!(item.entry.kind, EntryKind::File) {
+            return None;
+        }
+        let now = self.src.stat(&item.path).await.ok()?;
+        matches!(now.kind, EntryKind::File).then_some(now.size)
     }
 
     /// The rights the copy of `item` keeps of its source; `None` where the job keeps none or the

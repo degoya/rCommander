@@ -16,7 +16,7 @@ use rc_plugin_host::{
 };
 
 use super::*;
-use crate::{Command, ConnectionId, Outcome, SecretRef, test_support};
+use crate::{Command, ConnectionId, Outcome, SecretKind, SecretRef, test_support};
 
 const ID: &str = "019d0000-0000-7000-8000-0000000000b1";
 const SOURCE: &str = "plugin:019d0000-0000-7000-8000-0000000000b1";

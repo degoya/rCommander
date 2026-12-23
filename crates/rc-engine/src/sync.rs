@@ -6,10 +6,13 @@
 //! [`SyncAction`] for the [`SyncMode`]. A person changes actions row by row
 //! ([`SyncPlan::set_action`]); [`SyncPlan::operations`] turns the plan into copies, directories
 //! and deletes, [`SyncPlan::jobs`] into the `rc-ops` jobs that run them - deletes only once
-//! they are confirmed.
+//! they are confirmed. A run may compare files by one field of a content plugin
+//! ([`SyncOptions::by_field`], `field.rs`).
 
 mod apply;
+mod field;
 mod mask;
+mod naming;
 mod plan;
 mod run;
 
@@ -18,11 +21,13 @@ use std::{path::PathBuf, time::SystemTime};
 use rc_vfs::VfsPath;
 use serde::{Deserialize, Serialize};
 
-use crate::{CompareError, EngineError};
+use crate::{CompareError, EngineError, columns::PluginField};
 pub use apply::SyncOperation;
+pub(crate) use field::FieldSides;
+pub use field::FieldVerdict;
 pub use mask::Masks;
 pub use plan::plan;
-pub(crate) use plan::plan_with_lone_dirs;
+pub(crate) use plan::plan_walk;
 pub use run::{RowAction, SyncApplyRequest, SyncRun};
 
 /// FAT keeps modification times in steps of two seconds: the default tolerance.
@@ -68,6 +73,10 @@ pub struct SyncOptions {
     pub ignore_dst_hour: bool,
     /// Which names take part ([`Masks`]); everything when empty.
     pub masks: String,
+    /// Compare two files by this field of a content plugin (RC-130-03): equal values are equal
+    /// files. Off when `None`; a pair it says nothing about is compared as without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_field: Option<PluginField>,
 }
 
 impl Default for SyncOptions {
@@ -80,6 +89,7 @@ impl Default for SyncOptions {
             time_tolerance_secs: FAT_TOLERANCE_SECS,
             ignore_dst_hour: false,
             masks: String::new(),
+            by_field: None,
         }
     }
 }
@@ -151,6 +161,10 @@ pub struct SyncRow {
     /// no subdirectories): it is never copied or deleted as a whole.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+    /// What the comparison by a plugin's field said; `None` without one ([`SyncOptions::by_field`])
+    /// and for anything but two files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<FieldVerdict>,
 }
 
 impl SyncRow {
@@ -250,6 +264,16 @@ pub struct SyncSummary {
     /// Rows to delete on the right, directories included.
     pub delete_right: u64,
     pub delete_left: u64,
+    /// Pairs the plugin's field said nothing about, judged as without it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub not_by_field: u64,
+    /// Pairs only the field's values tell apart; nothing is proposed for them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub only_by_field: u64,
+}
+
+fn is_zero(count: &u64) -> bool {
+    *count == 0
 }
 
 /// Two trees compared, with an action per row. Rows are in tree order: a directory's row comes
@@ -280,6 +304,11 @@ impl SyncPlan {
                 PairState::KindMismatch => &mut summary.kind_mismatch,
             };
             *count += 1;
+            match row.field {
+                Some(FieldVerdict::NotComparable) => summary.not_by_field += 1,
+                Some(FieldVerdict::OnlyDifference) => summary.only_by_field += 1,
+                Some(FieldVerdict::Equal | FieldVerdict::Different) | None => {}
+            }
             let file = |item: &Option<SyncItem>| {
                 item.as_ref()
                     .filter(|item| item.kind == ItemKind::File)

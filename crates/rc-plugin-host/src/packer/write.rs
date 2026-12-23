@@ -8,7 +8,9 @@
 
 use std::sync::{Arc, atomic::AtomicBool};
 
-use rc_plugin_api::packer::{EntryKind, MAX_LEVEL, PackEntry, PackOptions, PackerFeature};
+use rc_plugin_api::packer::{
+    DEFAULT_LEVEL, EntryKind, MAX_LEVEL, PackEntry, PackOptions, PackerFeature,
+};
 use rc_plugin_types::{Failure, FailureKind};
 use wasmtime::Store;
 
@@ -63,10 +65,11 @@ fn too_large() -> Failure {
 impl PackerPlugin {
     /// Writes a new archive; answers the bytes that reached the target. Refused before the
     /// plugin runs: a feature its manifest does not name (`plugin_feature_missing`), a link among
-    /// the entries, a level over [`MAX_LEVEL`], a password without the feature `encrypt`.
+    /// the entries, a level over [`MAX_LEVEL`], a password without the feature `encrypt`. Without
+    /// the feature `level` the plugin is told [`DEFAULT_LEVEL`], whatever the request says.
     pub async fn pack(
         &self,
-        request: PackRequest,
+        mut request: PackRequest,
         cancel: Arc<AtomicBool>,
     ) -> Result<u64, Failure> {
         let needed = if request.base.is_some() {
@@ -88,6 +91,9 @@ impl PackerPlugin {
                 .any(|entry| entry.kind == EntryKind::Link)
         {
             return Err(too_large());
+        }
+        if !self.has(PackerFeature::Level) {
+            request.options.level = DEFAULT_LEVEL;
         }
         self.shared
             .calls

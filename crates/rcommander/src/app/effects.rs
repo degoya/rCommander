@@ -13,6 +13,7 @@ use super::{
     database_dialog::DatabaseMsg,
     field_walk, file_ops, queue_window, window_state,
 };
+use crate::i18n::said::shown;
 
 impl App {
     /// A click on `row` of `panel`, or a double-click with `open`: the panel becomes active, the
@@ -102,6 +103,9 @@ impl App {
             }
             Effect::Tree(call) => {
                 Task::perform(call.run(self.engine.clone()), std::convert::identity)
+            }
+            Effect::PluginAsk(job) => {
+                Task::perform(job.run(self.engine.clone()), std::convert::identity)
             }
             Effect::VaultPassword(change) => {
                 Task::perform(change.run(self.engine.clone()), std::convert::identity)
@@ -193,7 +197,7 @@ pub async fn run_job(engine: &Engine, job: Job) -> Message {
                     let refused = super::tabs::RootMsg::Refused(job.panel, folder, error.code());
                     return Message::Tabs(super::tabs::TabsMessage::Root(refused));
                 }
-                return Message::Done(job.panel, Err(error.code()));
+                return Message::Done(job.panel, Err(shown(&error)));
             }
         }
     }
@@ -206,7 +210,7 @@ pub async fn run_in_order(engine: &Engine, commands: Vec<Command>) -> Result<(),
         engine
             .dispatch(command)
             .await
-            .map_err(|error| error.code())?;
+            .map_err(|error| shown(&error))?;
     }
     Ok(())
 }

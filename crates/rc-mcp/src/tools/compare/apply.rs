@@ -76,6 +76,9 @@ pub(crate) struct DirsSyncApplyParams {
     /// Masks, as for dirs_compare.
     #[serde(default)]
     pub masks: Option<String>,
+    /// A content plugin's field to compare files by, as for dirs_compare.
+    #[serde(default)]
+    pub by_field: Option<String>,
     /// Start from the actions the mode proposes (default true); false: only the rows named in
     /// actions act.
     #[serde(default)]
@@ -103,6 +106,7 @@ pub(crate) struct DirsSyncApplyParams {
 }
 
 impl DirsSyncApplyParams {
+    /// The request, its `by_field` still to be found among the plugins' fields.
     pub(crate) fn request(self) -> SyncApplyRequest {
         let defaults = SyncOptions::default();
         SyncApplyRequest {
@@ -118,6 +122,7 @@ impl DirsSyncApplyParams {
                     .unwrap_or(defaults.time_tolerance_secs),
                 ignore_dst_hour: self.ignore_dst_hour,
                 masks: self.masks.unwrap_or_default(),
+                by_field: None,
             },
             proposed: self.proposed.unwrap_or(true),
             actions: self

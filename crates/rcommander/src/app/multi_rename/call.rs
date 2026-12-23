@@ -17,10 +17,11 @@ use rc_db::{Db, LoggedStep};
 use rc_engine::{
     Command, Engine, EngineError, ExternalProgram, JobSnapshot, MAX_NAMES_BYTES, MaskField,
     MultiRenameRequest, Outcome, RenameError, RenamePlan, RenamePreset, RenameRule, VfsPath,
+    columns::ContentCatalogue,
 };
 use tokio::io::AsyncWriteExt;
 
-use super::MrMsg;
+use super::{MrMsg, fields};
 use crate::i18n::error_text;
 
 /// The message of an I/O error on `path` by its code (RC-110-86): the window never shows the
@@ -31,6 +32,9 @@ fn io_text(error: std::io::Error, path: &Path) -> String {
 
 /// How long typing pauses before the preview is made.
 pub const DEBOUNCE: Duration = Duration::from_millis(150);
+
+/// How often a preview that reads files looks whether a later input came.
+const SUPERSEDED_EVERY: Duration = Duration::from_millis(50);
 
 /// Why a preview could not be made: the message, and for a mask that does not parse the mask
 /// and the position (1-based) in it.
@@ -83,6 +87,8 @@ pub enum Answer {
     Names(Result<Vec<String>, String>),
     /// The names written for the editor, which was started on them; or why not.
     Editing(Result<PathBuf, String>),
+    /// The fields of the enabled content plugins.
+    Fields(Arc<ContentCatalogue>),
     /// The names of the entries after the latest run, or the error code.
     NextStep(Result<Vec<String>, &'static str>),
 }
@@ -97,6 +103,8 @@ pub enum Call {
         request: MultiRenameRequest,
     },
     Presets(Command),
+    /// Asks the content plugins for their fields.
+    Fields,
     Run {
         undo: bool,
         command: Command,
@@ -141,7 +149,13 @@ impl Call {
                 if latest.load(Ordering::Acquire) != generation {
                     return MrMsg::Answer(Answer::Stale);
                 }
-                let plan = match engine.dispatch(Command::MultiRenamePreview(request)).await {
+                let preview = engine.dispatch(Command::MultiRenamePreview(request));
+                let previewed = tokio::select! {
+                    previewed = preview => previewed,
+                    // Left where it is: a plugin reading for it stops.
+                    () = superseded(&latest, generation) => return MrMsg::Answer(Answer::Stale),
+                };
+                let plan = match previewed {
                     Ok(Outcome::RenamePreview { plan, .. }) => Ok(plan),
                     Ok(_) => Err(PreviewError {
                         text: error_text("io"),
@@ -151,6 +165,7 @@ impl Call {
                 };
                 Answer::Preview(generation, Box::new(plan))
             }
+            Self::Fields => fields::offered(&engine).await,
             Self::Presets(command) => Answer::Presets(match engine.dispatch(command).await {
                 Ok(Outcome::RenamePresets { presets, last }) => Ok((presets, last)),
                 Ok(_) => Err("io"),
@@ -194,6 +209,14 @@ impl Call {
                 },
             ),
         })
+    }
+}
+
+/// Returns once `latest` is no longer `generation`: a later input asks for its own preview, and
+/// the files read for this one are not waited for.
+async fn superseded(latest: &AtomicU64, generation: u64) {
+    while latest.load(Ordering::Acquire) == generation {
+        tokio::time::sleep(SUPERSEDED_EVERY).await;
     }
 }
 

@@ -36,7 +36,7 @@ impl Engine {
             .secret_source(connection, SecretKind::TotpSeed)
             .await?
         {
-            let code = self.code_from_source(&reference).await?;
+            let code = self.code_from_source(&reference, announce).await?;
             tracing::debug!(%connection, "a one-time code was taken from a secret source");
             return Ok(Some(code));
         }

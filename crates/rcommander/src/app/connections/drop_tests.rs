@@ -1,7 +1,8 @@
 use rc_engine::{
     Command, ConnectionId, CredentialId, FolderId, MoveConnectionRequest, MoveFolderRequest,
-    TreeItem,
 };
+
+use crate::app::connections::TreeItem;
 
 use super::{DropAt, Zone, plan, zone};
 use crate::app::connections::{arrange::Move, tree_fixture::state};

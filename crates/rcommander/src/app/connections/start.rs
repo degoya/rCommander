@@ -5,10 +5,10 @@
 //! before. In the list, a character typed goes into the filter, so typing still filters at once.
 
 use iced::widget::operation;
-use rc_engine::{Chord, Command, Outcome, TreeItem, settings::CONNECTIONS_FOCUS_LIST_KEY};
+use rc_engine::{Chord, Command, Outcome, settings::CONNECTIONS_FOCUS_LIST_KEY};
 
 use super::{
-    ConnectionManager,
+    ConnectionManager, TreeItem,
     jobs::Then,
     keys::{Focus, focus_id},
     run,

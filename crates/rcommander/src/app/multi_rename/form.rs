@@ -394,7 +394,7 @@ impl Form {
     /// Appends `placeholder` to the mask typed in last. iced's text field does not tell where
     /// its caret is, so the placeholder goes to the end, not to the caret as in Total Commander.
     /// Nothing while a name list stands in for the masks.
-    pub fn insert(&mut self, placeholder: Placeholder) {
+    pub fn insert(&mut self, placeholder: &str) {
         if self.names.is_some() {
             return;
         }
@@ -402,7 +402,7 @@ impl Form {
             MaskTarget::Name => &mut self.name_mask,
             MaskTarget::Extension => &mut self.extension_mask,
         };
-        mask.push_str(placeholder.text());
+        mask.push_str(placeholder);
     }
 }
 

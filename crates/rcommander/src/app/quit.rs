@@ -238,6 +238,8 @@ impl App {
     fn leave(&mut self) -> Vec<Effect> {
         self.quit.leaving = true;
         self.quit.left_at = Some(Instant::now());
+        // A job that waits for a plugin's question ends with it (RC-120-41).
+        self.engine.end_plugin_questions();
         let engine = self.engine.clone();
         let store = self.store_session();
         let steps = async move {

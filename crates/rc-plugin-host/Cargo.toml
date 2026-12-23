@@ -35,6 +35,9 @@ ed25519-dalek.workspace = true
 # (`rust_backend`), so this crate builds alone too, not only beside rc-ops and rc-vfs.
 flate2.workspace = true
 hex.workspace = true
+# The host's request signature of a connection, AWS Signature Version 4 (RC-130-09); `zeroize` wipes
+# the key schedule.
+hmac = { workspace = true, features = ["zeroize"] }
 rand.workspace = true
 rc-plugin-api = { path = "../rc-plugin-api" }
 rc-plugin-types = { path = "../rc-plugin-types" }

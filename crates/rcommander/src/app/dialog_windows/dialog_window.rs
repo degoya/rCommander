@@ -68,7 +68,7 @@ pub enum DialogWindow {
 
 impl DialogWindow {
     /// Every kept place once: `Lister(0)` stands for every Lister, which share one.
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Settings,
         Self::Queue,
         Self::Connections,
@@ -112,6 +112,7 @@ impl DialogWindow {
         Self::ButtonBar,
         Self::FileFilter,
         Self::Question(Question::VaultPassword),
+        Self::Question(Question::PluginAsk),
     ];
 
     /// Whether the main window takes no input while it is open: the settings, as Total

@@ -10,6 +10,7 @@ fn info(name: &str, extension: &str, pack: bool) -> PluginFormatInfo {
         pack,
         modify: false,
         delete: false,
+        level: false,
     }
 }
 
@@ -59,4 +60,27 @@ fn the_ending_follows_the_format_there_and_back() {
     pack.take_format(format);
     assert_eq!(pack.name, "/out/backup");
     assert_eq!(pack.settings.format, format);
+}
+
+/// Acceptance (RC-130-05): the level is shown where it changes something - every built-in format,
+/// and a plugin's whose manifest names it - and stays hidden until the engine said so.
+#[test]
+fn the_level_is_shown_only_where_it_counts() {
+    let mut pack = dialog();
+    assert!(pack.has_level());
+    let plugin = |name| PackFormat::Plugin {
+        format: PluginFormat::new(name).expect("a format"),
+    };
+    pack.take_format(plugin("lzh"));
+    assert!(!pack.has_level(), "not known yet");
+    let packs_harder = PluginFormatInfo {
+        level: true,
+        ..info("lzh", "lzh", true)
+    };
+    pack.offer(vec![info("cpio", "cpio", true), packs_harder]);
+    assert!(pack.has_level());
+    pack.take_format(plugin("cpio"));
+    assert!(!pack.has_level());
+    pack.take_format(PackFormat::Zip);
+    assert!(pack.has_level());
 }

@@ -45,7 +45,7 @@ use crate::{
     name::{check_target, keeps_windows_rules},
     resume::Placement,
     runner::{Runner, Step, Stop, attempt},
-    staging::{Resolved, is_resumable, is_staged, open_part, remove_leftover},
+    staging::{Resolved, continues_parts, open_part, remove_leftover, takes_parts},
     temp_name::part_path,
     walk::{Item, Subtrees},
 };
@@ -174,8 +174,8 @@ impl Runner {
         self.rename_ok =
             moving && self.src_id == target.backend && self.src.capabilities().rename_across_dirs;
         self.moving = moving;
-        self.staged = is_staged(&target.backend);
-        self.resumable = is_resumable(&self.src_id, &target.backend);
+        self.staged = takes_parts(&target.backend, self.dst.as_ref());
+        self.resumable = continues_parts(&self.src_id, &target.backend, self.dst.as_ref());
         self.dst_id = Some(target.backend.clone());
         self.zone.onto(&target.backend);
         let dst = Arc::clone(&self.dst);
@@ -385,22 +385,11 @@ impl Runner {
         Ok(())
     }
 
-    /// The size a portable device wants before a file's first byte (RC-110-16), so it streams
-    /// the file instead of keeping it whole first: the source file's as it is now, not as the
-    /// walk listed it, so a file that changed since - and its retry - still copies. `None` onto
-    /// any other target, for a link, or when the source cannot say; the device then keeps it.
-    async fn size_first(&self, item: &Item) -> Option<u64> {
-        let onto_device = matches!(self.dst_id, Some(BackendId::Device { .. }));
-        if !onto_device || !matches!(item.entry.kind, EntryKind::File) {
-            return None;
-        }
-        let now = self.src.stat(&item.path).await.ok()?;
-        matches!(now.kind, EntryKind::File).then_some(now.size)
-    }
-
     /// Renames (moving within one backend) or streams the file to `dest`; whatever is left of
-    /// a copy that did not complete is removed - but not the old file of an overwrite on a
-    /// device, and not a complete part whose old target is gone ([`Runner::settle`]).
+    /// a copy that did not complete is removed - but not the old file of an overwrite where writes
+    /// are whole ([`Runner::writes_whole`]), and not a complete part whose old target is gone
+    /// ([`Runner::settle`]). A new file is made as one all the way down: the name taken since the
+    /// conflict check is [`Moved::Taken`] there, and the file under it is nobody's leftover.
     pub(crate) async fn copy_one(
         &mut self,
         item: &Item,
@@ -440,22 +429,39 @@ impl Runner {
         let reader = self.src.open_read(&item.path).await?;
         let opened = match (&part, size) {
             (Some(part), _) => {
-                open_part(self.dst.as_ref(), part, self.settled(item, dest, mode)).await
+                open_part(
+                    self.dst.as_ref(),
+                    part,
+                    self.settled(item, dest, mode, size),
+                )
+                .await
             }
             (None, Some(size)) => self.dst.open_write_sized(written, mode, size).await,
             (None, None) => self.dst.open_write(written, mode).await,
         };
-        let writer = opened.map_err(|error| self.target_refused(error, written))?;
+        let in_tree = self.dst.tree_features().is_some();
+        let taken = |error: &VfsError| {
+            in_tree
+                && part.is_none()
+                && mode == WriteMode::CreateNew
+                && matches!(error, VfsError::AlreadyExists { .. })
+        };
+        let writer = match opened {
+            Err(error) if taken(&error) => return Ok(Moved::Taken),
+            opened => opened.map_err(|error| self.target_refused(error, written))?,
+        };
         let hasher = blake3::Hasher::new();
         let landed = self
             .land(item, (reader, writer), pair, written, hasher, 0)
             .await;
-        // An overwrite on a device keeps the old file until the new one is whole, and a stream
-        // let go leaves nothing: what is under the name after a failure is the old file
-        // (RC-110-25).
-        let mut keep = part.is_none()
-            && mode == WriteMode::Truncate
-            && matches!(self.dst_id, Some(BackendId::Device { .. }));
+        if let (Err(Step::Fail(OpsError::Vfs(error))), None) = (&landed, &part)
+            && taken(error)
+        {
+            return Ok(Moved::Taken);
+        }
+        // What is under the name after a failure is the old file (RC-110-25), or another's.
+        let mut keep =
+            part.is_none() && self.writes_whole() && (in_tree || mode == WriteMode::Truncate);
         let landed = match (landed, &part) {
             (Ok(()), Some(part)) => match self.settle(part, dest, mode).await {
                 Ok(()) => Ok(()),

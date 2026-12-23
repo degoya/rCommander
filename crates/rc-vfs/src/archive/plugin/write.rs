@@ -27,6 +27,8 @@ pub struct PluginFormatInfo {
     pub modify: bool,
     /// It deletes entries from one.
     pub delete: bool,
+    /// The compression level changes what it writes (RC-130-05).
+    pub level: bool,
 }
 
 /// A file a plugin reads while it writes: one to pack, or the old archive.

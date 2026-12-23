@@ -184,8 +184,8 @@ async fn ask_write(
     let root = stored_server(&context.db, id.0).await;
     let target = remote(context, tool, arguments).await;
     let shown = Remote {
-        host: target.map_or_else(|| root.clone(), |target| target.host),
-        root: Some(root),
+        root: Some(root.clone()),
+        ..target.unwrap_or_else(|| Remote::of(root))
     };
     let session = server.session(&next.context);
     let asked = crate::ask::ask(

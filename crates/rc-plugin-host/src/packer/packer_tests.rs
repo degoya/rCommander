@@ -10,7 +10,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use rc_plugin_api::packer::{EntryKind, PackEntry, PackOptions, PackerFeature};
+use rc_plugin_api::packer::{DEFAULT_LEVEL, EntryKind, PackEntry, PackOptions, PackerFeature};
 use rc_plugin_types::{Failure, FailureKind};
 
 use super::{
@@ -281,6 +281,28 @@ async fn pack_writes_a_new_archive_and_answers_the_hosts_count() {
         .expect("packed");
     assert_eq!(written, 5);
     assert_eq!(target.contents(), b"hello");
+}
+
+/// RC-130-05: a plugin whose manifest does not name `level` is told the default, whatever was
+/// asked; one that names it is told what was asked.
+#[tokio::test]
+async fn the_level_reaches_only_a_plugin_that_names_it() {
+    for (features, asked, told) in [
+        (r#""pack""#, 9, DEFAULT_LEVEL),
+        (r#""pack", "level""#, 9, 9),
+    ] {
+        // The sixth flattened parameter of `pack` is `options.level`.
+        let expects = format!(
+            "(if (i32.ne (local.get 5) (i32.const {told})) (then (unreachable)))\n{}",
+            pack_first()
+        );
+        let plugin = with_features(features, &PackerBed::new().body(Export::Pack, expects));
+        let target = MemorySink::new();
+        let mut request = pack_request(&target, None);
+        request.options.level = asked;
+        let written = plugin.pack(request, flag()).await;
+        assert_eq!(written.expect("the level it expects"), 5, "{features}");
+    }
 }
 
 #[tokio::test]

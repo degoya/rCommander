@@ -56,11 +56,14 @@ async fn take_in(engine: &Engine, command: Command) -> Connection {
 
 fn credentials(engine: &Engine, id: ConnectionId, key_path: Option<String>) -> EngineCredentials {
     EngineCredentials {
+        leases: engine.lease_claim(),
         engine: engine.clone(),
         connection: id,
         key_path,
         password_login: true,
         announce: true,
+        lent: crate::secret_sources::LentLogin::default(),
+        source_failure: std::sync::Mutex::default(),
     }
 }
 

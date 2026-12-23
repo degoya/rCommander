@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     app::{App, Effect, cert_trust::Again},
-    i18n::{error_text, t},
+    i18n::{error_text, said::failure_text, t},
 };
 
 /// The codes of a failure that is a note: the file was copied, only something the copy should
@@ -215,7 +215,7 @@ impl App {
             self.pane_mut(panel).error = Some(if completed && !notes {
                 t!("ops.failed_files", count = snapshot.failures.len())
             } else {
-                error_text(&failure.code)
+                failure_text(&failure.code, failure.said.as_deref())
             });
         }
         let mut commands = Vec::new();

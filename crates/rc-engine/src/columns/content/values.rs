@@ -206,18 +206,22 @@ impl PanelState {
         self.columns.content.as_deref()?.get(name, field)
     }
 
+    /// The values the entries are sorted by, with a plugin's field as the key and once every file
+    /// has answered for it.
+    pub(crate) fn content_sorted(&self) -> Option<&Arc<ContentOrder>> {
+        let SortKey::Plugin(field) = self.sort.key else {
+            return None;
+        };
+        self.columns
+            .content_order
+            .as_ref()
+            .filter(|order| order.field == field)
+    }
+
     /// With a plugin's field as the key and its values there, the entries sorted by them, the
     /// quick filter and the cursor's entry kept; anything else stays as it is.
     pub(crate) fn order_by_content(&mut self) {
-        let SortKey::Plugin(field) = self.sort.key else {
-            return;
-        };
-        let Some(order) = self
-            .columns
-            .content_order
-            .clone()
-            .filter(|order| order.field == field)
-        else {
+        let Some(order) = self.content_sorted().cloned() else {
             return;
         };
         let names = names_for(&self.path);

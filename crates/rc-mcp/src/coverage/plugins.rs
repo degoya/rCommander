@@ -4,6 +4,10 @@ use super::Coverage;
 
 pub(super) const ROWS: &[(&str, Coverage)] = &[
     (
+        "plugins.answer",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
         "plugins.disable",
         Coverage::Omitted("GUI only: human decision"),
     ),

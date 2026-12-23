@@ -49,8 +49,10 @@ impl Engine {
             Some(report) => report,
             None => {
                 let cancel = SearchCancel::default();
+                let field = self.field_check(&query, &cancel).await?;
                 let walk = Walk::new(Arc::clone(&vfs), backend, roots, compiled, cancel.clone())
-                    .guarded(guard);
+                    .guarded(guard)
+                    .with_field(field);
                 Arc::new(Finder::new(vfs, duplicates, cancel, guard).run(walk).await)
             }
         };

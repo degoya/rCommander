@@ -6,8 +6,10 @@ use std::{sync::Arc, time::Duration};
 
 use rc_db::{Db, SECRET_COLUMNS};
 use rc_engine::{
-    AuthMethod, Command, EngineEvent, Outcome, SecretKind, SecretParam, TreeItem, VaultStateKind,
+    AuthMethod, Command, EngineEvent, Outcome, SecretKind, SecretParam, VaultStateKind,
 };
+
+use crate::app::connections::TreeItem;
 use rc_vault::{KdfParams, ManualClock, SecretString, Vault, VaultOptions};
 use tempfile::TempDir;
 use tokio::sync::broadcast::Receiver;
@@ -89,7 +91,7 @@ fn tree_changes(events: &mut Receiver<EngineEvent>) -> usize {
             matches!(
                 event,
                 EngineEvent::ConnectionTree {
-                    item: TreeItem::Connection(_),
+                    item: rc_engine::TreeItem::Connection(_),
                     ..
                 }
             )

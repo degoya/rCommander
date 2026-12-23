@@ -1,0 +1,39 @@
+# rCommander's bundled S3 storage (RC-130-10), the first of the connection kind. The fields every
+# bundled plugin shares are in plugins/metadata.toml; `scripts/build-plugins.sh` writes them into
+# the manifest it packages. A failure code and a field's label start with the plugin's id
+# (locales/en.json).
+plugin_type = "connection"
+api_version = "0.9.0"
+id = "01a2a06f-2ecc-7a82-9e77-36c7a1aa139f"
+name = "S3 storage"
+version = "0.1.0"
+
+[filesystem]
+scheme = "s3"
+# No `append` beside `whole_writes`: an object appears when it is complete. No `rename_folders`:
+# a folder is only the beginning of many names, so rCommander moves its files one by one. No
+# `set_mtime`: the server sets an object's time.
+features = ["write", "whole_writes", "rename", "mkdir", "delete"]
+case_sensitive = true
+
+[connection]
+fields = [{ key = "region", required = true, default = "us-east-1" }, { key = "bucket" }]
+
+# The address the person entered and nothing else. The host signs every request on its way out:
+# the plugin sees neither a key nor a signature.
+[capabilities]
+net_http = { entered = true }
+secrets = ["access_key", "secret_key", "session_token"]
+sign = { scheme = "aws-sigv4", service = "s3", region = "region", key_id = "access_key", secret = "secret_key", token = "session_token" }
+
+[metadata]
+description = "Opens the buckets of S3-compatible object storage as a drive: list, read, write, rename and delete."
+# The first release with the connection kind.
+min_app_version = "0.47.0"
+
+[limits]
+# A listing or two beside running transfers.
+max_concurrent = 4
+# One request may take as long as a call may wait for answers in all: the server copies up to 5 GB
+# for a rename.
+timeout_milliseconds = 60000

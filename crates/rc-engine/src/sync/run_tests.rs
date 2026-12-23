@@ -30,6 +30,7 @@ fn row(path: &str, l: &str, r: &str, state: PairState, mode: SyncMode) -> SyncRo
         state,
         action: proposed_action(state, mode),
         partial: false,
+        field: None,
     }
 }
 

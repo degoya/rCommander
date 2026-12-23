@@ -73,7 +73,7 @@ fn only_the_granted_loopback_port_is_a_target() {
 fn a_growing_answer_moves_into_a_larger_buffer() {
     let mut body = zeroize::Zeroizing::new(Vec::new());
     for chunk in [&b"abc"[..], b"defgh", b"", b"ijklmnopqrstuvwxyz"] {
-        super::append(&mut body, chunk);
+        super::request::append(&mut body, chunk);
     }
     assert_eq!(body.as_slice(), b"abcdefghijklmnopqrstuvwxyz");
 }
@@ -328,6 +328,29 @@ async fn a_marker_elsewhere_is_never_filled() {
         assert_eq!(
             refused.expect_err("refused").code(),
             Some(codes::PLUGIN_SECRET_TARGET_NOT_ALLOWED)
+        );
+    }
+}
+
+/// The same header twice, in any case, is refused, and so is one beside a marker of its name: one
+/// server reads the first, another the last.
+#[tokio::test]
+async fn a_header_is_sent_once() {
+    let grant = entered("https://netbox.example.net/");
+    let own = |name: &str| (name.to_owned(), "Token mine".to_owned());
+    let [marker] = marker_header();
+    for headers in [
+        [own("Accept"), own("accept")],
+        [own("authorization"), marker.clone()],
+        [marker, own("AUTHORIZATION")],
+    ] {
+        let refused = grant
+            .request("GET", "https://netbox.example.net/api/", &headers, vec![])
+            .await;
+        assert_eq!(
+            refused.expect_err("refused").code(),
+            Some(codes::PLUGIN_BAD_OUTPUT),
+            "{headers:?}"
         );
     }
 }

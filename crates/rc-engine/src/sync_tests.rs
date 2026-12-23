@@ -20,6 +20,7 @@ fn row(path: &str, left: Option<SyncItem>, right: Option<SyncItem>, state: PairS
         state,
         action: proposed_action(state, SyncMode::Both),
         partial: false,
+        field: None,
     }
 }
 

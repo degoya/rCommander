@@ -21,6 +21,7 @@ fn catalogue() -> ContentCatalogue {
             id: ID.to_owned(),
             name: "Image facts".to_owned(),
             version: "1.0.0".to_owned(),
+            prefix: "image".to_owned(),
             matching: rc_plugin_host::MatchSection::default(),
             fields: vec![ContentFieldInfo {
                 key: "width".to_owned(),

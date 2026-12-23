@@ -47,7 +47,8 @@ impl From<FormatArg> for PackFormat {
 
 /// The refusal of a call of `tool` whose `format` nothing here packs: neither built in nor that
 /// of an installed, enabled packer plugin (`invalid_params`), or that of one that only reads
-/// (`packer_feature_missing`). `None` for every other call.
+/// (`packer_feature_missing`), as is a `level` for one that knows none (RC-130-05). `None` for
+/// every other call.
 pub(crate) async fn refuse_pack_format(
     engine: &Engine,
     tool: &str,
@@ -56,13 +57,26 @@ pub(crate) async fn refuse_pack_format(
     if tool != "archives_pack" {
         return None;
     }
-    let format = arguments?.get("format")?.as_str()?;
+    let arguments = arguments?;
+    let format = arguments.get("format")?.as_str()?;
     if BUILT_IN.iter().any(|(known, _)| *known == format) {
         return None;
     }
     let formats = engine.packer_formats().await;
     match formats.iter().find(|info| info.format.as_str() == format) {
-        Some(info) if info.pack => None,
+        Some(info) if info.pack => {
+            let level = arguments.get("level").is_some_and(|level| !level.is_null());
+            (level && !info.level).then(|| {
+                error_result(
+                    "packer_feature_missing",
+                    &format!(
+                        "the packer plugin of {} knows no compression level: leave level out; \
+                         nothing was done",
+                        info.format.as_str()
+                    ),
+                )
+            })
+        }
         Some(info) => Some(error_result(
             "packer_feature_missing",
             &format!(

@@ -1,10 +1,11 @@
 use std::{path::PathBuf, sync::Arc};
 
 use rc_engine::{
-    ConflictChoice, DeleteMode, VfsPath,
+    ConflictChoice, DeleteMode, PluginField, VfsPath,
+    columns::ContentCatalogue,
     sync::{
-        ItemKind, PairState, RowFilter, SyncAction, SyncItem, SyncMode, SyncOptions, SyncPlan,
-        SyncRow, proposed_action,
+        FieldVerdict, ItemKind, PairState, RowFilter, SyncAction, SyncItem, SyncMode, SyncOptions,
+        SyncPlan, SyncRow, proposed_action,
     },
 };
 
@@ -25,6 +26,7 @@ fn row(path: &str, left: bool, right: bool, state: PairState, mode: SyncMode) ->
         state,
         action: proposed_action(state, mode),
         partial: false,
+        field: None,
     }
 }
 
@@ -173,4 +175,38 @@ fn the_cursor_stays_on_screen() {
     dialog.scroll(9);
     assert_eq!(dialog.rows.top(), 2);
     assert_eq!(dialog.visible(), 2..4);
+}
+
+/// RC-130-03: files only the plugin's field tells apart get no proposal, whichever mode is chosen
+/// afterwards; the person may still choose an action.
+#[test]
+fn a_new_mode_proposes_nothing_for_files_only_the_field_tells_apart() {
+    let mut dialog = SyncDialog::new(VfsPath::local("/l"), VfsPath::local("/r"));
+    dialog.start(1).expect("options");
+    let mut plan = SyncPlan::clone(&plan(SyncMode::Both));
+    plan.rows[0].state = PairState::Different;
+    plan.rows[0].field = Some(FieldVerdict::OnlyDifference);
+    dialog.planned(Ok(Arc::new(plan)));
+    for mode in [SyncMode::MirrorToRight, SyncMode::MirrorToLeft] {
+        dialog.set_mode(mode);
+        let action = |at: usize| dialog.row(at).map(|(_, row)| row.action);
+        assert_eq!(action(0), Some(SyncAction::None), "{mode:?}");
+        assert_ne!(action(3), Some(SyncAction::None), "{mode:?}");
+    }
+    dialog.cycle(0);
+    let chosen = dialog.row(0).map(|(_, row)| row.action);
+    assert_eq!(chosen, Some(SyncAction::CopyToRight));
+}
+
+/// The field is off until one is chosen, and one no plugin offers any more is let go.
+#[test]
+fn the_plugin_field_is_off_by_default_and_goes_with_its_plugin() {
+    let mut dialog = SyncDialog::new(VfsPath::local("/l"), VfsPath::local("/r"));
+    assert_eq!(dialog.start(1).expect("options").by_field, None);
+    let id = "0193d3a0-1111-7abc-8def-0123456789ab";
+    let field = PluginField::new(id, "width", None).expect("valid");
+    dialog.form.by_field = Some(field);
+    assert_eq!(dialog.start(2).expect("options").by_field, Some(field));
+    dialog.offer(&ContentCatalogue::default());
+    assert_eq!(dialog.start(3).expect("options").by_field, None);
 }

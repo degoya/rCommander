@@ -41,6 +41,7 @@ pub(super) mod multi_rename;
 pub(super) mod ops;
 pub(super) mod panel;
 pub(super) mod panel_lists;
+pub(super) mod plugin_connections;
 pub(super) mod plugins;
 pub(super) mod properties;
 pub(super) mod queue;

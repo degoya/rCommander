@@ -54,15 +54,23 @@ impl ContentSource for ContentPlugins {
                 package.manifest.version.clone(),
             );
             let matching = package.manifest.matching.clone();
+            let prefix = package
+                .manifest
+                .content
+                .as_ref()
+                .map_or_else(String::new, |content| content.prefix.clone());
             let texts = plugin_codes(&package.version_dir.join("locales"), &language).await;
             match build(engine, package).await {
                 Ok(built) => {
-                    plugins.push(ContentPluginInfo::new(
-                        (&id, &name, &version),
-                        matching,
-                        &built.fields,
-                        &texts,
-                    ));
+                    plugins.push(
+                        ContentPluginInfo::new(
+                            (&id, &name, &version),
+                            matching,
+                            &built.fields,
+                            &texts,
+                        )
+                        .with_prefix(&prefix),
+                    );
                     self.built
                         .lock_or_recover("plugins.content")
                         .insert(id, built);

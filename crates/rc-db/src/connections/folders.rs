@@ -190,8 +190,8 @@ impl Db {
             return Err(ConnectionError::FolderNotEmpty { id });
         }
         super::jump::guard_folder_delete(&mut tx, id).await?;
-        // The foreign keys cascade to the subfolders and every connection and shared credential
-        // inside.
+        // The foreign keys cascade to the subfolders and every connection, plugin connection and
+        // shared credential inside.
         sqlx::query("DELETE FROM connection_folders WHERE id = ?")
             .bind(id.0)
             .execute(&mut *tx)
@@ -257,7 +257,7 @@ async fn depth(connection: &mut SqliteConnection, folder: Option<FolderId>) -> T
 struct Subtree {
     /// Folders, the folder itself included.
     folders: u64,
-    /// Connections at any depth.
+    /// Connections at any depth, those of connection plugins (RC-130-09) too.
     connections: u64,
     /// Shared credentials at any depth (RC-050-12).
     credentials: u64,
@@ -274,7 +274,8 @@ async fn subtree(connection: &mut SqliteConnection, id: FolderId) -> TreeResult<
              FROM connection_folders AS folder JOIN down ON folder.parent_id = down.id \
              WHERE down.level <= ? \
          ) SELECT count(*), \
-             (SELECT count(*) FROM connections WHERE folder_id IN (SELECT id FROM down)), \
+             (SELECT count(*) FROM connections WHERE folder_id IN (SELECT id FROM down)) + \
+             (SELECT count(*) FROM plugin_connections WHERE folder_id IN (SELECT id FROM down)), \
              (SELECT count(*) FROM credentials WHERE folder_id IN (SELECT id FROM down)), \
              ifnull(max(level), 0) \
          FROM down",

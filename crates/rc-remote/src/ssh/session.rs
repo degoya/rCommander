@@ -354,12 +354,10 @@ impl SshSession {
 /// `mlkem768x25519-sha256` and goes on to `curve25519-sha256` for a server without it
 /// (RC-120-57): preferred, never forced.
 fn client_config(options: &SessionOptions, known: &[String]) -> client::Config {
-    let mut config = client::Config {
-        keepalive_interval: Some(options.keepalive),
-        keepalive_max: KEEPALIVE_MAX,
-        nodelay: true,
-        ..client::Config::default()
-    };
+    let mut config = client::Config::default();
+    config.keepalive_interval = Some(options.keepalive);
+    config.keepalive_max = KEEPALIVE_MAX;
+    config.nodelay = true;
     config.preferred.key = Cow::Owned(preferred_key_algorithms(known, &config.preferred.key));
     config
 }

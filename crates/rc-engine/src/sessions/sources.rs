@@ -9,6 +9,8 @@
 //! comes with its OpenSSH user certificate (RC-060-09) while `ssh.certificates` is on: the one
 //! stored with it, or the `<key>-cert.pub` beside a key file.
 
+use std::sync::{Arc, Mutex};
+
 use async_trait::async_trait;
 use rc_remote::{
     OfferedKey, SshError,
@@ -17,7 +19,9 @@ use rc_remote::{
 use rc_vault::SecretString;
 
 use crate::{
-    ConnectionId, Engine, EngineError, HopLabel, SecretKind, SecretRef,
+    ConnectionId, Engine, EngineError, HopLabel, SecretKind, SecretRef, SecretSourceError,
+    recover::LockOrRecover as _,
+    secret_sources::{LeaseClaim, LentLogin},
     settings::{SSH_CERTIFICATES_KEY, TOTP_AUTOFILL_KEY},
 };
 
@@ -70,10 +74,46 @@ pub(crate) struct EngineCredentials {
     pub password_login: bool,
     /// Whether a locked vault is announced (`SecretNeeded`) for the GUI to ask; off for MCP.
     pub announce: bool,
+    /// What a secret source lent for this login, with its account (RC-130-11).
+    pub lent: LentLogin,
+    /// Who uses what is lent: this login, then its session.
+    pub leases: Arc<LeaseClaim>,
+    /// The failure of the secret source that ended the login, whole: the login itself carries
+    /// a code and a message alone.
+    pub source_failure: Mutex<Option<SecretSourceError>>,
 }
 
 impl EngineCredentials {
+    /// `error` as the login takes it; a secret source's own is kept for [`Self::reason`].
+    fn refused(&self, error: EngineError) -> CredentialError {
+        let EngineError::SecretSource(failure) = error else {
+            return credential_error(error);
+        };
+        let refused = CredentialError::Failed {
+            code: failure.code(),
+            message: failure.to_string(),
+        };
+        *self.source_failure.lock_or_recover("ssh.source_failure") = Some(failure);
+        refused
+    }
+
+    /// Why the login with these credentials failed: what the secret source said, when it was
+    /// the source that refused.
+    pub(crate) fn reason(&self, error: SshError) -> EngineError {
+        let kept = self
+            .source_failure
+            .lock_or_recover("ssh.source_failure")
+            .take();
+        match (error, kept) {
+            (SshError::Credential(CredentialError::Failed { .. }), Some(failure)) => failure.into(),
+            (error, _) => error.into(),
+        }
+    }
+
     async fn secret(&self, kind: SecretKind) -> Result<Option<SecretString>, CredentialError> {
+        if let Some(lent) = self.lent.secret(kind) {
+            return Ok(Some(lent));
+        }
         self.engine
             .secret_for(
                 SecretRef {
@@ -81,9 +121,10 @@ impl EngineCredentials {
                     kind,
                 },
                 self.announce,
+                &self.leases,
             )
             .await
-            .map_err(credential_error)
+            .map_err(|error| self.refused(error))
     }
 }
 
@@ -105,7 +146,7 @@ impl Credentials for EngineCredentials {
                     self.engine
                         .stored_certificate(self.connection)
                         .await
-                        .map_err(credential_error)?
+                        .map_err(|error| self.refused(error))?
                 } else {
                     None
                 };
@@ -117,7 +158,7 @@ impl Credentials for EngineCredentials {
                 Some(path) => {
                     let key = crate::commands::read_local_key_file(path)
                         .await
-                        .map_err(credential_error)?;
+                        .map_err(|error| self.refused(error))?;
                     let certificate = if certificates {
                         beside_certificate(path).await
                     } else {
@@ -143,7 +184,7 @@ impl Credentials for EngineCredentials {
         self.engine
             .totp_code(self.connection, self.announce)
             .await
-            .map_err(credential_error)
+            .map_err(|error| self.refused(error))
     }
 }
 

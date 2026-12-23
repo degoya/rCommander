@@ -14,7 +14,7 @@ use rc_engine::{
 };
 use rc_vfs::ArchiveFormat;
 
-use super::{ArchiveDialog, PackDialog, PackStep, job};
+use super::{ArchiveDialog, PackDialog, PackStep, formats, job};
 use crate::app::{App, Effect};
 
 /// F8 inside an archive: the entries to remove, asked once.
@@ -79,8 +79,9 @@ impl App {
         if sources.is_empty() {
             return Vec::new();
         }
+        let format = format_of(target).unwrap_or_default();
         let settings = PackSettings {
-            format: format_of(target).unwrap_or_default(),
+            format,
             delete_sources,
             ..PackSettings::default()
         };
@@ -94,7 +95,11 @@ impl App {
             adding: true,
             plugins: Vec::new(),
         }));
-        Vec::new()
+        if formats::built_in(format) {
+            return Vec::new();
+        }
+        // Whether the plugin knows a level is its manifest's to say.
+        vec![formats::ask(self.engine.clone())]
     }
 
     /// OK in the add mode: once more when the sources go, then the job.

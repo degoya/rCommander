@@ -9,7 +9,7 @@ use iced::{
 };
 use rc_engine::{FlatSource, FlatView, MAX_FLAT_ENTRIES, search::KindFilter};
 
-use super::{Attribute, Field, Flag, Form, Run, SearchDialog, SearchMsg, Tab, Tri};
+use super::{Attribute, Field, Flag, Run, SearchDialog, SearchMsg, Tab, Tri};
 use crate::{
     app::Message,
     format,
@@ -25,6 +25,7 @@ use crate::{
 
 mod duplicates;
 mod hits;
+mod plugin;
 mod sources;
 
 use duplicates::duplicates;
@@ -72,7 +73,7 @@ pub fn body<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a
     );
     let page = match dialog.tab {
         Tab::General => general(dialog, tokens),
-        Tab::Advanced => advanced(&dialog.form),
+        Tab::Advanced => advanced(dialog),
     };
     column![
         tabs,
@@ -192,7 +193,8 @@ fn general<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a,
     .into()
 }
 
-fn advanced(form: &Form) -> Element<'_, Message> {
+fn advanced(dialog: &SearchDialog) -> Element<'_, Message> {
+    let form = &dialog.form;
     let kind = |label: &'static str, value: KindFilter| {
         radio(label, value, Some(form.kind), |kind| {
             wrap(SearchMsg::Kind(kind))
@@ -303,6 +305,7 @@ fn advanced(form: &Form) -> Element<'_, Message> {
             ]
             .spacing(16)
         ),
+        labelled(t!("search.plugin_field"), plugin::condition(dialog)),
         indented(duplicates(form)),
     ]
     .spacing(8)
@@ -397,6 +400,7 @@ fn invalid(field: Field) -> &'static str {
         Field::MinSize | Field::MaxSize => t!("search.invalid_size"),
         Field::Days => t!("search.invalid_days"),
         Field::After | Field::Before => t!("search.invalid_date"),
+        Field::PluginValue => t!("error.search_field_value"),
         Field::Name | Field::Start | Field::Text => t!("search.invalid"),
     }
 }

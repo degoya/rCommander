@@ -49,11 +49,17 @@ pub(crate) struct SeenFolders {
     at: Instant,
 }
 
-/// Whether no other backend leads to the files of `backend`: a device, the inside of an archive.
+/// Whether no other backend leads to the files of `backend`: a device, the inside of an archive,
+/// a file-system plugin's one tree. Two connections of a plugin may reach one storage.
 fn stands_alone(backend: &BackendId) -> bool {
     matches!(
         backend,
-        BackendId::Device { .. } | BackendId::Archive { .. }
+        BackendId::Device { .. }
+            | BackendId::Archive { .. }
+            | BackendId::Plugin {
+                connection_id: None,
+                ..
+            }
     )
 }
 

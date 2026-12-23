@@ -52,6 +52,7 @@ mod load_list;
 pub(crate) mod login_password;
 mod login_scripts;
 mod multi_rename;
+mod multi_rename_fields;
 pub(crate) mod multi_rename_presets;
 mod multi_rename_undo;
 mod network_drives;

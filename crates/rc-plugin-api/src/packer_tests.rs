@@ -9,6 +9,7 @@ fn a_feature_is_spelled_as_the_manifest_names_it() {
         PackerFeature::Modify,
         PackerFeature::Delete,
         PackerFeature::Encrypt,
+        PackerFeature::Level,
     ] {
         let spelled = serde_json::to_string(&feature).expect("a feature serialises");
         assert_eq!(spelled, format!("\"{}\"", feature.as_str()));

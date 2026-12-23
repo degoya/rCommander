@@ -16,8 +16,8 @@ use std::collections::BTreeMap;
 
 use rc_db::{PluginExecution, PluginExecutionSummary};
 use rc_engine::{
-    Command, Engine, KeyStatus, OldVersion, Outcome, PackagePreview, PluginInfo, PluginVersionRef,
-    PluginsOutcome,
+    Command, Engine, FilesystemInfo, KeyStatus, OldVersion, Outcome, PackagePreview, PluginInfo,
+    PluginVersionRef, PluginsOutcome,
 };
 
 use super::{
@@ -42,6 +42,8 @@ pub struct Preview {
     pub installable: bool,
     pub installed_versions: Vec<String>,
     pub added_permissions: Vec<String>,
+    /// The tree a file-system or connection plugin shows, with its scheme and rights.
+    pub filesystem: Option<FilesystemInfo>,
 }
 
 /// The selected plugin's calls as `plugins.list` answers them (RC-100-75).
@@ -185,6 +187,7 @@ impl PluginsCall {
                         installable,
                         installed_versions,
                         added_permissions,
+                        filesystem,
                     }) => Ok(Box::new(Preview {
                         path,
                         digest,
@@ -192,6 +195,7 @@ impl PluginsCall {
                         installable,
                         installed_versions,
                         added_permissions,
+                        filesystem,
                     })),
                     Ok(_) => Err("plugin_invalid"),
                     Err(code) => Err(code),

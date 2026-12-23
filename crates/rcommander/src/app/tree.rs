@@ -32,7 +32,7 @@ pub(super) use self::dialog::{
 use self::model::{Change, DirTree};
 pub(super) use self::view::{panel_body, separate_beside, separate_one};
 use super::{App, Effect, Message};
-use crate::theme;
+use crate::{i18n::said::shown, theme};
 
 /// Which tree a message is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,7 +82,7 @@ impl TreeCall {
                 let answer = engine
                     .tree_children(&path)
                     .await
-                    .map_err(|error| error.code());
+                    .map_err(|error| shown(&error));
                 Message::Tree(TreeMsg::Arrived(tree, path, answer))
             }
             Self::Show { panel, path } => {
@@ -90,7 +90,7 @@ impl TreeCall {
                     .show_folder(panel, path)
                     .await
                     .map(|_| ())
-                    .map_err(|error| error.code());
+                    .map_err(|error| shown(&error));
                 Message::Done(panel, shown)
             }
         }

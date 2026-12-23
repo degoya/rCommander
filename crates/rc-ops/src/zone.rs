@@ -119,9 +119,10 @@ pub enum Origin {
     /// Out of the archive file at this path on this machine: the archive's zone, at least the
     /// internet's.
     Archive(PathBuf),
-    /// From a server: the internet's zone, the server as `HostUrl`.
+    /// From a server, a plugin's connection among them: the internet's zone, the server as
+    /// `HostUrl` where it is known.
     Server(BackendId),
-    /// Nothing to carry on: a portable device, a test's memory.
+    /// Nothing to carry on: a portable device, a file-system plugin's tree, a test's memory.
     Unmarked,
 }
 
@@ -137,6 +138,11 @@ pub fn origin(backend: &BackendId) -> Origin {
             other => other,
         },
         server if server.is_server() => Origin::Server(server.clone()),
+        // A file-system plugin has no network to fetch from; a connection is one (RC-120-41).
+        BackendId::Plugin {
+            connection_id: Some(_),
+            ..
+        } => Origin::Server(backend.clone()),
         _ => Origin::Unmarked,
     }
 }

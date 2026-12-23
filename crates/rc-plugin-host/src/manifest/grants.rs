@@ -1,5 +1,6 @@
 //! The shapes of the grants a kind links: `net_http` of a secret source (RC-100-33), and
-//! `net_http` and `secrets` of an inventory (RC-100-39).
+//! `net_http` and `secrets` of an inventory (RC-100-39) and, since contract 0.9.0, of a connection
+//! (RC-130-09), with `sign`, and of a secret source (RC-130-11).
 //!
 //! `[capabilities]` keeps every grant as raw TOML so a later kind's grant is told it is not
 //! available rather than unknown (`sections.rs`); a grant is read into its shape here when the
@@ -47,13 +48,24 @@ pub fn net_http(manifest: &PluginManifest) -> Result<Option<NetHttp>> {
     Ok(Some(grant))
 }
 
-/// `net_http = { entered = true }` (`inventory` kind, contract 0.4.0; RC-100-39): HTTPS to the
-/// one address the person entered for an inventory source - a NetBox or Proxmox the manifest
-/// cannot know. Read by [`net_http_entered`].
+/// `net_http = { entered = true }`: HTTPS to the one address the person entered - for an inventory
+/// source since contract 0.4.0 (RC-100-39), for a connection and a secret source since 0.9.0
+/// (RC-130-09, RC-130-11) - a server the manifest cannot know. Read by [`net_http_entered`].
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct EnteredHttp {
     entered: bool,
+}
+
+/// Whether the manifest's `net_http` is written as `{ entered = ... }`: which of the two shapes a
+/// secret source has, before either is read.
+pub(super) fn asks_for_address(manifest: &PluginManifest) -> bool {
+    manifest
+        .capabilities
+        .declared
+        .get(NET_HTTP)
+        .and_then(|raw| raw.get("entered"))
+        .is_some()
 }
 
 /// Whether the manifest grants `net_http = { entered = true }`; `false` when it grants none.
@@ -113,6 +125,86 @@ pub fn valid_slot(slot: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
+/// The grant name of the host's signature (contract 0.9.0, RC-130-09).
+pub const SIGN: &str = "sign";
+
+/// How the host signs a connection's requests.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+pub enum SignScheme {
+    /// AWS Signature Version 4, in the `Authorization` header.
+    #[serde(rename = "aws-sigv4")]
+    AwsSigV4,
+}
+
+impl SignScheme {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::AwsSigV4 => "aws-sigv4",
+        }
+    }
+}
+
+/// `sign = { scheme, service, region, key_id, secret, token }` (`connection` kind): every request
+/// of the plugin is signed by the host on its way out. `region` names a field of the form, `key_id`,
+/// `secret` and the optional `token` slots of `secrets`; such a slot is filled into no marker, so
+/// the plugin can neither read a key nor have it sent anywhere.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Sign {
+    pub scheme: SignScheme,
+    pub service: String,
+    pub region: String,
+    pub key_id: String,
+    pub secret: String,
+    #[serde(default)]
+    pub token: Option<String>,
+}
+
+impl Sign {
+    /// The slots the signature is made from.
+    pub fn slots(&self) -> impl Iterator<Item = &str> {
+        [Some(&self.key_id), Some(&self.secret), self.token.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+    }
+}
+
+/// The manifest's `sign`; `None` when it grants none.
+///
+/// # Errors
+///
+/// Another shape, a service that is no plain name, a slot `secrets` does not name or one named
+/// twice, or a region that is no field of the form.
+pub fn sign(manifest: &PluginManifest) -> Result<Option<Sign>> {
+    let Some(raw) = manifest.capabilities.declared.get(SIGN) else {
+        return Ok(None);
+    };
+    let grant = Sign::deserialize(raw.clone()).context(
+        "[capabilities] sign is not { scheme = \"aws-sigv4\", service, region, key_id, secret }",
+    )?;
+    if !valid_slot(&grant.service) {
+        bail!("[capabilities] sign service is a plain lower-case name");
+    }
+    let slots = secret_slots(manifest)?;
+    let named: Vec<&str> = grant.slots().collect();
+    for (index, slot) in named.iter().enumerate() {
+        if !slots.iter().any(|known| known == slot) || named[..index].contains(slot) {
+            bail!("[capabilities] sign names `{slot}`, which is no slot of `secrets`, or twice");
+        }
+    }
+    let field = manifest
+        .connection
+        .iter()
+        .flat_map(|form| &form.fields)
+        .any(|field| field.key == grant.region);
+    if !field {
+        bail!("[capabilities] sign region must name a field of [connection]");
+    }
+    Ok(Some(grant))
+}
+
 /// One capability as the install preview names it: the grant with what it reaches, so a changed
 /// port or slot list is a new permission on update.
 #[must_use]
@@ -126,6 +218,15 @@ pub fn describe_capability(manifest: &PluginManifest, name: &str) -> String {
         SECRETS => match secret_slots(manifest) {
             Ok(slots) => format!("{SECRETS} {}", slots.join(", ")),
             Err(_) => name.to_owned(),
+        },
+        SIGN => match sign(manifest) {
+            Ok(Some(grant)) => format!(
+                "{SIGN} {} {}: {}",
+                grant.scheme.as_str(),
+                grant.service,
+                grant.slots().collect::<Vec<_>>().join(", ")
+            ),
+            _ => name.to_owned(),
         },
         _ => name.to_owned(),
     }

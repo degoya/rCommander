@@ -11,10 +11,15 @@
 //! [`SecretsPlugin::checkout`] answers a [`Lease`], its value as secret as `get`'s, and
 //! [`SecretsPlugin::checkin`] gives it back. A source whose manifest does not say so, or a
 //! component of an earlier contract, is asked neither (`not-supported`, `plugin_invalid`).
+//!
+//! From contract 0.9.0 on (RC-130-11) such a source is told the server the secret is for
+//! (`checkout-for`, in place of `checkout`) and may lend an account with it; and any secret
+//! source may ask for an address the person enters, its access there named as markers
+//! (`network.rs`).
 
 use std::sync::{Arc, atomic::AtomicBool};
 
-use rc_plugin_api::secrets::{SecretEntry, SecretField, SourceState};
+use rc_plugin_api::secrets::{LeaseTarget, SecretEntry, SecretField, SourceState};
 use rc_plugin_types::{Failure, FailureKind};
 use secrecy::SecretString;
 use wasmtime::{Store, component::InstancePre, component::Linker};
@@ -23,17 +28,18 @@ use crate::{
     ExecutionLog, PluginHealth, PluginIdentity,
     calls::Calls,
     failure::{self, codes},
-    http::HttpGrant,
     link::link_secrets,
-    manifest::{PluginManifest, PluginType, net_http, resolve_settings, validate_manifest},
+    manifest::{PluginManifest, PluginType, resolve_settings, validate_manifest},
     runtime::{PluginStoreState, SandboxEngine, http_granted, settings_granted},
     viewer::{Ended, bounded, infallible, settle},
 };
 
 mod guest;
+mod network;
 mod validate;
 
 use guest::{SecretsGuest, SecretsIndices};
+use network::Network;
 pub use validate::{
     Lease, MAX_ENTRY_ID_CHARS, MAX_ENTRY_TEXT_CHARS, MAX_ENTRY_TITLE_CHARS, MAX_QUERY_CHARS,
     MAX_REASON_CHARS, MAX_SEARCH_ENTRIES, MAX_SECRET_BYTES,
@@ -48,8 +54,18 @@ pub struct SecretsOptions {
     pub health: Arc<PluginHealth>,
     /// The person's stored values of the plugin's own settings, as for a viewer (RC-100-14).
     pub settings: Vec<(String, String)>,
-    /// Loopback ports no plugin reaches whatever its manifest grants: rCommander's MCP port.
+    /// Loopback ports no plugin reaches whatever its manifest grants or the person entered:
+    /// rCommander's MCP port.
     pub refused_ports: Vec<u16>,
+    /// The address the person entered and approved for a source with `net_http = { entered =
+    /// true }`: every request goes to its scheme, host and port. `None` (not set up, a
+    /// conformance run) denies every request. Any other source ignores it.
+    pub address: Option<String>,
+    /// The values the person stored for the manifest's `secrets` slots, for that address alone.
+    pub secrets: Vec<(String, SecretString)>,
+    /// The TLS of an HTTPS address: the system roots, then the certificate the person trusted
+    /// for its host and port. `None`: the system roots alone.
+    pub tls: Option<rustls::ClientConfig>,
 }
 
 /// A secret source compiled and linked, ready to be asked.
@@ -62,9 +78,11 @@ struct Shared {
     pre: InstancePre<PluginStoreState>,
     indices: SecretsIndices,
     settings: Vec<(String, String)>,
-    http: Option<HttpGrant>,
+    network: Network,
     /// `[secrets] checkout = true`: a PAM system, asked to lend rather than to get.
     lends: bool,
+    /// Asked `checkout-for` in place of `checkout` (contract 0.9.0).
+    for_target: bool,
 }
 
 impl SecretsPlugin {
@@ -106,23 +124,12 @@ impl SecretsPlugin {
             invalid()
         })?;
         let lends = manifest.lends_secrets();
-        if lends && !indices.lends() {
-            tracing::debug!("a lending source's component exports no checkout");
+        let for_target = manifest.lends_for_target();
+        if lends && !indices.lends(for_target) {
+            tracing::debug!("a lending source's component does not export its contract's checkout");
             return Err(invalid());
         }
-        let http = net_http(manifest)
-            .map_err(|_| invalid())?
-            // A port no plugin reaches is refused here, once: no grant, so `http` stays linked
-            // and denies every request (RC-080-52).
-            .filter(|grant| !options.refused_ports.contains(&grant.loopback))
-            .map(|grant| {
-                HttpGrant::new(
-                    grant.loopback,
-                    manifest.limits.max_response_bytes,
-                    sandbox.timeout(),
-                )
-            })
-            .transpose()?;
+        let network = Network::new(manifest, &options, sandbox.timeout())?;
         Ok(Self {
             shared: Arc::new(Shared {
                 calls: Calls {
@@ -139,8 +146,9 @@ impl SecretsPlugin {
                 pre,
                 indices,
                 settings: resolve_settings(&manifest.settings, &options.settings),
-                http,
+                network,
                 lends,
+                for_target,
             }),
         })
     }
@@ -150,6 +158,13 @@ impl SecretsPlugin {
     #[must_use]
     pub fn lends(&self) -> bool {
         self.shared.lends
+    }
+
+    /// Whether the source is told the server a secret is for and may lend an account with it:
+    /// a lending source of contract 0.9.0 or later (RC-130-11).
+    #[must_use]
+    pub fn lends_for_target(&self) -> bool {
+        self.shared.for_target
     }
 
     /// The plugin as its calls see it.
@@ -202,7 +217,9 @@ impl SecretsPlugin {
                     guest.call_search(&mut store, query, limit),
                 )
                 .await;
-                validate::entries(settle(ended, false, &mut false)?, limit)
+                let network = &self.shared.network;
+                let raw = settle(network.masked(ended), false, &mut false)?;
+                validate::entries(raw, limit, network)
             })
             .await
     }
@@ -215,26 +232,32 @@ impl SecretsPlugin {
                 codes::PLUGIN_REQUEST_TOO_LARGE,
             ));
         }
-        self.calls()
-            .recorded("get", async {
-                let (mut store, guest) = self.enter("get").await?;
-                let ended = bounded(
-                    self.calls().wall_clock(),
-                    guest.call_get(&mut store, id, validate::field(field)),
-                )
-                .await;
-                validate::secret(settle(ended, false, &mut false)?)
-            })
-            .await
+        self.discreet("get", async {
+            let (mut store, guest) = self.enter("get").await?;
+            let ended = bounded(
+                self.calls().wall_clock(),
+                guest.call_get(&mut store, id, validate::field(field)),
+            )
+            .await;
+            let network = &self.shared.network;
+            let raw = settle(network.masked(ended), false, &mut false)?;
+            validate::secret(raw, network)
+        })
+        .await
     }
 
-    /// Lends the secret `field` of entry `id` for a session, with the person's `reason` when the
-    /// system asked for one (`rc_plugin_api::secrets::REASON_REQUIRED`).
+    /// Lends the secret `field` of entry `id` for a session on `target`, with the person's
+    /// `reason` when the system asked for one (`rc_plugin_api::secrets::REASON_REQUIRED`).
+    ///
+    /// Only a source of contract 0.9.0 or later is told the target ([`Self::lends_for_target`]);
+    /// an earlier one is asked as before and never learns it. What such a source lends and the
+    /// host refuses is given back at once: nobody else knows its id.
     pub async fn checkout(
         &self,
         id: &str,
         field: SecretField,
         reason: Option<&str>,
+        target: &LeaseTarget,
     ) -> Result<Lease, Failure> {
         if !self.shared.lends {
             return Err(Failure::new(FailureKind::NotSupported));
@@ -245,17 +268,41 @@ impl SecretsPlugin {
                 codes::PLUGIN_REQUEST_TOO_LARGE,
             ));
         }
-        self.calls()
-            .recorded("checkout", async {
-                let (mut store, guest) = self.enter("checkout").await?;
+        let field = validate::field(field);
+        let network = &self.shared.network;
+        if !self.lends_for_target() {
+            return self
+                .discreet("checkout", async {
+                    let (mut store, guest) = self.enter("checkout").await?;
+                    let ended = bounded(
+                        self.calls().wall_clock(),
+                        guest.call_checkout(&mut store, id, field, reason),
+                    )
+                    .await;
+                    let raw = settle(network.masked(ended), false, &mut false)?;
+                    validate::lease(raw, network)
+                })
+                .await;
+        }
+        let mut lent = None;
+        let answered = self
+            .discreet("checkout-for", async {
+                let (mut store, guest) = self.enter("checkout-for").await?;
                 let ended = bounded(
                     self.calls().wall_clock(),
-                    guest.call_checkout(&mut store, id, validate::field(field), reason),
+                    guest.call_checkout_for(&mut store, id, field, reason, target),
                 )
                 .await;
-                validate::lease(settle(ended, false, &mut false)?)
+                let raw = settle(network.masked(ended), false, &mut false)?;
+                lent = validate::entry_id(&raw.id).then(|| raw.id.clone());
+                validate::grant(raw, network)
             })
-            .await
+            .await;
+        if let (Err(_), Some(refused)) = (&answered, &lent) {
+            // The refusal is what the caller hears; a failed return is in the execution log.
+            let _ = self.checkin(refused).await;
+        }
+        answered
     }
 
     /// Gives the lease `lease_id` back, one [`Self::checkout`] handed out.
@@ -269,17 +316,43 @@ impl SecretsPlugin {
                 codes::PLUGIN_REQUEST_TOO_LARGE,
             ));
         }
-        self.calls()
-            .recorded("checkin", async {
-                let (mut store, guest) = self.enter("checkin").await?;
-                let ended = bounded(
-                    self.calls().wall_clock(),
-                    guest.call_checkin(&mut store, lease_id),
-                )
-                .await;
-                settle(ended, false, &mut false)
+        self.discreet("checkin", async {
+            let (mut store, guest) = self.enter("checkin").await?;
+            let ended = bounded(
+                self.calls().wall_clock(),
+                guest.call_checkin(&mut store, lease_id),
+            )
+            .await;
+            settle(self.shared.network.masked(ended), false, &mut false)
+        })
+        .await
+    }
+
+    /// [`Calls::recorded`] for a call that handles a secret (RC-130-11). What the plugin says of its
+    /// failure could carry it: its parameters go no further, and a code of its own - the caller
+    /// looks it up among the plugin's texts - is not in the record.
+    async fn discreet<T>(
+        &self,
+        operation: &'static str,
+        call: impl Future<Output = Result<T, Failure>>,
+    ) -> Result<T, Failure> {
+        let mut said = None;
+        let answered = self
+            .calls()
+            .recorded(operation, async {
+                call.await.map_err(|mut failure| {
+                    if !failure.code().is_some_and(host_code) {
+                        failure.params.clear();
+                        said = failure.code.take();
+                    }
+                    failure
+                })
             })
-            .await
+            .await;
+        answered.map_err(|mut failure| {
+            failure.code = said.or(failure.code);
+            failure
+        })
     }
 
     /// A fresh store for one call, the call begun and the component instantiated in it.
@@ -298,12 +371,15 @@ impl SecretsPlugin {
             )
             .map_err(failure::host_failed)?;
         store.data_mut().settings = shared.settings.clone();
-        store.data_mut().http = shared.http.clone();
+        store.data_mut().http = shared.network.grant();
         shared
             .calls
             .sandbox
             .begin_call(&mut store, operation)
             .map_err(failure::host_failed)?;
+        if !matches!(operation, "status" | "search") {
+            store.data_mut().log_budget.withhold();
+        }
         let instantiated = async {
             let instance = shared.pre.instantiate_async(&mut store).await?;
             shared.indices.load(&mut store, &instance)
@@ -316,6 +392,11 @@ impl SecretsPlugin {
     }
 }
 
+/// Whether `code` is the host's: a plugin's own has a dot in it (`viewer/convert.rs`).
+fn host_code(code: &str) -> bool {
+    !code.contains('.')
+}
+
 #[cfg(test)]
 #[path = "secrets_tests.rs"]
 mod tests;
@@ -323,3 +404,7 @@ mod tests;
 #[cfg(test)]
 #[path = "checkout_tests.rs"]
 mod checkout_tests;
+
+#[cfg(test)]
+#[path = "target_tests.rs"]
+mod target_tests;

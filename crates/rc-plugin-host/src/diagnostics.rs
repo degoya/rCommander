@@ -89,6 +89,7 @@ impl ExecutionOutcome {
                 codes::PLUGIN_BAD_OUTPUT
                 | codes::PLUGIN_OUTPUT_TOO_LARGE
                 | codes::PLUGIN_WRITE_TOO_LARGE
+                | codes::PLUGIN_LISTING_TOO_LARGE
                 | codes::PLUGIN_UNKNOWN_HANDLE,
             ) => Self::Refused,
             Some(

@@ -4,10 +4,10 @@
 //! (`keys.rs`); dragging with the insertion line (`drop.rs`); the star of a folder. What a move
 //! is, is `arrange.rs` and `drop.rs`; the menu itself `tree_menu.rs`.
 
-use rc_engine::{Command, TreeItem};
+use rc_engine::Command;
 
 use super::{
-    ConnectionManager,
+    ConnectionManager, TreeItem,
     arrange::{self, Arrange, Move},
     drop::{self, DropAt},
     jobs::Then,
@@ -193,7 +193,8 @@ impl ConnectionManager {
             return current.is_some_and(|item| arrange::plan(&self.tree, item, how).is_some());
         }
         match action {
-            TreeAction::Rename | TreeAction::Delete => current.is_some(),
+            TreeAction::Rename => current.is_some_and(|item| self.can_change(item)),
+            TreeAction::Delete => current.is_some(),
             TreeAction::Star => {
                 matches!(current, Some(TreeItem::Folder(_) | TreeItem::Connection(_)))
             }

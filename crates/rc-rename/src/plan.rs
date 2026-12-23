@@ -7,9 +7,10 @@ use serde::{Deserialize, Serialize};
 use crate::case::{CaseMode, lower_small_words};
 use crate::clock::{DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT};
 use crate::error::{MaskField, RenameError};
+use crate::field::FieldValues;
 use crate::names::{FsRules, InvalidName};
 use crate::pattern::{Pattern, Token, parse};
-use crate::render::{Fields, NoTimestamp, Switches, Times, from_root, path_levels, render};
+use crate::render::{Fields, Lacks, Switches, Times, from_root, path_levels, render};
 use crate::rule::check_lengths;
 pub use crate::rule::{
     CounterSettings, MAX_NAMES, MAX_NAMES_BYTES, MAX_RULE_TEXT, RenameContext, RenameRule,
@@ -32,6 +33,9 @@ pub struct PlanInput<'a> {
     pub fs: FsRules,
     /// The clipboard, the moments and the local formats the placeholders read.
     pub context: &'a RenameContext,
+    /// The values of the fields the masks name ([`crate::fields_of`]), a row per source; the
+    /// default without one.
+    pub values: &'a FieldValues,
 }
 
 /// The kind of change for one entry.
@@ -63,6 +67,11 @@ pub enum Conflict {
     /// The mask has a date placeholder and the entry has no modification time (or the time it
     /// reads lies outside the calendar after its offset).
     NoTimestamp,
+    /// The mask has a content plugin's field and the entry no value for it: it gets no name with
+    /// a hole in it.
+    FieldMissing,
+    /// The mask has a content plugin's field that is not read yet.
+    FieldPending,
     /// The rule's name list has no name for this entry.
     NamesMissing,
 }
@@ -73,6 +82,8 @@ impl Conflict {
         "rename_duplicate",
         "rename_target_exists",
         "rename_no_timestamp",
+        "rename_field_missing",
+        "rename_field_pending",
         "rename_names_missing",
     ];
 
@@ -85,6 +96,8 @@ impl Conflict {
             Self::TargetExists => "rename_target_exists",
             Self::InvalidName { reason } => reason.code(),
             Self::NoTimestamp => "rename_no_timestamp",
+            Self::FieldMissing => "rename_field_missing",
+            Self::FieldPending => "rename_field_pending",
             Self::NamesMissing => "rename_names_missing",
         }
     }
@@ -128,6 +141,15 @@ impl RenamePlan {
             .count()
     }
 
+    /// How many items wait for a value of a content plugin's field.
+    #[must_use]
+    pub fn pending_count(&self) -> usize {
+        self.items
+            .iter()
+            .filter(|item| item.conflict == Some(Conflict::FieldPending))
+            .count()
+    }
+
     /// Whether any item has a conflict; such a plan is not carried out.
     #[must_use]
     pub fn has_conflicts(&self) -> bool {
@@ -151,7 +173,8 @@ enum NewNames<'a> {
 /// # Errors
 ///
 /// A rule text longer than [`MAX_RULE_TEXT`], a name list beyond its limits, a mask that does
-/// not parse, `[X]` with an empty clipboard, a search that is not a valid regular expression.
+/// not parse or names a field [`PlanInput::values`] does not know, `[X]` with an empty clipboard,
+/// a search that is not a valid regular expression.
 /// Conflicts are not errors; they are in the items.
 pub fn plan(input: &PlanInput<'_>, rule: &RenameRule) -> Result<RenamePlan, RenameError> {
     check_lengths(rule)?;
@@ -170,6 +193,10 @@ pub fn plan(input: &PlanInput<'_>, rule: &RenameRule) -> Result<RenamePlan, Rena
             })?,
         },
     };
+    if let NewNames::Masks { name, extension } = &new_names {
+        input.values.check(MaskField::Name, name)?;
+        input.values.check(MaskField::Extension, extension)?;
+    }
     let clipboard = match &new_names {
         NewNames::Masks { name, extension } => clipboard_text(context, [name, extension])?,
         NewNames::List(_) => String::new(),
@@ -215,6 +242,7 @@ pub fn plan(input: &PlanInput<'_>, rule: &RenameRule) -> Result<RenamePlan, Rena
                 .time_format
                 .as_deref()
                 .unwrap_or(DEFAULT_TIME_FORMAT),
+            values: input.values,
         };
         let rendered = match &new_names {
             NewNames::Masks { name, extension } => {
@@ -223,7 +251,11 @@ pub fn plan(input: &PlanInput<'_>, rule: &RenameRule) -> Result<RenamePlan, Rena
                     .and_then(|name| {
                         render(extension, &fields, &mut switches).map(|extension| (name, extension))
                     })
-                    .map_err(|NoTimestamp| Conflict::NoTimestamp)
+                    .map_err(|lacks| match lacks {
+                        Lacks::Timestamp => Conflict::NoTimestamp,
+                        Lacks::Field => Conflict::FieldMissing,
+                        Lacks::FieldYet => Conflict::FieldPending,
+                    })
             }
             NewNames::List(names) => match names.get(index) {
                 Some(new) => {

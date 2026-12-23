@@ -48,8 +48,11 @@ pub(super) fn side<'a>(
     if let Some(asked) = &manager.login_password {
         return super::login_password::pane(asked, tokens);
     }
+    if let Some(form) = &manager.plugin_form {
+        return super::plugin_connection::side(manager, form, tokens);
+    }
     let Some(form) = &manager.form else {
-        if let Some(rc_engine::TreeItem::Folder(id)) = manager.tree.current() {
+        if let Some(crate::app::connections::TreeItem::Folder(id)) = manager.tree.current() {
             return super::toolbar::folder_pane(manager, id, tokens);
         }
         return container(hint(t!("connections.choose"), tokens))
@@ -62,6 +65,10 @@ pub(super) fn side<'a>(
     };
     let locked = manager.vault == Some(VaultStateKind::Locked);
     let mut rows = Column::new().spacing(8);
+    // What a new connection is, once a plugin has connections of its own (RC-130-09).
+    if form.id().is_none() && !form.is_credential() {
+        rows = rows.extend(super::plugin_connection::kind_row(manager, None));
+    }
     for shown in form.fields() {
         rows = rows.push(field_row(
             manager,
@@ -131,6 +138,9 @@ pub(super) fn side<'a>(
 /// card's row of buttons; none while no form shows or the master-password prompt stands in its
 /// place.
 pub(super) fn actions<'a>(manager: &ConnectionManager) -> Actions<'a> {
+    if let Some(form) = manager.plugin_form.as_ref().filter(|_| !manager.asks()) {
+        return super::plugin_connection::actions(manager, form);
+    }
     let Some(form) = manager.form.as_ref().filter(|_| !manager.asks()) else {
         return Actions::default();
     };

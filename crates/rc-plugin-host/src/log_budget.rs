@@ -25,6 +25,8 @@ pub(crate) struct LogBudget {
     origin: LogOrigin,
     written: u32,
     suppressed: u64,
+    /// Nothing the plugin writes during this call is kept.
+    withheld: bool,
 }
 
 impl LogBudget {
@@ -38,6 +40,7 @@ impl LogBudget {
             },
             written: 0,
             suppressed: 0,
+            withheld: false,
         }
     }
 
@@ -46,7 +49,31 @@ impl LogBudget {
         self.report();
         self.written = 0;
         self.suppressed = 0;
+        self.withheld = false;
         self.origin.operation = operation;
+    }
+
+    /// Keeps none of this call's lines: a call that handles a secret could write it into one, in
+    /// any spelling (RC-130-11).
+    pub(crate) fn withhold(&mut self) {
+        self.withheld = true;
+    }
+
+    /// Whether this call's lines are withheld.
+    pub(crate) fn withholds(&self) -> bool {
+        self.withheld
+    }
+
+    /// Says once per call that the plugin wrote lines that are not kept.
+    pub(crate) fn note_withheld(&mut self) {
+        if self.written == 0 {
+            self.written = 1;
+            tracing::info!(
+                plugin_id = self.origin.plugin_id.as_str(),
+                operation = self.origin.operation,
+                "a plugin wrote to the log during a call for a secret; its lines are not kept"
+            );
+        }
     }
 
     /// Takes one line: `true` while the budget lasts.

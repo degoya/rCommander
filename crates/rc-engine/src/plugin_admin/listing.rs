@@ -5,10 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rc_plugin_host::{
-    Permissions, PluginManifest, PluginState, SettingKind, VersionEntry, VersionRole, installed,
+    FilesystemSection, Permissions, PluginManifest, PluginState, SettingKind, VersionEntry,
+    VersionRole, installed,
 };
 
-use super::{PackerInfo, PluginAdminError, PluginInfo, PluginSettingInfo, VersionInfo};
+use super::{
+    FilesystemInfo, PackerInfo, PluginAdminError, PluginInfo, PluginSettingInfo, VersionInfo,
+};
 use crate::recover::LockOrRecover as _;
 use crate::recover::LogPanic as _;
 use crate::{Engine, EngineError};
@@ -120,6 +123,9 @@ impl Engine {
                     .is_some_and(|fingerprint| confirmed.contains(fingerprint)),
                 permissions: manifest.map(Permissions::of).unwrap_or_default(),
                 packer: manifest.and_then(packer_info),
+                filesystem: manifest
+                    .and_then(|manifest| manifest.filesystem.as_ref())
+                    .map(filesystem_info),
                 versions: entries
                     .iter()
                     .map(|entry| version_info(entry, pending.as_deref()))
@@ -154,6 +160,18 @@ fn packer_info(manifest: &PluginManifest) -> Option<PackerInfo> {
             .map(|feature| feature.as_str().to_owned())
             .collect(),
     })
+}
+
+/// A manifest's `[filesystem]`, as a list and a preview show it.
+pub(super) fn filesystem_info(tree: &FilesystemSection) -> FilesystemInfo {
+    FilesystemInfo {
+        scheme: tree.scheme.clone(),
+        features: tree
+            .features
+            .iter()
+            .map(|feature| feature.as_str().to_owned())
+            .collect(),
+    }
 }
 
 fn text(manifest: Option<&PluginManifest>, field: impl Fn(&PluginManifest) -> String) -> String {

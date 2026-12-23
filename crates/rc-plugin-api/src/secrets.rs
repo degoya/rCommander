@@ -99,6 +99,42 @@ impl fmt::Debug for Lease {
     }
 }
 
+/// The server a lent secret is for (contract 0.9.0, RC-130-11).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaseTarget {
+    /// As the connection names it.
+    pub host: String,
+    /// Its IP address, when rCommander knows it.
+    pub address: Option<String>,
+    pub port: u16,
+    pub user: Option<String>,
+}
+
+/// A secret lent for one server, as `checkout-for` answers it.
+#[derive(Clone, Eq, PartialEq)]
+pub struct Grant {
+    /// The system's own id of the lease, handed back to `checkin`.
+    pub id: String,
+    /// The secret itself.
+    pub value: String,
+    /// The account the system lent, when it is another than the connection's.
+    pub user: Option<String>,
+    /// As [`Lease::expires`].
+    pub expires: Option<u64>,
+}
+
+impl fmt::Debug for Grant {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Grant")
+            .field("id", &self.id)
+            .field("value", &"[redacted]")
+            .field("user", &self.user)
+            .field("expires", &self.expires)
+            .finish()
+    }
+}
+
 /// The answer to one `http.request`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HttpResponse {
@@ -155,6 +191,19 @@ pub trait Secrets {
         _field: SecretField,
         _reason: Option<&str>,
     ) -> Result<Lease, Failure> {
+        Err(Failure::new(FailureKind::NotSupported))
+    }
+
+    /// [`Self::checkout`] for the server `target` (contract 0.9.0): what rCommander asks a source
+    /// of that contract in its place.
+    fn checkout_for(
+        &mut self,
+        _host: &mut dyn SecretsHost,
+        _id: &str,
+        _field: SecretField,
+        _reason: Option<&str>,
+        _target: &LeaseTarget,
+    ) -> Result<Grant, Failure> {
         Err(Failure::new(FailureKind::NotSupported))
     }
 

@@ -33,10 +33,11 @@ const ED25519: &str = include_str!("../../../../rc-remote/tests/fixtures/known_h
 const NAS: &[u8] = include_bytes!("../../../../rc-remote/tests/fixtures/tls/nas.der");
 
 /// The questions these tests ask; the large fetch is `drag_tests.rs`'s.
-const ASKED: [Question; 9] = [
+const ASKED: [Question; 10] = [
     Question::Mcp,
     Question::HostKey,
     Question::Certificate,
+    Question::PluginAsk,
     Question::VaultOffer,
     Question::Quit,
     Question::Unlock,
@@ -108,6 +109,17 @@ async fn ask(harness: &mut Harness, question: Question) -> Option<JoinHandle<Mcp
                 })
                 .await;
             harness.settle().await;
+        }
+        Question::PluginAsk => {
+            let question = Box::new(rc_engine::plugins::PluginQuestion {
+                id: 1,
+                plugin: "019d0000-0000-7000-8000-0000000000f1".to_owned(),
+                name: "Demo".to_owned(),
+                text: Some("Replace a.txt?".to_owned()),
+                kind: rc_engine::plugins::PluginQuestionKind::Confirm,
+            });
+            let asked = EngineEvent::PluginQuestion { question };
+            harness.send(Message::Engine(asked)).await;
         }
         Question::VaultOffer => {
             harness
@@ -453,7 +465,8 @@ async fn the_sync_confirmation_takes_only_the_compare_windows_keys() {
 }
 
 /// Every question keeps a place of its own beside the dialogs', fits its first size and names the
-/// control its window starts on: Deny, the password fields and a program's parameters.
+/// control its window starts on: Deny, a plugin's first control, the password fields and a
+/// program's parameters.
 #[test]
 fn every_question_has_a_place_and_a_first_control() {
     for question in Question::ALL {
@@ -464,6 +477,7 @@ fn every_question_has_a_place_and_a_first_control() {
         let expected = matches!(
             question,
             Question::Mcp
+                | Question::PluginAsk
                 | Question::Unlock
                 | Question::ArchivePassword
                 | Question::AskParams

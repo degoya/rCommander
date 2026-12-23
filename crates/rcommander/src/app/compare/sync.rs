@@ -7,11 +7,12 @@
 use std::sync::Arc;
 
 use rc_engine::{
-    CancellationToken, ConflictChoice, DeleteMode, VfsPath,
+    CancellationToken, ConflictChoice, DeleteMode, PluginField, VfsPath,
+    columns::ContentCatalogue,
     sync::{RowFilter, SyncAction, SyncMode, SyncOptions, SyncPlan, SyncRow, SyncRun, SyncSummary},
 };
 
-use crate::app::list_window::ListWindow;
+use crate::app::{list_window::ListWindow, resize::offered_fields};
 
 /// The actions a click runs through, in order.
 const CYCLE: [SyncAction; 5] = [
@@ -34,6 +35,8 @@ pub struct SyncForm {
     pub ignore_dst_hour: bool,
     /// Total Commander masks, as typed.
     pub masks: String,
+    /// The plugin's field files are compared by, chosen for this dialog only (RC-130-03).
+    pub by_field: Option<PluginField>,
 }
 
 impl Default for SyncForm {
@@ -47,6 +50,7 @@ impl Default for SyncForm {
             tolerance: options.time_tolerance_secs.to_string(),
             ignore_dst_hour: options.ignore_dst_hour,
             masks: options.masks,
+            by_field: options.by_field,
         }
     }
 }
@@ -62,6 +66,7 @@ impl SyncForm {
             time_tolerance_secs: self.tolerance.trim().parse().ok()?,
             ignore_dst_hour: self.ignore_dst_hour,
             masks: self.masks.trim().to_owned(),
+            by_field: self.by_field,
         })
     }
 }
@@ -118,6 +123,8 @@ pub struct SyncDialog {
     pub left: VfsPath,
     pub right: VfsPath,
     pub form: SyncForm,
+    /// The fields the enabled content plugins offer, with their names; empty until read.
+    pub fields: Vec<(PluginField, String)>,
     pub filter: RowFilter,
     pub phase: Phase,
     pub plan: Option<Arc<SyncPlan>>,
@@ -139,6 +146,7 @@ impl SyncDialog {
             left,
             right,
             form: SyncForm::default(),
+            fields: Vec::new(),
             filter: RowFilter::Differences,
             phase: Phase::Idle,
             plan: None,
@@ -167,6 +175,28 @@ impl SyncDialog {
         self.confirm = None;
         self.refilter();
         Some(options)
+    }
+
+    /// The fields the plugins offer were read; one chosen that is gone is let go.
+    pub fn offer(&mut self, catalogue: &ContentCatalogue) {
+        self.fields = offered_fields(catalogue);
+        let fields = &self.fields;
+        self.form.by_field = self
+            .form
+            .by_field
+            .filter(|chosen| fields.iter().any(|(field, _)| field == chosen));
+    }
+
+    /// The mode changed: a shown plan takes the new mode's proposals.
+    pub fn set_mode(&mut self, mode: SyncMode) {
+        self.form.mode = mode;
+        if let Some(plan) = self.plan.as_mut() {
+            let plan = Arc::make_mut(plan);
+            plan.options.mode = mode;
+            for row in &mut plan.rows {
+                row.action = row.proposed(mode);
+            }
+        }
     }
 
     pub fn stop(&self) {

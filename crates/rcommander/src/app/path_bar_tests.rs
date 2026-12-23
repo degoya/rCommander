@@ -311,3 +311,105 @@ async fn a_partial_listing_is_reading_not_counted() {
     assert!(info.reading);
     assert_eq!(info.items, 2);
 }
+
+/// A folder of a plugin's tree is written `<scheme>:///...` with every folder a click goes to
+/// (RC-120-41); the scheme is the drive bar's, and a tree without its entry still has a name.
+#[tokio::test]
+async fn a_plugins_tree_is_written_with_its_scheme() {
+    use rc_engine::{Drive, DriveGroup, DriveKind, DriveState, VfsPath};
+    use rc_vfs::BackendId;
+
+    use crate::app::{Message, drive_bar::DriveMessage, harness::Harness};
+
+    const PLUGIN: &str = "019d0000-0000-7000-8000-0000000000f1";
+    let at = |path: &str| VfsPath {
+        backend: BackendId::Plugin {
+            plugin: PLUGIN.into(),
+            connection_id: None,
+        },
+        path: path.into(),
+    };
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut harness = Harness::headless(root.path()).await;
+    assert_eq!(harness.app.location_text(&at("/a")), "plugin:///a");
+    let tree = Drive {
+        id: format!("plugin:{PLUGIN}"),
+        group: DriveGroup::Plugins,
+        kind: DriveKind::Plugin,
+        label: "Demo".to_owned(),
+        root: Some(at("/")),
+        state: DriveState::Unknown,
+        volume: None,
+        space: None,
+        folder: Vec::new(),
+        favourite: false,
+        folder_buttons: Vec::new(),
+        terminal: false,
+        remote: Some("demo:///".to_owned()),
+    };
+    harness
+        .send(Message::Drive(DriveMessage::Listed(Ok(vec![tree]))))
+        .await;
+    assert_eq!(harness.app.location_text(&at("/")), "demo:///");
+    assert_eq!(harness.app.location_text(&at("/a/My b")), "demo:///a/My b");
+    let prefix = harness.app.remote_prefix(&at("/a")).expect("a prefix");
+    let crumbs = remote_breadcrumb(&prefix, Path::new("/a/b"));
+    assert_eq!(
+        crumbs,
+        [
+            ("demo:///".to_owned(), PathBuf::from("/")),
+            ("a".to_owned(), PathBuf::from("/a")),
+            ("b".to_owned(), PathBuf::from("/a/b")),
+        ]
+    );
+}
+
+/// A plugin's connection is shown by its name, as a server is (RC-130-09); what is typed or copied
+/// carries the id, which the engine takes back.
+#[tokio::test]
+async fn a_plugins_connection_is_shown_by_its_name_and_written_by_its_id() {
+    use rc_engine::{Drive, DriveGroup, DriveKind, DriveState, VfsPath};
+    use rc_vfs::BackendId;
+
+    use crate::app::{Message, drive_bar::DriveMessage, harness::Harness};
+
+    let at = |connection: i64, path: &str| VfsPath {
+        backend: BackendId::Plugin {
+            plugin: "019d0000-0000-7000-8000-0000000000f1".into(),
+            connection_id: Some(connection),
+        },
+        path: path.into(),
+    };
+    let drive = |connection: i64, name: &str| Drive {
+        id: format!("plugin:019d0000-0000-7000-8000-0000000000f1:{connection}"),
+        group: DriveGroup::Plugins,
+        kind: DriveKind::Plugin,
+        label: name.to_owned(),
+        root: Some(at(connection, "/")),
+        state: DriveState::Unknown,
+        volume: None,
+        space: None,
+        folder: Vec::new(),
+        favourite: false,
+        folder_buttons: Vec::new(),
+        terminal: false,
+        remote: Some(format!("store://{connection}/")),
+    };
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut harness = Harness::headless(root.path()).await;
+    harness
+        .send(Message::Drive(DriveMessage::Listed(Ok(vec![
+            drive(4, "Photos"),
+            drive(5, "Videos"),
+        ]))))
+        .await;
+    assert_eq!(harness.app.location_text(&at(5, "/a/b")), "store://5/a/b");
+    let prefix = harness.app.remote_prefix(&at(5, "/a"));
+    assert_eq!(prefix.as_deref(), Some("store://Videos"));
+    // One the bar has no entry for yet, just opened from a folder of the manager, is asked for.
+    let panel = harness.app.active;
+    harness.app.pane_mut(panel).state.path = at(4, "/a");
+    assert!(harness.app.plugin_drive_wanted(panel).is_empty());
+    harness.app.pane_mut(panel).state.path = at(9, "/a");
+    assert!(!harness.app.plugin_drive_wanted(panel).is_empty());
+}

@@ -14,6 +14,8 @@ pub struct ServerOptions {
     pub host_key: PrivateKey,
     /// The password accepted for every user; none when `None`.
     pub password: Option<String>,
+    /// The one user a password is accepted for, asked either way; every user when `None`.
+    pub user: Option<String>,
     /// The public keys accepted for every user.
     pub authorized: Vec<PublicKey>,
     /// The methods offered to the client.
@@ -36,6 +38,11 @@ pub struct ServerOptions {
 }
 
 impl ServerOptions {
+    /// Whether a password is accepted for `user`.
+    pub(super) fn takes(&self, user: &str) -> bool {
+        self.user.as_deref().is_none_or(|only| only == user)
+    }
+
     /// A server with `host_key` that takes [`testkit::PASSWORD`] and the fixtures' client keys over
     /// `password`, `publickey` and `keyboard-interactive`.
     #[must_use]
@@ -43,6 +50,7 @@ impl ServerOptions {
         Self {
             host_key,
             password: Some(testkit::PASSWORD.to_owned()),
+            user: None,
             authorized: testkit::client_public_keys(),
             methods: vec![
                 MethodKind::Password,

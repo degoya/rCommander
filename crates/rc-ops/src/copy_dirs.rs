@@ -131,7 +131,13 @@ impl Runner {
             .into()),
             Err(VfsError::NotFound { .. }) => {
                 // A guarded job walks into the folder instead: each entry is judged where it goes.
-                if self.rename_ok && !mark.below && !self.writes_guarded() {
+                // So does a move in a plugin's tree that renames no folders (RC-120-41); the files
+                // in it may still be renamed.
+                let whole = self
+                    .src
+                    .tree_features()
+                    .is_none_or(|tree| tree.rename_folders);
+                if self.rename_ok && whole && !mark.below && !self.writes_guarded() {
                     match self.src.rename_no_replace(&item.path, to).await {
                         Ok(()) => return Ok(DirOutcome::Renamed),
                         // A folder that took the name meanwhile is merged into, as one found

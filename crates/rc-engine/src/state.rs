@@ -464,6 +464,8 @@ pub enum Outcome {
     Workspaces(Box<crate::WorkspacesOutcome>),
     /// The inventory sources, a sync or its preview, a source saved (`inventory.*`, RC-100-39).
     Inventory(Box<crate::inventory::InventoryOutcome>),
+    /// The connections of connection plugins, one saved or deleted (RC-130-09).
+    PluginConnections(Box<crate::PluginConnectionsOutcome>),
     /// A connection's port forwards with their state, or every running one (RC-110-03).
     Forwards(Box<crate::ForwardsOutcome>),
     /// What a `column_sets.*` command answers (RC-100-90).

@@ -26,10 +26,13 @@ use crate::MAX_WINDOW_BYTES;
 
 /// The compare world's bed (RC-100-41).
 pub mod compare;
+/// The file-system world's bed (RC-120-41).
+pub mod connection;
 /// The content world's bed (RC-120-42).
 pub mod content;
 /// The contracts a bed is built against, the earlier ones frozen.
 mod contracts;
+pub mod filesystem;
 /// The inventory world's bed (RC-100-39).
 pub mod inventory;
 /// The packer world's bed (RC-120-40).

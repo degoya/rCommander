@@ -13,8 +13,10 @@ mod import;
 mod inventory;
 mod login_password;
 mod menu;
+mod plugin_connection;
 mod rdm_import;
 mod remote;
+mod source_access;
 mod sources;
 mod tc_import;
 mod toolbar;
@@ -124,6 +126,15 @@ pub fn body<'a>(manager: &'a ConnectionManager, tokens: &'static Tokens) -> Elem
             (None, None, None) if manager.prompt.is_none() && manager.inventory.is_some() => {
                 let page = manager.inventory.as_ref().expect("checked in the guard");
                 (inventory::page(page, tokens), inventory::actions(page))
+            }
+            // The page of the secret sources' addresses (RC-130-11), as the inventories'.
+            (None, None, None) if manager.prompt.is_none() && manager.source_access.is_some() => {
+                let page = manager.source_access.as_ref();
+                let page = page.expect("checked in the guard");
+                (
+                    source_access::page(manager, page, tokens),
+                    source_access::actions(page),
+                )
             }
             (Some(dialog), _, _) => match &manager.prompt {
                 Some(prompt) => (form::vault_prompt(prompt, tokens), Actions::default()),

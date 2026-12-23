@@ -1,6 +1,7 @@
 //! Drawing the synchronize-dirs dialog over the whole window: both folders, the form, the
 //! filter, where the comparison stands, the rows on screen - name, both sides' size and date, the
-//! action between them - the row of buttons, and the confirmation over it all.
+//! action between them - and the row of buttons; the confirmation over it all is
+//! `sync_confirm_view.rs`.
 
 use std::fmt;
 
@@ -9,13 +10,17 @@ use iced::{
     alignment::Horizontal,
     widget::{Column, column, container, mouse_area, pick_list, row, sensor, stack, text_input},
 };
-use rc_engine::sync::{
-    ItemKind, PairState, RowFilter, SyncAction, SyncItem, SyncMode, SyncSummary,
+use rc_engine::{
+    PluginField,
+    sync::{
+        FieldVerdict, ItemKind, PairState, RowFilter, SyncAction, SyncItem, SyncMode, SyncSummary,
+    },
 };
 
 use super::{
-    CompareMsg, Confirm, Flag, Phase, SyncDialog,
-    diff_view::{button, flag, path},
+    CompareMsg, Flag, Phase, SyncDialog,
+    diff_view::{button, path},
+    sync_confirm_view::question,
     wrap,
 };
 use crate::{
@@ -64,6 +69,16 @@ impl fmt::Display for Mode {
     }
 }
 
+/// A plugin's field for the pick list, with its name; `None` compares without one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ByField(Option<PluginField>, String);
+
+impl fmt::Display for ByField {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.1)
+    }
+}
+
 /// The dialog over everything else, the confirmation over the dialog.
 pub fn overlay<'a>(dialog: &'a SyncDialog, tokens: &'static Tokens) -> Element<'a, Message> {
     let head = Message::titled_head(t!("sync.title"));
@@ -88,17 +103,6 @@ pub fn body<'a>(dialog: &'a SyncDialog, tokens: &'static Tokens) -> Element<'a, 
     ]
     .spacing(10)
     .into()
-}
-
-/// The question before synchronizing, over the dialog while it is asked.
-pub fn question<'a>(
-    dialog: &'a SyncDialog,
-    tokens: &'static Tokens,
-) -> Option<Element<'a, Message>> {
-    dialog
-        .confirm
-        .as_ref()
-        .map(|confirm| confirmation(confirm, tokens))
 }
 
 fn form<'a>(dialog: &'a SyncDialog, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -144,7 +148,7 @@ fn form<'a>(dialog: &'a SyncDialog, tokens: &'static Tokens) -> Element<'a, Mess
         tolerance_label,
         dialog.invalid.then_some(tokens.status.danger),
     );
-    column![
+    let mut settings = column![
         row![
             layout::caption(mode_label, None),
             mode,
@@ -168,8 +172,38 @@ fn form<'a>(dialog: &'a SyncDialog, tokens: &'static Tokens) -> Element<'a, Mess
         .spacing(12)
         .align_y(Alignment::Center),
     ]
-    .spacing(8)
-    .into()
+    .spacing(8);
+    if let Some(field) = by_field(dialog) {
+        settings = settings.push(field);
+    }
+    settings.into()
+}
+
+/// The plugin's field files are compared by; nothing while no content plugin offers one.
+fn by_field(dialog: &SyncDialog) -> Option<Element<'_, Message>> {
+    if dialog.fields.is_empty() {
+        return None;
+    }
+    let off = ByField(None, t!("sync.by_field_off").to_owned());
+    let offered = dialog.fields.iter();
+    let options: Vec<ByField> = std::iter::once(off)
+        .chain(offered.map(|(field, name)| ByField(Some(*field), name.clone())))
+        .collect();
+    let chosen = options
+        .iter()
+        .find(|option| option.0 == dialog.form.by_field)
+        .cloned();
+    let choose = |choice: ByField| wrap(CompareMsg::SyncField(choice.0));
+    let label = t!("sync.by_field");
+    let moves = focus::moves(&options, chosen.as_ref(), &choose);
+    let pick = pick_list(options, chosen, choose)
+        .text_size(theme::TEXT_SIZE)
+        .width(320);
+    let pick = layout::keyed(focus::Stop::pick(pick, label, moves), label);
+    let shown = row![layout::caption(label, None), pick]
+        .spacing(12)
+        .align_y(Alignment::Center);
+    Some(shown.into())
 }
 
 /// Compare (Enter; Stop while it runs) as the primary, Synchronize and Close beside it.
@@ -270,6 +304,14 @@ fn found(summary: &SyncSummary, dialog: &SyncDialog) -> String {
     if skipped > 0 {
         text.push(t!("sync.skipped", count = format::count(skipped)));
     }
+    if summary.not_by_field > 0 {
+        let count = format::count(summary.not_by_field);
+        text.push(t!("sync.not_by_field", count = count));
+    }
+    if summary.only_by_field > 0 {
+        let count = format::count(summary.only_by_field);
+        text.push(t!("sync.only_by_field", count = count));
+    }
     text.push(t!("sync.hint").to_owned());
     text.join(" ")
 }
@@ -321,6 +363,11 @@ fn list_row<'a>(
 ) -> Option<Element<'a, Message>> {
     let (_, shown) = dialog.row(at)?;
     let (symbol, color) = action(shown.action, shown.state, tokens);
+    let symbol = if shown.field == Some(FieldVerdict::NotComparable) {
+        t!("sync.not_by_field_mark", action = symbol)
+    } else {
+        symbol.to_owned()
+    };
     let symbol = container(line(symbol).color(color))
         .width(ACTION_WIDTH)
         .align_x(Horizontal::Center);
@@ -382,86 +429,4 @@ fn action(action: SyncAction, state: PairState, tokens: &'static Tokens) -> (&'s
             _ => (t!("sync.state_different"), tokens.text_secondary),
         },
     }
-}
-
-/// The question before the jobs start, on its card over the dialog.
-fn confirmation<'a>(confirm: &'a Confirm, tokens: &'static Tokens) -> Element<'a, Message> {
-    Message::overlay(
-        t!("sync.confirm_title"),
-        confirmation_body(confirm),
-        layout::SMALL_DIALOG_WIDTH,
-        tokens,
-    )
-}
-
-/// The question before synchronizing while it is asked, filling a window of its own (RC-080-23,
-/// `dialog_windows/questions.rs`).
-pub fn confirm_body(dialog: &SyncDialog) -> Option<Element<'_, Message>> {
-    dialog.confirm.as_ref().map(confirmation_body)
-}
-
-/// A switch of the question with its access key.
-fn keyed_switch<'a>(label: &'static str, on: bool, which: Flag) -> Element<'a, Message> {
-    layout::check(label, on, true, move |on| {
-        wrap(CompareMsg::SyncFlag(which, on))
-    })
-}
-
-/// What the question says and asks, and its buttons: on its card, or filling its window.
-fn confirmation_body(confirm: &Confirm) -> Element<'_, Message> {
-    let summary = &confirm.summary;
-    let switch = |label: String, on: bool, which: Flag| {
-        flag(label, on, move |on| wrap(CompareMsg::SyncFlag(which, on)))
-    };
-    let mut body = Column::new().spacing(10);
-    let right = summary.copy_to_right;
-    if right.files > 0 {
-        body = body.push(fit::prose(t!(
-            "sync.confirm_copy_right",
-            count = format::count(right.files),
-            size = format::size(right.bytes)
-        )));
-    }
-    let left = summary.copy_to_left;
-    if left.files > 0 {
-        body = body.push(fit::prose(t!(
-            "sync.confirm_copy_left",
-            count = format::count(left.files),
-            size = format::size(left.bytes)
-        )));
-    }
-    if confirm.has_deletes() {
-        let deletes = t!(
-            "sync.confirm_deletes",
-            right = format::count(summary.delete_right),
-            left = format::count(summary.delete_left)
-        );
-        body = body
-            .push(switch(deletes, confirm.deletes, Flag::Deletes))
-            .push(keyed_switch(
-                t!("sync.confirm_permanent"),
-                confirm.permanent,
-                Flag::Permanent,
-            ));
-    }
-    body = body.push(keyed_switch(
-        t!("sync.confirm_ask_overwrite"),
-        confirm.ask_overwrite,
-        Flag::AskOverwrite,
-    ));
-    // Enter runs.
-    body.push(layout::button_row(
-        Some(layout::primary_icon_button(
-            Icon::Synchronize,
-            t!("sync.confirm_run"),
-            Some(wrap(CompareMsg::SyncRun)),
-        )),
-        [layout::secondary_icon_button(
-            Icon::Close,
-            t!("sync.confirm_cancel"),
-            Some(wrap(CompareMsg::SyncCancelConfirm)),
-        )],
-        [],
-    ))
-    .into()
 }

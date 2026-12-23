@@ -1,9 +1,12 @@
 //! The `multi_rename` tools: thin wrappers over `multi_rename.*`, Total Commander's
 //! multi-rename tool.
 //!
-//! The preview reads names only. Apply plans again on the engine's side - it never takes a
-//! plan from the caller - and renames nothing when the plan has a conflict; a step never
-//! replaces an entry, so apply and undo are `write` tools, not `destructive` ones. Every run is
+//! The preview reads names only, but for a mask with a content plugin's field
+//! (`[=prefix.field.unit]`, RC-130-02): those files are read by the plugin under the engine's
+//! read guard, and a file it refuses answers as one without a value. Both tools wait at most
+//! [`VALUES_WITHIN`] for the values. Apply plans again on the engine's side - it never takes a
+//! plan from the caller - and renames nothing when the plan has a conflict or no longer gives
+//! the names that were checked (`expected`); a step never replaces an entry, so apply and undo are `write` tools, not `destructive` ones. Every run is
 //! kept in the undo log, and multi_rename_undo reverses the latest one.
 //!
 //! A rename must not carry a file past the sensitive-path guard (`guard.rs`): renaming
@@ -27,88 +30,21 @@
 
 use jiff::civil::DateTime;
 use rc_engine::{
-    CaseMode, Change, Command, CounterSettings, MultiRenameRequest, Outcome, RenameContext,
-    RenameRule, SearchReplace, VfsPath,
+    Change, Command, CounterSettings, MultiRenameRequest, Outcome, RenameContext, RenameRule,
+    VfsPath,
 };
 use rmcp::{
     handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
 };
 use serde::Deserialize;
 
-use super::panels::PanelArg;
+use self::args::{CaseArg, SearchArg};
+use super::{call_cancel, panels::PanelArg};
 use crate::{
     RcMcpServer,
     answer::{ToolResult, error_result, respond},
     guard::refuse_sensitive_tree,
 };
-
-/// The case of the whole new name, as tools name it.
-#[derive(Debug, Clone, Copy, Default, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum CaseArg {
-    /// As the masks rendered it.
-    #[default]
-    Unchanged,
-    Lower,
-    Upper,
-    /// First character upper case, the rest lower case.
-    FirstUpper,
-    /// First character of every word upper case.
-    WordsUpper,
-    /// As words_upper, but English title words (a, an, the, of, ...) lower case inside.
-    Title,
-}
-
-impl From<CaseArg> for CaseMode {
-    fn from(case: CaseArg) -> Self {
-        match case {
-            CaseArg::Unchanged => Self::Unchanged,
-            CaseArg::Lower => Self::Lower,
-            CaseArg::Upper => Self::Upper,
-            CaseArg::FirstUpper => Self::FirstUpper,
-            CaseArg::WordsUpper => Self::WordsUpper,
-            CaseArg::Title => Self::Title,
-        }
-    }
-}
-
-/// Search and replace after the masks and the case.
-#[derive(Debug, Clone, Default, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[serde(default)]
-pub(crate) struct SearchArg {
-    /// What to look for. Plain text takes several terms separated by | (ae|oe), and the
-    /// wildcards * (any characters) and ? (one character).
-    pub find: String,
-    /// What to put in its place: per term separated by | (a|o), or one text for all; with one
-    /// plain term the n-th * or ? inserts what the n-th wildcard of find matched; with regex $1,
-    /// ${name} insert groups and $$ is a literal $.
-    pub replace: String,
-    /// find is a regular expression (Rust regex syntax).
-    pub regex: bool,
-    /// Upper and lower case differ.
-    pub case_sensitive: bool,
-    /// Only the first occurrence.
-    pub first_only: bool,
-    /// Search in the name with its extension, not only in the name.
-    pub include_extension: bool,
-    /// When find matches, the whole name becomes replace.
-    pub substitute: bool,
-}
-
-impl From<SearchArg> for SearchReplace {
-    fn from(search: SearchArg) -> Self {
-        Self {
-            find: search.find,
-            replace: search.replace,
-            regex: search.regex,
-            case_sensitive: search.case_sensitive,
-            first_only: search.first_only,
-            include_extension: search.include_extension,
-            substitute: search.substitute,
-        }
-    }
-}
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -131,8 +67,10 @@ pub(crate) struct RenameParams {
     /// folder, [B0]..[B9] parent and up, [B+0]..[B+9] drive and folders from the root, [Y] [M]
     /// [D] [h] [m] [s] the date and time ([YMD], [hms]; [d] [t] in the local format) of the file,
     /// or after [T2] of opened_at, after [T3] of changed_at ([T1+60m] with an offset), [X] the
-    /// clipboard text, [I] ignore dots in folder names, [U] [L] [F] [f] [n] case from there on,
-    /// [[] and []] literal brackets.
+    /// clipboard text, [=prefix.field.unit] a field of an enabled content plugin read from the
+    /// file ([=image.width.px]; the unit may be left out; [=doc.date:1-4] its characters 1 to 4;
+    /// what a name cannot hold becomes _), [I] ignore dots in folder names, [U] [L] [F] [f] [n]
+    /// case from there on, [[] and []] literal brackets.
     #[serde(default)]
     pub name_mask: Option<String>,
     /// The mask for the extension, [E] when omitted; when it renders nothing the name has no dot.
@@ -173,7 +111,15 @@ pub(crate) struct RenameParams {
     /// The time format of [t] as a Windows picture (HH:mm:ss, the default).
     #[serde(default)]
     pub time_format: Option<String>,
+    /// For multi_rename_apply: the new names multi_rename_preview answered, in its order. When
+    /// the plan gives others by now, nothing is renamed (rename_preview_outdated).
+    #[serde(default)]
+    pub expected_names: Option<Vec<String>>,
 }
+
+/// How long a call waits for the values of plugin fields, in milliseconds: what is read stays in
+/// memory, so the next call goes on from there.
+const VALUES_WITHIN: u64 = 20_000;
 
 /// A local time as an agent writes it, or the refusal naming the argument.
 fn moment(name: &str, text: Option<String>) -> Result<Option<DateTime>, CallToolResult> {
@@ -248,6 +194,8 @@ impl RenameParams {
                 ..rule
             },
             context,
+            values_within: Some(VALUES_WITHIN),
+            expected: self.expected_names,
         })
     }
 }
@@ -366,7 +314,7 @@ impl RcMcpServer {
 #[tool_router(router = multi_rename_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Preview a multi-rename (the multi-rename tool, Ctrl+M) without renaming anything: for each entry its old and new name, change (unchanged, rename, case_only) and conflict (duplicate, target_exists, invalid_name with a reason, no_timestamp, names_missing). Masks or new_names, case, search and replace, counter, clipboard, opened_at, changed_at and the local formats as in multi_rename_apply. Errors: rename_mask_* with the position, rename_regex_invalid, rename_replace_wildcards, rename_clipboard_empty, rename_names_too_large, rename_input_too_long, invalid_params, entry_not_found, no_sources."
+        description = "Preview a multi-rename (the multi-rename tool, Ctrl+M) without renaming anything: for each entry its old and new name, change (unchanged, rename, case_only) and conflict (duplicate, target_exists, invalid_name with a reason, no_timestamp, field_missing for an entry without a value of a plugin field, field_pending for one not read within 20 seconds - call again -, names_missing). Masks or new_names, case, search and replace, counter, clipboard, opened_at, changed_at and the local formats as in multi_rename_apply. Errors: rename_mask_* with the position (rename_mask_field_unknown: no enabled content plugin has the field), rename_regex_invalid, rename_replace_wildcards, rename_clipboard_empty, rename_names_too_large, rename_input_too_long, invalid_params, entry_not_found, no_sources."
     )]
     pub(crate) async fn multi_rename_preview(
         &self,
@@ -379,7 +327,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Rename entries of one folder by masks (or a list of new_names), case, search and replace and counter, as a background job of the operations queue: the plan is made again from the folder as it is, and nothing is renamed when it has a conflict (rename_plan_conflicts - run multi_rename_preview to see which). Swaps, rings and case-only changes go through temporary names; no entry is ever overwritten. When a step fails while entries are under temporary names, the job reverses its own steps with the setting rename.undo_on_failure on (the default); the failed job's report says rename_stopped with rolled_back, or lists each parked entry (temp, old, new). Answers with the run and its job as it ended within five seconds (state, the rename_stopped report with rolled_back or the parked entries); a longer run answers queued - follow it with ops_list; the run is kept for multi_rename_undo. Keys and credential files, and new names that would look like one, are refused with sensitive_path; names in rCommander's data folder, an SSH folder or an autostart folder, or of a shell's start-up file, a folder that holds rCommander's program or data folder, and a folder whose content would be protected under the new name (one with hooks/ renamed to .git), with protected_target. Each step is its own run: a second multi_rename_undo goes on to the run before. Errors also: rename_no_changes, rename_busy, database_unavailable."
+        description = "Rename entries of one folder by masks (or a list of new_names), case, search and replace and counter, as a background job of the operations queue: the plan is made again from the folder as it is, and nothing is renamed when it has a conflict (rename_plan_conflicts - run multi_rename_preview to see which) or no longer gives expected_names (rename_preview_outdated). Swaps, rings and case-only changes go through temporary names; no entry is ever overwritten. When a step fails while entries are under temporary names, the job reverses its own steps with the setting rename.undo_on_failure on (the default); the failed job's report says rename_stopped with rolled_back, or lists each parked entry (temp, old, new). Answers with the run and its job as it ended within five seconds (state, the rename_stopped report with rolled_back or the parked entries); a longer run answers queued - follow it with ops_list; the run is kept for multi_rename_undo. Keys and credential files, and new names that would look like one, are refused with sensitive_path; names in rCommander's data folder, an SSH folder or an autostart folder, or of a shell's start-up file, a folder that holds rCommander's program or data folder, and a folder whose content would be protected under the new name (one with hooks/ renamed to .git), with protected_target. Each step is its own run: a second multi_rename_undo goes on to the run before. Errors also: rename_no_changes, rename_busy, database_unavailable."
     )]
     pub(crate) async fn multi_rename_apply(
         &self,
@@ -392,7 +340,7 @@ impl RcMcpServer {
         let preview = self
             .context
             .engine
-            .dispatch_mcp(Command::MultiRenamePreview(request.clone()))
+            .dispatch_mcp_cancellable(Command::MultiRenamePreview(request.clone()), call_cancel())
             .await;
         let (dir, plan) = match preview {
             Ok(Outcome::RenamePreview { dir, plan }) => (dir, plan),
@@ -411,10 +359,16 @@ impl RcMcpServer {
         if let Some(refusal) = self.write_guard().refuse_renamed(&dir, &pairs).await {
             return Ok(refusal);
         }
-        // Exactly the entries checked, whatever the panel's selection is by now.
+        // Exactly the entries checked, whatever the panel's selection is by now, and exactly the
+        // names checked: a file or a value changed since then renames nothing.
+        let expected = request
+            .expected
+            .clone()
+            .unwrap_or_else(|| plan.items.iter().map(|item| item.new.clone()).collect());
         let checked = MultiRenameRequest {
             dir: Some(dir.path.to_string_lossy().into_owned()),
             names: plan.items.into_iter().map(|item| item.old).collect(),
+            expected: Some(expected),
             ..request
         };
         self.apply_settled(checked).await
@@ -489,6 +443,9 @@ impl RcMcpServer {
         .await
     }
 }
+
+#[path = "multi_rename_args.rs"]
+mod args;
 
 #[path = "multi_rename_settled.rs"]
 mod settled;

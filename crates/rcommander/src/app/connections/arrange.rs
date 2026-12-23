@@ -2,11 +2,12 @@
 //! same kind, indent into the folder above, outdent into the folder's folder. Each is one move
 //! command with the node's new position among its siblings (`rc-db` numbers them densely), or
 //! none when the move is not possible - the button is greyed out then. Shared credentials keep
-//! their order by name: up and down are off for them, indent and outdent move them.
+//! their order by name: up and down are off for them, indent and outdent move them; so do the
+//! connections of plugins (RC-130-09).
 
-use rc_engine::{Command, FolderId, MoveConnectionRequest, MoveFolderRequest, TreeItem};
+use rc_engine::{Command, FolderId, MoveConnectionRequest, MoveFolderRequest};
 
-use super::tree::TreeState;
+use super::{TreeItem, plugin_connection::kept, tree::TreeState};
 
 /// One way to arrange the node at the cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +36,7 @@ pub fn plan(tree: &TreeState, item: TreeItem, how: Arrange) -> Option<Move> {
     let (folders, _) = tree.level(parent)?;
     let exists = match item {
         TreeItem::Credential(id) => tree.credential(id).is_some(),
+        TreeItem::Plugin(id) => tree.plugin(id).is_some(),
         TreeItem::Folder(_) | TreeItem::Connection(_) => place(tree, item, parent).is_some(),
     };
     if !exists {
@@ -48,7 +50,7 @@ pub fn plan(tree: &TreeState, item: TreeItem, how: Arrange) -> Option<Move> {
                 _ => (at + 1 < count).then_some(at + 1)?,
             };
             Some(Move {
-                command: moved(item, parent, Some(to)),
+                command: moved(tree, item, parent, Some(to))?,
                 open: None,
             })
         }
@@ -59,10 +61,12 @@ pub fn plan(tree: &TreeState, item: TreeItem, how: Arrange) -> Option<Move> {
                     folders.get(at.checked_sub(1)?)?.folder.id
                 }
                 // Folders come first on a level: the one above is its last folder.
-                TreeItem::Connection(_) | TreeItem::Credential(_) => folders.last()?.folder.id,
+                TreeItem::Connection(_) | TreeItem::Credential(_) | TreeItem::Plugin(_) => {
+                    folders.last()?.folder.id
+                }
             };
             Some(Move {
-                command: moved(item, Some(into), None),
+                command: moved(tree, item, Some(into), None)?,
                 open: Some(into),
             })
         }
@@ -76,10 +80,10 @@ pub fn plan(tree: &TreeState, item: TreeItem, how: Arrange) -> Option<Move> {
                     let at = above.iter().position(|node| node.folder.id == parent)?;
                     Some(at + 1)
                 }
-                TreeItem::Connection(_) | TreeItem::Credential(_) => None,
+                TreeItem::Connection(_) | TreeItem::Credential(_) | TreeItem::Plugin(_) => None,
             };
             Some(Move {
-                command: moved(item, grand, to),
+                command: moved(tree, item, grand, to)?,
                 open: grand,
             })
         }
@@ -87,7 +91,7 @@ pub fn plan(tree: &TreeState, item: TreeItem, how: Arrange) -> Option<Move> {
 }
 
 /// Where `item` stands among the siblings of its kind in `parent`, and how many there are;
-/// `None` for a credential, which has no place of its own.
+/// `None` for a credential and a plugin's connection, which have no place of their own.
 pub fn place(tree: &TreeState, item: TreeItem, parent: Option<FolderId>) -> Option<(usize, usize)> {
     let (folders, connections) = tree.level(parent)?;
     match item {
@@ -99,15 +103,21 @@ pub fn place(tree: &TreeState, item: TreeItem, parent: Option<FolderId>) -> Opti
             .iter()
             .position(|connection| connection.id == id)
             .map(|at| (at, connections.len())),
-        TreeItem::Credential(_) => None,
+        TreeItem::Credential(_) | TreeItem::Plugin(_) => None,
     }
 }
 
 /// The command that puts `item` into `parent` at the position `to` among its siblings (`None`:
-/// at the end); a credential has no position.
-pub fn moved(item: TreeItem, parent: Option<FolderId>, to: Option<usize>) -> Command {
+/// at the end); a credential and a plugin's connection have no position. `None` for a plugin's
+/// connection that cannot be saved now (`plugin_connection::kept`).
+pub fn moved(
+    tree: &TreeState,
+    item: TreeItem,
+    parent: Option<FolderId>,
+    to: Option<usize>,
+) -> Option<Command> {
     let sort_order = to.and_then(|to| i64::try_from(to).ok());
-    match item {
+    Some(match item {
         TreeItem::Folder(id) => Command::MoveFolder(MoveFolderRequest {
             id,
             parent_id: parent,
@@ -122,7 +132,12 @@ pub fn moved(item: TreeItem, parent: Option<FolderId>, to: Option<usize>) -> Com
             id,
             folder_id: parent,
         },
-    }
+        TreeItem::Plugin(id) => {
+            let mut request = kept(tree.plugin(id)?)?;
+            request.folder = parent;
+            Command::SavePluginConnection(request)
+        }
+    })
 }
 
 #[cfg(test)]

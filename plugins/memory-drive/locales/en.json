@@ -1,0 +1,11 @@
+{
+  "name": "Memory drive",
+  "description": "A drive of 32 MiB in memory for files you need for a moment. Its contents are gone when the drive is closed.",
+  "codes": {
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.full": "The memory drive is full.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.into_itself": "A folder cannot be moved into itself.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.name": "The memory drive does not take this name.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.not_empty": "The folder is not empty.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.wrong_kind": "There is a folder where a file is needed, or a file where a folder is needed."
+  }
+}

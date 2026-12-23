@@ -110,10 +110,17 @@ fn preview_card<'a>(
             tokens
         ),
         fit::prose(preview.description.clone()),
-        hint(claims, tokens),
         label(key),
     ]
     .spacing(4);
+    // A tree claims no file by its name and has no view.
+    if let Some(tree) = &shown.filesystem {
+        for line in super::plugins_tree::lines(tree, &preview.plugin_type) {
+            lines = lines.push(hint(line, tokens));
+        }
+    } else {
+        lines = lines.push(hint(claims, tokens));
+    }
     if let Some(fingerprint) = &preview.fingerprint {
         lines = lines.push(fit::cut(
             fingerprint.clone(),
@@ -365,6 +372,11 @@ fn details<'a>(
     .spacing(6);
     if let Some(revoke) = &page.revoke {
         column = column.push(super::plugins_revoke::question(revoke, tokens));
+    }
+    if let Some(tree) = &plugin.filesystem {
+        for line in super::plugins_tree::lines(tree, &plugin.kind) {
+            column = column.push(hint(line, tokens));
+        }
     }
     column = column.push(label(t!("settings.plugins.versions")));
     for version in &plugin.versions {

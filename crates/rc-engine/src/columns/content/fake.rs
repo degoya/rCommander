@@ -1,7 +1,8 @@
 //! A content plugin without a component, for the tests of the lane, the cache and the sort. It
 //! claims `*.val` and reads its one field, `size` with the units `px` and `cm`, from the file's
 //! text: `7` is the value 7, `slow 7` the same but only in the slow pass, `none` no value,
-//! `broken` a failed answer and `crash` a failure of the plugin itself.
+//! `broken` a failed answer,
+//! `text ../x` the text behind the word and `crash` a failure of the plugin itself.
 
 use std::{
     collections::BTreeMap,
@@ -22,22 +23,22 @@ use super::{
 };
 use crate::{Engine, SortKey, columns::PluginField, recover::LockOrRecover as _};
 
-pub(super) const ID: &str = "0193d3a0-1111-7abc-8def-0123456789ab";
+pub(crate) const ID: &str = "0193d3a0-1111-7abc-8def-0123456789ab";
 /// How often a slow answer looks whether it should stop.
 const TICK: Duration = Duration::from_millis(5);
 
 /// What the test sees of the plugin.
 #[derive(Default)]
-pub(super) struct Seen {
+pub(crate) struct Seen {
     /// Every call: the file's name and whether a slow value was allowed.
     calls: Mutex<Vec<(String, bool)>>,
-    pub(super) stopped: AtomicUsize,
-    pub(super) opened: AtomicUsize,
-    pub(super) off: AtomicBool,
+    pub(crate) stopped: AtomicUsize,
+    pub(crate) opened: AtomicUsize,
+    pub(crate) off: AtomicBool,
 }
 
 impl Seen {
-    pub(super) fn calls(&self) -> Vec<(String, bool)> {
+    pub(crate) fn calls(&self) -> Vec<(String, bool)> {
         self.calls.lock_or_recover("test.calls").clone()
     }
 }
@@ -54,7 +55,7 @@ struct Reader {
 }
 
 /// `engine` with the fake as its content plugins, each value taking `pause`.
-pub(super) fn attach(engine: &Engine, pause: Duration) -> Arc<Seen> {
+pub(crate) fn attach(engine: &Engine, pause: Duration) -> Arc<Seen> {
     let seen = Arc::new(Seen::default());
     let fake = Fake {
         seen: Arc::clone(&seen),
@@ -64,16 +65,16 @@ pub(super) fn attach(engine: &Engine, pause: Duration) -> Arc<Seen> {
     seen
 }
 
-pub(super) fn field() -> PluginField {
+pub(crate) fn field() -> PluginField {
     PluginField::new(ID, "size", Some("px")).expect("valid")
 }
 
-pub(super) fn key() -> SortKey {
+pub(crate) fn key() -> SortKey {
     SortKey::Plugin(field())
 }
 
 /// Waits until `there` holds, at most ten seconds.
-pub(super) async fn until(what: &str, mut there: impl FnMut() -> bool) {
+pub(crate) async fn until(what: &str, mut there: impl FnMut() -> bool) {
     for _ in 0..2_000 {
         if there() {
             return;
@@ -101,7 +102,8 @@ impl ContentSource for Fake {
             descending: true,
         }];
         let plugin =
-            ContentPluginInfo::new((ID, "Fake", "1.0.0"), matching, &fields, &BTreeMap::new());
+            ContentPluginInfo::new((ID, "Fake", "1.0.0"), matching, &fields, &BTreeMap::new())
+                .with_prefix("fake");
         Some(ContentCatalogue {
             plugins: vec![plugin],
         })
@@ -149,6 +151,7 @@ impl ContentReader for Reader {
         let answer = match text.strip_prefix("slow ") {
             Some(_) if !slow => Answer::Delayed,
             Some(number) => value(number),
+            None if text.starts_with("text ") => Answer::Value(Value::Text(text[5..].to_owned())),
             None if text == "none" => Answer::Empty,
             None if text == "broken" => Answer::Failed(Failure::new(FailureKind::BadData)),
             None => value(&text),

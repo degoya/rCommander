@@ -234,6 +234,7 @@ pub fn concerns(event: &EngineEvent) -> bool {
         EngineEvent::Drives
             | EngineEvent::DriveMenu { .. }
             | EngineEvent::Session { .. }
+            | EngineEvent::PluginConnections
             | EngineEvent::FavoritesFold { .. }
             | EngineEvent::FavoritesMove { .. }
     )

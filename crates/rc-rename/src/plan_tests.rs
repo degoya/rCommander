@@ -6,6 +6,7 @@ use super::{
 };
 use crate::case::CaseMode;
 use crate::error::{MaskField, PatternErrorKind, RenameError};
+use crate::field::FieldValues;
 use crate::names::{FsRules, InvalidName};
 use crate::replace::SearchReplace;
 
@@ -47,6 +48,7 @@ pub(super) fn planned_with(
         existing: &existing,
         fs,
         context,
+        values: &FieldValues::default(),
     };
     plan(&input, rule)
 }

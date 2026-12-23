@@ -17,11 +17,16 @@
 # Environment:
 #   RC_PUBLIC_DIR, RC_PUBLIC_REPO  the local clone and the GitHub repository (public-identity.sh)
 #   RC_PUBLIC_CI_TIMEOUT  seconds to wait for a run to appear at all (900)
-#   RC_PUBLIC_CI_CEILING  seconds after which a run still going is given up (21600, the six hours
-#                         a hosted job may run; every job of ci.yml has its own timeout)
+#   RC_PUBLIC_CI_CEILING  seconds after which an attempt of a run still going is given up (21600,
+#                         the six hours a hosted job may run; every job of ci.yml has its own
+#                         timeout); it counts anew from every restart
+#   RC_PUBLIC_CI_RUNNER_HOURS  hours a run whose only red jobs never got a runner is started again
+#                         for, from the first such end on (12; GitHub allows 50 restarts of a
+#                         run, about as many as fit). Apart from the ceiling above: waiting
+#                         for a runner uses up this one, and the end names which was reached
 #   RC_PUBLIC_CI_POLL     seconds between two looks (60)
-#   RC_PUBLIC_CI_RERUNS   how often a run whose only red jobs never got a runner is started again
-#                         (1; 0: such a run is red at once, as before RC-110-32)
+#   RC_PUBLIC_CI_RERUNS   how often such a run is started again at most (unset: as often as the
+#                         hours allow, RC-130-07; 0: it is red at once, as before RC-110-32)
 #   RC_PUBLIC_CI_CLOCK    tests only: a file whose number is the clock both limits are read on, in
 #                         place of bash's SECONDS; the tests' stand-in gh moves it
 
@@ -34,7 +39,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/public-identity.sh"
 PUBLIC_CI_TIMEOUT="${RC_PUBLIC_CI_TIMEOUT:-900}"
 PUBLIC_CI_CEILING="${RC_PUBLIC_CI_CEILING:-21600}"
 PUBLIC_CI_POLL="${RC_PUBLIC_CI_POLL:-60}"
-PUBLIC_CI_RERUNS="${RC_PUBLIC_CI_RERUNS:-1}"
+PUBLIC_CI_RERUNS="${RC_PUBLIC_CI_RERUNS:-}"
+PUBLIC_CI_RUNNER_HOURS="${RC_PUBLIC_CI_RUNNER_HOURS:-12}"
+# Restarts GitHub refuses in a row before the run is given up.
+PUBLIC_CI_REFUSALS=5
 # Every system ci.yml checks; read by the script that sources this file.
 # shellcheck disable=SC2034
 RC_PUBLIC_CI_ALL="linux,windows,macos"
@@ -187,48 +195,118 @@ rc_public_ci_now() {
     if [[ -n "${RC_PUBLIC_CI_CLOCK:-}" ]]; then cat "$RC_PUBLIC_CI_CLOCK"; else echo "$SECONDS"; fi
 }
 
+# Whether the restarts' two limits are numbers; checked before anything is exported or watched.
+rc_public_ci_limits() {
+    [[ "$PUBLIC_CI_RERUNS" =~ ^(0|[1-9][0-9]*)?$ && "$PUBLIC_CI_RUNNER_HOURS" =~ ^(0|[1-9][0-9]*)$ ]] && return 0
+    echo "RC_PUBLIC_CI_RERUNS and RC_PUBLIC_CI_RUNNER_HOURS are whole numbers, not '$PUBLIC_CI_RERUNS' and '$PUBLIC_CI_RUNNER_HOURS'" >&2
+    return 2
+}
+
 # The red jobs of run $1 (its latest attempt) in one line, or nothing: "<name>: <conclusion>
-# (<url>)" for the first job that failed, timed out or was cancelled while it ran - a job red long
+# (<url>)" for the first finished job that is not green and executed a step - a job red long
 # before its run ends ends the wait at once - or "no-runner: <name>, <name>" when every red job
-# was cancelled without a single step: GitHub gave it no runner and dropped it from the queue
-# (macOS, after 15 minutes: ci/0.17.0, ci/0.18.1, ci/0.19.0).
+# was cancelled without one: GitHub gave it no runner and dropped it from the queue
+# (macOS, after 15 minutes: ci/0.17.0, ci/0.18.1, ci/0.19.0). Non-zero when GitHub did not answer.
 # shellcheck disable=SC2016  # $red is jq's
 rc_public_ci_red_jobs() {
-    gh run view "$1" --repo "$PUBLIC_REPO" --json jobs --jq '
-        def starved: .conclusion == "cancelled" and ((.steps // []) | length) == 0;
-        [.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] as $red
+    local jobs
+    jobs="$(gh run view "$1" --repo "$PUBLIC_REPO" --json jobs --jq '
+        def starved: .conclusion == "cancelled"
+            and ([(.steps // [])[] | select((.conclusion // "") != "" and .conclusion != "skipped")] | length) == 0;
+        [.jobs[] | select(.status == "completed"
+            and .conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")] as $red
         | if ($red | length) == 0 then empty
           elif ($red | all(starved)) then "no-runner: " + ([$red[].name] | join(", "))
           else ($red | map(select(starved | not))[0] | "\(.name): \(.conclusion) (\(.url))")
-          end' 2> /dev/null < /dev/null | head -n 1 || true
+          end' 2> /dev/null < /dev/null)" || return 1
+    printf '%s' "${jobs%%$'\n'*}"
 }
 
-# Whether run $1 may be started again: fewer than RC_PUBLIC_CI_RERUNS of the ids $2... are its own.
+# The jobs of run $1 that still wait for a runner, "<name>, <name>"; nothing when there is none.
+rc_public_ci_queued_jobs() {
+    gh run view "$1" --repo "$PUBLIC_REPO" --json jobs \
+        --jq '[.jobs[] | select(.status == "queued") | .name] | join(", ")' 2> /dev/null < /dev/null || true
+}
+
+# Whether run $1 may be started again: always without RC_PUBLIC_CI_RERUNS, else while fewer than
+# that many of the ids $2... are its own.
 rc_public_ci_rerun_left() {
     local id="$1" done=0 other
+    [[ -n "$PUBLIC_CI_RERUNS" ]] || return 0
     shift
     for other in "$@"; do [[ "$other" != "$id" ]] || done=$((done + 1)); done
     ((done < PUBLIC_CI_RERUNS))
 }
 
-# Waits for the dispatched runs on public branch $1 at commit $2 to finish. Returns 0 when every
+# Starts the failed jobs of run $1 again, by the public repository's owner alone: the account is
+# asked for each time, hours after the caller checked it. 0 started; 1 not now, GitHub refused or
+# did not answer; 2 another account.
+rc_public_ci_rerun() {
+    local account=0
+    rc_public_account || account=$?
+    [[ "$account" -eq 0 ]] || return "$account"
+    gh run rerun "$1" --repo "$PUBLIC_REPO" --failed < /dev/null || return 1
+}
+
+# Decides about run $1, which ended with only jobs that never got a runner, described by $2:
+# starts it again and says so in one line, or sets `red`. Works on the variables of
+# rc_public_ci_wait, its only caller.
+rc_public_ci_starved() {
+    local id="$1" what="$2" status=0
+    now="$(rc_public_ci_now)"
+    [[ -n "$starved_since" ]] || starved_since="$now"
+    if ! rc_public_ci_rerun_left "$id" "${reruns[@]}"; then
+        red="$what; not started again, RC_PUBLIC_CI_RERUNS is $PUBLIC_CI_RERUNS"
+        return 0
+    fi
+    if ((now - starved_since >= PUBLIC_CI_RUNNER_HOURS * 3600)); then
+        red="$what; the ceiling for waiting for a runner is reached (RC_PUBLIC_CI_RUNNER_HOURS, $PUBLIC_CI_RUNNER_HOURS h) after ${#reruns[@]} restart(s)"
+        return 0
+    fi
+    open=1
+    rc_public_ci_rerun "$id" || status=$?
+    if [[ "$status" -eq 0 ]]; then
+        reruns+=("$id")
+        grace+=" $id"
+        refused=0 last=""
+        # The new attempt has the whole time a run may take; the hours above go on.
+        ceiling=$((now + PUBLIC_CI_CEILING))
+        echo "  $(date +%H:%M:%S) $what; started again: restart ${#reruns[@]}, $(((now - starved_since) / 60)) min after the first end without a runner"
+        return 0
+    fi
+    refused=$((refused + 1))
+    if [[ "$status" -eq 2 ]]; then
+        red="$what; not started again under another account"
+    elif ((refused >= PUBLIC_CI_REFUSALS)); then
+        red="$what; the restart was refused $refused times in a row, after ${#reruns[@]} restart(s)"
+    else
+        echo "  $(date +%H:%M:%S) $what; the restart was refused ($refused of $PUBLIC_CI_REFUSALS), tried again at the next look"
+    fi
+}
+
+# Waits for the runs on public branch $1 at commit $2 to finish: the dispatched ones, or with $3
+# those of workflow $3 its push started (release.yml, $1 the tag). Returns 0 when every
 # one succeeded, 1 at once when a job or a run failed - its run's id then in RC_PUBLIC_CI_RED_RUN
-# for scripts/ci-log.sh - when no run appeared within RC_PUBLIC_CI_TIMEOUT, or when one was still
-# going at RC_PUBLIC_CI_CEILING. A run whose only red jobs never got a runner is no failure yet:
-# once it has ended, its failed jobs are started again (`gh run rerun --failed`,
-# RC_PUBLIC_CI_RERUNS times), and only the same again is red. Prints what changed.
+# for scripts/ci-log.sh - when no run appeared within RC_PUBLIC_CI_TIMEOUT, or when an attempt was
+# still going at RC_PUBLIC_CI_CEILING. A run whose only red jobs never got a runner is no failure:
+# once it has ended, its failed jobs are started again (`gh run rerun --failed`) until they run,
+# for RC_PUBLIC_CI_RUNNER_HOURS (RC-130-07). Prints what changed.
 rc_public_ci_wait() {
-    local branch="$1" sha="$2" now deadline ceiling listed last="" seen=0 red line
-    local id status conclusion url jobs open settling grace=""
-    local -a reruns=()
+    local branch="$1" sha="$2" what="the public CI" kept="; $1 is kept" now deadline ceiling listed last="" seen=0
+    local id status conclusion url jobs open settling grace="" red line refused=0 starved_since="" queued
+    local -a reruns=() filter=(--event workflow_dispatch)
+    if [[ $# -gt 2 ]]; then
+        what="$3" kept="" filter=(--workflow "$3" --event push)
+    fi
     RC_PUBLIC_CI_RED_RUN=""
-    echo "waiting for the CI of $PUBLIC_REPO on $branch at ${sha:0:12} (for as long as it runs)"
+    rc_public_ci_limits || return 1
+    echo "waiting for $what of $PUBLIC_REPO on $branch at ${sha:0:12} (for as long as it runs)"
     now="$(rc_public_ci_now)"
     deadline=$((now + PUBLIC_CI_TIMEOUT))
     ceiling=$((now + PUBLIC_CI_CEILING))
     while :; do
         listed="$(gh run list --repo "$PUBLIC_REPO" --branch "$branch" --commit "$sha" \
-            --event workflow_dispatch --json databaseId,status,conclusion,url,name \
+            "${filter[@]}" --json databaseId,status,conclusion,url,name \
             --jq "$RC_PUBLIC_CI_RUN_JQ" 2> /dev/null < /dev/null)" || listed=""
         if [[ -n "$listed" ]]; then
             seen=1
@@ -241,52 +319,51 @@ rc_public_ci_wait() {
             while [[ -z "$red" ]] && read -r id status conclusion url _; do
                 if [[ "$status" != completed ]]; then
                     open=1
-                    jobs="$(rc_public_ci_red_jobs "$id")"
+                    jobs="$(rc_public_ci_red_jobs "$id")" || continue
                     # Jobs without a runner wait for their run to end: only then can it run again.
                     if [[ "$jobs" != no-runner:* ]]; then
                         red="$jobs"
                     elif ! rc_public_ci_rerun_left "$id" "${reruns[@]}"; then
-                        red="run $id: ${jobs#no-runner: } never got a runner ($url)"
+                        red="run $id: ${jobs#no-runner: } never got a runner ($url); RC_PUBLIC_CI_RERUNS is $PUBLIC_CI_RERUNS"
                     fi
                 elif [[ ! "$conclusion" =~ ^(success|skipped|neutral)$ ]]; then
-                    if [[ " $settling " == *" $id "* ]]; then
+                    # Just started again, or GitHub does not say which jobs: the next look decides.
+                    if [[ " $settling " == *" $id "* ]] || ! jobs="$(rc_public_ci_red_jobs "$id")"; then
                         open=1
                         continue
                     fi
-                    red="run $id: $conclusion ($url)"
-                    jobs="$(rc_public_ci_red_jobs "$id")"
                     if [[ "$jobs" == no-runner:* ]]; then
-                        red+="; ${jobs#no-runner: } never got a runner"
-                        if rc_public_ci_rerun_left "$id" "${reruns[@]}" \
-                            && gh run rerun "$id" --repo "$PUBLIC_REPO" --failed < /dev/null; then
-                            echo "  $(date +%H:%M:%S) $red; started again"
-                            reruns+=("$id")
-                            grace+=" $id"
-                            red="" open=1 last=""
-                        fi
+                        rc_public_ci_starved "$id" "run $id: $conclusion ($url); ${jobs#no-runner: } never got a runner"
+                    else
+                        red="run $id: $conclusion ($url)${jobs:+; $jobs}"
                     fi
                 fi
                 # shellcheck disable=SC2034  # read by scripts/public-ci.sh
                 [[ -z "$red" ]] || RC_PUBLIC_CI_RED_RUN="$id"
             done <<< "$listed"
             if [[ -n "$red" ]]; then
-                echo "the public CI is red: $red; $branch is kept for inspection" >&2
+                echo "$what is red: $red$kept${kept:+ for inspection}" >&2
                 return 1
             fi
             if [[ "$open" -eq 0 ]]; then
-                echo "the public CI is green on ${sha:0:12}"
+                echo "$what is green on ${sha:0:12}$([[ ${#reruns[@]} -eq 0 ]] || echo " after ${#reruns[@]} restart(s) for want of a runner")"
                 return 0
             fi
         fi
         now="$(rc_public_ci_now)"
         if [[ "$seen" -eq 0 ]] && ((now >= deadline)); then
-            echo "no CI run appeared within ${PUBLIC_CI_TIMEOUT}s; $branch is kept" >&2
+            echo "no CI run appeared within ${PUBLIC_CI_TIMEOUT}s$kept" >&2
             # A run that never started is nothing the next call should wait for.
             rm -f "$(rc_public_ci_marker "$branch" 2> /dev/null)"
             return 1
         fi
         if ((now >= ceiling)); then
-            echo "the public CI did not finish within ${PUBLIC_CI_CEILING}s; $branch is kept" >&2
+            echo "$what did not finish: the ceiling for one attempt is reached (RC_PUBLIC_CI_CEILING, ${PUBLIC_CI_CEILING}s) after ${#reruns[@]} restart(s)$kept" >&2
+            while read -r id status _; do
+                [[ -n "$id" && "$status" != completed ]] || continue
+                queued="$(rc_public_ci_queued_jobs "$id")"
+                [[ -z "$queued" ]] || echo "run $id: still waiting for a runner: $queued" >&2
+            done <<< "$listed"
             return 1
         fi
         sleep "$PUBLIC_CI_POLL"

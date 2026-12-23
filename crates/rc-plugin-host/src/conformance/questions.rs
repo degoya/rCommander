@@ -2,7 +2,8 @@
 //! `viewer_empty_source`, contract 0.3.0 the secret source `secrets_no_service` (RC-100-33),
 //! contract 0.4.0 the inventory `inventory_no_service` (RC-100-39), contract 0.6.0 the compare
 //! plugin `compare_identical` (RC-100-41), contract 0.7.0 the packer `packer_empty_archive`
-//! (RC-120-40), contract 0.8.0 the content plugin `content_empty_source` (RC-120-42).
+//! (RC-120-40), contract 0.8.0 the content plugin `content_empty_source` (RC-120-42), contract
+//! 0.9.0 the file system `filesystem_tree` (RC-120-41).
 //!
 //! Copied and adapted from rDownloader's `crates/rd-plugin-host/src/conformance/questions.rs` at
 //! commit 26c8592a6 (RD-1280-19): instantiating a component proves its exports line up with its
@@ -23,6 +24,8 @@ use rc_plugin_api::{
 };
 use rc_plugin_types::Failure;
 
+mod filesystem;
+
 use super::Built;
 use crate::{
     BytesSource, ComparePlugin, ContentPlugin, InventoryPlugin, MemorySink, PackerPlugin,
@@ -31,12 +34,13 @@ use crate::{
 
 /// The codes of a call that did not answer, or answered against the rules: the plugin trapped,
 /// ran out of time, fuel or memory, or broke a rule of its output.
-const BROKEN_CODES: [&str; 5] = [
+const BROKEN_CODES: [&str; 6] = [
     codes::PLUGIN_CRASHED,
     codes::PLUGIN_TIMED_OUT,
     codes::PLUGIN_OUT_OF_FUEL,
     codes::PLUGIN_OUT_OF_MEMORY,
     codes::PLUGIN_BAD_OUTPUT,
+    codes::PLUGIN_LISTING_TOO_LARGE,
 ];
 
 /// One answered question.
@@ -86,6 +90,18 @@ pub(super) async fn ask(built: &Built, manifest: &PluginManifest) -> Answer {
                     a type it claims, slow or not: a value the host accepts, none or a refusal, \
                     not a crash",
             result: no_content(content, manifest).await,
+        },
+        Built::Filesystem(tree) => Answer {
+            id: "filesystem_tree",
+            about: "The file system has its root: `/` is a folder and lists to its end, a path \
+                    that is not there answers not-found, and a path with `..` in it is refused",
+            result: filesystem::tree(tree).await,
+        },
+        Built::Connection(tree) => Answer {
+            id: "connection_offline",
+            about: "Without a server every call of the connection comes to an answer or a refusal, \
+                    not a crash, and a path with `..` in it is refused",
+            result: filesystem::offline(tree).await,
         },
     }
 }
@@ -270,19 +286,27 @@ async fn empty_source(viewer: &ViewerPlugin, manifest: &PluginManifest) -> Resul
 pub(super) fn judge_empty_source(call: &str, outcome: Result<(), Failure>) -> Result<(), String> {
     match outcome {
         Ok(()) => Ok(()),
-        Err(failure) => match failure.code.as_deref() {
-            Some(code) if BROKEN_CODES.contains(&code) => {
-                let reason = failure
-                    .params
-                    .get("reason")
-                    .or_else(|| failure.params.get("what"))
-                    .map(|value| format!(" ({value})"))
-                    .unwrap_or_default();
-                Err(format!("`{call}` of an empty file ended in {code}{reason}"))
-            }
-            _ => Ok(()),
+        Err(failure) => match broken(&failure) {
+            Some(why) => Err(format!("`{call}` of an empty file ended in {why}")),
+            None => Ok(()),
         },
     }
+}
+
+/// The code of a call that did not answer or broke a rule, with its reason; `None` for a refusal
+/// of the plugin's own.
+fn broken(failure: &Failure) -> Option<String> {
+    let code = failure
+        .code
+        .as_deref()
+        .filter(|code| BROKEN_CODES.contains(code))?;
+    let reason = failure
+        .params
+        .get("reason")
+        .or_else(|| failure.params.get("what"))
+        .map(|value| format!(" ({value})"))
+        .unwrap_or_default();
+    Some(format!("{code}{reason}"))
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ use rc_engine::{
 };
 
 use super::ConnMsg;
+use crate::i18n::said::shown;
 
 /// What an answer is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +74,11 @@ pub enum Then {
     ForwardDone,
     /// `settings.get` of `ssh.forwards_lan`: whether other addresses than loopback are offered.
     ForwardsLan,
+    /// `plugin_connections.list`: the connections of plugins and the plugins that have them
+    /// (RC-130-09).
+    PluginConnections,
+    /// `plugin_connections.save` of the plugin connection's form with this number.
+    PluginSaved(u32),
 }
 
 /// A key file of an imported connection to take into the vault.
@@ -93,6 +99,8 @@ pub enum ConnJob {
     TakeKeys(Vec<KeyToTake>),
     /// A command of the inventories page (RC-100-39), answered to the page.
     Inventory(Box<Command>),
+    /// A command of the page of the secret sources' addresses (RC-130-11), answered to the page.
+    SourceAccess(Box<Command>),
 }
 
 impl ConnJob {
@@ -105,7 +113,7 @@ impl ConnJob {
                     engine
                         .dispatch(*command)
                         .await
-                        .map_err(|error| error.code()),
+                        .map_err(|error| shown(&error)),
                 ),
             ),
             Self::Save(request, root) => ConnMsg::Saved(save(&engine, *request, root).await),
@@ -128,6 +136,12 @@ impl ConnJob {
                         .dispatch(*command)
                         .await
                         .map_err(|error| error.code()),
+                )))
+            }
+            Self::SourceAccess(command) => {
+                let answer = engine.dispatch(*command).await;
+                ConnMsg::SourceAccess(super::source_access::SourceAccessMsg::Answer(Box::new(
+                    answer.map_err(|error| shown(&error)),
                 )))
             }
         }
@@ -154,3 +168,7 @@ async fn save(
     }
     Ok(id)
 }
+
+#[cfg(test)]
+#[path = "jobs_tests.rs"]
+mod tests;

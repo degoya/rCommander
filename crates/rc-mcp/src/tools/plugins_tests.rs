@@ -20,7 +20,11 @@ async fn the_list_reaches_mcp_and_nothing_else_does() {
         .iter()
         .filter(|name| name.contains("plugin"))
         .collect();
-    assert_eq!(plugin_tools, vec!["plugins_list"], "{names:?}");
+    assert_eq!(
+        plugin_tools,
+        vec!["plugin_connections_list", "plugins_list"],
+        "{names:?}"
+    );
     for (id, coverage) in COVERAGE.iter().filter(|(id, _)| id.starts_with("plugins.")) {
         assert_eq!(
             matches!(coverage, Coverage::Covered(_)),

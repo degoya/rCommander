@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 pub struct PluginInfo {
     pub id: String,
     pub name: String,
-    /// The plugin kind: `viewer`, `secrets`, `inventory`, `compare` or `packer`.
+    /// The plugin kind: `viewer`, `secrets`, `inventory`, `compare`, `packer`, `content`,
+    /// `filesystem` or `connection`.
     pub kind: String,
     pub description: String,
     pub author: String,
@@ -40,6 +41,10 @@ pub struct PluginInfo {
     /// What a packer reads and writes (`[packer]`, RC-120-40); `None` for every other kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packer: Option<PackerInfo>,
+    /// The tree of a file-system or connection plugin (`[filesystem]`, RC-120-41); `None` for
+    /// every other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filesystem: Option<FilesystemInfo>,
     /// Every installed version, newest first.
     pub versions: Vec<VersionInfo>,
     /// The plugin's own settings, `plugin.<id>.<name>`.
@@ -54,6 +59,18 @@ pub struct PackerInfo {
     pub format: String,
     /// What the plugin does beyond listing, extracting and testing: `pack`, `modify`, `delete`.
     /// Declared by the plugin; the pack and update jobs ask it for nothing else (RC-120-40).
+    pub features: Vec<String>,
+}
+
+/// What the manifest of a file-system or connection plugin says of its tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilesystemInfo {
+    /// What the tree's locations start with: `<scheme>:///<path>`, a connection's
+    /// `<scheme>://<connection>/<path>`.
+    pub scheme: String,
+    /// What the tree does beyond listing and reading, by the manifest's names: `write`, `append`,
+    /// `rename`, `rename_folders`, `mkdir`, `delete`, `set_mtime`, `set_attributes`,
+    /// `free_space`, `whole_writes`. Nothing else is ever asked of it.
     pub features: Vec<String>,
 }
 
@@ -126,6 +143,9 @@ pub enum PluginsOutcome {
         installed_versions: Vec<String>,
         /// What it asks for beyond the version that runs.
         added_permissions: Vec<String>,
+        /// The tree of a file-system or connection plugin; `None` for every other kind.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filesystem: Option<FilesystemInfo>,
     },
     /// `plugins.install`: installed; a first install runs at once, an update from the next
     /// start.
@@ -150,6 +170,8 @@ pub enum PluginsOutcome {
         removed: Vec<OldVersion>,
         skipped: Vec<OldVersion>,
     },
+    /// `plugins.answer` (RC-120-41): the question answered; never the answer.
+    Answered { question: u64 },
     /// `plugins.revoke_key` (RC-120-25): the key with this fingerprint is revoked; `revoked` is
     /// `false` when it was revoked already.
     KeyRevoked { fingerprint: String, revoked: bool },

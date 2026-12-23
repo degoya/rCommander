@@ -79,10 +79,10 @@ for argument in "$@"; do
     esac
 done
 
-# Only folders with a manifest are plugins.
+# Only folders with a manifest are plugins; one with a file EXAMPLE is built by its name alone.
 if [[ ${#selected[@]} -eq 0 ]]; then
     for manifest in plugins/*/manifest.toml; do
-        [[ -e "$manifest" ]] || continue
+        [[ -e "$manifest" && ! -e "${manifest%/*}/EXAMPLE" ]] || continue
         selected+=("$(basename "$(dirname "$manifest")")")
     done
 fi

@@ -74,7 +74,9 @@ async fn store(vfs: &dyn Vfs, file: &VfsPath, bytes: &[u8]) -> Result<(), VfsErr
         Err(error) => return Err(error),
     };
     let local = file.backend == BackendId::Local;
-    let staged = local || file.backend.is_server();
+    let staged = local
+        || file.backend.is_server()
+        || vfs.tree_features().is_some_and(|tree| tree.takes_parts());
     if !staged || now.as_ref().is_some_and(|now| !replaceable(now)) {
         return write(vfs, &file.path, bytes, WriteMode::Truncate).await;
     }

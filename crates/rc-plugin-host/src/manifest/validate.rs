@@ -9,7 +9,10 @@ use anyhow::{Context, Result, bail};
 use base64::Engine as _;
 
 use super::content::validate_content;
-use super::grants::{NET_HTTP, SECRETS, net_http, net_http_entered, secret_slots};
+use super::filesystem::{validate_connection, validate_filesystem};
+use super::grants::{
+    NET_HTTP, SECRETS, asks_for_address, net_http, net_http_entered, secret_slots,
+};
 use super::names::validate_names;
 use super::packer::validate_packer;
 use super::sections::KNOWN_CAPABILITIES;
@@ -35,6 +38,8 @@ const MAX_MAGIC_BYTES: usize = 32;
 const BEFORE_SECRETS: [&str; 2] = ["0.1.0", "0.2.0"];
 /// The contracts before the inventory world (RC-100-39): an inventory never names one.
 const BEFORE_INVENTORY: [&str; 3] = ["0.1.0", "0.2.0", "0.3.0"];
+/// The first contract whose secret sources reach an entered address (RC-130-11).
+const SOURCE_NETWORK_API_VERSION: &str = "0.9.0";
 /// The contracts before `checkout` and `checkin` (RC-100-38): a lending source never names one.
 const BEFORE_CHECKOUT: [&str; 4] = ["0.1.0", "0.2.0", "0.3.0", "0.4.0"];
 /// The contracts before the compare world (RC-100-41): a compare plugin never names one.
@@ -122,6 +127,16 @@ fn validate_kind(manifest: &PluginManifest) -> Result<()> {
     if manifest.content.is_some() && manifest.plugin_type != PluginType::Content {
         bail!("only a content plugin has a [content] section");
     }
+    let tree = matches!(
+        manifest.plugin_type,
+        PluginType::Filesystem | PluginType::Connection
+    );
+    if manifest.filesystem.is_some() && !tree {
+        bail!("only a file system or a connection has a [filesystem] section");
+    }
+    if manifest.connection.is_some() && manifest.plugin_type != PluginType::Connection {
+        bail!("only a connection plugin has a [connection] section");
+    }
     match manifest.plugin_type {
         PluginType::Viewer => {
             let Some(viewer) = &manifest.viewer else {
@@ -157,15 +172,7 @@ fn validate_kind(manifest: &PluginManifest) -> Result<()> {
             {
                 bail!("a secret source has no [viewer] section and claims no file in [match]");
             }
-            if let Some(name) = manifest
-                .capabilities
-                .declared
-                .keys()
-                .find(|name| name.as_str() != NET_HTTP)
-            {
-                bail!("a secret source cannot be granted the capability `{name}` yet");
-            }
-            net_http(manifest)?;
+            validate_source_grants(manifest)?;
             if manifest.lends_secrets() && BEFORE_CHECKOUT.contains(&manifest.api_version.as_str())
             {
                 bail!("[secrets] checkout needs api_version 0.5.0 or later");
@@ -175,8 +182,42 @@ fn validate_kind(manifest: &PluginManifest) -> Result<()> {
         PluginType::Compare => validate_compare(manifest)?,
         PluginType::Packer => validate_packer(manifest)?,
         PluginType::Content => validate_content(manifest)?,
+        PluginType::Filesystem => validate_filesystem(manifest)?,
+        PluginType::Connection => validate_connection(manifest)?,
         PluginType::Unknown(_) => unreachable!("unknown types are refused before this point"),
     }
+    Ok(())
+}
+
+/// What a secret source reaches: a program on this machine (`net_http = { loopback = <port> }`), or
+/// since contract 0.9.0 (RC-130-11) the server whose address the person entered, with the slots
+/// that log it in there. The two never go together: a slot is bound to an entered address.
+fn validate_source_grants(manifest: &PluginManifest) -> Result<()> {
+    if let Some(name) = manifest
+        .capabilities
+        .declared
+        .keys()
+        .find(|name| name.as_str() != NET_HTTP && name.as_str() != SECRETS)
+    {
+        bail!("a secret source cannot be granted the capability `{name}`");
+    }
+    let slots = secret_slots(manifest)?;
+    if !asks_for_address(manifest) {
+        if !slots.is_empty() {
+            bail!(
+                "[capabilities] secrets needs net_http = {{ entered = true }} to be sent anywhere"
+            );
+        }
+        net_http(manifest)?;
+        return Ok(());
+    }
+    if older_than(&manifest.api_version, SOURCE_NETWORK_API_VERSION) {
+        bail!(
+            "a secret source needs api_version {SOURCE_NETWORK_API_VERSION} or later for \
+             net_http = {{ entered = true }}"
+        );
+    }
+    net_http_entered(manifest)?;
     Ok(())
 }
 

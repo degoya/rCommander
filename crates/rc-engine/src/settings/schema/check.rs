@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{MAX_TEXT, SettingKind, SettingSpec};
+use super::{MAX_TEXT, NO_PACKER, SettingKind, SettingSpec};
 
 /// The longest font family name a setting takes; real ones are far shorter.
 const MAX_FONT_NAME: usize = 128;
@@ -134,7 +134,7 @@ impl SettingSpec {
                 let pairs = parse_associations(text).ok_or_else(|| {
                     format!(
                         "expected at most {MAX_EXTENSIONS} pairs such as \"csv=<plugin id>\", \
-                         an extension and a plugin's id, separated by spaces"
+                         an extension and a plugin's id or {NO_PACKER}, separated by spaces"
                     )
                 })?;
                 let joined: Vec<String> = pairs
@@ -303,9 +303,9 @@ fn extensions(text: &str) -> Option<String> {
     fits.then(|| words.join(" "))
 }
 
-/// `plugins.associations` as pairs of an extension and the plugin id that shows it: `csv=<id>`
-/// separated by spaces, the extension written as an extension list keeps it, the id a lower-case
-/// UUID; the last pair for an extension wins. `None` when a word is no such pair.
+/// `plugins.associations` as pairs of an extension and the plugin id that shows or opens it:
+/// `csv=<id>` separated by spaces, the extension written as an extension list keeps it, the id a
+/// lower-case UUID or [`NO_PACKER`]; the last pair for an extension wins. `None` when a word is no such pair.
 #[must_use]
 pub fn parse_associations(text: &str) -> Option<Vec<(String, String)>> {
     if text.len() > MAX_TEXT {
@@ -322,7 +322,7 @@ pub fn parse_associations(text: &str) -> Option<Vec<(String, String)>> {
                 8 | 13 | 18 | 23 => c == '-',
                 _ => c.is_ascii_hexdigit(),
             });
-        if !uuid {
+        if !uuid && id != NO_PACKER {
             return None;
         }
         pairs.retain(|(known, _)| *known != extension);

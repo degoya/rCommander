@@ -1,0 +1,11 @@
+{
+  "name": "Lecteur en mémoire",
+  "description": "Un lecteur de 32 Mio en mémoire pour les fichiers dont vous n'avez besoin qu'un instant. Son contenu disparaît à la fermeture du lecteur.",
+  "codes": {
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.full": "Le lecteur en mémoire est plein.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.into_itself": "Un dossier ne peut pas être déplacé dans lui-même.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.name": "Le lecteur en mémoire n'accepte pas ce nom.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.not_empty": "Le dossier n'est pas vide.",
+    "01a2a06d-9a27-7c53-af7a-efdc6f26f650.wrong_kind": "Un dossier se trouve là où il faut un fichier, ou un fichier là où il faut un dossier."
+  }
+}

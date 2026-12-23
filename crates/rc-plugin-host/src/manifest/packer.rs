@@ -13,6 +13,10 @@ use super::validate::{older_than, validate_match};
 /// The first contract with the packer world.
 const PACKER_API_VERSION: &str = "0.7.0";
 
+/// The first contract whose manifest may name the feature `level` (RC-130-05): it adds nothing to the
+/// WIT, but a host of an earlier contract would refuse the manifest.
+const LEVEL_API_VERSION: &str = "0.9.0";
+
 const MIN_FORMAT_CHARS: usize = 2;
 const MAX_FORMAT_CHARS: usize = 16;
 
@@ -54,6 +58,14 @@ pub(super) fn validate_packer(manifest: &PluginManifest) -> Result<()> {
     // only be handed no password would write archives the person believes encrypted.
     if packer.features.contains(&PackerFeature::Encrypt) {
         bail!("[packer] features cannot name `encrypt` yet");
+    }
+    if packer.features.contains(&PackerFeature::Level) {
+        if older_than(&manifest.api_version, LEVEL_API_VERSION) {
+            bail!("[packer] features `level` needs api_version {LEVEL_API_VERSION} or later");
+        }
+        if !packer.features.contains(&PackerFeature::Pack) {
+            bail!("[packer] features names `level` without `pack`");
+        }
     }
     validate_match(&manifest.matching)?;
     validate_names(

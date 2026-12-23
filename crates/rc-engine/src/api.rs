@@ -48,9 +48,9 @@ pub use crate::mcp_questions::{
     McpVerdict, SCREEN_TOOL, readable as mcp_readable, with_mcp_judged, with_mcp_pins,
 };
 pub use crate::plugin_admin::{
-    KeyStatus, OldReason, OldVersion, PackagePreview, PackerInfo, Permissions, PluginAdminError,
-    PluginInfo, PluginSettingInfo, PluginStart, PluginVersionRef, PluginsOutcome, VersionInfo,
-    bundled_plugins_dir,
+    FilesystemInfo, KeyStatus, OldReason, OldVersion, PackagePreview, PackerInfo, Permissions,
+    PluginAdminError, PluginInfo, PluginSettingInfo, PluginStart, PluginVersionRef, PluginsOutcome,
+    VersionInfo, bundled_plugins_dir,
 };
 pub use crate::properties::{DirSize, ItemProperties, NameFormat, PathUsage, PropertiesReport};
 pub use crate::question_desk::MAX_QUESTIONS;

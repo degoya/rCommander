@@ -95,7 +95,12 @@ fn one_of_each() -> Vec<VfsError> {
         VfsError::DeviceUnavailable { path: path.clone() },
         VfsError::RarEncrypted { path: path.clone() },
         VfsError::RarReadOnly { path: path.clone() },
-        VfsError::UnrarMissing { path },
+        VfsError::UnrarMissing { path: path.clone() },
+        VfsError::Plugin {
+            path,
+            code: "plugin_crashed",
+            said: None,
+        },
     ];
     for sample in &samples {
         match sample {
@@ -119,7 +124,8 @@ fn one_of_each() -> Vec<VfsError> {
             | VfsError::DeviceUnavailable { .. }
             | VfsError::RarEncrypted { .. }
             | VfsError::RarReadOnly { .. }
-            | VfsError::UnrarMissing { .. } => {}
+            | VfsError::UnrarMissing { .. }
+            | VfsError::Plugin { .. } => {}
         }
     }
     samples
@@ -127,7 +133,12 @@ fn one_of_each() -> Vec<VfsError> {
 
 #[test]
 fn all_codes_lists_every_code_once() {
-    let codes: Vec<&str> = one_of_each().iter().map(VfsError::code).collect();
+    let codes: Vec<&str> = one_of_each()
+        .iter()
+        // A plugin's codes are the plugin host's.
+        .filter(|error| !matches!(error, VfsError::Plugin { .. }))
+        .map(VfsError::code)
+        .collect();
     assert_eq!(codes, VfsError::ALL_CODES);
 }
 
@@ -175,4 +186,27 @@ fn io_inner_finds_the_wrapped_failure_of_its_type_only() {
     assert!(wrapped.io_inner::<Gone>().is_some());
     assert!(wrapped.io_inner::<io::Error>().is_none());
     assert!(mapped(io::ErrorKind::NotFound).io_inner::<Gone>().is_none());
+}
+
+#[test]
+fn a_plugins_words_go_with_its_name_and_survive_a_stream() {
+    let error = VfsError::Plugin {
+        path: "/a".into(),
+        code: "permission_denied",
+        said: Some(Box::new(crate::PluginWords {
+            plugin: "Drive".to_owned(),
+            text: "The object is archived".to_owned(),
+        })),
+    };
+    assert_eq!(
+        error.to_string(),
+        "/a: the plugin's file system failed (permission_denied); the plugin \"Drive\" says: \
+         \"The object is archived\""
+    );
+    let back = VfsError::from_io(error.into_io(), "/b");
+    assert_eq!(back.code(), "permission_denied");
+    assert_eq!(
+        back.plugin_words().map(|said| said.text.as_str()),
+        Some("The object is archived")
+    );
 }

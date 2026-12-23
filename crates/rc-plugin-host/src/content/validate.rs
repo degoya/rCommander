@@ -180,7 +180,7 @@ fn is_time(text: &str) -> bool {
 /// An RFC 3339 time in UTC as `source-info.modified` writes one: `2025-11-19T10:00:00+00:00`, a
 /// fraction of a second allowed. `Z` becomes the numeric offset; another offset is refused, so
 /// two times always compare as they stand.
-fn datetime(text: &str) -> Option<String> {
+pub(crate) fn datetime(text: &str) -> Option<String> {
     let local = text
         .strip_suffix("+00:00")
         .or_else(|| text.strip_suffix('Z'))?;

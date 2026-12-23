@@ -9,8 +9,10 @@
 //!   (`tools::IMPORT_TOOLS`, `tools::imported_hosts`; RC-120-89);
 //! - a tool that writes contents into a server's or a portable device's folder
 //!   (`remote_ask/destinations.rs` has every writing tool with its places). The place is the one
-//!   the command resolves: a location (`sftp://`, `ftp://`, `ftps://`, `device://`), or a path
-//!   below a panel's folder while that panel shows a server. A path with a drive is this
+//!   the command resolves: a location (`sftp://`, `ftp://`, `ftps://`, `device://`, and
+//!   `<scheme>:///` of a plugin's tree, RC-120-41, `<scheme>://<connection>/` of a plugin's
+//!   connection, RC-130-09), or a path below a panel's folder while that
+//!   panel shows a server or such a tree. A path with a drive is this
 //!   machine's, and so is a copy or move into `file:///<path>` (RC-120-51).
 //!
 //! A copy from a server to this machine and one between two local folders run as before, and so
@@ -23,7 +25,9 @@
 //! from its stored connection.
 
 use rc_db::Db;
-use rc_engine::{BackendId, ConnectionId, Engine, McpArgument, PanelId, VfsPath};
+use rc_engine::{
+    BackendId, ConnectionId, Engine, McpArgument, PanelId, PluginConnectionId, VfsPath,
+};
 use serde_json::{Map, Value};
 
 use crate::server::McpContext;
@@ -47,11 +51,29 @@ const SCHEMES: [&str; 4] = ["sftp://", "ftp://", "ftps://", "device://"];
 pub(crate) struct Remote {
     /// As the question shows it: the location's connection and its address, or the device.
     pub(crate) host: String,
+    /// The same without an address, where an agent is not told it.
+    pub(crate) named: Option<String>,
     /// The server the call writes to as root (RC-120-78, `root_ask.rs`).
     pub(crate) root: Option<String>,
 }
 
 impl Remote {
+    pub(crate) fn of(host: String) -> Self {
+        Self {
+            host,
+            named: None,
+            root: None,
+        }
+    }
+
+    /// As the answer to an agent names it, which carries a question to nobody's window.
+    pub(crate) fn told(&self) -> Self {
+        Self {
+            host: self.named.clone().unwrap_or_else(|| self.host.clone()),
+            ..self.clone()
+        }
+    }
+
     /// The target "allow for this session" is bound to.
     pub(crate) fn grant(&self) -> String {
         format!("{HOST_ARGUMENT}={}", self.host)
@@ -80,12 +102,12 @@ pub(crate) async fn remote(
 ) -> Option<Remote> {
     if crate::tools::HOST_TOOLS.contains(&tool) {
         let host = crate::tools::new_host(&context.db, arguments).await?;
-        return Some(Remote { host, root: None });
+        return Some(Remote::of(host));
     }
     let engine = &context.engine;
     if crate::tools::IMPORT_TOOLS.contains(&tool) {
         let host = crate::tools::imported_hosts(engine, &context.db, tool, arguments).await?;
-        return Some(Remote { host, root: None });
+        return Some(Remote::of(host));
     }
     let places = destinations::places(tool);
     if places.is_empty() {
@@ -120,9 +142,10 @@ pub(crate) async fn remote(
             continue;
         }
         let against = place.side.of(panel);
-        if let Some(host) = server_of(engine, &context.db, against, written, source.as_ref()).await
+        if let Some(remote) =
+            server_of(engine, &context.db, against, written, source.as_ref()).await
         {
-            return Some(Remote { host, root: None });
+            return Some(remote);
         }
     }
     None
@@ -136,9 +159,17 @@ async fn server_of(
     panel: PanelId,
     written: Option<&str>,
     source: Option<&VfsPath>,
-) -> Option<String> {
+) -> Option<Remote> {
     if let Some((scheme, name)) = written.and_then(scheme_of) {
-        return Some(named_server(db, scheme, name).await);
+        return Some(Remote::of(named_server(db, scheme, name).await));
+    }
+    // A plugin's tree is held to be another machine's: what the plugin does with a file is not
+    // seen here. Asked also where the tool reads the text below the panel's folder.
+    if let Some(written) = written
+        && let Some(tree) = engine.locate_tree(written).await
+        && source.is_none_or(|source| !same_server(&source.backend, &tree.backend))
+    {
+        return backend_server(engine, db, &tree.backend).await;
     }
     // As the command resolves it: a drive letter leaves a server's folder for this machine.
     let at = match written {
@@ -148,7 +179,7 @@ async fn server_of(
     if source.is_some_and(|source| same_server(&source.backend, &at.backend)) {
         return None;
     }
-    backend_server(db, &at.backend).await
+    backend_server(engine, db, &at.backend).await
 }
 
 /// The backend a folder's files lie on: an archive's inside where its file lies.
@@ -159,7 +190,7 @@ fn outermost(mut backend: &BackendId) -> &BackendId {
     backend
 }
 
-/// Whether both lie on one server or device; this machine is none.
+/// Whether both lie on one server, device or plugin's tree; this machine is none.
 fn same_server(a: &BackendId, b: &BackendId) -> bool {
     match (outermost(a), outermost(b)) {
         (
@@ -172,6 +203,7 @@ fn same_server(a: &BackendId, b: &BackendId) -> bool {
         )
         | (BackendId::Ftp { connection_id: a }, BackendId::Ftp { connection_id: b }) => a == b,
         (BackendId::Device { device: a }, BackendId::Device { device: b }) => a == b,
+        (a @ BackendId::Plugin { .. }, b @ BackendId::Plugin { .. }) => a == b,
         _ => false,
     }
 }
@@ -208,16 +240,27 @@ async fn named_server(db: &Db, scheme: &str, name: &str) -> String {
 }
 
 /// The server a folder's backend lies on ([`outermost`]).
-async fn backend_server(db: &Db, backend: &BackendId) -> Option<String> {
-    match outermost(backend) {
-        BackendId::Local => None,
+async fn backend_server(engine: &Engine, db: &Db, backend: &BackendId) -> Option<Remote> {
+    let host = match outermost(backend) {
+        BackendId::Local => return None,
         BackendId::Sftp { connection_id, .. } | BackendId::Ftp { connection_id } => {
-            Some(stored_server(db, *connection_id).await)
+            stored_server(db, *connection_id).await
         }
-        BackendId::Device { device } => Some(format!("device://{device}")),
+        BackendId::Device { device } => format!("device://{device}"),
+        tree @ BackendId::Plugin { connection_id, .. } => {
+            let location = engine.tree_location(&VfsPath {
+                backend: tree.clone(),
+                path: "/".into(),
+            })?;
+            match connection_id {
+                Some(id) => return Some(plugin_connection(db, &location, *id).await),
+                None => location,
+            }
+        }
         // A file system this build does not name here is held to be another machine's.
-        _ => Some("another file system".to_owned()),
-    }
+        _ => "another file system".to_owned(),
+    };
+    Some(Remote::of(host))
 }
 
 /// A stored connection as the question names it.
@@ -236,6 +279,26 @@ pub(crate) async fn stored_server(db: &Db, id: i64) -> String {
             )
         }
         Err(_) => format!("connection {id}"),
+    }
+}
+
+/// A plugin's connection at `location` as the question names it (RC-130-09): its name and, to the
+/// person, the host of its address with the port, nothing else of the address. An agent sees no
+/// address of such a connection, here as little as in `plugin_connections_list`.
+async fn plugin_connection(db: &Db, location: &str, id: i64) -> Remote {
+    let Ok(connection) = db.plugin_connection(PluginConnectionId(id)).await else {
+        return Remote::of(location.to_owned());
+    };
+    let named = format!("{location} ({})", connection.name);
+    let url = url::Url::parse(&connection.address).ok();
+    let server =
+        url.and_then(|url| Some((url.host_str()?.to_owned(), url.port_or_known_default()?)));
+    match server {
+        Some((host, port)) => Remote {
+            named: Some(named),
+            ..Remote::of(format!("{location} ({}, {host}:{port})", connection.name))
+        },
+        None => Remote::of(named),
     }
 }
 

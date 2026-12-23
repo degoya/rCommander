@@ -129,11 +129,15 @@ fn devices_are_the_local_volumes_devices_and_distributions() {
         share("/n", "n", Some("smb://h/n")),
         drive("device:1", DriveGroup::Devices, DriveKind::Device, "Phone"),
         drive("Debian", DriveGroup::Wsl, DriveKind::Wsl, "Debian"),
+        drive("plugin:1", DriveGroup::Plugins, DriveKind::Plugin, "Demo"),
         drive("server:1", DriveGroup::Servers, DriveKind::Server, "web"),
     ];
     let sections = build(&drives);
     let names: Vec<&str> = sections.devices.iter().map(|d| d.name.as_str()).collect();
-    assert_eq!(names, [t!("drives.computer"), "stick", "Phone", "Debian"]);
+    assert_eq!(
+        names,
+        [t!("drives.computer"), "stick", "Phone", "Debian", "Demo"]
+    );
     assert_eq!(sections.connections.len(), 1);
     assert_eq!(sections.connections[0].id, "server:1");
 }
@@ -206,6 +210,7 @@ fn every_drive_stands_in_exactly_one_section() {
         DriveGroup::Devices,
         DriveGroup::Wsl,
         DriveGroup::Servers,
+        DriveGroup::Plugins,
     ];
     let kinds = [
         DriveKind::Fixed,
@@ -214,6 +219,7 @@ fn every_drive_stands_in_exactly_one_section() {
         DriveKind::Device,
         DriveKind::Wsl,
         DriveKind::Server,
+        DriveKind::Plugin,
     ];
     for group in groups {
         for kind in kinds {

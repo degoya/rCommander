@@ -70,7 +70,7 @@ impl Runner {
                     let error = OpsError::TrashUnavailable {
                         path: source.path.clone(),
                     };
-                    return Err(Stop::Failed(Failure::new(source, &error)));
+                    return Err(Stop::Failed(Box::new(Failure::new(source, &error))));
                 }
             }
             (DeleteMode::Permanent, _) => self.delete_permanently(&items).await?,

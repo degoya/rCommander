@@ -19,19 +19,26 @@
 //! `ev:` before the masks) takes the candidates from Everything's index where it runs (Windows,
 //! RC-100-93); the dialog looks for it at each opening, and `search.everything` hides the box.
 //!
+//! "Plugin field" on the second tab asks a content plugin's field of each file (`plugin.rs`,
+//! RC-130-01).
+//!
 //! While the dialog is open it has the keyboard and the mouse; the panels get nothing.
 
 mod feed;
 mod form;
+mod plugin;
 mod results;
 mod stream;
 mod view;
+
+use std::sync::Arc;
 
 use iced::Task;
 use rc_db::Db;
 use rc_engine::{
     Chord, EngineEvent, PanelId, SearchCancel, SearchEvent, SearchStats, VfsPath,
-    search::{KindFilter, everything},
+    columns::ContentCatalogue,
+    search::{FieldCompare, KindFilter, everything},
     settings::{SEARCH_ARCHIVES_DEFAULT_KEY, SEARCH_EVERYTHING_KEY, stored_bool},
 };
 use rc_vfs::BackendId;
@@ -39,6 +46,7 @@ use rc_vfs::BackendId;
 pub(super) use self::view::{body, flat_badge, overlay};
 pub use self::{
     form::{Attribute, Field, Flag, Form, Tri},
+    plugin::PluginOffer,
     results::Results,
 };
 use super::{App, Effect, Message, mru};
@@ -103,6 +111,8 @@ pub struct SearchDialog {
     /// Whether the panel is on the machine's own file systems: archives are searched there only.
     pub local: bool,
     pub everything: Everything,
+    /// The plugins' fields to choose from; `None` until read.
+    pub fields: Option<Vec<PluginOffer>>,
     /// The first [`Setup`] came: the settings' defaults are in the form.
     configured: bool,
     /// The first start folder of the last search, absolute: the folder fed hits are shown in.
@@ -127,6 +137,7 @@ impl SearchDialog {
             history: Vec::new(),
             local,
             everything: Everything::Hidden,
+            fields: None,
             configured: false,
             root: None,
             generation: 0,
@@ -218,6 +229,11 @@ pub enum SearchMsg {
     Flag(Flag, bool),
     Attribute(Attribute, Tri),
     Kind(KindFilter),
+    /// The plugin field asked for; `None` for no condition.
+    PluginField(Option<Box<PluginOffer>>),
+    PluginCompare(FieldCompare),
+    /// The plugins' fields, read when the second tab is shown.
+    Fields(Arc<ContentCatalogue>),
     /// A kept mask chosen.
     Recall(String),
     /// The kept masks, read at the first open.
@@ -274,9 +290,14 @@ impl App {
                 dialog.form.start = start;
                 dialog.local = local;
             }
+            let advanced = dialog.tab == Tab::Advanced;
             // In a window of its own, Alt+F7 brings it to the front (RC-080-15).
             let mut effects = self.dialog_window_front(super::dialog_windows::DialogWindow::Search);
             effects.push(setup);
+            // The plugins may have changed since.
+            if advanced {
+                effects.extend(self.search_fields());
+            }
             return effects;
         }
         self.search = Some(SearchDialog::new(panel, start, local));
@@ -294,7 +315,12 @@ impl App {
             return Vec::new();
         };
         match message {
-            SearchMsg::Tab(tab) => dialog.tab = tab,
+            SearchMsg::Tab(tab) => {
+                dialog.tab = tab;
+                if tab == Tab::Advanced {
+                    return self.search_fields();
+                }
+            }
             SearchMsg::Text(field, text) => {
                 *dialog.form.text_mut(field) = text;
                 if dialog.invalid == Some(field) {
@@ -304,6 +330,14 @@ impl App {
             SearchMsg::Flag(flag, on) => *dialog.form.flag_mut(flag) = on,
             SearchMsg::Attribute(attribute, tri) => *dialog.form.tri_mut(attribute) = tri,
             SearchMsg::Kind(kind) => dialog.form.kind = kind,
+            SearchMsg::PluginField(offer) => {
+                dialog.form.choose_plugin(offer.map(|offer| *offer));
+                if dialog.invalid == Some(Field::PluginValue) {
+                    dialog.invalid = None;
+                }
+            }
+            SearchMsg::PluginCompare(compare) => dialog.form.plugin_compare = compare,
+            SearchMsg::Fields(catalogue) => dialog.fields = Some(plugin::offers(&catalogue)),
             SearchMsg::Recall(mask) => dialog.form.name = mask,
             SearchMsg::History(history) => dialog.history = mru::SEARCH.sanitized(history),
             SearchMsg::Setup(setup) => dialog.set_up(setup),

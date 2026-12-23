@@ -8,6 +8,8 @@
 //! - `cache.rs` - the values read, in memory only and bounded.
 //! - `lane.rs` - the rows on screen, read in the background, the newest screen first.
 //! - `order.rs` - a folder sorted by a plugin's field, once every file has answered.
+//! - `page.rs` - the fields of a page of a listing, for MCP: nothing slow, nothing refused.
+//! - `reader.rs` - fields of files named one by one: for the search, multi-rename, comparing and MCP.
 //! - `values.rs` - what a panel keeps: the values shown and those it is sorted by.
 //!
 //! Nothing waits for a plugin: the window names the rows it shows
@@ -25,15 +27,20 @@ mod cache;
 mod catalogue;
 mod lane;
 mod order;
+mod page;
+mod reader;
 mod source;
 mod values;
 
 #[cfg(test)]
-mod fake;
+pub(crate) mod fake;
 
 pub use catalogue::{ContentCatalogue, ContentFieldInfo, ContentLabel, ContentPluginInfo};
 pub use lane::ContentScreen;
+pub(crate) use order::in_order;
+pub use page::{ListedValue, MAX_LISTED_FIELDS};
 pub use rc_plugin_api::content::{FieldType, Value as ContentValue};
+pub(crate) use reader::{FieldReader, ReadStopped, Slow};
 pub(crate) use source::{ContentFile, ContentReader, ContentSource, ReadError};
 pub use values::{ContentOrder, ContentProgress, ContentValues};
 
@@ -130,15 +137,28 @@ impl Engine {
     /// were switched on or off: everything read is let go, and a panel sorted by a plugin's
     /// field asks again.
     pub(crate) fn content_notes(&self, event: &EngineEvent) {
-        let desk = &self.inner.content;
         let changed = match event {
             EngineEvent::PluginsChanged => true,
             EngineEvent::SettingChanged { key } => key == PLUGINS_ENABLED_KEY,
             _ => false,
         };
-        if !changed {
-            return;
+        if changed {
+            self.content_let_go();
         }
+    }
+
+    /// A judge of what MCP may read was attached: what was read without one is let go, so no value
+    /// and no order an agent sees comes from a file it refuses (RC-130-04).
+    pub(crate) fn content_judged(&self) {
+        // Nothing was read while nobody asked for the plugins.
+        if self.inner.content.source.get().is_some() {
+            self.content_let_go();
+        }
+    }
+
+    /// Everything read is let go, and a panel sorted by a plugin's field asks again.
+    fn content_let_go(&self) {
+        let desk = &self.inner.content;
         desk.drop_catalogue();
         desk.source().forget();
         desk.cache.lock_or_recover("content.cache").clear();

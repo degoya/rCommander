@@ -2,7 +2,10 @@
 //! slots, checked when the manifest is read and named in the install preview.
 
 use super::{describe_capability, secret_slots};
-use crate::{manifest::parse_manifest, test_fixtures::inventory_manifest_text};
+use crate::{
+    manifest::parse_manifest,
+    test_fixtures::{inventory_manifest_text, secrets_manifest_text},
+};
 
 fn read(text: &str) -> anyhow::Result<crate::PluginManifest> {
     parse_manifest(text.as_bytes())
@@ -55,12 +58,31 @@ fn an_inventory_names_its_own_contract_and_no_file() {
     assert!(read(&claiming).is_err());
 }
 
-/// A secret source keeps its loopback grant; the inventory's shape is not one for it.
+/// Contract 0.9.0 (RC-130-11): a secret source on a server the person entered.
 #[test]
-fn a_secret_source_cannot_take_an_entered_address() {
-    let text = crate::test_fixtures::secrets_manifest_text(None, "").replace(
-        "[capabilities]\n",
-        "[capabilities]\nnet_http = { entered = true }\n",
+fn a_secret_source_reaches_an_entered_address_with_its_slots() {
+    let text = |grants: &str| {
+        secrets_manifest_text(None, "")
+            .replace("[capabilities]\n", &format!("[capabilities]\n{grants}\n"))
+    };
+    let entered = "net_http = { entered = true }\nsecrets = [\"token\"]";
+    let manifest = read(&text(entered)).expect("valid");
+    assert_eq!(secret_slots(&manifest).expect("slots"), ["token"]);
+    assert_eq!(
+        describe_capability(&manifest, "net_http"),
+        "net_http entered address"
     );
-    assert!(read(&text).is_err());
+    let older = text(entered).replace(rc_plugin_api::API_VERSION, "0.8.0");
+    let refused = format!("{:#}", read(&older).expect_err("too old"));
+    assert!(refused.contains("0.9.0"), "{refused}");
+    for grants in [
+        // A slot is bound to an entered address, never to a port of this machine.
+        "net_http = { loopback = 8087 }\nsecrets = [\"token\"]",
+        "secrets = [\"token\"]",
+        "net_http = { entered = false }",
+        "net_http = { entered = true, loopback = 8087 }",
+        "sign = { scheme = \"aws-sigv4\" }",
+    ] {
+        assert!(read(&text(grants)).is_err(), "{grants}");
+    }
 }

@@ -1,0 +1,2 @@
+An example for plugin authors: built by name (scripts/build-plugins.sh memory-drive), not part of a
+release. The scripts that walk plugins/*/ leave a folder with this file out.

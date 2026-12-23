@@ -2,7 +2,8 @@ use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
 use super::{
-    HTTP_TIME_BUDGET, MAX_TABLE_ELEMENTS, SandboxEngine, allowed_imports, settings_granted,
+    CLEANUP_TIME, HTTP_TIME_BUDGET, MAX_TABLE_ELEMENTS, SandboxEngine, allowed_imports,
+    settings_granted,
 };
 use crate::{
     PluginLimits,
@@ -193,6 +194,26 @@ fn http_time_is_credited_within_the_request_limit_and_the_call_budget() {
 
     sandbox.begin_call(&mut store, "list").expect("begin");
     assert!(store.data_mut().http_time_left());
+}
+
+/// A cancelled call ends after its grace; the time its requests take after that comes on top, in
+/// all no more than [`CLEANUP_TIME`], and the next call has it again.
+#[test]
+fn a_cancelled_call_may_take_back_what_it_began() {
+    let sandbox = sandbox(PluginLimits::default());
+    let mut store = store(&sandbox);
+    for _ in 0..2 {
+        sandbox.begin_call(&mut store, "write").expect("begin");
+        let request = Duration::from_secs(6);
+        store.data_mut().credit_http_time(request, request);
+        let cancelled = Instant::now();
+        store.data_mut().cancel_deadline = Some(cancelled);
+        store.data_mut().credit_http_time(request, request);
+        assert_eq!(store.data().cancel_deadline, Some(cancelled + request));
+        store.data_mut().credit_http_time(request, request);
+        let most = cancelled + CLEANUP_TIME;
+        assert_eq!(store.data().cancel_deadline, Some(most));
+    }
 }
 
 /// `(module (func (export "spin") (loop br 0)))`: runs until something stops it.

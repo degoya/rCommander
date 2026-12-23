@@ -5,7 +5,7 @@ use rc_db::Db;
 use rc_remote::ftp::{CertificateTrust, TrustDecision, fingerprint};
 
 use crate::{
-    CertificateAnswer, Command, Engine, EngineError, Outcome,
+    CertificateAnswer, Command, ConnectionDraft, ConnectionKind, Engine, EngineError, Outcome,
     certs::tests::{NAS, OTHER, asked, engine, engine_over, presented, store},
 };
 
@@ -178,6 +178,20 @@ async fn mcp_can_list_but_neither_answer_nor_remove() {
         let refused = engine.dispatch_mcp(command).await.expect_err("GUI only");
         assert!(matches!(refused, EngineError::GuiOnly { .. }), "{refused}");
     }
+    // MCP reads the certificate of a server it reads the connection of.
+    engine
+        .db()
+        .expect("db")
+        .create_connection(
+            None,
+            &ConnectionDraft {
+                kind: ConnectionKind::FtpsImplicit,
+                username: Some("tester".to_owned()),
+                ..ConnectionDraft::new("nas", "NAS.example")
+            },
+        )
+        .await
+        .expect("create");
     let listed = engine
         .dispatch_mcp(Command::ListCertificates { filter: None })
         .await

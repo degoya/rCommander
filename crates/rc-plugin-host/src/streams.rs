@@ -38,6 +38,10 @@ pub trait SourceReader: Send + Sync {
     fn info(&self) -> SourceInfo;
     /// Up to `length` bytes from `offset`; fewer at the end of the file.
     async fn read_at(&self, offset: u64, length: usize) -> std::io::Result<Vec<u8>>;
+    /// The part that starts at `offset` may be read again until the next one is named: a request
+    /// that carried it is repeated after a lost connection (RC-130-09). For a source that keeps
+    /// no more than it has to; a part is at most [`crate::MAX_PART_BYTES`] long.
+    fn hold_from(&self, _offset: u64) {}
 }
 
 /// A target rCommander opened for one call's output: a temporary file of the session, a pipe.

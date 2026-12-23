@@ -24,6 +24,7 @@ use rc_engine::{
 use super::last_page::LastPage;
 use super::picture;
 
+use crate::i18n::said;
 use crate::recover::LogPanic as _;
 
 /// Bytes per row of the binary view.
@@ -110,7 +111,10 @@ pub enum Found {
 /// `path` opened through the engine, its head read to tell encoding, line ending and image; a
 /// file `viewer.dos_extensions` names (read from `db`) is DOS text.
 pub async fn open(engine: Engine, path: VfsPath, db: Option<Db>) -> Result<Opened, &'static str> {
-    let file = engine.open_for_view(&path).await.map_err(|e| e.code())?;
+    let file = engine
+        .open_for_view(&path)
+        .await
+        .map_err(|e| said::shown(&e))?;
     from_window(file, db).await
 }
 

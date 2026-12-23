@@ -2,7 +2,7 @@
 //! a manifest saying `[secrets] checkout = true` of contract 0.5.0 or later is asked to; what it
 //! lends is held to the rules of `get`'s value and never written down.
 
-use rc_plugin_api::secrets::{REASON_REQUIRED, SecretField};
+use rc_plugin_api::secrets::{LeaseTarget, REASON_REQUIRED, SecretField};
 use rc_plugin_types::FailureKind;
 use secrecy::ExposeSecret as _;
 
@@ -13,11 +13,20 @@ use crate::{
     test_fixtures::secrets_manifest_text,
     testbed::{
         TRAP,
-        secrets::{Export, LEASE_ID, LENT, SecretsBed, ok_lease},
+        secrets::{Export, LEASE_ID, LENT, SecretsBed, ok_grant},
     },
 };
 
 const LENDING: &str = "\n[secrets]\ncheckout = true\n";
+
+fn target() -> LeaseTarget {
+    LeaseTarget {
+        host: "web-01.example.net".to_owned(),
+        address: None,
+        port: 22,
+        user: Some("deploy".to_owned()),
+    }
+}
 
 fn lending(bed: &SecretsBed) -> SecretsPlugin {
     let manifest = parse_manifest(secrets_manifest_text(None, LENDING).as_bytes())
@@ -31,7 +40,7 @@ async fn a_lending_source_lends_and_takes_back() {
     let source = lending(&SecretsBed::new().lending_until(4_102_444_800));
     assert!(source.lends());
     let lease = source
-        .checkout("7c17", SecretField::Password, None)
+        .checkout("7c17", SecretField::Password, None, &target())
         .await
         .expect("lent");
     assert_eq!(lease.id, LEASE_ID);
@@ -44,7 +53,7 @@ async fn a_lending_source_lends_and_takes_back() {
         source.execution_log().records(&source.identity().id)
     );
     assert!(
-        records.contains("checkout") && records.contains("checkin"),
+        records.contains("checkout-for") && records.contains("checkin"),
         "{records}"
     );
     assert!(!records.contains(LENT), "{records}");
@@ -56,19 +65,24 @@ async fn a_lending_source_lends_and_takes_back() {
 async fn a_reason_is_handed_over_when_the_system_wants_one() {
     let source = lending(&SecretsBed::new().wanting_a_reason());
     let refused = source
-        .checkout("7c17", SecretField::Password, None)
+        .checkout("7c17", SecretField::Password, None, &target())
         .await
         .expect_err("a reason is wanted");
     assert_eq!(refused.code(), Some(REASON_REQUIRED));
     let lease = source
-        .checkout("7c17", SecretField::Password, Some("ticket 4711"))
+        .checkout(
+            "7c17",
+            SecretField::Password,
+            Some("ticket 4711"),
+            &target(),
+        )
         .await
         .expect("lent with a reason");
     assert_eq!(lease.value.expose_secret(), LENT);
 
     for reason in ["", "  ", "two\nlines"] {
         let failure = source
-            .checkout("7c17", SecretField::Password, Some(reason))
+            .checkout("7c17", SecretField::Password, Some(reason), &target())
             .await
             .expect_err("refused before the plugin");
         assert_eq!(
@@ -80,7 +94,7 @@ async fn a_reason_is_handed_over_when_the_system_wants_one() {
     let long = "x".repeat(MAX_REASON_CHARS + 1);
     assert!(
         source
-            .checkout("7c17", SecretField::Password, Some(&long))
+            .checkout("7c17", SecretField::Password, Some(&long), &target())
             .await
             .is_err()
     );
@@ -99,7 +113,7 @@ async fn only_a_declared_lender_of_contract_0_5_is_asked() {
     .expect("a plain source");
     assert!(!plain.lends());
     let failure = plain
-        .checkout("7c17", SecretField::Password, None)
+        .checkout("7c17", SecretField::Password, None, &target())
         .await
         .expect_err("not a lender");
     assert_eq!(failure.kind, FailureKind::NotSupported);
@@ -145,9 +159,9 @@ async fn a_bad_lease_fails_the_call() {
         } else {
             bed.data(LENT.as_bytes())
         };
-        let source = lending(&bed.body(Export::Checkout, ok_lease(id, value, None)));
+        let source = lending(&bed.body(Export::CheckoutFor, ok_grant(id, value, None, None)));
         let failure = source
-            .checkout("7c17", SecretField::Password, None)
+            .checkout("7c17", SecretField::Password, None, &target())
             .await
             .expect_err("refused");
         assert_eq!(failure.code(), Some(codes::PLUGIN_BAD_OUTPUT));

@@ -81,7 +81,11 @@ impl MrMsg {
     pub(super) fn changes_options(&self) -> bool {
         match self {
             Self::Text(field, _) => !matches!(field, Field::PresetName | Field::LogPath),
-            Self::Flag(..) | Self::Case(_) | Self::Insert(_) | Self::Preset(_) => true,
+            Self::Flag(..)
+            | Self::Case(_)
+            | Self::Insert(_)
+            | Self::InsertField(_)
+            | Self::Preset(_) => true,
             _ => false,
         }
     }
@@ -94,7 +98,7 @@ pub(super) fn now() -> DateTime {
 
 impl MultiRenameDialog {
     /// The new name of every row, the old one where a row has none: what Edit names writes.
-    fn new_names(&self) -> Vec<String> {
+    pub(super) fn new_names(&self) -> Vec<String> {
         (0..self.list.len())
             .filter_map(|index| self.list.row(index))
             .map(|(old, item)| item.map_or(old, |item| item.new.as_str()).to_owned())

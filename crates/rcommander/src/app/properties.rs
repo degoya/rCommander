@@ -24,7 +24,7 @@ pub(super) use self::{
     view::{body, overlay, title},
 };
 use super::{App, Effect, Message};
-use crate::i18n::{counted::Counted, error_text, t};
+use crate::i18n::{counted::Counted, error_text, said::shown, t};
 
 /// Which dialog is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,7 +130,7 @@ impl PropsJob {
         engine
             .dispatch(self.command)
             .await
-            .map_err(|error| error.code())
+            .map_err(|error| shown(&error))
     }
 
     /// The job as a task whose answer comes back to the dialogs, and the handle that stops it.

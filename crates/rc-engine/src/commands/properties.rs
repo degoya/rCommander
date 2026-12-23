@@ -43,7 +43,7 @@ impl Engine {
         let chosen = self.chosen(panel, paths)?;
         let mut items = Vec::with_capacity(chosen.len());
         for path in &chosen {
-            let vfs = self.vfs(path)?;
+            let vfs = self.attended_vfs(path)?;
             let entry = vfs.stat(&path.path).await?;
             let details = vfs.details(&path.path).await.unwrap_or_default();
             let usage = if count && entry.kind == EntryKind::Dir {
@@ -97,7 +97,7 @@ impl Engine {
         let mut report = AttributeReport::default();
         let mut last_error = None;
         for path in &chosen {
-            let vfs = self.vfs(path)?;
+            let vfs = self.attended_vfs(path)?;
             if let Err(error) = rc_ops::set_properties_tree(
                 &*vfs,
                 &path.path,
@@ -154,7 +154,7 @@ impl Engine {
                 reason: "a link and its target are on one file system",
             });
         }
-        let vfs = self.vfs(&link)?;
+        let vfs = self.attended_vfs(&link)?;
         let kind = kind.unwrap_or(if vfs.property_capabilities().links.shortcut {
             LinkKind::Shortcut
         } else {
@@ -185,7 +185,7 @@ impl Engine {
         let Some(first) = chosen.first() else {
             return Err(rc_ops::OpsError::NoSources.into());
         };
-        let vfs = self.vfs(first)?;
+        let vfs = self.attended_vfs(first)?;
         let starts: Vec<&std::path::Path> = chosen.iter().map(|path| path.path.as_path()).collect();
         let (each, total) = rc_ops::dir_sizes(&*vfs, &starts).await?;
         let items = chosen

@@ -202,7 +202,7 @@ async fn a_local_file_written_to_a_server_asks() {
     };
     with_mcp_pins(vec![pin], async {
         let asked = server_of(engine, db, PanelId::Left, Some("/up"), Some(&here)).await;
-        assert_eq!(asked.as_deref(), Some(SRV));
+        assert_eq!(asked.expect("a server").host, SRV);
         let kept = server_of(engine, db, PanelId::Left, Some("/up"), Some(&there)).await;
         assert_eq!(kept, None);
     })

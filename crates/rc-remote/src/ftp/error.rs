@@ -87,6 +87,16 @@ impl FtpError {
         }
     }
 
+    /// The failure of a login as `user`, without that name in what the server said: it may be an
+    /// account lent for this one session, and the text goes to logs and to other programs.
+    pub(crate) fn without_user(self, user: &str) -> Self {
+        match self {
+            Self::Protocol(text) => Self::Protocol(replace_word(&text, user)),
+            Self::TooManySessions(text) => Self::TooManySessions(replace_word(&text, user)),
+            other => other,
+        }
+    }
+
     /// The session failure inside a `VfsError` a reconnecting `Vfs` call returned.
     #[must_use]
     pub fn from_vfs(error: &VfsError) -> Option<&Self> {
@@ -108,6 +118,28 @@ impl FtpError {
             source: io::Error::new(kind, self),
         }
     }
+}
+
+/// `text` with every `word` that stands by itself, in any ASCII case, replaced by `[user]`.
+fn replace_word(text: &str, word: &str) -> String {
+    let (lower, wanted) = (text.to_ascii_lowercase(), word.to_ascii_lowercase());
+    if wanted.is_empty() {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (at, _) in lower.match_indices(&wanted) {
+        let end = at + wanted.len();
+        let inside = text[..at].ends_with(char::is_alphanumeric)
+            || text[end..].starts_with(char::is_alphanumeric);
+        if !inside {
+            out.push_str(&text[copied..at]);
+            out.push_str("[user]");
+            copied = end;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
 }
 
 /// The commands whose refusal as not implemented a person can meet, each with the stable code

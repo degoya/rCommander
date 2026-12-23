@@ -1,6 +1,7 @@
 //! A multi-rename rule as the window or an MCP call hands it to the engine (`rc_rename::plan`):
 //! Total Commander's name and extension masks, the case, a search and replace (plain, with
-//! wildcards or a regular expression), the counter and the clipboard of `[X]`, applied to a
+//! wildcards or a regular expression), the counter, the clipboard of `[X]` and the plugins' fields
+//! (`[=prefix.field]`, their value the clipboard's text too), applied to a
 //! folder of a few entries on Windows', Linux's or macOS's naming rules.
 //!
 //! The input: four bytes of switches - case and the search's flags, the file system, whether
@@ -18,8 +19,8 @@ use std::collections::HashSet;
 use jiff::civil::datetime;
 use libfuzzer_sys::fuzz_target;
 use rc_rename::{
-    CaseMode, Change, CounterSettings, FsRules, PlanInput, RenameContext, RenameRule, RenameSource,
-    SearchReplace, plan, schedule,
+    CaseMode, Change, CounterSettings, FieldValue, FieldValues, FsRules, PlanInput, RenameContext,
+    RenameRule, RenameSource, SearchReplace, fields_of, plan, schedule,
 };
 
 /// The folder's entries: the shapes the masks treat differently - an extension, two, none, a
@@ -101,6 +102,7 @@ fuzz_target!(|data: &[u8]| {
         1 => FsRules::UNIX,
         _ => FsRules::MACOS,
     };
+    let value = FieldValue::of(&clipboard);
     let context = RenameContext {
         clipboard: (switches & 0b1000 != 0).then_some(clipboard),
         opened_at: Some(datetime(2026, 11, 25, 12, 0, 0, 0)),
@@ -109,6 +111,13 @@ fuzz_target!(|data: &[u8]| {
         time_format: None,
     };
     let sources = sources();
+    let plugin_fields = fields_of(&rule);
+    let mut values = FieldValues::pending(&plugin_fields, sources.len());
+    for entry in 0..sources.len() {
+        for number in 0..plugin_fields.len() {
+            values.set(entry, number, value.clone());
+        }
+    }
     let mut existing: Vec<String> = NAMES.iter().map(|name| (*name).to_owned()).collect();
     existing.push("taken.txt".to_owned());
     let input = PlanInput {
@@ -117,6 +126,7 @@ fuzz_target!(|data: &[u8]| {
         existing: &existing,
         fs,
         context: &context,
+        values: &values,
     };
     let Ok(plan) = plan(&input, &rule) else {
         return;

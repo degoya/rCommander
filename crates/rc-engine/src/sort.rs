@@ -67,6 +67,9 @@ impl SortKey {
 /// A key and its direction.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SortOrder {
+    /// Written `by`, since the MCP mask hides the value of every field named `key`; read as `key`
+    /// too, as versions before 0.47 stored it.
+    #[serde(rename = "by", alias = "key")]
     pub key: SortKey,
     pub descending: bool,
 }

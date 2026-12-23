@@ -113,7 +113,7 @@ async fn with_the_setting_on_the_listing_shows_a_link_to_a_folder_at_once() {
         .remotes
         .ftp()
         .get(&id.0)
-        .cloned()
+        .map(|kept| kept.session.clone())
         .expect("kept");
     assert!(
         session.resolves_links(),

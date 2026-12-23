@@ -26,7 +26,7 @@ const PASSWORD: &str = "sweep-password-0b6e";
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The decisions only a person makes in the window: the vault, secrets, trust and its revocation
-/// (a plugin's signing key or version, RC-120-25), the answers to the window's questions,
+/// (a plugin's signing key or version, RC-120-25; its connection, RC-130-09), the answers to the window's questions,
 /// restoring the database, exporting and importing settings and secrets.
 const PINNED_GUI_ONLY: &[&str] = &[
     "archive.password",
@@ -47,6 +47,9 @@ const PINNED_GUI_ONLY: &[&str] = &[
     "login_scripts.set_secret",
     "mcp.answer",
     "mcp.revoke",
+    "plugin_connections.delete",
+    "plugin_connections.save",
+    "plugins.answer",
     "plugins.revoke_digest",
     "plugins.revoke_key",
     "secrets.import_key",

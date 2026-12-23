@@ -191,7 +191,7 @@ fn start(dialog: &mut ExecDialog, engine: Engine) -> Task<Message> {
             let result = match answer {
                 Ok(Outcome::SshExec(output)) => Ok(Box::new(output)),
                 Ok(_) => Err("ssh_protocol"),
-                Err(error) => Err(error.code()),
+                Err(error) => Err(crate::i18n::said::shown(&error)),
             };
             Message::SshExec(ExecMsg::Finished(run, result))
         },

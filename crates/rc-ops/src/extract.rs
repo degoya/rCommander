@@ -151,7 +151,7 @@ impl Runner {
         settings: &ExtractSettings,
     ) -> Result<(), Stop> {
         self.rename_ok = false;
-        self.staged = crate::staging::is_staged(&target.backend);
+        self.staged = crate::staging::takes_parts(&target.backend, self.dst.as_ref());
         self.zone.onto(&target.backend);
         let outer = Arc::clone(&self.src);
         let dst = Arc::clone(&self.dst);

@@ -8,7 +8,7 @@ use rc_engine::{
     Change, Command, JobChange, JobId, JobReport, JobSnapshot, JobState, SUBFOLDER_SEPARATOR,
 };
 
-use super::{Answer, Call, Preview, Queued, Running, Status, failure};
+use super::{Answer, Call, Preview, Queued, Running, Status, failure, fields};
 use crate::{
     app::{
         App, Effect,
@@ -53,9 +53,12 @@ impl App {
         else {
             return Vec::new();
         };
-        let Ok(request) = dialog.request() else {
+        let Ok(mut request) = dialog.request() else {
             return Vec::new();
         };
+        // Exactly the names on screen, or nothing: the values are there already.
+        request.values_within = None;
+        request.expected = Some(dialog.new_names());
         dialog.pending_pairs = dialog.list.changes();
         dialog.asked = true;
         dialog.status = Status::Busy;
@@ -95,13 +98,20 @@ impl App {
                                 .iter()
                                 .filter(|item| item.change != Change::Unchanged)
                                 .count();
+                            let left = plan.pending_count();
                             dialog.list.set_items(plan.items);
+                            if left > 0 {
+                                dialog.preview = Preview::Reading { left };
+                                let read_on = dialog.read_on().map(Effect::MultiRename);
+                                return read_on.into_iter().collect();
+                            }
                             Preview::Ready { changes, conflicts }
                         }
                         Err(error) => Preview::Failed(error),
                     };
                 }
             }
+            Answer::Fields(catalogue) => dialog.fields = fields::placeholders(&catalogue),
             Answer::Presets(Ok((presets, last))) => {
                 dialog.presets = presets;
                 dialog.last = last;
@@ -113,6 +123,10 @@ impl App {
                 dialog.asked = false;
                 dialog.pending_pairs.clear();
                 dialog.status = failure(code);
+                // The names on screen are not those the files give now: shown anew.
+                if code == "rename_preview_outdated" {
+                    return self.mr_refresh(false);
+                }
             }
             Answer::Queued {
                 undo,

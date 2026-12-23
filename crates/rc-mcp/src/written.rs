@@ -24,8 +24,8 @@ use rc_engine::{Engine, PanelId, VfsPath, file_url, shown_path};
 use serde_json::{Map, Value};
 
 /// The arguments the engine locates (`Engine::locate`), by tool: each a path or a location
-/// (`sftp://`, `ftp://`, `device://`, `file://`). `written_tests.rs` holds every row to a tool
-/// that takes the argument and that reads a `file://` location in it.
+/// (`sftp://`, `ftp://`, `device://`, `file://`, `<scheme>:///` of a plugin's tree).
+/// `written_tests.rs` holds every row to a tool that takes the argument and that reads a `file://` location in it.
 pub(crate) const LOCATED: &[(&str, &[&str])] = &[
     ("files_read_hex", &["path"]),
     ("files_read_text", &["path"]),

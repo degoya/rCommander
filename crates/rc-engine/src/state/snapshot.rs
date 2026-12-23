@@ -4,7 +4,7 @@ use rc_vfs::VfsPath;
 use serde::{Deserialize, Serialize};
 
 use super::{CursorView, ListMode, PanelId, PanelState, PanelView, Selection};
-use crate::{FlatView, PanelTerminal, SortOrder};
+use crate::{FlatView, PanelTerminal, SortKey, SortOrder};
 
 /// A panel as a command reports it: everything but the entries themselves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +38,10 @@ pub struct PanelSnapshot {
     /// The listing is still arriving: `entry_count` counts what came so far (RC-060-02).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loading: bool,
+    /// The entries are still to be sorted by a plugin's field: its files are being asked
+    /// (RC-130-04).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sorting: bool,
     /// The branch of the folder's git repository, ahead and behind, once git answered with
     /// `panels.git_branch` on (RC-100-97).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -64,6 +68,8 @@ impl PanelState {
             flat: self.flat.clone(),
             terminal: None,
             loading: self.listing.is_some(),
+            sorting: matches!(self.sort.key, SortKey::Plugin(_))
+                && (self.content_sorted().is_none() || self.columns.content_progress.is_some()),
             git: self.git.as_ref().and_then(|git| git.branch.clone()),
         }
     }

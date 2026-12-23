@@ -50,7 +50,9 @@ pub use rc_ops::{ExtractSettings, PackFormat, PackSettings, UpdateSettings};
 /// Total Commander's selection masks, for the window's colours by file type (RC-100-43).
 pub use rc_ops::{Meter, mask::Mask};
 // Secrets taken from a source instead of the vault (RC-100-34).
-pub use crate::secret_sources::{SecretSourceError, SecretSourceRef, SecretSourcesOutcome};
+pub use crate::secret_sources::{
+    SecretSourceError, SecretSourceRef, SecretSourcesOutcome, SourceAccess, SourceAccessRequest,
+};
 // Shared credentials in the connection tree (RC-050-12).
 pub use crate::commands::SHARED_CREDENTIALS_KEY;
 pub use crate::connections::{Credential, CredentialDraft, CredentialId, CredentialPatch};
@@ -87,6 +89,12 @@ pub use crate::registry::SaveForwardRequest;
 pub use crate::columns::{
     Align, AutoDefault, Column, ColumnSet, ColumnSetError, ColumnSetId, ColumnSetSpec,
     ColumnSetsOutcome, Field, FolderComments, PanelColumns, PluginField,
+};
+// The connections of connection plugins (RC-130-09).
+pub use crate::plugin_connections::{
+    AddressAsk, ConnectionField, ConnectionFieldKind, ConnectionPluginInfo, ConnectionSlot,
+    PluginConnectionForm, PluginConnectionId, PluginConnectionInfo, PluginConnectionRequest,
+    PluginConnectionsError, PluginConnectionsOutcome,
 };
 // The button bars (RC-100-87).
 pub use crate::button_bars::{

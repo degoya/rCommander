@@ -137,6 +137,9 @@ impl Engine {
             EngineError::Database(DbError::VaultChanged)
                 | EngineError::Connection(ConnectionError::Db(DbError::VaultChanged))
                 | EngineError::LoginScript(LoginScriptError::Db(DbError::VaultChanged))
+                | EngineError::PluginConnection(crate::PluginConnectionsError::Store(
+                    rc_db::PluginConnectionError::Db(DbError::VaultChanged)
+                ))
         );
         if !changed {
             return error;

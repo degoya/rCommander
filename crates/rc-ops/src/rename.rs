@@ -183,7 +183,8 @@ impl Runner {
                 && let Err(reason) = journal.done(index).await
             {
                 let error = OpsError::JournalFailed { reason };
-                return Err(Stop::Failed(Failure::new(&dir.join(&step.to), &error)));
+                let failure = Failure::new(&dir.join(&step.to), &error);
+                return Err(Stop::Failed(Box::new(failure)));
             }
             self.count_done(1, 0);
         }

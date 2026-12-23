@@ -3,10 +3,10 @@
 # A failure code starts with the plugin's id (locales/en.json).
 plugin_type = "viewer"
 # Contract 0.2.0: `settings`, through which `open` reads `encoding`.
-api_version = "0.8.0"
+api_version = "0.9.0"
 id = "01a159b6-c865-7f56-a6e7-db2cc02c4981"
 name = "PowerShell viewer"
-version = "0.1.6"
+version = "0.1.7"
 
 [match]
 # Scripts, modules and module manifests.

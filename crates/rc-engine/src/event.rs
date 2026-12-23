@@ -118,6 +118,16 @@ pub enum EngineEvent {
     McpQuestionClosed {
         question: u64,
     },
+    /// A file-system or connection plugin asks the person (RC-120-41); the window shows it and
+    /// answers with `plugins.answer`.
+    PluginQuestion {
+        question: Box<crate::plugins::PluginQuestion>,
+    },
+    /// A plugin's question was answered or is over: its call ended, the plugins changed; its
+    /// dialog closes.
+    PluginQuestionClosed {
+        question: u64,
+    },
     /// The MCP calls allowed for a session changed: one granted, run out or revoked
     /// (RC-010-27); the status bar reads them again (`Engine::mcp_grants`).
     McpGrantsChanged,
@@ -227,6 +237,18 @@ pub enum EngineEvent {
         connection: ConnectionId,
         name: String,
     },
+    /// The connection logged in as an account its secret source lent, not as its own user; the
+    /// window says which (RC-130-11). The name is stored nowhere.
+    LentAccount {
+        connection: ConnectionId,
+        name: String,
+        account: String,
+    },
+    /// A secret source did not take back what it lent (RC-130-11); `name` is the source's. Said
+    /// once: rCommander tries again after a while and as it ends.
+    LeaseNotReturned {
+        name: String,
+    },
     /// A checksum dialog is wanted for a panel (`checksum.dialog`, RC-020-05); the window opens
     /// it for the panel's selection.
     ChecksumDialog {
@@ -332,6 +354,9 @@ pub enum EngineEvent {
     /// The button bars changed (RC-100-87): one was saved, renamed, imported or deleted;
     /// `button_bar.list` has them.
     ButtonBarsChanged,
+    /// The connections of connection plugins changed (RC-130-09): one was saved or deleted, or
+    /// its plugin installed, removed or switched; `plugin_connections.list` has them.
+    PluginConnections,
     /// The button bars' window is wanted (`button_bar.manager`, Configuration > Button bar...).
     ButtonBarWindow,
     /// The keyboard goes to the bar at `bar` (`button_bar.focus`, Alt+Shift+F11 and

@@ -170,6 +170,24 @@ async fn a_content_search_refuses_a_sensitive_start_folder() {
     assert!(by_name.get("code").is_none(), "{by_name}");
 }
 
+/// A condition on a plugin's field: without the plugin the search is refused, not answered without
+/// the condition; it reads files, so it does not start in a folder the guard keeps.
+#[tokio::test]
+async fn a_plugin_field_condition_is_refused_where_it_cannot_hold() {
+    let (context, root) = context().await;
+    fs::create_dir(root.path().join(".ssh")).expect("mkdir");
+    let client = connect(&context).await;
+    let condition = json!({ "field": "gone.width.px", "compare": ">=", "value": "1920" });
+    let unknown = call(&client, json!({ "plugin_field": condition })).await;
+    assert_eq!(unknown["code"], "search_field_unknown", "{unknown}");
+    let sensitive = call(
+        &client,
+        json!({ "paths": [".ssh"], "plugin_field": condition }),
+    )
+    .await;
+    assert_eq!(sensitive["code"], "sensitive_path", "{sensitive}");
+}
+
 /// A key reached through a followed link to its folder is judged where it really is.
 #[cfg(unix)]
 #[tokio::test]

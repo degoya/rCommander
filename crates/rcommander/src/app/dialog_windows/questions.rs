@@ -1,10 +1,10 @@
 //! The small questions in windows of their own (RC-080-23, owner 2026-10-19: the small questions
-//! too, as in Total Commander): the MCP call's confirmation, a host key, a certificate, the offer
-//! to remove the unused vault, quitting while jobs run, a server file edited through a copy
-//! (RC-110-01), the unlock prompt a connection asked for alone, an archive's password, the
-//! question before a large fetch, the confirmation before a synchronization and the parameters
-//! of a program asked before it starts (`?`, RC-100-86), and the change of the master password
-//! (RC-080-68). While `appearance.dialog_windows` is on each is a window of the system with
+//! too, as in Total Commander): the MCP call's confirmation, a host key, a certificate, a
+//! plugin's question (RC-120-41), the offer to remove the unused vault, quitting while jobs run, a
+//! server file edited through a copy (RC-110-01), the unlock prompt a connection asked for alone,
+//! an archive's password, the question before a large fetch, the confirmation before a
+//! synchronization and the parameters of a program asked before it starts (`?`, RC-100-86), and
+//! the change of the master password (RC-080-68). While `appearance.dialog_windows` is on each is a window of the system with
 //! its title, its place (`window.dialog.<name>`) and the app's icon; off, they stay the cards they
 //! were (`dialog_windows.rs`, `question_layers`).
 //!
@@ -33,7 +33,7 @@ use super::{DialogWindow, own::is_input};
 use crate::{
     app::{
         App, Effect, Message, archive_ops, archive_ops::ArchiveDialog, connections, mcp_confirm,
-        user_commands::ASK_FIELD, vault_password,
+        plugin_ask, user_commands::ASK_FIELD, vault_password,
     },
     i18n::t,
     theme::{Tokens, layout},
@@ -48,6 +48,8 @@ pub enum Question {
     HostKey,
     /// An FTPS certificate the system does not trust (RC-070-02).
     Certificate,
+    /// A file-system or connection plugin asks (RC-120-41).
+    PluginAsk,
     /// The last secret went: remove the master password too (RC-050-03)?
     VaultOffer,
     /// A server file edited through a copy: upload a save, a change on the server, a write in
@@ -73,10 +75,11 @@ impl Question {
     /// Every question, the top one first - the order their cards take the keys in
     /// (`intercepts.rs`): a call or a connection waits for a person, the person's own questions
     /// come after.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Mcp,
         Self::HostKey,
         Self::Certificate,
+        Self::PluginAsk,
         Self::VaultOffer,
         Self::Quit,
         Self::RemoteEdit,
@@ -101,6 +104,7 @@ impl Question {
             Self::Mcp => "window.dialog.mcp_confirm",
             Self::HostKey => "window.dialog.host_key",
             Self::Certificate => "window.dialog.certificate",
+            Self::PluginAsk => "window.dialog.plugin_ask",
             Self::VaultOffer => "window.dialog.vault_offer",
             Self::Quit => "window.dialog.quit",
             Self::RemoteEdit => "window.dialog.remote_edit",
@@ -119,6 +123,7 @@ impl Question {
             Self::Mcp => Size::new(layout::MEDIUM_DIALOG_WIDTH, 560.0),
             Self::HostKey => Size::new(layout::MEDIUM_DIALOG_WIDTH, 460.0),
             Self::Certificate => Size::new(layout::MEDIUM_DIALOG_WIDTH, 520.0),
+            Self::PluginAsk => Size::new(layout::SMALL_DIALOG_WIDTH, 420.0),
             Self::VaultOffer => Size::new(layout::SMALL_DIALOG_WIDTH, 200.0),
             Self::Quit => Size::new(layout::SMALL_DIALOG_WIDTH, 180.0),
             Self::RemoteEdit => Size::new(layout::SMALL_DIALOG_WIDTH, 220.0),
@@ -137,6 +142,7 @@ impl Question {
             Self::Mcp => Size::new(520.0, 360.0),
             Self::HostKey => Size::new(520.0, 340.0),
             Self::Certificate => Size::new(520.0, 380.0),
+            Self::PluginAsk => Size::new(420.0, 400.0),
             Self::VaultOffer => Size::new(400.0, 170.0),
             Self::Quit => Size::new(400.0, 150.0),
             Self::RemoteEdit => Size::new(420.0, 180.0),
@@ -150,12 +156,14 @@ impl Question {
     }
 
     /// The control that takes the keyboard as its window opens: Deny for the MCP call, so a key
-    /// typed as it appears denies (RC-080-16); the password field of the unlock prompt and of an
+    /// typed as it appears denies (RC-080-16); No, the options or the field of a plugin's question
+    /// (one id for all three); the password field of the unlock prompt and of an
     /// archive. The other questions keep their own default - the safe button of a host key or a
     /// certificate, Cancel of quitting - which Enter takes without a focused control.
     pub fn first_field(self) -> Option<&'static str> {
         match self {
             Self::Mcp => Some(mcp_confirm::DENY_ID),
+            Self::PluginAsk => Some(plugin_ask::FIRST_ID),
             Self::Unlock => Some(connections::VAULT_FIELD),
             Self::ArchivePassword => Some(archive_ops::PASSWORD_FIELD),
             Self::AskParams => Some(ASK_FIELD),
@@ -189,6 +197,7 @@ impl App {
             Question::Mcp => !self.mcp_questions.is_empty(),
             Question::HostKey => self.host_keys.shown().is_some(),
             Question::Certificate => self.cert_trust.shown().is_some(),
+            Question::PluginAsk => self.plugin_ask.asks(),
             Question::VaultOffer => self.vault_offer,
             Question::Quit => self.quit.asking.is_some(),
             Question::RemoteEdit => self.quit.remote.asks(),
@@ -238,6 +247,7 @@ impl App {
             Question::Mcp => self.mcp_confirm_intercept(message),
             Question::HostKey => self.host_key_intercept(message),
             Question::Certificate => self.cert_trust_intercept(message),
+            Question::PluginAsk => self.plugin_ask_intercept(message),
             Question::VaultOffer => self.vault_offer_intercept(message),
             Question::Quit => self.quit_intercept(message),
             Question::RemoteEdit => self.remote_edit_intercept(message),
@@ -274,6 +284,7 @@ impl App {
                 Some((body, warning)) => (Some(body), warning),
                 None => (None, false),
             },
+            Question::PluginAsk => (self.plugin_ask_body(tokens), false),
             Question::VaultOffer => (self.vault_offer_body(), false),
             Question::Quit => (self.quit_body(), false),
             Question::RemoteEdit => (self.remote_edit_body(), false),
@@ -304,6 +315,7 @@ impl App {
     pub(in crate::app) fn question_title(&self, question: Question) -> String {
         let title = match question {
             Question::Mcp => return mcp_confirm::title(&self.mcp_questions).unwrap_or_default(),
+            Question::PluginAsk => return self.plugin_ask_title().unwrap_or_default(),
             Question::HostKey => self.host_key_title().unwrap_or_default(),
             Question::Certificate => self.cert_trust_title().unwrap_or_default(),
             Question::VaultOffer => t!("vault_offer.title"),

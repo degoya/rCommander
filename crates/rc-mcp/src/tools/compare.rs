@@ -5,15 +5,17 @@
 //! code.
 
 use rc_engine::{
-    Command, Outcome, PanelId, VfsPath,
+    Command, Outcome, PanelId, PluginField, VfsPath,
     compare::{FileCompareRequest, TextOptions, UNIFIED_LIMIT_MAX},
     sync::{
-        DIR_COMPARE_LIMIT, DirCompareRequest, DirComparison, ItemKind, PairState, RowFilter,
-        ShownRow, SyncAction, SyncItem, SyncMode, SyncOptions, SyncSummary,
+        DIR_COMPARE_LIMIT, DirCompareRequest, DirComparison, FieldVerdict, ItemKind, PairState,
+        RowFilter, ShownRow, SyncAction, SyncItem, SyncMode, SyncOptions, SyncSummary,
     },
     unix_seconds,
 };
-use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
+use rmcp::{
+    handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
+};
 use serde::{Deserialize, Serialize};
 
 mod apply;
@@ -21,6 +23,7 @@ mod blocks;
 
 pub(crate) use self::apply::DirsSyncApplyParams;
 pub(crate) use self::blocks::{DirectionArg, FilesCompareApplyParams};
+use super::plugin_field;
 use crate::{
     RcMcpServer,
     answer::{ToolResult, error_result, json_result, respond},
@@ -147,6 +150,11 @@ pub(crate) struct DirsCompareParams {
     /// / makes a directory mask).
     #[serde(default)]
     pub masks: Option<String>,
+    /// Compare two files by a content plugin's field, <prefix>.<field>[.<unit>] as
+    /// image.width.px: equal values are equal files, whatever size and time say. Files the field
+    /// says nothing about are compared as without it.
+    #[serde(default)]
+    pub by_field: Option<String>,
     /// differences (default), all, equal, left_only or right_only.
     #[serde(default)]
     pub show: Option<ShowArg>,
@@ -197,6 +205,8 @@ struct RowView {
     right: Option<ItemView>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     partial: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by_field: Option<FieldVerdict>,
 }
 
 #[derive(Serialize)]
@@ -232,6 +242,7 @@ impl From<ShownRow> for RowView {
             left: row.left.map(ItemView::from),
             right: row.right.map(ItemView::from),
             partial: row.partial,
+            by_field: row.field,
         }
     }
 }
@@ -245,6 +256,21 @@ impl From<DirComparison> for DirsView {
             skipped: comparison.skipped,
             rows: comparison.rows.into_iter().map(RowView::from).collect(),
             truncated: comparison.truncated,
+        }
+    }
+}
+
+impl RcMcpServer {
+    /// The field a comparison names with `by_field`; the refusal when no plugin has it.
+    async fn compared_field(
+        &self,
+        name: Option<&str>,
+    ) -> Result<Option<PluginField>, CallToolResult> {
+        match name {
+            Some(name) => plugin_field::named(&self.context.engine, name)
+                .await
+                .map(Some),
+            None => Ok(None),
         }
     }
 }
@@ -299,13 +325,17 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Compare two directory trees (Synchronize directories) and propose a synchronization; changes nothing. Each row has the path below both roots, left and right (kind, size, modified_unix; absent where that side has none), state (equal, left_only, right_only, left_newer, right_newer, different = same time but other size or content, kind_mismatch) and the action the mode proposes (none, copy_to_right, copy_to_left, delete_right, delete_left; only the mirror modes delete or overwrite a newer file). index is the row's place in the whole plan; summary counts every row and the files and bytes to copy each way. A directory row is partial when masks or links left something below it out. by_content never reads keys and credential files: their pairs are judged by size and time. Errors: not_found, not_a_directory, permission_denied."
+        description = "Compare two directory trees (Synchronize directories) and propose a synchronization; changes nothing. Each row has the path below both roots, left and right (kind, size, modified_unix; absent where that side has none), state (equal, left_only, right_only, left_newer, right_newer, different = same time but other size or content, kind_mismatch) and the action the mode proposes (none, copy_to_right, copy_to_left, delete_right, delete_left; only the mirror modes delete or overwrite a newer file). index is the row's place in the whole plan; summary counts every row and the files and bytes to copy each way. A directory row is partial when masks or links left something below it out. by_content never reads keys and credential files: their pairs are judged by size and time. With by_field each pair of files has by_field: equal (same value, state equal), different, only_difference (the values differ but size, time and by_content do not: state different, and no mode proposes an action) or not_comparable (no value on a side, the plugin failed, a server's, a cloud-only or a protected file: state and action as without by_field, never equal because of it); summary counts not_by_field and only_by_field. The field never adds an action to what the comparison without it proposes. Errors: plugin_field_unknown (names the fields there are), not_found, not_a_directory, permission_denied."
     )]
     pub(crate) async fn dirs_compare(
         &self,
         Parameters(params): Parameters<DirsCompareParams>,
     ) -> ToolResult {
         let defaults = SyncOptions::default();
+        let by_field = match self.compared_field(params.by_field.as_deref()).await {
+            Ok(field) => field,
+            Err(refused) => return Ok(refused),
+        };
         let request = DirCompareRequest {
             left: params.left,
             right: params.right,
@@ -319,6 +349,7 @@ impl RcMcpServer {
                     .unwrap_or(defaults.time_tolerance_secs),
                 ignore_dst_hour: params.ignore_dst_hour,
                 masks: params.masks.unwrap_or_default(),
+                by_field,
             },
             show: params.show.map(Into::into).unwrap_or_default(),
             limit: params.limit.unwrap_or(DIR_COMPARE_LIMIT).min(ROWS_MAX),
@@ -365,12 +396,16 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Carry out a synchronization of two directory trees (Synchronize directories): compares them again with the dirs_compare options, starts from the proposed actions (proposed=false: from none), sets the given actions by row path, and queues copy and delete jobs of the operations queue; answers the jobs, follow them with ops_list. Only what is there now is copied or deleted. Files that exist on the target side are skipped unless overwrite=true; a plan that deletes runs nothing unless allow_deletes=true (recycle bin, or permanent=true). Either flag needs a confirmation code. Keys and credential files are never copied: sensitive_path, and no job runs. A tree that is or would put an entry into rCommander's data folder, an SSH folder or an autostart folder, or onto a shell's start-up file, is refused with protected_target. Errors: sync_deletes_unconfirmed, sync_row_not_found, sync_action_invalid, sensitive_path, protected_target, archive_read_only, not_found, not_a_directory, permission_denied."
+        description = "Carry out a synchronization of two directory trees (Synchronize directories): compares them again with the dirs_compare options, starts from the proposed actions (proposed=false: from none), sets the given actions by row path, and queues copy and delete jobs of the operations queue; answers the jobs, follow them with ops_list. Only what is there now is copied or deleted. Files that exist on the target side are skipped unless overwrite=true; a plan that deletes runs nothing unless allow_deletes=true (recycle bin, or permanent=true). Either flag needs a confirmation code. Keys and credential files are never copied: sensitive_path, and no job runs. A tree that is or would put an entry into rCommander's data folder, an SSH folder or an autostart folder, or onto a shell's start-up file, is refused with protected_target. by_field compares as dirs_compare does; a file whose value differs only by the field is copied only when actions names it. Errors: plugin_field_unknown, sync_deletes_unconfirmed, sync_row_not_found, sync_action_invalid, sensitive_path, protected_target, archive_read_only, not_found, not_a_directory, permission_denied."
     )]
     pub(crate) async fn dirs_sync_apply(
         &self,
         Parameters(params): Parameters<DirsSyncApplyParams>,
     ) -> ToolResult {
+        let by_field = match self.compared_field(params.by_field.as_deref()).await {
+            Ok(field) => field,
+            Err(refused) => return Ok(refused),
+        };
         self.context
             .engine
             .pin_mcp_panels(async {
@@ -390,8 +425,9 @@ impl RcMcpServer {
                         return Ok(refusal);
                     }
                 }
-                self.dispatch_mcp(Command::SyncApply(params.request()))
-                    .await
+                let mut request = params.request();
+                request.options.by_field = by_field;
+                self.dispatch_mcp(Command::SyncApply(request)).await
             })
             .await
     }

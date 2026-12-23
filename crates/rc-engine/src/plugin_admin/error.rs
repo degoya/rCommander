@@ -27,6 +27,9 @@ pub enum PluginAdminError {
     /// A plugin setting its manifest does not declare, or a value it does not take.
     #[error("plugin {id} has no setting {name} taking that value")]
     SettingRefused { id: String, name: String },
+    /// No plugin question is shown under this id, or not one that takes the answer (RC-120-41).
+    #[error("no open plugin question {question} takes this answer")]
+    QuestionNotFound { question: u64 },
     /// A file could not be read or written.
     #[error("the plugin folder failed: {reason}")]
     Io { reason: String },
@@ -40,6 +43,7 @@ impl PluginAdminError {
         "plugin_key_not_found",
         "plugin_no_previous_version",
         "plugin_setting_refused",
+        "plugin_question_not_found",
         "plugin_folder_failed",
         "plugin_key_untrusted",
         "plugin_invalid",
@@ -55,6 +59,7 @@ impl PluginAdminError {
         "plugin_key_changed",
         "plugin_package_changed",
         "plugin_format_taken",
+        "plugin_scheme_taken",
     ];
 
     /// The stable code.
@@ -68,6 +73,7 @@ impl PluginAdminError {
             Self::UntrustedKey { .. } => "plugin_key_untrusted",
             Self::NoPreviousVersion { .. } => "plugin_no_previous_version",
             Self::SettingRefused { .. } => "plugin_setting_refused",
+            Self::QuestionNotFound { .. } => "plugin_question_not_found",
             Self::Io { .. } => "plugin_folder_failed",
         }
     }

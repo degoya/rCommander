@@ -28,16 +28,19 @@
 //! - `[U]`, `[L]`, `[F]` upper case, lower case, first letter of each word upper case from here
 //!   on, `[f]` the same with English title words (`of`, `the`, ...) lower case but at the start
 //!   and the end, `[n]` the case as rendered again;
+//! - `[=prefix.field]`, `[=prefix.field.unit]` a content plugin's field (`field.rs`), with a range
+//!   after `:`, `[=image.taken:1-10]`;
 //! - `[[]` and `[]]` a literal `[` and `]`.
 //!
 //! The switches `[T...]` and `[I]` carry from the name mask into the extension mask. Anything
 //! else in brackets is an error with its position, never silently literal text; Total
-//! Commander's `[T4]` (EXIF) and `[=plugin.field]` among them.
+//! Commander's `[T4]` (EXIF) among them.
 
 use crate::args::{counter, letters, path_level, range, time_switch};
 use crate::case::CaseMode;
 use crate::clock::TimeSwitch;
 use crate::error::{PatternError, PatternErrorKind};
+use crate::field::field;
 
 /// A parsed mask.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -92,6 +95,14 @@ pub enum Token {
     IgnoreFolderDots(bool),
     /// `[T1]`, `[T2]`, `[T3]` with an optional offset: the time the date placeholders read.
     Time(TimeSwitch),
+    /// `[=prefix.field.unit]`: a content plugin's field.
+    Field {
+        /// `prefix.field` or `prefix.field.unit`.
+        name: String,
+        range: Range,
+        /// Where the placeholder starts, for the error of a field nobody has.
+        position: usize,
+    },
 }
 
 /// Which characters a placeholder takes. Positions count from 1; a negative position counts
@@ -221,7 +232,7 @@ pub fn parse(mask: &str) -> Result<Pattern, PatternError> {
                 if !literal.is_empty() {
                     tokens.push(Token::Literal(std::mem::take(&mut literal)));
                 }
-                placeholder(&body, &mut tokens).map_err(error)?;
+                placeholder(&body, at, &mut tokens).map_err(error)?;
                 at = close + 1;
             }
             ']' => {
@@ -242,8 +253,8 @@ pub fn parse(mask: &str) -> Result<Pattern, PatternError> {
     Ok(Pattern { tokens })
 }
 
-/// Appends the tokens for the text between `[` and `]`.
-fn placeholder(body: &str, tokens: &mut Vec<Token>) -> Result<(), PatternErrorKind> {
+/// Appends the tokens for the text between the `[` at `at` and its `]`.
+fn placeholder(body: &str, at: usize, tokens: &mut Vec<Token>) -> Result<(), PatternErrorKind> {
     let arguments = || PatternErrorKind::Arguments {
         text: body.to_owned(),
     };
@@ -275,6 +286,7 @@ fn placeholder(body: &str, tokens: &mut Vec<Token>) -> Result<(), PatternErrorKi
             let head = chars.next();
             let rest = chars.as_str();
             match head {
+                Some('=') => field(rest, at).ok_or_else(arguments)?,
                 Some('N') => Token::Name(range(rest).ok_or_else(arguments)?),
                 Some('E') => Token::Extension(range(rest).ok_or_else(arguments)?),
                 Some('A') => Token::FileName(range(rest).ok_or_else(arguments)?),

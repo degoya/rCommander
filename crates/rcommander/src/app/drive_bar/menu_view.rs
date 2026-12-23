@@ -205,6 +205,7 @@ fn group_header<'a>(group: DriveGroup, tokens: &'static Tokens) -> Element<'a, M
         DriveGroup::Devices => t!("drives.group_devices"),
         DriveGroup::Wsl => t!("drives.group_wsl"),
         DriveGroup::Servers => t!("drives.group_servers"),
+        DriveGroup::Plugins => t!("drives.group_plugins"),
     };
     heading(title, tokens)
 }

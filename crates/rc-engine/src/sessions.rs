@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::recover::LockOrRecover as _;
-use crate::{ConnectionId, EngineError, SessionError};
+use crate::{ConnectionId, EngineError, SessionError, secret_sources::LeaseClaim};
 
 pub(crate) use sources::{EngineCredentials, EngineGate, beside_certificate};
 pub(crate) use totp::check_seed;
@@ -297,10 +297,17 @@ pub(crate) struct Live {
     pub closing: AtomicBool,
     /// The jump hosts it runs through, by connection name (RC-110-03).
     hops: Vec<String>,
+    /// What secret sources lent for it, its jump hosts' included (RC-130-11).
+    pub leases: Arc<LeaseClaim>,
 }
 
 impl Live {
-    pub(crate) fn new(session: SshSession, idle_close_secs: u32, hops: Vec<String>) -> Self {
+    pub(crate) fn new(
+        session: SshSession,
+        idle_close_secs: u32,
+        hops: Vec<String>,
+        leases: Arc<LeaseClaim>,
+    ) -> Self {
         Self {
             session,
             channels: AtomicUsize::new(0),
@@ -310,6 +317,7 @@ impl Live {
                 .then(|| Duration::from_secs(u64::from(idle_close_secs))),
             closing: AtomicBool::new(false),
             hops,
+            leases,
         }
     }
 

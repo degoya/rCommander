@@ -71,7 +71,7 @@ use std::{
 use rc_vfs::{BackendId, DeviceHub, VfsPath};
 use serde::{Deserialize, Serialize};
 
-use crate::{ConnectionId, ConnectionKind};
+use crate::{ConnectionId, ConnectionKind, plugins::tree_drive_id};
 
 pub(crate) use catalog::DriveCatalog;
 pub use network::{NetworkDriveError, suggest_letter};
@@ -99,6 +99,9 @@ pub enum DriveGroup {
     Wsl,
     /// The saved servers of the connection tree, and the quick connections.
     Servers,
+    /// The trees of the file-system plugins (RC-120-41), and the connections of connection plugins
+    /// that a tab shows or that lie at the root level of the connection manager (RC-130-09).
+    Plugins,
 }
 
 /// What kind of drive an entry is; the drive bar draws a symbol for each.
@@ -119,6 +122,8 @@ pub enum DriveKind {
     Server,
     /// A portable device: a phone, a tablet or a camera over MTP.
     Device,
+    /// The tree of a file-system plugin.
+    Plugin,
 }
 
 /// Bytes on a drive.
@@ -149,7 +154,7 @@ pub enum DriveState {
 pub struct Drive {
     /// What `panel.change_drive` takes: `C:` or `\\server\share` on Windows, the mount point
     /// elsewhere, `server:<connection id>` for a server, `device:<device id>` for a portable
-    /// device.
+    /// device, `plugin:<plugin id>` for a plugin's tree.
     pub id: String,
     pub group: DriveGroup,
     pub kind: DriveKind,
@@ -183,7 +188,8 @@ pub struct Drive {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub terminal: bool,
     /// The folder a network drive is mapped to (`\\server\share`), also while it is not
-    /// connected; `None` for every other entry.
+    /// connected; `<scheme>:///` for a plugin's tree, what its locations start with; `None` for
+    /// every other entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<String>,
 }
@@ -230,13 +236,29 @@ pub(crate) fn roots_of(drives: &[Drive]) -> Vec<(String, PathBuf)> {
 /// the two agree for every drive the system lists (its root is the letter's or the share's); a
 /// root below a letter is a drive of its own, as on Unix. A location inside an archive lies on
 /// the archive's drive, one over SFTP or FTP on its server's (`server:<connection id>`), one on
-/// a WPD device on the device's (`device:<device id>`). `None` for a path on no drive.
+/// a WPD device on the device's (`device:<device id>`), one in a plugin's tree on the tree's
+/// (`plugin:<plugin id>`, a connection's `plugin:<plugin id>:<connection id>`). `None` for a path on no drive.
 pub(crate) fn drive_key(path: &VfsPath, roots: &[(String, PathBuf)]) -> Option<String> {
     if let Some(connection_id) = path.backend.connection_id() {
         return Some(format!("server:{connection_id}"));
     }
     if let BackendId::Device { device } = &path.backend {
         return Some(devices::drive_id(device));
+    }
+    if let BackendId::Archive { outer, .. } = &path.backend
+        && matches!(
+            outer.backend,
+            BackendId::Plugin { .. } | BackendId::Archive { .. }
+        )
+    {
+        return drive_key(outer, roots);
+    }
+    if let BackendId::Plugin {
+        plugin,
+        connection_id,
+    } = &path.backend
+    {
+        return Some(tree_drive_id(plugin, *connection_id));
     }
     let path = local_path(path)?;
     roots

@@ -50,14 +50,16 @@ pub(super) fn table<'a>(
         let new = item.map_or_else(String::new, |item| shown(&item.new));
         let conflict = item.and_then(|item| item.conflict);
         let reason = conflict.map_or_else(String::new, |conflict| conflict_text(conflict, dialog));
-        let color = if conflict.is_some() {
-            danger
-        } else {
-            tokens.text
+        // A value still to come is no mistake.
+        let waits = conflict == Some(Conflict::FieldPending);
+        let (color, reason_color) = match conflict {
+            None => (tokens.text, danger),
+            Some(_) if waits => (tokens.text_secondary, tokens.text_secondary),
+            Some(_) => (danger, danger),
         };
         // Names are shortened in the middle, the reason cut at its end; each whole in a tooltip when
         // it does not fit.
-        let reason_cell = container(line(reason.clone()).color(danger))
+        let reason_cell = container(line(reason.clone()).color(reason_color))
             .width(CONFLICT_WIDTH)
             .clip(true);
         let reason_cell = if fit::overflows(&reason, CONFLICT_WIDTH) {

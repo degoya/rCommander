@@ -155,6 +155,10 @@ impl Engine {
         path: &VfsPath,
         deadline: tokio::time::Instant,
     ) -> Option<VfsPath> {
+        let ready = self.tree_ready(path);
+        if tokio::time::timeout_at(deadline, ready).await.is_err() {
+            return None;
+        }
         let mut candidate = Some(path.clone());
         while let Some(folder) = candidate {
             if let Ok(vfs) = self.vfs(&folder) {

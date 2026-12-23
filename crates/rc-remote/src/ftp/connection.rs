@@ -140,6 +140,7 @@ impl Connection {
         tokio::time::timeout(config.timeout, Self::handshake(config, tls, known))
             .await
             .unwrap_or(Err(FtpError::Timeout))
+            .map_err(|error| error.without_user(config.login().0))
     }
 
     async fn handshake(

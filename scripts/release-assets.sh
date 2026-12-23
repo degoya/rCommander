@@ -82,7 +82,7 @@ sbom() {
     require_sbom "$ROOT/crates/rcommander/rcommander.cdx.json"
     mkdir "$staging/plugins"
     for manifest in "$ROOT"/plugins/*/manifest.toml; do
-        [[ -e "$manifest" ]] || continue
+        [[ -e "$manifest" && ! -e "${manifest%/*}/EXAMPLE" ]] || continue
         plugin="$(dirname "$manifest")"
         found=("$plugin"/*.cdx.json)
         [[ ${#found[@]} -eq 1 ]] || { echo "release-assets: expected one SBOM in $plugin, found ${#found[@]}" >&2; exit 1; }

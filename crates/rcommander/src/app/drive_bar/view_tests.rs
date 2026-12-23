@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use rc_engine::{Drive, DriveGroup, DriveKind, DriveSpace, DriveState, PanelId, VfsPath};
 
 use super::{
-    MORE, SMALL, display_name, free_bytes, human_size, item_width, kind_symbol, line_text,
-    short_label, shown, tooltip_text,
+    MORE, SMALL, button_label, display_name, free_bytes, human_size, item_width, kind_symbol,
+    line_text, short_label, shown, tooltip_text,
 };
 use crate::app::drive_bar::{
     menu::{DriveMenu, MenuLine, Scope, lines},
@@ -48,6 +48,8 @@ fn every_kind_has_its_own_symbol() {
         DriveKind::Unknown,
         DriveKind::Wsl,
         DriveKind::Server,
+        DriveKind::Device,
+        DriveKind::Plugin,
     ];
     let symbols: BTreeSet<&str> = kinds.iter().map(|kind| kind_symbol(*kind)).collect();
     assert_eq!(symbols.len(), kinds.len());
@@ -107,6 +109,26 @@ fn the_tooltip_tells_the_volume_and_the_free_space_or_why_there_is_none() {
             "a server is named, SFTP or FTP"
         );
     }
+}
+
+/// A plugin's tree is named by its plugin and says that a plugin shows it, and where (RC-120-41).
+#[test]
+fn a_plugins_tree_names_the_plugin_and_its_scheme() {
+    let mut tree = drive("Demo files", DriveKind::Plugin, DriveState::Unknown);
+    tree.group = DriveGroup::Plugins;
+    tree.remote = Some("demo:///".to_owned());
+    assert_eq!(button_label(&tree), "Demo files");
+    assert_eq!(display_name(&tree), "Demo files");
+    assert_eq!(
+        tooltip_text(&tree),
+        "Demo files: files shown by a plugin, demo:///"
+    );
+    tree.label = "x\u{202e}y".to_owned();
+    assert_eq!(button_label(&tree), "x\\u{202e}y");
+    tree.label = "A very long name of a plugin ".repeat(3);
+    let shown = button_label(&tree);
+    assert!(shown.contains('\u{2026}') && shown.len() < tree.label.len());
+    assert!(tooltip_text(&tree).contains(&tree.label), "named whole");
 }
 
 #[test]

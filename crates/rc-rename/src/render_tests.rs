@@ -1,7 +1,10 @@
+use std::sync::OnceLock;
+
 use jiff::civil::{DateTime, date};
 
-use super::{Fields, NoTimestamp, Switches, Times, from_root, path_levels, render};
+use super::{Fields, Lacks, Switches, Times, from_root, path_levels, render};
 use crate::clock::{DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT};
+use crate::field::FieldValues;
 use crate::pattern::parse;
 use crate::plan::CounterSettings;
 
@@ -14,6 +17,12 @@ static FROM_ROOT: [&str; 4] = ["C", "Podcasts", "TechPodcast", "Download"];
 
 fn time(hour: i8, minute: i8, second: i8) -> DateTime {
     date(2019, 1, 2).at(hour, minute, second, 0)
+}
+
+/// No plugin's field.
+fn no_values() -> &'static FieldValues {
+    static NONE: OnceLock<FieldValues> = OnceLock::new();
+    NONE.get_or_init(FieldValues::default)
 }
 
 /// `<NAME>.mp3` of 1234 bytes in `C:\Podcasts\TechPodcast\Download`, the counter at `index` of
@@ -38,10 +47,11 @@ fn fields(index: u64, count: u64, modified: Option<DateTime>) -> Fields<'static>
         clipboard: "",
         date_format: DEFAULT_DATE_FORMAT,
         time_format: DEFAULT_TIME_FORMAT,
+        values: no_values(),
     }
 }
 
-fn render_fields(mask: &str, fields: &Fields<'_>) -> Result<String, NoTimestamp> {
+fn render_fields(mask: &str, fields: &Fields<'_>) -> Result<String, Lacks> {
     let pattern = parse(mask).unwrap_or_else(|error| panic!("{mask}: {error}"));
     render(&pattern, fields, &mut Switches::default())
 }
@@ -51,7 +61,7 @@ fn rendered_with(
     index: u64,
     count: u64,
     modified: Option<DateTime>,
-) -> Result<String, NoTimestamp> {
+) -> Result<String, Lacks> {
     render_fields(mask, &fields(index, count, modified))
 }
 
@@ -159,7 +169,7 @@ fn date_and_time_placeholders_format_the_modification_time() {
 
 #[test]
 fn a_date_without_a_modification_time_is_missing() {
-    assert_eq!(rendered_with("[Y]", 0, 1, None), Err(NoTimestamp));
+    assert_eq!(rendered_with("[Y]", 0, 1, None), Err(Lacks::Timestamp));
     assert_eq!(rendered_with("[N]", 0, 1, None).as_deref(), Ok(NAME));
 }
 
@@ -316,7 +326,7 @@ fn t2_t3_and_offsets() {
     // Without the dialog's moment there is nothing to read.
     assert_eq!(
         render_fields("[T2][Y]", &fields(0, 1, Some(time(9, 2, 7)))),
-        Err(NoTimestamp)
+        Err(Lacks::Timestamp)
     );
 }
 

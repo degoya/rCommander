@@ -33,6 +33,11 @@ pub enum PluginType {
     /// Fields read from a file for columns and sorting (`world content-plugin`, contract 0.8.0,
     /// RC-120-42).
     Content,
+    /// A tree of its own in the drive bar (`world filesystem-plugin`, contract 0.9.0, RC-120-41).
+    Filesystem,
+    /// A tree on the server of a connection the person set up (`world connection-plugin`,
+    /// contract 0.9.0, RC-130-09).
+    Connection,
     /// Anything this build does not know - the kinds of later stages included; refused by
     /// validation rather than treated as a viewer.
     Unknown(String),
@@ -48,6 +53,8 @@ impl PluginType {
             Self::Compare => "compare",
             Self::Packer => "packer",
             Self::Content => "content",
+            Self::Filesystem => "filesystem",
+            Self::Connection => "connection",
             Self::Unknown(value) => value,
         }
     }
@@ -64,7 +71,10 @@ impl PluginType {
             }
             Self::Secrets => crate::limits::DEFAULT_SECRETS_TIMEOUT_MILLISECONDS,
             Self::Content => crate::limits::DEFAULT_CONTENT_TIMEOUT_MILLISECONDS,
-            Self::Inventory | Self::Unknown(_) => crate::limits::DEFAULT_TIMEOUT_MILLISECONDS,
+            // A small call; `read` and `write` run against this time without a byte moved.
+            Self::Inventory | Self::Filesystem | Self::Connection | Self::Unknown(_) => {
+                crate::limits::DEFAULT_TIMEOUT_MILLISECONDS
+            }
         }
     }
 }
@@ -85,6 +95,8 @@ impl<'de> Deserialize<'de> for PluginType {
             "compare" => Self::Compare,
             "packer" => Self::Packer,
             "content" => Self::Content,
+            "filesystem" => Self::Filesystem,
+            "connection" => Self::Connection,
             _ => Self::Unknown(raw),
         })
     }
@@ -233,8 +245,9 @@ pub struct PackerSection {
     /// The format's name in the pack dialog and for `archives_pack`: `a-z`, `0-9` and `_`, 2 to
     /// 16 characters, never a built-in format's.
     pub format: String,
-    /// `pack`, `modify`, `delete`; `encrypt` is in the contract and refused until the pack
-    /// dialog has its password field.
+    /// `pack`, `modify`, `delete`, and with `pack` also `level` (the compression level changes
+    /// what it writes); `encrypt` is in the contract and refused until the pack dialog has its
+    /// password field.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<PackerFeature>,
 }
@@ -270,8 +283,9 @@ pub struct Capabilities {
     pub declared: BTreeMap<String, toml::Value>,
 }
 
-/// Every grant a later stage links: `http`, `net`, the secret markers, a password manager's CLI.
-pub const KNOWN_CAPABILITIES: [&str; 4] = ["net_http", "net_stream", "secrets", "tool"];
+/// Every grant a stage links: `http`, `net`, the secret slots, the host's signature (RC-130-09), a
+/// password manager's CLI.
+pub const KNOWN_CAPABILITIES: [&str; 5] = ["net_http", "net_stream", "secrets", "sign", "tool"];
 
 /// Authorship and presentation, shown in the install preview.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

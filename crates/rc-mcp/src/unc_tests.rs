@@ -101,6 +101,7 @@ fn a_name_that_is_a_share_is_judged_too() {
 /// `folder: String` fails it until the name is in `PATH_ARGUMENTS` or here.
 const NOT_PATHS: &[(&str, &str)] = &[
     ("agent_fingerprint", "an SSH agent key's fingerprint"),
+    ("by_field", "a content plugin's field"),
     ("changed_at", "a moment"),
     (
         "clipboard",
@@ -119,7 +120,13 @@ const NOT_PATHS: &[(&str, &str)] = &[
     ("date_format", "a date format"),
     ("distro", "a WSL distribution's name"),
     ("drive", "a drive as drives_list names it, looked up there"),
+    (
+        "expected_names",
+        "new names a preview showed, only compared with those built now",
+    ),
     ("extension_mask", "a rename mask"),
+    ("field", "a content plugin's field"),
+    ("fields", "content plugins' fields"),
     ("filter", "text a list is filtered by"),
     (
         "format",

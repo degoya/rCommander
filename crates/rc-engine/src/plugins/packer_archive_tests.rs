@@ -17,12 +17,13 @@ use rc_plugin_host::{
         },
     },
 };
-use rc_vfs::{ArchiveFormat, BackendId};
+use rc_vfs::{ArchiveFormat, BackendId, VfsPath};
 use tempfile::TempDir;
 
 use crate::{
-    Command, Engine, SearchEvent, SearchHit, SearchQuery,
+    Command, Engine, Outcome, SearchEvent, SearchHit, SearchQuery,
     search::ContentQuery,
+    settings::ASSOCIATIONS_KEY,
     test_support::{self, expect_job},
 };
 
@@ -213,12 +214,12 @@ async fn a_search_in_a_plugins_archives_stops_when_cancelled() {
     ));
 }
 
-/// Unpacks `x.tst` into `out/`, overwriting, and answers the finished job.
-async fn unpack(root: &Path, engine: &Engine) -> JobSnapshot {
+/// Unpacks `archive` into `out/`, overwriting, and answers the finished job.
+async fn unpack(root: &Path, engine: &Engine, archive: &str) -> JobSnapshot {
     let outcome = engine
         .dispatch(Command::ArchiveExtract {
             panel: None,
-            archives: vec![root.join("x.tst").display().to_string()],
+            archives: vec![root.join(archive).display().to_string()],
             target: Some(root.join("out").display().to_string()),
             settings: ExtractSettings::default(),
             options: JobOptions {
@@ -265,7 +266,7 @@ async fn a_crash_while_unpacking_leaves_no_partial_file() {
     for size in [9, 5] {
         let files = [("x.tst", "archive"), ("out/", "")];
         let (root, engine) = installed(&files, &crashing(size)).await;
-        let job = unpack(root.path(), &engine).await;
+        let job = unpack(root.path(), &engine, "x.tst").await;
         assert_eq!(job.failures.len(), 1, "{size}: {job:?}");
         assert!(
             out(root.path()).is_empty(),
@@ -279,7 +280,7 @@ async fn a_crash_while_unpacking_leaves_no_partial_file() {
 async fn a_crash_while_unpacking_keeps_the_file_it_was_to_replace() {
     let files = [("x.tst", "archive"), ("out/a.txt", "the old one")];
     let (root, engine) = installed(&files, &crashing(9)).await;
-    let job = unpack(root.path(), &engine).await;
+    let job = unpack(root.path(), &engine, "x.tst").await;
     assert_eq!(job.failures.len(), 1, "{job:?}");
     assert_eq!(out(root.path()), ["a.txt"]);
     let kept = fs::read_to_string(root.path().join("out").join("a.txt")).expect("read");
@@ -299,7 +300,7 @@ async fn names_windows_reserves_never_reach_the_disk() {
         extract_each(&format!("{}\n{FINISH}", write_entry(0, hello))),
     );
     let (root, engine) = installed(&[("x.tst", "archive"), ("out/", "")], &bed).await;
-    let job = unpack(root.path(), &engine).await;
+    let job = unpack(root.path(), &engine, "x.tst").await;
     assert_eq!(job.state, JobState::Completed, "{job:?}");
     if cfg!(windows) {
         assert_eq!(
@@ -315,4 +316,80 @@ async fn names_windows_reserves_never_reach_the_disk() {
         .map(|failed| failed.code.as_str())
         .collect();
     assert_eq!(codes, ["unsafe_entry"; 4]);
+}
+
+async fn associate(engine: &Engine, text: &str) {
+    engine
+        .set_protected_setting(ASSOCIATIONS_KEY, &serde_json::json!(text))
+        .await
+        .expect("stored");
+}
+
+/// Whether each way to a plugin's archive takes `name` for one, all of them the same: Enter, a
+/// typed path, unpacking and the search in archives.
+async fn opens_everywhere(root: &Path, engine: &Engine, name: &str) -> bool {
+    let shows = |outcome: Outcome| match outcome {
+        Outcome::Panel(panel) => matches!(panel.path.backend, BackendId::Archive { .. }),
+        other => panic!("a panel, got {other:?}"),
+    };
+    let entered = engine
+        .dispatch(Command::OpenFile {
+            panel: None,
+            path: Some(root.join(name).display().to_string()),
+        })
+        .await;
+    let entered = shows(entered.expect("opened, by the system or in the panel"));
+    if entered {
+        let back = Command::Navigate {
+            panel: None,
+            path: "..".to_owned(),
+        };
+        engine.dispatch(back).await.expect("back");
+    }
+
+    let file = VfsPath::local(root.join(name));
+    let typed = engine.archive_root(&file).await.expect("read").is_some();
+    assert_eq!(typed, entered, "{name}: a typed path as Enter");
+
+    let done = unpack(root, engine, name).await;
+    assert_eq!(done.failures.is_empty(), entered, "{name}: {done:?}");
+    if !entered {
+        assert_eq!(done.failures[0].code, "not_an_archive");
+    }
+
+    let (hits, _) = found(engine, &in_archives("b.md")).await;
+    let inside = format!("{name}!b.md");
+    assert_eq!(shown(&hits).contains(&inside), entered, "{name}: search");
+    entered
+}
+
+/// Acceptance (RC-130-06): an extension is taken from the packer that claims it and given back,
+/// and another one is given to it; the panel, unpacking and the search follow at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_associations_decide_which_archives_a_packer_opens() {
+    let files = [
+        ("x.tst", "archive"),
+        ("y.dat", "archive"),
+        ("z.zip", "no"),
+        ("out/", ""),
+    ];
+    let (root, engine) = installed(&files, &two_files()).await;
+    let root = root.path();
+    assert!(opens_everywhere(root, &engine, "x.tst").await);
+    assert!(!opens_everywhere(root, &engine, "y.dat").await);
+
+    associate(&engine, "tst=no-packer").await;
+    assert!(!opens_everywhere(root, &engine, "x.tst").await);
+
+    associate(&engine, &format!("dat={ID} zip={ID}")).await;
+    assert!(opens_everywhere(root, &engine, "x.tst").await);
+    assert!(opens_everywhere(root, &engine, "y.dat").await);
+    // An extension of a built-in format is nobody's to give.
+    assert!(!opens_everywhere(root, &engine, "z.zip").await);
+
+    // A viewer's id, as stored before, says nothing about the packers.
+    associate(&engine, "tst=019d0000-0000-7000-8000-0000000000a1").await;
+    assert!(opens_everywhere(root, &engine, "x.tst").await);
+    associate(&engine, "").await;
+    assert!(opens_everywhere(root, &engine, "x.tst").await);
 }

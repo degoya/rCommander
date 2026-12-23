@@ -187,7 +187,7 @@ impl Runner {
                     why.target = self.failed_on.take().map(Box::new);
                     if let Err(stop) = self.recover(&mut retries, why).await {
                         // Cancelled while it waited: the part goes, as with any cancel.
-                        if !keep_part {
+                        if !keep_part && !self.part_stays(&stop) {
                             remove_leftover(self.dst.as_ref(), &part).await;
                         }
                         return Err(stop);
@@ -195,7 +195,9 @@ impl Runner {
                     resume = true;
                 }
                 Err(step) => {
-                    if !keep_part {
+                    // A complete part whose rename was refused is no start of anything.
+                    let stays = renaming.is_none() && self.part_stays(&step);
+                    if !keep_part && !stays {
                         remove_leftover(self.dst.as_ref(), &part).await;
                     }
                     return Err(step);
@@ -240,6 +242,7 @@ impl Runner {
                 let reader = self.src.open_read(&item.path).await?;
                 let settled = Settled {
                     mode: self.settled_mode(item),
+                    size: self.size_first(item).await,
                     ..Settled::default()
                 };
                 let writer = open_part(self.dst.as_ref(), part, settled)
@@ -266,7 +269,19 @@ impl Runner {
             Ok(reader) => reader,
             Err(error) => return refused(error),
         };
-        match self.dst.open_write(part, WriteMode::Append).await {
+        let rest = self
+            .size_first(item)
+            .await
+            .map(|size| size.saturating_sub(offset));
+        let opened = match rest {
+            Some(rest) => {
+                self.dst
+                    .open_write_sized(part, WriteMode::Append, rest)
+                    .await
+            }
+            None => self.dst.open_write(part, WriteMode::Append).await,
+        };
+        match opened {
             Ok(writer) => Ok(Some((reader, writer))),
             Err(error) => refused(error),
         }

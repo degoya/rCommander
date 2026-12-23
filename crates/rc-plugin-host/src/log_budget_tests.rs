@@ -23,3 +23,17 @@ fn the_next_call_starts_at_zero() {
     assert_eq!(budget.origin().operation, "text");
     assert!(budget.admit());
 }
+
+/// The lines of a call for a secret are not kept, however many there are; the next call's are.
+#[test]
+fn a_call_for_a_secret_keeps_no_line() {
+    let mut budget = LogBudget::new("plugin".to_owned(), "1.0.0".to_owned());
+    budget.begin("get");
+    budget.withhold();
+    assert!(budget.withholds());
+    budget.note_withheld();
+    budget.note_withheld();
+    assert_eq!((budget.written(), budget.suppressed()), (1, 0));
+    budget.begin("search");
+    assert!(!budget.withholds());
+}

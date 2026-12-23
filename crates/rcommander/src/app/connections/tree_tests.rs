@@ -1,7 +1,8 @@
-use rc_engine::{ConnectionId, ConnectionTree, FolderId, TreeItem};
+use rc_engine::{ConnectionId, ConnectionTree, FolderId, PluginConnectionId, PluginConnectionInfo};
 use serde_json::{Value, json};
 
 use super::{TreeState, contents};
+use crate::app::connections::TreeItem;
 
 /// A connection as the engine answers it; built through serde so that fields later jobs add
 /// with defaults need no change here.
@@ -115,6 +116,55 @@ fn new_things_go_into_the_folder_at_the_cursor_and_a_delete_moves_to_the_neighbo
         Some(TreeItem::Folder(FolderId(2)))
     );
     let work = state.folder(FolderId(1)).expect("work");
-    assert_eq!(contents(work), (2, 2));
+    assert_eq!(contents(work, &[]), (2, 2));
     assert_eq!(state.name_of(web), "web");
+}
+
+/// The connections of plugins stand among the servers, in their folder (RC-130-09): behind the
+/// servers, found by their name or their plugin's, and counted with the folder they lie in.
+#[test]
+fn a_plugins_connection_is_a_row_of_its_folder() {
+    let mut state = state();
+    let plugin = |id: i64, folder: Option<i64>, name: &str, ready: bool| -> PluginConnectionInfo {
+        serde_json::from_value(json!({
+            "id": id, "folder": folder, "name": name, "plugin": "p", "plugin_name": "Storage",
+            "location": "store://1/", "ready": ready, "reason": null
+        }))
+        .expect("a plugin connection")
+    };
+    state.plugins = vec![
+        plugin(1, None, "archive", true),
+        plugin(2, Some(3), "backups", false),
+    ];
+    assert_eq!(
+        names(&state),
+        [
+            "work",
+            "-db",
+            "--pg",
+            "--backups",
+            "-web",
+            "home",
+            "nas",
+            "archive"
+        ]
+    );
+    let backups = TreeItem::Plugin(PluginConnectionId(2));
+    assert_eq!(state.rows()[3].item, backups);
+    assert_eq!(state.parent_of(backups), Some(FolderId(3)));
+    assert_eq!(state.target_folder(Some(backups)), Some(FolderId(3)));
+    assert_eq!(state.name_of(backups), "backups");
+    let rows = state.rows();
+    assert_ne!(
+        rows[3].detail, rows[7].detail,
+        "ready and not ready differ in words"
+    );
+    state.filter = "storage".into();
+    assert_eq!(
+        names(&state),
+        ["work", "-db", "--backups", "archive"],
+        "the plugin's name finds them"
+    );
+    let work = state.folder(FolderId(1)).expect("work");
+    assert_eq!(contents(work, &state.plugins), (2, 3));
 }

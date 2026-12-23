@@ -20,6 +20,9 @@ impl App {
                 let mut effects = self.terminal_wanted(panel, change == PanelChange::View);
                 // The panel's trees follow it (RC-100-88).
                 effects.extend(self.tree_follows_panel(panel, change));
+                if change == PanelChange::Navigated {
+                    effects.extend(self.plugin_drive_wanted(panel));
+                }
                 effects
             }
             EngineEvent::ActivePanel { panel } => {
@@ -82,7 +85,21 @@ impl App {
             EngineEvent::KnownHostsChanged => self.trust_store_changed(&event),
             // Plain FTP sends the password in clear: said each time a session comes up.
             EngineEvent::PlainFtp { ref name, .. } => {
-                self.info = Some(t!("ftp.plain_warning", name = name));
+                self.info = Some(plain_ftp_note(self.info.take(), name));
+                Vec::new()
+            }
+            // Which account a secret source lent for this login (RC-130-11).
+            EngineEvent::LentAccount {
+                ref name,
+                ref account,
+                ..
+            } => {
+                self.info = Some(t!("source_access.lent", name = name, account = account));
+                Vec::new()
+            }
+            // It is tried again without the person; they hear of it once (RC-130-11).
+            EngineEvent::LeaseNotReturned { ref name } => {
+                self.info = Some(t!("source_access.not_returned", name = name));
                 Vec::new()
             }
             _ => Vec::new(),
@@ -150,3 +167,19 @@ impl App {
         }
     }
 }
+
+/// The warning about plain FTP to `name`, behind the account lent for the same login when the
+/// status bar shows it: that event comes first, and neither may hide the other.
+fn plain_ftp_note(shown: Option<String>, name: &str) -> String {
+    let warning = t!("ftp.plain_warning", name = name);
+    // Every language names the account last.
+    let lent = t!("source_access.lent", name = name, account = "");
+    match shown.filter(|shown| shown.starts_with(&lent)) {
+        Some(lent) => format!("{lent}. {warning}"),
+        None => warning,
+    }
+}
+
+#[cfg(test)]
+#[path = "events_tests.rs"]
+mod tests;

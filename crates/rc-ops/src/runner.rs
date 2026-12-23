@@ -30,7 +30,8 @@ pub(crate) enum Stop {
     /// The caller cancelled, or answered a conflict with `Cancel`.
     Cancelled,
     /// A file failed and the answer (or `on_error`) was to stop.
-    Failed(Failure),
+    /// Boxed so the `Err` side of every step stays small.
+    Failed(Box<Failure>),
 }
 
 impl From<Cancelled> for Stop {
@@ -372,7 +373,7 @@ impl Runner {
             ErrorChoice::Cancel => {
                 // The operation stops: the other jobs of its batch too (RC-010-14).
                 self.job.cancel_siblings();
-                Err(Stop::Failed(failure))
+                Err(Stop::Failed(Box::new(failure)))
             }
         }
     }

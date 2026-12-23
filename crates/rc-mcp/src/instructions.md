@@ -115,10 +115,16 @@ name>/<path> by `list_dir` and `files_stat`, which log in with what the person s
 certificate neither the system nor the person trusts fails with certificate_unknown, one other than
 the certificate the person trusted for the server with certificate_changed, a trusted one past its
 validity with certificate_expired - only a person decides, in the rCommander window;
-`certificates_list` reads the trusted certificates.
+`certificates_list` reads the trusted certificates of FTPS connections and inventories.
+
+A secret source at an address the person entered is asked nothing for you: `credential_sources_list`
+says whether it is set up (state not_asked), and `credential_sources_search` refuses it with
+secret_source_search_gui_only. Its connections log in as any other.
 
 `plugins_list` reads the installed plugins; installing, switching on or off and rolling back a
-plugin is for the person in rCommander only.
+plugin is for the person in rCommander only. `plugin_connections_list` reads the connections of
+connection plugins (S3-compatible storage and others) with the location each opens at
+(<scheme>://<id>/); setting one up, its address and its secrets are the person's alone.
 
 SSH connections (kind ssh) are reached over SFTP as sftp://<connection name>/<path> by `list_dir`,
 `files_stat` and `navigate` (sftp://<connection name> alone is its start or home directory), logged
@@ -236,7 +242,8 @@ section of it, kept for the next start.
 
 `multi_rename_preview` shows what a multi-rename (masks, case, search and replace, counter) would
 do, `multi_rename_apply` carries it out as a job - never with a conflict, never overwriting - and
-`multi_rename_undo` reverses the latest one; `multi_rename_preset_list` and
+`multi_rename_undo` reverses the latest one; a mask takes a content plugin's field,
+[=image.width.px]; `multi_rename_preset_list` and
 `multi_rename_preset_save` keep rules under a name, as the dialog's presets.
 
 Each panel has folder tabs (`tab_list`, `tab_open`, `tab_select`, `tab_close`, `tab_lock`,

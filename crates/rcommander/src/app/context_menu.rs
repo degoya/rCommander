@@ -180,7 +180,7 @@ impl App {
     }
 
     /// The commands of the internal association of the first of `target`'s entries, a file in a
-    /// local folder or an archive (RC-100-91); none while they are switched off.
+    /// local folder, an archive or a plugin's tree (RC-100-91); none while they are switched off.
     fn association_items(&self, panel: PanelId, target: &Target) -> Vec<menu::Item> {
         let Target::Entries(names) = target else {
             return Vec::new();
@@ -188,7 +188,9 @@ impl App {
         let pane = self.pane(panel);
         let reachable = matches!(
             pane.state.path.backend,
-            rc_vfs::BackendId::Local | rc_vfs::BackendId::Archive { .. }
+            rc_vfs::BackendId::Local
+                | rc_vfs::BackendId::Archive { .. }
+                | rc_vfs::BackendId::Plugin { .. }
         );
         let Some(name) = names.first().filter(|_| reachable) else {
             return Vec::new();

@@ -1,8 +1,8 @@
 //! Opening the connection manager and closing it when it asks (`Ctrl+F`).
 
 use super::{
-    App, Command, ConnectionManager, Effect, Focus, Then, credentials, keys, remote, run, sources,
-    start, view,
+    App, Command, ConnectionManager, Effect, Focus, Then, credentials, keys,
+    plugin_connection::list_plugin_connections, remote, run, sources, start, view,
 };
 
 impl App {
@@ -25,6 +25,7 @@ impl App {
             start::read_focus_setting(),
             run(Then::Tree, Command::ListConnections),
             run(Then::Drives, Command::ListDrives { refresh: false }),
+            list_plugin_connections(),
             run(Then::Vault, Command::GetVaultStatus),
             run(Then::Scripts, Command::ListLoginScripts),
             remote::list_certificates(),

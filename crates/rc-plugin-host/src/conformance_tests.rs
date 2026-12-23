@@ -4,7 +4,7 @@
 use super::check_package;
 use crate::{
     PluginVerifier, package_plugin,
-    test_support::{signing_key, viewer_manifest},
+    test_support::{filesystem_package, signing_key, viewer_manifest},
     testbed::{self, Export, Testbed},
 };
 
@@ -165,5 +165,31 @@ async fn a_content_plugin_is_asked_for_an_empty_files_values() {
                 ("content_empty_source", false)
             ]
         );
+    }
+}
+
+#[tokio::test]
+async fn a_file_system_is_asked_for_its_root() {
+    use testbed::filesystem::{Export, FilesystemBed};
+
+    for (bed, passes) in [
+        (FilesystemBed::new(), true),
+        (
+            FilesystemBed::new().body(Export::List, testbed::TRAP),
+            false,
+        ),
+    ] {
+        let package = filesystem_package(ID, KEY_ID, &signing_key(3), &bed.build());
+        let report = check_package(&package, &verifier()).await;
+        assert_eq!(report.passed, passes, "{report:?}");
+        assert_eq!(
+            ids(&report),
+            [
+                ("package", true),
+                ("world", true),
+                ("filesystem_tree", passes)
+            ]
+        );
+        assert_eq!(report.plugin_type.as_deref(), Some("filesystem"));
     }
 }

@@ -72,7 +72,7 @@ pub fn build(drives: &[Drive]) -> Sections<'_> {
 fn is_device(drive: &Drive) -> bool {
     match drive.group {
         DriveGroup::Drives => drive.kind != DriveKind::Network,
-        DriveGroup::Devices | DriveGroup::Wsl => true,
+        DriveGroup::Devices | DriveGroup::Wsl | DriveGroup::Plugins => true,
         DriveGroup::Servers => false,
     }
 }

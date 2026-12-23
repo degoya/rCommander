@@ -1,15 +1,20 @@
 //! The `panel.*` commands.
 
-use std::path::{Component, Path, PathBuf};
+use std::{
+    path::{Component, Path, PathBuf},
+    sync::Arc,
+};
 
-use rc_vfs::{BackendId, VfsPath};
+use rc_vfs::{BackendId, Entry, VfsPath};
 
 use super::panel_listing::{Arriving, Placing};
 use crate::{
     CursorTarget, Engine, EngineError, EngineEvent, Outcome, PanelChange, PanelId, PanelState,
     SortOrder,
     archives::entry_name,
+    columns::in_order,
     drives::drive_key,
+    sort::names_for,
     state::{by_name, list_sorted, unlisted},
 };
 
@@ -36,18 +41,27 @@ impl Engine {
         target: Option<&str>,
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
-        let (current, sort) = {
+        let (current, sort, order) = {
             let state = self.state();
             let panel = state.panel(id);
-            (panel.path.clone(), panel.sort)
+            let order = panel.content_sorted().cloned();
+            (panel.path.clone(), panel.sort, order)
         };
         let path = match target {
             Some(target) => self.locate(&current, target).await?,
-            None => current,
+            None => current.clone(),
         };
         let vfs = self.open_vfs(&path, self.announces_locked_vault()).await?;
         // Hidden entries too: each one says it is hidden.
-        let entries = list_sorted(&vfs, &path, sort, true).await?;
+        let mut entries = list_sorted(&vfs, &path, sort, true).await?;
+        // The panel's own folder by the plugin's field it is sorted by, once its files have
+        // answered; by name until then, and in any other folder (RC-130-04).
+        if let Some(order) = order.filter(|_| path == current) {
+            let listed: Arc<[Entry]> = entries.into();
+            entries = in_order(&listed, sort.descending, names_for(&path), &order)
+                .await
+                .unwrap_or_else(|| listed.to_vec());
+        }
         Ok(Outcome::Listing { path, entries })
     }
 
@@ -306,15 +320,19 @@ impl Engine {
 ///
 /// Inside an archive a path with a root but no drive (`/docs`, `\`) starts at the archive's
 /// root, `..` at that root leaves the archive into the folder holding it, and a path with a
-/// drive or a share (`C:\data`) names a place outside the archive. On a server (SFTP, FTP) or
-/// a portable device a path with a drive or a share is a local one too: F5 from a server panel
+/// drive or a share (`C:\data`) names a place outside the archive. On a server (SFTP, FTP),
+/// a portable device or in a plugin's tree a path with a drive or a share is a local one too: F5
+/// from a server panel
 /// into `D:\` or `\\nas\share` copies to this machine, never to a server path of that name.
 pub(crate) fn resolve_path(current: &VfsPath, target: &str) -> VfsPath {
     let target = Path::new(target);
     let names_a_drive = matches!(target.components().next(), Some(Component::Prefix(_)));
     let base = match &current.backend {
         BackendId::Archive { outer, .. } if names_a_drive => outermost(outer),
-        BackendId::Sftp { .. } | BackendId::Ftp { .. } | BackendId::Device { .. }
+        BackendId::Sftp { .. }
+        | BackendId::Ftp { .. }
+        | BackendId::Device { .. }
+        | BackendId::Plugin { .. }
             if names_a_drive =>
         {
             VfsPath {

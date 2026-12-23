@@ -68,6 +68,11 @@ pub fn asked(engine: &Engine, error: &EngineError) -> Option<u64> {
             port,
             fingerprint,
         } => (host, *port, Some(fingerprint)),
+        // Its error does not say which server it is.
+        CertificateError::Source { question, .. } => {
+            let open = engine.certificate_questions();
+            return question.filter(|id| open.iter().any(|question| question.id == *id));
+        }
         CertificateError::Plaintext { host, port } => (host, *port, None),
         _ => return None,
     };

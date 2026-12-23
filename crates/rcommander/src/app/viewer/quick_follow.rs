@@ -34,6 +34,7 @@ use super::{
     wrap,
 };
 use crate::app::{App, Effect, Message};
+use crate::i18n::said::shown;
 
 /// `viewer.quick_view_pause_ms`: how long the cursor rests on an entry that is not on a local
 /// disk before Quick View reads it.
@@ -226,7 +227,7 @@ impl App {
             match engine.dispatch(listing).await {
                 Ok(Outcome::Listing { entries, .. }) => Ok(DirSummary::of(&entries)),
                 Ok(_) => Ok(DirSummary::default()),
-                Err(error) => Err(error.code()),
+                Err(error) => Err(shown(&error)),
             }
         };
         Task::perform(counting, move |summary| {

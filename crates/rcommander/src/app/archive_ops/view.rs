@@ -93,21 +93,22 @@ fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, M
     };
     let level_list = pick_list(&LEVELS[..], Some(pack.settings.level), choose_level).width(70);
     let (format_label, level_label) = (t!("archive_ops.format"), t!("archive_ops.level"));
-    let choices = row![
-        layout::caption(format_label, None),
-        format_stop,
-        layout::caption(level_label, None),
-        layout::keyed(
-            focus::Stop::pick(
-                level_list,
+    let mut choices = row![layout::caption(format_label, None), format_stop]
+        .spacing(8)
+        .align_y(Alignment::Center);
+    // A plugin that does not know a level is offered none (RC-130-05).
+    if pack.has_level() {
+        choices = choices
+            .push(layout::caption(level_label, None))
+            .push(layout::keyed(
+                focus::Stop::pick(
+                    level_list,
+                    level_label,
+                    focus::moves(&LEVELS, Some(&pack.settings.level), &choose_level),
+                ),
                 level_label,
-                focus::moves(&LEVELS, Some(&pack.settings.level), &choose_level)
-            ),
-            level_label
-        ),
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center);
+            ));
+    }
     let settings = &pack.settings;
     let mut options = column![
         toggle(

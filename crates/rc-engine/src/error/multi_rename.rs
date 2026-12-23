@@ -14,6 +14,10 @@ pub enum MultiRenameError {
     /// The rule gives every entry the name it has.
     #[error("the rule changes no name; nothing was renamed")]
     NoChanges,
+    /// The plan no longer gives the names the caller was shown ([`crate::MultiRenameRequest`]'s
+    /// `expected`): a file or a value read from it changed.
+    #[error("the new names are no longer those of the preview; nothing was renamed")]
+    PreviewOutdated,
     /// The undo log holds no run with a step carried out.
     #[error("there is no multi-rename to undo")]
     NothingToUndo,

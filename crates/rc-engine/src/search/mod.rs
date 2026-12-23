@@ -9,6 +9,9 @@
 //! `files.search` relies on when its walk was not kept ([`pages`]). Symbolic links are not followed unless asked, and then with a
 //! cycle guard. A search stops at the next entry or chunk once its [`SearchCancel`] is set.
 //!
+//! A condition on a content plugin's field ([`SearchQuery::field`], [`field`], RC-130-01) is asked of
+//! the files that pass the name and the filters, before the text inside.
+//!
 //! With [`SearchQuery::archives`] the walk searches the archives on the machine's own drives like
 //! folders ([`archive`], RC-100-93); the find-files dialog may take its candidates from
 //! Everything instead of walking ([`everything`], Windows only, never for MCP).
@@ -20,6 +23,7 @@ mod archive;
 mod content;
 mod duplicates;
 pub mod everything;
+mod field;
 mod filters;
 mod mask;
 pub mod pages;
@@ -37,6 +41,8 @@ use serde::{Deserialize, Serialize};
 pub use content::{ContentQuery, TextEncoding};
 pub use duplicates::{DuplicateFile, DuplicateGroup, DuplicateQuery};
 pub(crate) use duplicates::{DuplicateReport, Finder};
+pub(crate) use field::FieldCheck;
+pub use field::{FieldCompare, FieldQuery, OfferedField, SearchFieldError, offered_fields};
 pub use filters::{Filters, KindFilter};
 pub use select_duplicates::{
     DatePick, DuplicateRule, DuplicateSelection, Keep, SizePick, default_keep, duplicate_folders,
@@ -61,6 +67,9 @@ pub struct SearchQuery {
     /// A text the files have to contain (or not contain).
     pub content: Option<ContentQuery>,
     pub filters: Filters,
+    /// A condition on a field a content plugin reads from the files (RC-130-01); only a file on this
+    /// machine's drives or in WSL that has a value can meet it.
+    pub field: Option<FieldQuery>,
     /// How many directory levels below a start folder are searched; `Some(0)` is the start
     /// folder only, `None` has no limit.
     pub max_depth: Option<u32>,
@@ -78,7 +87,8 @@ pub struct SearchQuery {
 }
 
 impl SearchQuery {
-    /// The query with its patterns compiled.
+    /// The query with its patterns compiled. [`Self::field`] needs the plugins: the walk gets it
+    /// with [`Walk::with_field`].
     ///
     /// # Errors
     ///
@@ -96,6 +106,7 @@ impl SearchQuery {
                 .map(content::ContentMatcher::new)
                 .transpose()?,
             filters: self.filters.clone(),
+            field: self.field.is_some(),
             max_depth: self.max_depth,
             follow_symlinks: self.follow_symlinks,
             skip_hidden: self.skip_hidden,
@@ -110,6 +121,8 @@ pub(crate) struct Compiled {
     names: mask::NameMatcher,
     content: Option<content::ContentMatcher>,
     filters: Filters,
+    /// Whether a plugin's field has to pass.
+    field: bool,
     max_depth: Option<u32>,
     follow_symlinks: bool,
     skip_hidden: bool,
@@ -124,6 +137,11 @@ impl SearchCancel {
     /// The search stops at its next entry or chunk and reports itself finished as cancelled.
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
+    }
+
+    /// The flag itself, for a reader that looks at it while it reads.
+    pub(crate) fn flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.0)
     }
 
     #[must_use]

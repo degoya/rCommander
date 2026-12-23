@@ -74,17 +74,16 @@ impl TestServer {
         let seen = Arc::new(Seen::default());
         let links: Arc<Mutex<Vec<Arc<AtomicBool>>>> = Arc::default();
         let exec: Arc<ExecRuns> = Arc::default();
-        let config = Arc::new(server::Config {
-            keys: vec![options.host_key.clone()],
-            methods: MethodSet::from(options.methods.as_slice()),
-            preferred: options.preferred(),
-            auth_rejection_time: Duration::ZERO,
-            auth_rejection_time_initial: Some(Duration::ZERO),
-            // russh's session waits while a channel's queue is full, and a forward test's echo
-            // fills it: with small socket buffers (macOS) the session then stalls (RC-110-03).
-            channel_buffer_size: 1 << 14,
-            ..server::Config::default()
-        });
+        let mut config = server::Config::default();
+        config.keys = vec![options.host_key.clone()];
+        config.methods = MethodSet::from(options.methods.as_slice());
+        config.preferred = options.preferred();
+        config.auth_rejection_time = Duration::ZERO;
+        config.auth_rejection_time_initial = Some(Duration::ZERO);
+        // russh's session waits while a channel's queue is full, and a forward test's echo
+        // fills it: with small socket buffers (macOS) the session then stalls (RC-110-03).
+        config.channel_buffer_size = 1 << 14;
+        let config = Arc::new(config);
         let options = Arc::new(options);
         let task = {
             let (accepts, links) = (Arc::clone(&accepts), Arc::clone(&links));
@@ -233,13 +232,16 @@ impl Handler {
 impl server::Handler for Handler {
     type Error = russh::Error;
 
-    async fn auth_password(&mut self, _user: &str, password: &str) -> Result<Auth, Self::Error> {
+    async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
         self.attempt();
         // russh hands a password over whatever the server offers: one that does not offer the
         // method refuses it, as a real server does.
         let offered = self.options.methods.contains(&MethodKind::Password);
         Ok(
-            if offered && self.options.password.as_deref() == Some(password) {
+            if offered
+                && self.options.password.as_deref() == Some(password)
+                && self.options.takes(user)
+            {
                 Auth::Accept
             } else {
                 Auth::reject()
@@ -284,11 +286,14 @@ impl server::Handler for Handler {
 
     async fn auth_keyboard_interactive<'a>(
         &'a mut self,
-        _user: &str,
+        user: &str,
         _submethods: &str,
         response: Option<Response<'a>>,
     ) -> Result<Auth, Self::Error> {
         self.attempt();
+        if !self.options.takes(user) {
+            return Ok(Auth::reject());
+        }
         Ok(kbd::respond(&self.options, &mut self.kbd, response))
     }
 

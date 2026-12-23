@@ -17,7 +17,7 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "compare.dirs",
         class: CommandClass::Read,
-        summary: "Compare two directory trees and propose a synchronization, row by row",
+        summary: "Compare two directory trees, by a content plugin's field on request, and propose a synchronization, row by row",
     },
     CommandSpec {
         id: "compare.files",

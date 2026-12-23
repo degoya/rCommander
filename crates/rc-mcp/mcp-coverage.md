@@ -33,7 +33,7 @@ asks by.
 | `panel.filter` | read | `panel_filter` | Show only the entries of a panel whose names match a filter (* and ? as wildcards), or every entry again |
 | `compare.apply_blocks` | write | `files_compare_apply` | Copy blocks of differing lines of two compared text files to the other side and save it |
 | `compare.by_content` | exec | omitted: starts the compare program a person configured, at the window | Compare two files in the external compare tool of the settings, else in the diff window |
-| `compare.dirs` | read | `dirs_compare` | Compare two directory trees and propose a synchronization, row by row |
+| `compare.dirs` | read | `dirs_compare` | Compare two directory trees, by a content plugin's field on request, and propose a synchronization, row by row |
 | `compare.files` | read | `files_compare` | Compare two files by content: first differing byte, line diff for text |
 | `compare.open_diff` | read | omitted: opens the diff window; files_compare compares | Open the diff window for two files, picked as compare.files picks them |
 | `compare.select_differences` | read | `panel_select_differences` | Select the files that differ in both panels: only on one side, newer, other size |
@@ -129,7 +129,7 @@ asks by.
 | `panel.get_state` | read | `get_panel_state` | A panel's path, cursor, selection and entry count; which panel is active |
 | `panel.git_status` | read | `panel_git_status` | The git marks and branch a panel knows of its folder; starts no process |
 | `panel.invert_selection` | read | `panel_select` | Select the entries of a panel that are not selected, and deselect the others |
-| `panel.list_dir` | read | `list_dir` | The entries of a directory (a panel's by default), without moving a panel |
+| `panel.list_dir` | read | `list_dir` | The entries of a directory (a panel's by default), with content plugin fields on request, without moving a panel |
 | `panel.move_cursor` | read | omitted: a keyboard step; set_cursor reaches any entry by index or name, and a page depends on the window | Move a panel's cursor a step: up, down, a page, to the first or last entry |
 | `panel.navigate` | read | `navigate` | Show another directory in a panel (absolute, relative or ..) |
 | `panel.open_entry` | read | omitted: Ctrl+PageDown; file_open and navigate open a directory by its name | Open the entry under a panel's cursor: a directory is shown in the panel |
@@ -145,7 +145,7 @@ asks by.
 | `panel.set_view` | read | `panel_set_view` | Show a panel's entries in the full view (columns), the brief view (names only), a column set, the comments view or the thumbnails |
 | `panel.show_files` | read | `show_files` | Show a panel's files instead of its terminal; the shell keeps running |
 | `panel.show_tree` | read | `panel_show_tree` | Show the folder tree of a panel's drive in its place, or its files again (Ctrl+F8); the window's other panel follows the tree's cursor |
-| `panel.sort` | read | `panel_sort` | Sort a panel by name, extension, size or date; the same key again turns the direction around |
+| `panel.sort` | read | `panel_sort` | Sort a panel by name, extension, size, date or a content plugin's field; the same key again turns the direction around |
 | `panel.switch_active` | read | `switch_active_panel` | Make the other panel, or a named one, the active panel |
 | `panel.thumbnail_zoom` | write | omitted: writes only thumbnails.size; settings_set does the same | Make the thumbnails' tiles a step larger or smaller (64 to 512 pixels); writes thumbnails.size |
 | `panel.toggle_auto_columns` | write | omitted: settings_set with columns.auto_switch does the same | Switch the automatic column sets by folder mask on or off; the choice is stored |
@@ -168,6 +168,10 @@ asks by.
 | `panel.cancel_dir_sizes` | read | omitted: stops the window's size column count; an MCP call stops when the client cancels it | Stop counting folder sizes for a panel's size column |
 | `panel.count_dir_content` | read | omitted: fills the window's size column; files_dir_size answers the sizes | Count the size of every folder of a panel for its size column, in the background |
 | `panel.select_and_size` | read | omitted: the Space key: toggle_selection and files_dir_size do its two halves | Space: flip the selection of the entry under the cursor and count it when it is a folder |
+| `plugin_connections.delete` | gui_only | omitted: GUI only: human decision | Remove a plugin's connection with its stored secrets; its open tabs go home |
+| `plugin_connections.list` | read | `plugin_connections_list` | The connections of connection plugins: name, plugin, location and whether each can be opened; never what was entered |
+| `plugin_connections.save` | gui_only | omitted: GUI only: human decision | Set up or change a plugin's connection: name, folder, address, fields and the secrets it uses |
+| `plugins.answer` | gui_only | omitted: GUI only: human decision | Answer the question an installed file-system or connection plugin asks |
 | `plugins.disable` | gui_only | omitted: GUI only: human decision | Switch an installed plugin off; it is listed but never runs |
 | `plugins.enable` | gui_only | omitted: GUI only: human decision | Switch an installed plugin on again |
 | `plugins.install` | gui_only | omitted: GUI only: human decision | Install a .rcplug package after its preview, confirming an unknown signing key by its fingerprint |
@@ -181,15 +185,19 @@ asks by.
 | `plugins.rollback` | gui_only | omitted: GUI only: human decision | Run the previous installed version of a plugin instead of the current one |
 | `files.find_dialog` | read | omitted: opens a dialog in the window; files_search runs the search and panel_feed_paths shows its hits in a panel | Open the find-files dialog in the window, starting in a panel's folder |
 | `files.find_duplicates` | read | `files_find_duplicates` | Find duplicate files below start folders by size, name and contents, group by group |
-| `files.search` | read | `files_search` | Find files and folders by name masks or regex, content, size, date and attributes, page by page |
+| `files.search` | read | `files_search` | Find files and folders by name masks or regex, content, size, date, attributes and a content plugin's field, page by page |
 | `panel.branch_view` | read | `panel_branch_view` | Show every file below a panel's folder (or its selected folders) flat, or leave that view |
 | `panel.feed_paths` | read | `panel_feed_paths` | Show given files and folders, such as search hits, flat in a panel |
 | `panel.select_duplicates` | read | `panel_select_duplicates` | Select files of a duplicate search result in a panel by mask, date, size or folder, leaving one per group if asked |
 | `secrets.checkout_reason` | gui_only | omitted: GUI only: human decision | The reason a PAM system is given when the connection's next login checks out its secret |
 | `secrets.import_key` | gui_only | omitted: GUI only: human decision | Take a private key file (OpenSSH, PEM, PKCS#8, PuTTY ppk) and its passphrase into the vault |
 | `secrets.provide_password` | gui_only | omitted: GUI only: human decision | The connection's password its login script needs, for the next shell or stored in the vault |
+| `secrets.source_access` | gui_only | omitted: GUI only: human decision | The address entered for a secret source, whether it is approved and which fields hold a value |
+| `secrets.source_access_delete` | gui_only | omitted: GUI only: human decision | Remove a secret source's address with its approval and the values stored for it |
+| `secrets.source_access_save` | gui_only | omitted: GUI only: human decision | Enter the address of a secret source, approve it and store the values it is opened with |
 | `secrets.source_map` | gui_only | omitted: GUI only: human decision | Take a connection's password, key, passphrase or one-time code from an entry of a secret source instead of the vault |
 | `secrets.source_search` | read | `credential_sources_search` | Search a secret source: entry ids, titles, users and addresses, never a value |
+| `secrets.source_test` | gui_only | omitted: GUI only: human decision | Ask a secret source at its address whether it answers |
 | `secrets.source_unmap` | gui_only | omitted: GUI only: human decision | Take a connection's secret from the vault again instead of a secret source |
 | `secrets.sources` | read | `credential_sources_list` | The installed secret sources and whether each answers; with a connection, its references |
 | `connections.connect` | write | `connections_connect` | Open the SSH session of a connection: host key checked, login by agent, key or password from the vault |
@@ -351,7 +359,7 @@ asks by.
 | `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels |
 | `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
 
-340 commands: 222 covered, 118 omitted.
+348 commands: 223 covered, 125 omitted.
 
 ## The server's own tools
 

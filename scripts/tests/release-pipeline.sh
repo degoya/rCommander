@@ -225,7 +225,7 @@ pipeline 9.9.9 --resume --push --local
 expect_status "--resume --push after the CI is green passes" 0
 expect_output "going back onto main past merge-main" "merge-main is green in this run; back onto main"
 expect "the CI ran again on the candidate's branch, the public side staged, then pushed" \
-    "public-ci ci/9.9.9|export-public 9.9.9 --ref HEAD|export-wiki 9.9.9|update-website 9.9.9|export-public 9.9.9 --push|export-wiki 9.9.9 --push|update-website 9.9.9 --push" \
+    "public-ci ci/9.9.9|export-public 9.9.9 --ref HEAD|export-wiki 9.9.9|update-website 9.9.9|export-public 9.9.9 --push|export-wiki 9.9.9 --push|update-website 9.9.9 --push|public-ci --release 9.9.9" \
     "$(paste -sd '|' "$FAKE_CALLS")"
 for ref in refs/heads/main refs/heads/development refs/tags/v9.9.9; do
     expect "origin has $ref" "$(git -C "$T" rev-parse "$ref")" \
@@ -257,8 +257,19 @@ git -C "$T" checkout -q -- RELEASE-NOTES.md
 pipeline 9.9.9 --resume --push --local
 expect_status "--resume after the tag on the unchanged tree passes" 0
 expect_output "the tag standing" "[tag] already green in this run - skipped"
-expect "only the publishing ran" "export-public 9.9.9 --push|export-wiki 9.9.9 --push|update-website 9.9.9 --push" \
+expect "only the publishing ran" "export-public 9.9.9 --push|export-wiki 9.9.9 --push|update-website 9.9.9 --push|public-ci --release 9.9.9" \
     "$(paste -sd '|' "$FAKE_CALLS")"
+
+# The Release run the tag started is waited for last (RC-130-07); red, --resume looks at it again.
+fresh releaserun
+touch "$FAKE_FAIL_RELEASE_RUN"
+pipeline 9.9.9 --push --local
+expect_status "a red Release run stops the chain" 1
+expect_output "at publish-public" "[publish-public] failed with exit 1"
+expect "with everything pushed before it" "update-website 9.9.9 --push|public-ci --release 9.9.9" "$(tail -n 2 "$FAKE_CALLS" | paste -sd '|')"
+rm "$FAKE_FAIL_RELEASE_RUN"
+pipeline 9.9.9 --resume --push --local
+expect_status "--resume once it is green passes" 0
 
 # --- --push: the public CI checks and packages (RC-120-02) ---------------------------------------------
 fresh github
@@ -392,5 +403,9 @@ expect "main stays where it was" "$main_before" "$(git -C "$T" rev-parse main)"
 expect "the tag is on development" "$(git -C "$T" rev-parse development)" \
     "$(git -C "$T" rev-parse 'v9.9.9-beta.1^{commit}')"
 expect "the public export alone, staged" "export-public 9.9.9-beta.1 --ref HEAD" "$(paste -sd '|' "$FAKE_CALLS")"
+pipeline 9.9.9-beta.1 --resume --push --local
+expect_status "and published with --push" 0
+expect "the export pushed, then its Release run waited for" "export-public 9.9.9-beta.1 --push|public-ci --release 9.9.9-beta.1" \
+    "$(tail -n 2 "$FAKE_CALLS" | paste -sd '|')"
 
 finish_tests release-pipeline

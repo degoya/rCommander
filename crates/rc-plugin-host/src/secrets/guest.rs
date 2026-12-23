@@ -1,8 +1,10 @@
 //! The `secrets` export of a component, found under the contract version its manifest names, as
 //! `viewer/guest.rs` finds the viewer's (RC-100-14): the generated lookup would name the current
 //! version alone. `checkout` and `checkin` are there from contract 0.5.0 on (RC-100-38): a
-//! component of an earlier contract has neither, and the host asks it for neither.
+//! component of an earlier contract has neither, and the host asks it for neither. `checkout-for`
+//! is there from contract 0.9.0 on (RC-130-11), beside `checkout`, which is not asked then.
 
+use rc_plugin_api::secrets::LeaseTarget;
 use wasmtime::{
     Store,
     component::{Component, ComponentExportIndex, Instance, TypedFunc},
@@ -25,6 +27,8 @@ pub(crate) struct SecretsIndices {
     get: ComponentExportIndex,
     /// Both or neither: a component of contract 0.5.0 or later.
     lending: Option<(ComponentExportIndex, ComponentExportIndex)>,
+    /// A component of contract 0.9.0 or later.
+    lending_for: Option<ComponentExportIndex>,
 }
 
 impl SecretsIndices {
@@ -39,12 +43,14 @@ impl SecretsIndices {
             search: function("search")?,
             get: function("get")?,
             lending: function("checkout").zip(function("checkin")),
+            lending_for: function("checkout-for"),
         })
     }
 
-    /// Whether the component exports `checkout` and `checkin`.
-    pub(crate) fn lends(&self) -> bool {
-        self.lending.is_some()
+    /// Whether the component exports what a lending source is asked: `checkout` and `checkin`,
+    /// and `checkout-for` when its contract says so (`for_target`).
+    pub(crate) fn lends(&self, for_target: bool) -> bool {
+        self.lending.is_some() && (self.lending_for.is_some() || !for_target)
     }
 
     /// The typed functions of `instance`; an error when one has other types than the contract's.
@@ -60,16 +66,23 @@ impl SecretsIndices {
             )),
             None => None,
         };
+        let lending_for = match self.lending_for {
+            Some(checkout) => Some(instance.get_typed_func(&mut *store, checkout)?),
+            None => None,
+        };
         Ok(SecretsGuest {
             status: instance.get_typed_func(&mut *store, self.status)?,
             search: instance.get_typed_func(&mut *store, self.search)?,
             get: instance.get_typed_func(&mut *store, self.get)?,
             lending,
+            lending_for,
         })
     }
 }
 
 type Checkout = TypedFunc<(String, wit::SecretField, Option<String>), Answer<wit::Lease>>;
+type CheckoutFor =
+    TypedFunc<(String, wit::SecretField, Option<String>, wit::LeaseTarget), Answer<wit::Grant>>;
 type Checkin = TypedFunc<(String,), Answer<()>>;
 
 /// The functions of `interface secrets` in one instance, each call one call into the guest.
@@ -78,6 +91,7 @@ pub(crate) struct SecretsGuest {
     search: TypedFunc<(String, u32), Answer<Vec<wit::SecretEntry>>>,
     get: TypedFunc<(String, wit::SecretField), Answer<String>>,
     lending: Option<(Checkout, Checkin)>,
+    lending_for: Option<CheckoutFor>,
 }
 
 impl SecretsGuest {
@@ -125,6 +139,35 @@ impl SecretsGuest {
         };
         let (answer,) = checkout
             .call_async(store, (id.to_owned(), field, reason.map(str::to_owned)))
+            .await?;
+        Ok(answer)
+    }
+
+    /// `checkout-for`; an error when the component has none, which the caller checked before.
+    pub(crate) async fn call_checkout_for(
+        &self,
+        store: &mut Store<PluginStoreState>,
+        id: &str,
+        field: wit::SecretField,
+        reason: Option<&str>,
+        target: &LeaseTarget,
+    ) -> wasmtime::Result<Result<wit::Grant, types::Failure>> {
+        let Some(checkout) = &self.lending_for else {
+            return Err(wasmtime::Error::msg(
+                "the component exports no checkout-for",
+            ));
+        };
+        let target = wit::LeaseTarget {
+            host: target.host.clone(),
+            address: target.address.clone(),
+            port: target.port,
+            user: target.user.clone(),
+        };
+        let (answer,) = checkout
+            .call_async(
+                store,
+                (id.to_owned(), field, reason.map(str::to_owned), target),
+            )
             .await?;
         Ok(answer)
     }

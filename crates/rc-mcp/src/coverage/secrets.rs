@@ -16,12 +16,28 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Omitted("GUI only: human decision"),
     ),
     (
+        "secrets.source_access",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
+        "secrets.source_access_delete",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
+        "secrets.source_access_save",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
         "secrets.source_map",
         Coverage::Omitted("GUI only: human decision"),
     ),
     (
         "secrets.source_search",
         Coverage::Covered("credential_sources_search"),
+    ),
+    (
+        "secrets.source_test",
+        Coverage::Omitted("GUI only: human decision"),
     ),
     (
         "secrets.source_unmap",

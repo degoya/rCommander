@@ -43,7 +43,8 @@ use tokio::sync::mpsc::Sender;
 
 use crate::{
     Capabilities, CopyWatch, Details, Entry, LinkKind, PropertyCapabilities, PropertyChange,
-    ReadStream, Result, SeekStream, SetAttributes, Vfs, VfsError, WriteMode, WriteStream,
+    ReadStream, Result, SeekStream, SetAttributes, TreeFeatures, Vfs, VfsError, WriteMode,
+    WriteStream,
 };
 
 pub use cancel::IoCancel;
@@ -149,6 +150,10 @@ impl TimeoutFs {
 impl Vfs for TimeoutFs {
     fn capabilities(&self) -> Capabilities {
         self.inner.capabilities()
+    }
+
+    fn tree_features(&self) -> Option<TreeFeatures> {
+        self.inner.tree_features()
     }
 
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>> {

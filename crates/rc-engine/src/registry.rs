@@ -50,6 +50,7 @@ mod multi_rename;
 mod ops;
 mod panel;
 mod panel_lists;
+mod plugin_connections;
 mod plugins;
 mod properties;
 mod queue;
@@ -132,6 +133,7 @@ macro_rules! command_groups {
             panel,
             remote,
             properties,
+            plugin_connections,
             plugins,
             search,
             secrets,
@@ -249,3 +251,7 @@ mod samples_plugins;
 #[cfg(test)]
 #[path = "registry_samples_root.rs"]
 mod samples_root;
+
+#[cfg(test)]
+#[path = "registry_samples_access.rs"]
+mod samples_access;

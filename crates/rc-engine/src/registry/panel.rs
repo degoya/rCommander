@@ -80,7 +80,7 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "panel.list_dir",
         class: CommandClass::Read,
-        summary: "The entries of a directory (a panel's by default), without moving a panel",
+        summary: "The entries of a directory (a panel's by default), with content plugin fields on request, without moving a panel",
     },
     CommandSpec {
         id: "panel.move_cursor",
@@ -160,7 +160,7 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "panel.sort",
         class: CommandClass::Read,
-        summary: "Sort a panel by name, extension, size or date; the same key again turns the direction around",
+        summary: "Sort a panel by name, extension, size, date or a content plugin's field; the same key again turns the direction around",
     },
     CommandSpec {
         id: "panel.switch_active",

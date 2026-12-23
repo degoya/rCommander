@@ -11,6 +11,12 @@
 //! first plugin that does brings them with its own checks (`docs/plugins.md`, "Capabilities and
 //! rights"). The credit is bounded (RC-080-69): one request at most its time limit, one call at
 //! most `runtime::HTTP_TIME_BUDGET` in all.
+//!
+//! A connection (contract 0.9.0, RC-130-09) reaches its entered address like an inventory, and two
+//! things more: the host signs its requests when the manifest says `sign` (`signer.rs`,
+//! `sigv4.rs`, `canonical.rs`), and bodies past a window go from a source and into a sink
+//! (`streams.rs`). What its server answers is masked before the plugin sees it (`mask.rs`).
+//! `request.rs` is the one way out for all of them.
 
 use std::{
     borrow::Cow,
@@ -20,41 +26,34 @@ use std::{
 };
 
 use rc_plugin_types::{Failure, FailureKind};
-use reqwest::{Method, header};
-use secrecy::SecretString;
+use secrecy::{ExposeSecret as _, SecretString};
+use tokio::sync::Semaphore;
 use url::{Host, Origin, Url};
-use zeroize::Zeroizing;
 
 use crate::{
     bindings::{rcommander::plugin::types, secrets_world::rcommander::plugin::http},
-    failure::{self, codes},
+    failure,
     host_impls::to_wit_failure,
+    manifest::Sign,
     runtime::PluginStoreState,
 };
 
+mod canonical;
+mod clock;
 mod markers;
+mod mask;
+mod request;
+mod signer;
+mod sigv4;
+mod streams;
+
+#[cfg(test)]
+pub(crate) mod fake_s3;
 
 use markers::Slots;
-
-/// The methods a plugin may send; anything else is refused before the request is built.
-const METHODS: [&str; 6] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
-/// The most headers one request may carry, and their size together.
-const MAX_HEADERS: usize = 64;
-const MAX_HEADER_BYTES: usize = 64 * 1024;
-/// The largest body one request may carry (1 MiB, a window).
-const MAX_BODY_BYTES: usize = 1024 * 1024;
-/// The most answer headers handed back; the rest are dropped.
-const MAX_ANSWER_HEADERS: usize = 128;
-/// Headers the host sets itself: a plugin naming one could smuggle a second request or another
-/// target past the check.
-const RESERVED_HEADERS: [&str; 6] = [
-    "host",
-    "connection",
-    "content-length",
-    "transfer-encoding",
-    "upgrade",
-    "proxy-authorization",
-];
+use signer::Signer;
+pub use streams::MAX_PART_BYTES;
+use streams::{OWN_PART_BUFFERS, PART_BUFFERS};
 
 /// Where one store's requests may go.
 #[derive(Clone)]
@@ -77,6 +76,14 @@ pub(crate) struct HttpGrant {
     client: reqwest::Client,
     /// The values of `{{secret:<slot>}}`; none for a secret source.
     secrets: Slots,
+    /// The host's signature on every request; only ever a connection's.
+    signer: Option<Arc<Signer>>,
+    /// Answers are masked before the plugin sees them: a connection's.
+    masks_answers: bool,
+    /// The part buffers of the whole program ([`PART_BUFFERS`]).
+    part_buffers: &'static Semaphore,
+    /// Those of this grant, for all its stores ([`OWN_PART_BUFFERS`]).
+    own_parts: Arc<Semaphore>,
 }
 
 impl HttpGrant {
@@ -110,6 +117,10 @@ impl HttpGrant {
             timeout,
             client,
             secrets: Arc::from(Vec::new()),
+            signer: None,
+            masks_answers: false,
+            part_buffers: &PART_BUFFERS,
+            own_parts: Arc::new(Semaphore::new(OWN_PART_BUFFERS)),
         })
     }
 
@@ -138,7 +149,7 @@ impl HttpGrant {
         if !entered_address_allowed(address) {
             return Err(failure::coded(
                 FailureKind::AccessDenied,
-                codes::PLUGIN_HTTP_DENIED,
+                failure::codes::PLUGIN_HTTP_DENIED,
             ));
         }
         let mut builder = reqwest::Client::builder()
@@ -165,13 +176,77 @@ impl HttpGrant {
             timeout,
             client,
             secrets: Arc::from(secrets),
+            signer: None,
+            masks_answers: false,
+            part_buffers: &PART_BUFFERS,
+            own_parts: Arc::new(Semaphore::new(OWN_PART_BUFFERS)),
         })
     }
 
+    /// The grant of a connection (RC-130-09): [`Self::entered`], and every request signed when the
+    /// manifest says `sign` - given here with what the person entered in the field `region` names.
+    /// `secrets` are the connection's stored slots; those the signature is made from are filled
+    /// into no marker. A connection to a refused loopback port ([`loopback_port`]) gets no grant.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::entered`]; `plugin_secret_missing` when a key the signature needs is not stored,
+    /// `plugin_sign_region` when the region is no plain name.
+    pub(crate) fn connection(
+        address: &Url,
+        mut secrets: Vec<(String, SecretString)>,
+        sign: Option<(&Sign, &str)>,
+        tls: Option<rustls::ClientConfig>,
+        max_response_bytes: u64,
+        timeout: Duration,
+    ) -> Result<Self, Failure> {
+        let signer = sign
+            .map(|(grant, region)| Signer::new(grant, region, &mut secrets))
+            .transpose()?
+            .map(Arc::new);
+        Ok(Self {
+            signer,
+            masks_answers: true,
+            ..Self::entered(address, secrets, tls, max_response_bytes, timeout)?
+        })
+    }
+
+    /// Whether the plugin gets every answer masked.
+    #[cfg(test)]
+    pub(crate) fn masks_answers(&self) -> bool {
+        self.masks_answers
+    }
+
+    /// Whether `text` holds a value [`Self::mask`] masks, or what a masked answer left in its place:
+    /// neither is a secret anybody can use.
+    pub(crate) fn holds_masked(&self, text: &str) -> bool {
+        text.contains(markers::MASK) || self.mask(text) != text
+    }
+
     /// `text` with every value a marker may be filled with masked: for the plugin's log lines,
-    /// its failures and its answers.
+    /// its failures and its answers. For a connection also what its requests are signed with and
+    /// their signatures, and all of it in the escaped forms a server's error text has.
     pub(crate) fn mask<'a>(&self, text: &'a str) -> Cow<'a, str> {
-        markers::mask(text, &self.secrets)
+        if !self.masks_answers {
+            return markers::mask(text, &self.secrets);
+        }
+        match self.masked(text.as_bytes(), None) {
+            Some(masked) => Cow::Owned(String::from_utf8_lossy(&masked).into_owned()),
+            None => Cow::Borrowed(text),
+        }
+    }
+
+    /// The bytes of a connection's answer masked; `None` when nothing in them is a secret.
+    fn masked(&self, text: &[u8], signature: Option<&str>) -> Option<Vec<u8>> {
+        if let Some(signer) = &self.signer {
+            return signer.masked(text, &self.secrets, signature);
+        }
+        let values: Vec<&[u8]> = self
+            .secrets
+            .iter()
+            .map(|(_, value)| value.expose_secret().as_bytes())
+            .collect();
+        mask::masked(text, &values)
     }
 
     /// `url` when it is the granted target, without a user: for a secret source `http`, a
@@ -179,7 +254,12 @@ impl HttpGrant {
     /// and port. An inventory may name a relative address (`/api/dcim/devices/`), resolved
     /// against the entered one: it never needs to know where its server is.
     fn target(&self, url: &str) -> Result<Url, Failure> {
-        let denied = || failure::coded(FailureKind::AccessDenied, codes::PLUGIN_HTTP_DENIED);
+        let denied = || {
+            failure::coded(
+                FailureKind::AccessDenied,
+                failure::codes::PLUGIN_HTTP_DENIED,
+            )
+        };
         let url = match (Url::parse(url), &self.target) {
             (Ok(url), _) => url,
             (Err(url::ParseError::RelativeUrlWithoutBase), Target::Entered { base, .. }) => {
@@ -202,92 +282,6 @@ impl HttpGrant {
             return Err(denied());
         }
         Ok(url)
-    }
-
-    /// Sends one request and reads its answer, at most `max_response_bytes` of it.
-    pub(crate) async fn request(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Vec<u8>,
-    ) -> Result<http::HttpResponse, Failure> {
-        // A marker is filled only once its request is known to go where the person confirmed.
-        let target = self.target(url)?;
-        if markers::named(url) || markers::named_in(&body) {
-            return Err(markers::not_allowed());
-        }
-        let url = target;
-        let too_large = || failure::coded(FailureKind::BadData, codes::PLUGIN_REQUEST_TOO_LARGE);
-        let method = METHODS
-            .iter()
-            .find(|known| **known == method)
-            .and_then(|known| Method::from_bytes(known.as_bytes()).ok())
-            .ok_or_else(|| failure::coded(FailureKind::BadData, codes::PLUGIN_BAD_OUTPUT))?;
-        let header_bytes: usize = headers
-            .iter()
-            .map(|(name, value)| name.len() + value.len())
-            .sum();
-        if headers.len() > MAX_HEADERS
-            || header_bytes > MAX_HEADER_BYTES
-            || body.len() > MAX_BODY_BYTES
-        {
-            return Err(too_large());
-        }
-        let mut map = header::HeaderMap::new();
-        for (name, value) in headers {
-            let bad = || failure::coded(FailureKind::BadData, codes::PLUGIN_BAD_OUTPUT);
-            let name = header::HeaderName::from_bytes(name.as_bytes()).map_err(|_| bad())?;
-            if RESERVED_HEADERS.contains(&name.as_str()) {
-                return Err(bad());
-            }
-            if !markers::named(value) {
-                map.append(
-                    name,
-                    header::HeaderValue::from_str(value).map_err(|_| bad())?,
-                );
-                continue;
-            }
-            if markers::NO_SECRET_HEADERS.contains(&name.as_str()) {
-                return Err(markers::not_allowed());
-            }
-            let filled: Zeroizing<String> = markers::fill(value, &self.secrets)?;
-            let mut value = header::HeaderValue::from_str(&filled).map_err(|_| bad())?;
-            value.set_sensitive(true);
-            map.append(name, value);
-        }
-        let failed = |_| failure::coded(FailureKind::Io, codes::PLUGIN_HTTP_FAILED);
-        let mut response = self
-            .client
-            .request(method, url)
-            .headers(map)
-            .body(body)
-            .send()
-            .await
-            .map_err(failed)?;
-        let status = response.status().as_u16();
-        let headers = response
-            .headers()
-            .iter()
-            .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
-            .take(MAX_ANSWER_HEADERS)
-            .collect();
-        // The answer may be a secret: wiped when it is refused, and every buffer it outgrows.
-        let mut body = Zeroizing::new(Vec::new());
-        while let Some(chunk) = response.chunk().await.map_err(failed)? {
-            if (body.len() + chunk.len()) as u64 > self.max_response_bytes {
-                return Err(failure::coded(
-                    FailureKind::BadData,
-                    codes::PLUGIN_HTTP_TOO_LARGE,
-                ));
-            }
-            append(&mut body, &chunk);
-        }
-        Ok(http::HttpResponse {
-            status,
-            headers,
-            body: std::mem::take(&mut *body),
-        })
     }
 }
 
@@ -324,18 +318,6 @@ pub(crate) fn loopback_port(address: &Url) -> Option<u16> {
         .flatten()
 }
 
-/// Appends `chunk` to `body`. A buffer too small is copied into a larger one, and the old one is
-/// wiped as it is dropped - a `Vec` that grows by itself leaves its old bytes behind.
-fn append(body: &mut Zeroizing<Vec<u8>>, chunk: &[u8]) {
-    if body.capacity() - body.len() < chunk.len() {
-        let wanted = (body.len() + chunk.len()).max(body.capacity() * 2);
-        let mut larger = Zeroizing::new(Vec::with_capacity(wanted));
-        larger.extend_from_slice(body);
-        *body = larger;
-    }
-    body.extend_from_slice(chunk);
-}
-
 /// A store without the grant has no `http` linked at all, unless its target is one no plugin
 /// reaches (a refused port, no address entered): then this denies every request (and if the
 /// linker and the store ever disagree).
@@ -348,31 +330,47 @@ impl http::Host for PluginStoreState {
         body: Vec<u8>,
     ) -> Result<http::HttpResponse, types::Failure> {
         let Some(grant) = self.http.clone() else {
-            return Err(to_wit_failure(failure::coded(
+            return Err(self.handed(failure::coded(
                 FailureKind::AccessDenied,
-                codes::PLUGIN_HTTP_DENIED,
+                failure::codes::PLUGIN_HTTP_DENIED,
             )));
         };
-        let over_budget = || {
-            to_wit_failure(failure::coded(
-                FailureKind::Other,
-                codes::PLUGIN_HTTP_TIME_BUDGET,
-            ))
-        };
+        let over_budget =
+            || failure::coded(FailureKind::Other, failure::codes::PLUGIN_HTTP_TIME_BUDGET);
         if !self.http_time_left() {
-            return Err(over_budget());
+            return Err(self.handed(over_budget()));
         }
         // The service is waiting, not the plugin thinking (rDownloader's RA-HOST-05) - within
         // the request's time limit and the call's budget (RC-080-69).
         let started = Instant::now();
         let answer = grant.request(&method, &url, &headers, body).await;
         if !self.credit_http_time(started.elapsed(), grant.timeout) {
-            return Err(over_budget());
+            return Err(self.handed(over_budget()));
         }
-        answer.map_err(to_wit_failure)
+        answer.map_err(|failure| self.handed(failure))
+    }
+}
+
+impl PluginStoreState {
+    /// `failure` as the plugin gets it, its code remembered.
+    fn handed(&mut self, failure: Failure) -> types::Failure {
+        if let Some(code) = failure.code()
+            && !self.handed_codes.iter().any(|known| known == code)
+        {
+            self.handed_codes.push(code.to_owned());
+        }
+        to_wit_failure(failure)
     }
 }
 
 #[cfg(test)]
 #[path = "http_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "http/signed_tests.rs"]
+mod signed_tests;
+
+#[cfg(test)]
+#[path = "http/signed_live_tests.rs"]
+mod signed_live_tests;

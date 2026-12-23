@@ -18,5 +18,6 @@ pub fn concerns(event: &EngineEvent) -> bool {
             | EngineEvent::Session { .. }
             | EngineEvent::TrustedCertificatesChanged
             | EngineEvent::Forward { .. }
+            | EngineEvent::PluginConnections
     ) || matches!(event, EngineEvent::SettingChanged { key } if key == SHARED_CREDENTIALS_KEY)
 }

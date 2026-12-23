@@ -74,6 +74,7 @@ async fn asking_after(
                 code: "access_denied".to_owned(),
                 message: String::new(),
                 target: None,
+                said: None,
             }));
         }
         _ => {

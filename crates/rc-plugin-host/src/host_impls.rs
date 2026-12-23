@@ -50,7 +50,14 @@ impl host::Host for PluginStoreState {
     /// [`MAX_LOG_CHARS`] with its control and direction characters spelled out, so a plugin can
     /// neither flood the log nor forge a line of rCommander's, nor pass on a token a server
     /// echoed.
+    ///
+    /// Of a call that handles a secret (`LogBudget::withhold`) nothing is kept but that the
+    /// plugin wrote.
     async fn log(&mut self, level: String, message: String) {
+        if self.log_budget.withholds() {
+            self.log_budget.note_withheld();
+            return;
+        }
         if !self.log_budget.admit() {
             return;
         }

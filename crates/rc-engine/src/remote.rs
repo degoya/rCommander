@@ -27,7 +27,6 @@ use std::{
     },
 };
 
-use rc_remote::FtpVfs;
 use rc_vfs::{BackendId, Vfs, VfsPath};
 
 use crate::recover::LockOrRecover as _;
@@ -48,7 +47,7 @@ pub(crate) struct Remotes {
     /// Who may see which server's files as root (RC-120-78).
     pub(crate) root: sftp::RootAccess,
     /// The FTP backends among them, by connection id: their home (RC-070-03).
-    ftp: Mutex<HashMap<i64, FtpVfs>>,
+    ftp: Mutex<HashMap<i64, ftp::KeptFtp>>,
     /// Counts the drops of kept FTP sessions, under the `ftp` lock: a session that started
     /// before one is not kept, its data may be old (RC-080-51).
     ftp_forgets: AtomicU64,
@@ -71,7 +70,7 @@ impl Remotes {
         self.sftp.lock_or_recover("remote.sftp")
     }
 
-    pub(crate) fn ftp(&self) -> MutexGuard<'_, HashMap<i64, FtpVfs>> {
+    pub(crate) fn ftp(&self) -> MutexGuard<'_, HashMap<i64, ftp::KeptFtp>> {
         self.ftp.lock_or_recover("remote.ftp")
     }
 
@@ -168,7 +167,8 @@ impl Engine {
     /// The backend of `path`, a remote one opened and logged in first when it is not open yet.
     /// A locked vault is announced ([`crate::EngineEvent::SecretNeeded`]) only when `announce`:
     /// true from the window, false for a call over MCP, which gets `vault_locked` and opens no
-    /// unlock dialog.
+    /// unlock dialog. A plugin's tree may put its questions to the person under the same `announce`
+    /// (RC-120-41).
     ///
     /// # Errors
     ///
@@ -180,6 +180,11 @@ impl Engine {
         path: &VfsPath,
         announce: bool,
     ) -> Result<Arc<dyn Vfs>, EngineError> {
+        self.tree_ready(path).await;
+        if let BackendId::Plugin { .. } = path.backend {
+            let tree = self.open_tree(path).await?;
+            return Ok(if announce { self.attended(tree) } else { tree });
+        }
         if let BackendId::Sftp { .. } = path.backend {
             let sftp: Arc<dyn Vfs> = self.open_sftp_backend(&path.backend, announce).await?;
             return Ok(sftp);

@@ -327,3 +327,77 @@ timeout_milliseconds = 1000
 pub(crate) fn content_manifest() -> PluginManifest {
     parse_manifest(content_manifest_text("").as_bytes()).expect("a valid manifest")
 }
+
+/// A valid file system plugin's manifest of the current contract (RC-120-41): the tree `memfs`,
+/// nothing granted.
+#[cfg(test)]
+pub(crate) fn filesystem_manifest_text() -> String {
+    format!(
+        r#"
+manifest_version = 1
+plugin_type = "filesystem"
+api_version = "{api}"
+id = "019d0000-0000-7000-8000-0000000000f2"
+name = "Test tree"
+version = "1.0.0"
+key_id = "example-release-v1"
+public_key = "{PUBLIC_KEY}"
+
+[filesystem]
+scheme = "memfs"
+features = ["write", "append"]
+case_sensitive = true
+
+[capabilities]
+
+[metadata]
+description = "A plugin the host's tests run."
+author = "rCommander"
+"#,
+        api = rc_plugin_api::API_VERSION,
+    )
+}
+
+/// [`filesystem_manifest_text`] with `features` (TOML strings, comma-separated) and 1 s a call.
+#[cfg(test)]
+pub(crate) fn filesystem_manifest(features: &str) -> PluginManifest {
+    let text = filesystem_manifest_text().replace(r#""write", "append""#, features)
+        + "\n[limits]\ntimeout_milliseconds = 1000\n";
+    parse_manifest(text.as_bytes()).expect("a valid manifest")
+}
+
+/// A valid connection plugin's manifest (RC-130-09): the tree `s3`, a form of two fields, three
+/// slots and the host's signature.
+#[cfg(test)]
+pub(crate) fn connection_manifest_text() -> String {
+    format!(
+        r#"
+manifest_version = 1
+plugin_type = "connection"
+api_version = "{api}"
+id = "019d0000-0000-7000-8000-0000000000f3"
+name = "Test storage"
+version = "1.0.0"
+key_id = "example-release-v1"
+public_key = "{PUBLIC_KEY}"
+
+[filesystem]
+scheme = "s3"
+features = ["write", "whole_writes", "rename", "mkdir", "delete"]
+case_sensitive = true
+
+[connection]
+fields = [{{ key = "region", required = true, default = "us-east-1" }}, {{ key = "bucket" }}]
+
+[capabilities]
+net_http = {{ entered = true }}
+secrets = ["access_key", "secret_key", "session_token"]
+sign = {{ scheme = "aws-sigv4", service = "s3", region = "region", key_id = "access_key", secret = "secret_key", token = "session_token" }}
+
+[metadata]
+description = "A plugin the host's tests run."
+author = "rCommander"
+"#,
+        api = rc_plugin_api::API_VERSION,
+    )
+}

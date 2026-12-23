@@ -27,9 +27,12 @@ use super::{
     place::{self, Button},
 };
 use crate::{
-    app::{App, Message},
+    app::{App, Message, path_bar::plugin_location},
     i18n::t,
-    theme::{self, Tokens, ellipsis::middle_ellipsis},
+    theme::{
+        self, Tokens,
+        ellipsis::{middle_ellipsis, visible},
+    },
 };
 
 pub(in crate::app) const SMALL: f32 = 12.0;
@@ -275,6 +278,8 @@ pub(super) fn kind_symbol(kind: DriveKind) -> &'static str {
         DriveKind::Wsl => "\u{1f427}",
         DriveKind::Server => "\u{1f5a5}",
         DriveKind::Device => "\u{1f4f1}",
+        // A puzzle piece: files a plugin shows (RC-120-41).
+        DriveKind::Plugin => "\u{1f9e9}",
     }
 }
 
@@ -286,18 +291,26 @@ pub(super) fn short_label(drive: &Drive) -> &str {
     }
 }
 
-/// What a drive's button shows: [`short_label`], a server's shortened in the middle to
-/// [`SERVER_NAME_MAX`]; the tooltip names it whole.
+/// What a drive's button shows: [`short_label`], a server's or a plugin's shortened in the middle
+/// to [`SERVER_NAME_MAX`]; the tooltip names it whole.
 fn button_label(drive: &Drive) -> String {
     let label = short_label(drive);
     match drive.group {
         DriveGroup::Servers => middle_ellipsis(label, SERVER_NAME_MAX, SMALL).into_owned(),
+        // Somebody else's text: nothing in it goes unseen.
+        DriveGroup::Plugins => {
+            middle_ellipsis(&visible(label), SERVER_NAME_MAX, SMALL).into_owned()
+        }
         _ => label.to_owned(),
     }
 }
 
-/// A network drive's folder or the volume name with the drive's label, or the label alone.
+/// A network drive's folder or the volume name with the drive's label, or the label alone; a
+/// plugin's name.
 pub(super) fn display_name(drive: &Drive) -> String {
+    if drive.group == DriveGroup::Plugins {
+        return drive.label.clone();
+    }
     match drive.remote.as_ref().or(drive.volume.as_ref()) {
         Some(name) => t!("drives.volume_label", volume = name, label = drive.label),
         None => drive.label.clone(),
@@ -327,8 +340,15 @@ pub(super) fn line_text(drive: &Drive) -> String {
     }
 }
 
-/// The tooltip of a drive button.
+/// The tooltip of a drive button; a plugin's says that a plugin shows the files, and where.
 pub(super) fn tooltip_text(drive: &Drive) -> String {
+    if let Some(location) = plugin_location(drive) {
+        return t!(
+            "drives.tooltip_plugin",
+            name = visible(&drive.label),
+            location = location
+        );
+    }
     let name = display_name(drive);
     match line_text(drive) {
         info if info.is_empty() => name,

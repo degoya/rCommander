@@ -24,6 +24,9 @@
 //! RC-120-42 adds the content kind ([`ContentPlugin`], [`ContentSession`]): fields read from a
 //! file for the panels' columns.
 //!
+//! RC-120-41 adds the file-system kind ([`FilesystemPlugin`], [`FilesystemSession`]): a plugin's own
+//! tree listed, read and changed, with the plugin's questions put through an [`Asker`].
+//!
 //! RC-100-12 adds what a plugin author runs: the conformance run (`conformance`) and the
 //! completion of a bundled manifest from `plugins/metadata.toml` ([`complete_manifest`]).
 //!
@@ -42,6 +45,7 @@ mod content;
 mod diagnostics;
 mod engine;
 mod failure;
+mod filesystem;
 mod health;
 mod host_impls;
 mod http;
@@ -97,9 +101,14 @@ pub use diagnostics::{
 };
 pub use engine::configure_compile_cache;
 pub use failure::{codes, readable};
+pub use filesystem::{
+    Asker, ConnectionOptions, ConnectionPlugin, FilesystemOptions, FilesystemPlugin,
+    FilesystemSession, NobodyAsks,
+};
 pub use health::{
     DEFAULT_CRASH_LIMIT, FAILURE_WINDOW, MAX_CRASH_LIMIT, MIN_CRASH_LIMIT, PluginHealth,
 };
+pub use http::MAX_PART_BYTES;
 pub use install::{InstalledPackage, PluginInstaller};
 pub use installed::{InUse, InstalledPlugin, PluginState, VersionEntry, hold, in_use, inventory};
 pub use inventory::{
@@ -118,13 +127,14 @@ pub use locales::{
 };
 pub use log_budget::MAX_LOG_LINES_PER_CALL;
 pub use manifest::{
-    COMPLETED_MARKER, Capabilities, ContentSection, KNOWN_CAPABILITIES, MANIFEST_VERSION,
-    MAX_MANIFEST_BYTES, MAX_SECRET_SLOTS, MAX_SETTING_LINE_CHARS, MAX_SETTING_TEXT_CHARS,
-    MagicManifest, ManifestDefaults, ManifestRejection, MatchRank, MatchSection,
-    NAMES_MIN_APP_VERSION, NET_HTTP, NetHttp, PackerSection, PluginManifest, PluginMetadata,
-    PluginType, SECRETS, SUPPORTED_API_VERSIONS, SecretsSection, SettingKind, SettingManifest,
+    COMPLETED_MARKER, Capabilities, ConnectionField, ConnectionSection, ContentSection,
+    FilesystemSection, KNOWN_CAPABILITIES, MANIFEST_VERSION, MAX_MANIFEST_BYTES, MAX_SECRET_SLOTS,
+    MAX_SETTING_LINE_CHARS, MAX_SETTING_TEXT_CHARS, MagicManifest, ManifestDefaults,
+    ManifestRejection, MatchRank, MatchSection, NAMES_MIN_APP_VERSION, NET_HTTP, NetHttp,
+    PackerSection, PluginManifest, PluginMetadata, PluginType, SECRETS, SIGN,
+    SUPPORTED_API_VERSIONS, SecretsSection, SettingKind, SettingManifest, Sign, SignScheme,
     ViewerSection, check_app_version, complete_manifest, describe_capability, name_matches,
-    net_http, net_http_entered, parse_manifest, secret_slots, valid_slot,
+    net_http, net_http_entered, parse_manifest, secret_slots, sign, valid_slot,
 };
 pub use package::{
     COMPONENT_MEMBER, MANIFEST_MEMBER, MAX_COMPONENT_BYTES, MAX_PACKAGE_BYTES, MAX_SIGNATURE_BYTES,

@@ -5,6 +5,150 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-23
+
+### Added
+
+- **The plugin host runs file system plugins** (RC-120-41): a plugin of the kind `filesystem` lists,
+  reads and changes a tree of its own, and may put questions to the person while it works - at most
+  eight a call. What its manifest does not name is refused before it runs. With it the SDK template
+  `filesystem` (`rcommander plugin new --type filesystem`), the conformance check `filesystem_tree`
+  and the example plugin "Memory drive", a drive of 32 MiB in memory (in the sources, not in the
+  packages).
+- **The plugin host runs connection plugins** (RC-130-09): the same tree on the server a person
+  entered. The plugin reads the form's fields, sends and receives files through rCommander, and
+  reaches nothing without an approved address. Conformance check `connection_offline`.
+- **Connections of connection plugins** (RC-130-09): stored with their form, address, approval and
+  secret slots, each opened as a drive of its own at `<scheme>://<id>/`. A changed address or signing
+  key drops the approval and the secrets, and a plugin signed by another key than the one shown is not
+  saved for (`plugin_connection_other_key`). A write there asks an agent's person first, who sees the
+  host and port; the agent sees the name. Running uploads have three seconds to take their parts back
+  when rCommander ends. A file replaced while it is read ends the reading (`plugin_file_changed`), and
+  a move then keeps it. MCP reads `plugin_connections_list`; saving and deleting are the window's. A folder of the connection manager
+  with such a connection inside is not empty.
+- **A packer says whether it knows a compression level** (RC-130-05): the feature `level` in a packer
+  manifest's `[packer] features`. Without it the pack dialog shows no level, `archives_pack` refuses
+  one with `packer_feature_missing`, and the plugin is always told the default.
+- **Extensions given to a packer or taken from it** (RC-130-06): `plugins.associations` decides packer
+  plugins too - `dat=<plugin id>`, `cpio=no-packer` - for the panel, Enter, unpacking, the search in
+  archives and the MCP tools alike. Built-in archive formats stay built in, stored values keep
+  their meaning, and only a person changes it.
+- **Find files by a content plugin's field** (RC-130-01): a condition field, comparison, value on the
+  Advanced tab (`image.width.px >= 1920`) and as `plugin_field` of `files_search` and
+  `files_find_duplicates`. Numbers, dates and times take `= != < <= > >=`, texts `= != contains`,
+  switches and choices `= !=`. Name, size, date and attributes go first, the text inside last; a file
+  without a value never matches, and Stop ends a running plugin. A field that is not on offer, a
+  comparison or a value that does not fit is refused before the search (`search_field_unknown`,
+  `search_field_compare`, `search_field_value`). Over MCP a file the read guard keeps is not read, no
+  hit and not counted.
+- **Multi-rename: fields of content plugins in the masks** (RC-130-02): `[=prefix.field.unit]` in the
+  name and the extension mask, the unit optional, characters of the value after a colon
+  (`[=image.width.px:1-2]`), and a list of the enabled plugins' fields in the dialog. The files are read
+  in the background and the preview shows the values as they come; an entry without a value, or with one
+  still to come, is a conflict (`field_missing`, `field_pending`) and stops the run. A value is made fit
+  for a name before a mask sees it, and the whole name is checked as any other. Start and
+  `multi_rename_apply` rename exactly to the names previewed or, when a file or a value changed since,
+  nothing (`rename_preview_outdated`); `multi_rename_preview` and `multi_rename_apply` take the
+  placeholder, `multi_rename_apply` also `expected_names`. A field no enabled plugin has is
+  `rename_mask_field_unknown`.
+- **Synchronize directories compares by a content plugin's field** (RC-130-03): chosen per run in the
+  dialog ("By plugin field", off by default) or with `by_field` in MCP `dirs_compare` and
+  `dirs_sync_apply`. Files with the same value are equal; where only the value differs the pair is
+  shown as different and nothing is proposed for it, so the field never adds a copy or a delete to
+  the plan. A pair without a value on a side - also a plugin that fails, a file on a server, in the
+  cloud only or protected - is compared as without the field, marked and counted (`not_comparable`).
+  New code `plugin_field_unknown`.
+- **Content plugin fields in MCP `list_dir` and `panel_sort`** (RC-130-04): `list_dir` takes `fields`
+  (at most 8, `image.width.px`) and answers their values for the files of the page; a slow value is
+  null with `pending` true and not waited for. `panel_sort` takes the key `plugin` with `field`; the
+  panel's state says `sorting` until every file has answered, then `list_dir` of that folder is in the
+  same order. A protected file has no value and stands with the files without one, by name; what the
+  window read before the MCP server was there is let go.
+- **Plugin contract 0.9.0** (RC-120-41, RC-130-09, RC-130-11): the worlds `filesystem-plugin` (a tree
+  of its own in the drive bar) and `connection-plugin` (the same tree on the server of a connection),
+  with the interfaces `ask`, `connection` and `http-streams`; `[filesystem]` and `[connection]` in the
+  manifest and the grant `sign`, a request signed by rCommander, never by the plugin. A secret source
+  may name `net_http = { entered = true }` with `secrets`, and one that lends is asked through
+  `checkout-for`, which names the server and may answer the account the lease is for. Plugins built
+  against an earlier contract keep running; the bundled ones are rebuilt against 0.9.0.
+- **Secret sources in the network** (RC-130-11): a plugin that asks a vault that lends secrets reaches
+  the one address a person entered and allowed under Connections, Secret sources. Its access lies in
+  the vault, goes to that address only and never to the plugin; another address, or a plugin signed
+  by another key, drops both. A lending source of contract 0.9.0 is told the server and may lend an
+  account with the secret: it logs in for that SSH or FTP session, the status bar names it, and
+  nothing stores it. A failed or tested FTP login gives the secret back as SSH does. MCP reads only
+  whether an address is there and allowed; it does not search such a source
+  (`secret_source_search_gui_only`), and the list of trusted certificates over MCP holds those of FTPS
+  connections and inventories. When such a plugin fails for a reason of its own ("the
+  token has expired"), the window shows its text behind its name, in a search, a test and a login;
+  the text's parameters only in a search and a test. A session that was lent an account keeps it: when
+  the lease has ended, sudo and login scripts say so (`secret_source_lease_ended`).
+- **rCommander signs a connection's requests itself** (RC-130-09): with `sign` in a connection plugin's
+  manifest every request goes out with AWS Signature Version 4, body included, to the entered address
+  only and its path exactly as signed. The plugin sees neither key nor signature: the slots are filled
+  into no marker, and what a server repeats of them is masked in answers and log lines. Parts of up to
+  64 MiB, four at once in the whole program; a refused clock is `plugin_clock_wrong`, not "access denied".
+- **S3-compatible storage as a drive** (RC-130-10): the bundled plugin `s3-storage`, the first of the
+  `connection` kind. A connection names the address, the region and, optionally, one bucket; without
+  one the drive lists the buckets. Folders are listed page by page, files read from any position,
+  written whole or - above 16 MiB - in parts that are taken back when the upload fails or is
+  stopped, renamed by a copy on the server (up to 5 GB) and deleted; a new file never replaces one.
+  rCommander signs the requests, the plugin sees no key. Keys that are no path are counted, not
+  shown. Path-style addresses only; the live suite `scripts/live-tests.sh s3` has a Garage server,
+  AWS itself is untested. The SDK has a template `connection`: a file listing over HTTP with one token.
+- **Connections of plugins in the connection manager** (RC-130-09): "New connection" offers every
+  installed connection plugin beside the servers. The form asks for name, folder, address and what the
+  plugin's manifest names, one hidden field per credential, and for the approval of the address by name;
+  another address drops approval and credentials. The connections stand in the tree in their folder with
+  their state in words, and open in the panel with Enter, a double click or Open. The preview of a
+  file-system or connection plugin's package says its address, its rights and what it reaches.
+- **A file-system plugin's tree works like a server's folders** (RC-120-41): `<scheme>:///folder` in
+  a panel, the viewer, the queue and nested archives. Each plugin runs at most as often at once as
+  its manifest allows, listings before transfers, and ends a minute after its last use. A folder's
+  names are checked as a server's are, and one of more than a million entries is refused
+  (`plugin_listing_too_large`). A copy goes under a part name and is continued only where the plugin
+  can append and rename. Switched off, updated or removed, a plugin's panels go to the home folder; a
+  place it had is `plugin_tree_missing`. A scheme is one plugin's (`plugin_scheme_taken`). What a
+  plugin says of its own failure is shown behind its name. MCP takes the same locations
+  (`list_dir`, `files_stat`, reads, `ops_*`; `plugins_list` has `filesystem` with `scheme` and
+  `features`) under a server's guards, and never passes a plugin's question on.
+- **File-system plugins in the window** (RC-120-41): the drive bar and the drive menu list each
+  plugin's tree with its name, the path bar writes it `<scheme>:///folder` with a button per folder,
+  and the Plugins page says its address and what it may do there. A plugin may ask yes or no, one of
+  up to sixteen options or a line of text: the dialog names the plugin, says that the question is
+  not rCommander's, and one question of a plugin is shown at a time. It ends as dismissed with
+  Escape, with the call that asked and when the plugins change; MCP neither sees nor answers one
+  (`plugins.answer` is window-only). New code `plugin_question_not_found`.
+
+### Changed
+
+- **The release chain waits for Mac runners** (RC-130-07): jobs GitHub dropped without a runner are
+  started again until they run, for 12 hours at most, in the candidate's run and now in the
+  Release run too, which the chain follows to its end.
+- **Libraries current** (RC-130-08): rmcp 3.17, zip 9.10.1, wasmtime 52.0.1, sevenz-rust2 0.30,
+  lzma-rust2 0.27 and the other updates.
+  wasmtime 52.0.1 has the fixes for RUSTSEC-2026-0691, -0692 and -0693. The plugin host runs with the
+  default stack sizes and without Winch and the garbage collector, so none of the three reached it.
+  `scripts/check-sdk-scaffold.sh` builds with the repository's toolchain also where `target/` is a link.
+
+### Fixed
+
+- **A secret lent for a jump host goes back when the session ends** (RC-130-11): it stayed checked
+  out until rCommander quit or the lending system ended it. The same after a failed, cancelled or
+  test login through the jump host, and never while another session still goes through it.
+- **A return the lending system did not take is repeated** (RC-130-11): before the next checkout from
+  that source, after a while and when rCommander quits; the window says so once. Until now it was
+  tried once.
+- **MCP answers a panel's sort order** (RC-130-04): `sort` in the panel's state and in a workspace's tabs
+  is `by` and `descending`; the field was named `key`, whose value the mask hides from an agent. A
+  workspace saved with `key` is still read.
+
+### Security
+
+- **SSH: the host key is checked again when a running session renews its keys** (RC-130-08): russh 0.67.1
+  refuses a server whose key changes there (GHSA-2g9f-8rqf-xc75), and bounds what an unread channel
+  may hold.
+
 ## [0.46.0] - 2026-12-22
 
 ### Added

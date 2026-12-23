@@ -51,6 +51,7 @@ mod known_hosts;
 mod location;
 pub mod login_scripts;
 mod mcp_audit_log;
+mod plugin_connections;
 mod plugins;
 mod private_dir;
 mod recover;
@@ -63,6 +64,7 @@ mod revoked_host_keys;
 mod root_files;
 mod saved_queues;
 mod secret_slot;
+mod secret_source_access;
 mod secret_sources;
 mod secrets;
 mod session_prefs;
@@ -118,6 +120,11 @@ pub use mcp_audit_log::{
     MCP_AUDIT_ARGUMENTS_MAX_BYTES, MCP_AUDIT_MAX_PAGE, MCP_AUDIT_MAX_SESSIONS,
     MCP_AUDIT_NAME_MAX_BYTES, McpAuditEntry, NewMcpAuditEntry, cut_to_bytes,
 };
+pub use plugin_connections::{
+    MAX_CONNECTION_FIELDS, MAX_FIELD_CHARS, PLUGIN_CONNECTION_SECRET_COLUMN,
+    PLUGIN_CONNECTION_SECRETS_TABLE, PluginConnection, PluginConnectionDraft,
+    PluginConnectionError, PluginConnectionId, PluginConnectionResult, SealedSlot,
+};
 pub use plugins::{
     NewPluginExecution, PLUGIN_EXECUTIONS_MAX_PAGE, PluginExecution, PluginExecutionSummary,
     StoredPlugin, StoredPluginKey,
@@ -134,6 +141,10 @@ pub use retention::{
 pub use revoked_host_keys::{NewRevokedHostKey, RevokedHostKey};
 pub use root_files::RootFiles;
 pub use saved_queues::SavedQueue;
+pub use secret_source_access::{
+    SOURCE_ACCESS_SECRET_COLUMN, SOURCE_ACCESS_SECRETS_TABLE, SealedAccessValue,
+    SecretSourceAccess, SourceAccessError, SourceAccessResult,
+};
 pub use secret_sources::{MAX_SOURCE_ENTRY_ID_CHARS, MAX_SOURCE_LABEL_CHARS, SecretSourceRef};
 pub use secrets::{
     CREDENTIALS_TABLE, CertificateValidity, KeyCertificate, SECRETS_ROW_ID, SECRETS_TABLE,

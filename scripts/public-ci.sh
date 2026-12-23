@@ -10,7 +10,8 @@
 # this machine started, still going or green, is waited for instead of exported again - the
 # release chain's step beside a run started ahead of it (scripts/lib/public-ci.sh, the marker).
 # A run whose only red jobs GitHub cancelled without a step - no runner, macOS after 15 minutes -
-# is started again once it has ended (RC_PUBLIC_CI_RERUNS times, 1; RC-110-32).
+# is started again once it has ended, until its jobs run, for RC_PUBLIC_CI_RUNNER_HOURS hours (12) or
+# RC_PUBLIC_CI_RERUNS times when that is set (0: not at all; RC-110-32, RC-130-07).
 #
 # A wave's integration branch runs this on Windows before it is merged into development (the
 # `wave` skill); the release pipeline runs the candidate as ci/<version> (RC-100-32).
@@ -22,6 +23,8 @@
 #   scripts/public-ci.sh ci/0.9.0 --ref <commit>                  # another commit under that name
 #   scripts/public-ci.sh fix/x --platforms windows-2025,macos-15  # runner images by name
 #   scripts/public-ci.sh ci/0.9.0 --ref <commit> --candidate      # the release candidate
+#   scripts/public-ci.sh --release 0.9.0                          # watches release.yml's run of
+#                                                                 # the tag that was pushed
 #
 # --platforms takes linux (ubuntu-24.04, ubuntu-24.04-arm), windows (windows-2025), macos
 # (macos-15, macos-15-intel) or runner images, comma-separated; without it, all of them. An image
@@ -31,6 +34,9 @@
 # be (export-public.sh --candidate) and has ci.yml build the package of every system in the release
 # profile: release.yml publishes the packages of this run. Every image runs, whatever is recorded:
 # a green of the same tree has no packages of this commit.
+#
+# --release (RC-130-07; the release chain's publish-public) exports and starts nothing: it waits for
+# the Release run of the public clone's tag as for any other, jobs without a runner started again.
 #
 # Exit: 0 green, 1 red or not finished (the branch is kept; also `gh auth status` failing on a
 # timeout or the network), 2 a wrong call, no gh, or gh not signed in as the public
@@ -53,23 +59,50 @@ cd "$ROOT"
 
 usage() {
     echo "usage: scripts/public-ci.sh <branch|ci/<name>> [--platforms linux,windows,macos | --candidate] [--ref <commit>]" >&2
+    echo "       scripts/public-ci.sh --release <X.Y.Z>" >&2
     exit 2
+}
+
+# What broke, from the failed jobs' logs; the run itself goes on on GitHub.
+show_red() {
+    [[ -n "$RC_PUBLIC_CI_RED_RUN" ]] || return 0
+    "$ROOT/scripts/ci-log.sh" "$RC_PUBLIC_CI_RED_RUN" --repo "$PUBLIC_REPO" \
+        || echo "!! the failed jobs' logs could not be read: scripts/ci-log.sh $RC_PUBLIC_CI_RED_RUN" >&2
 }
 
 target=""
 platforms=""
 ref=""
 candidate=0
+release=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --platforms) [[ $# -ge 2 ]] || usage; platforms="$2"; shift 2 ;;
         --ref) [[ $# -ge 2 ]] || usage; ref="$2"; shift 2 ;;
         --candidate) candidate=1; shift ;;
+        --release) [[ $# -ge 2 ]] || usage; release="$2"; shift 2 ;;
         -h | --help) rc_help_from_header "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; usage ;;
         *) [[ -z "$target" ]] || usage; target="$1"; shift ;;
     esac
 done
+rc_public_ci_limits || exit 2
+
+if [[ -n "$release" ]]; then
+    [[ -z "$target$platforms$ref" && "$candidate" -eq 0 ]] || usage
+    rc_release_version "$release" || usage
+    sha="$(git -C "$PUBLIC_DIR" rev-parse --verify --quiet "refs/tags/v$release^{commit}")" \
+        || { echo "no tag v$release in $PUBLIC_DIR" >&2; exit 1; }
+    rc_public_ci_gh_ready || exit $?
+    # A restart writes to GitHub.
+    rc_public_account || exit $?
+    if ! rc_public_ci_wait "v$release" "$sha" release.yml; then
+        show_red
+        echo "!! the Release run of v$release is not green; what it published so far stands." >&2
+        exit 1
+    fi
+    exit 0
+fi
 [[ -n "$target" ]] || usage
 [[ "$candidate" -eq 0 || ( -z "$platforms" && "$target" == ci/?* ) ]] || usage
 
@@ -143,11 +176,7 @@ else
         || echo "!! no marker for the run on $public_branch; a second call would export again" >&2
 fi
 if ! rc_public_ci_wait "$public_branch" "$sha"; then
-    # What broke, from the failed jobs' logs; the run itself goes on on GitHub.
-    if [[ -n "$RC_PUBLIC_CI_RED_RUN" ]]; then
-        "$ROOT/scripts/ci-log.sh" "$RC_PUBLIC_CI_RED_RUN" --repo "$PUBLIC_REPO" \
-            || echo "!! the failed jobs' logs could not be read: scripts/ci-log.sh $RC_PUBLIC_CI_RED_RUN" >&2
-    fi
+    show_red
     echo "!! $target is not green on GitHub; it is not merged or tagged until it is." >&2
     exit 1
 fi

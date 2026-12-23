@@ -47,13 +47,15 @@ pub enum PatternErrorKind {
     /// `[]`.
     #[error("an empty placeholder")]
     Empty,
-    /// A placeholder rCommander does not know (Total Commander's `[=plugin.field]` and `[T4]`
-    /// among them).
+    /// A placeholder rCommander does not know (Total Commander's `[T4]` among them).
     #[error("unknown placeholder [{text}]")]
     Unknown { text: String },
     /// A known placeholder with arguments it does not take, such as `[N0]` or `[CaA]`.
     #[error("invalid arguments in [{text}]")]
     Arguments { text: String },
+    /// `[=prefix.field.unit]` with a field or unit no enabled content plugin has.
+    #[error("no enabled content plugin has the field {text}")]
+    UnknownField { text: String },
 }
 
 /// What stops a rename plan or its schedule.
@@ -117,6 +119,7 @@ impl RenameError {
         "rename_mask_empty",
         "rename_mask_unknown",
         "rename_mask_arguments",
+        "rename_mask_field_unknown",
         "rename_regex_invalid",
         "rename_names_too_large",
         "rename_clipboard_empty",
@@ -141,6 +144,7 @@ impl RenameError {
                 PatternErrorKind::Empty => "rename_mask_empty",
                 PatternErrorKind::Unknown { .. } => "rename_mask_unknown",
                 PatternErrorKind::Arguments { .. } => "rename_mask_arguments",
+                PatternErrorKind::UnknownField { .. } => "rename_mask_field_unknown",
             },
             Self::Regex { .. } => "rename_regex_invalid",
             Self::NameList { .. } => "rename_names_too_large",

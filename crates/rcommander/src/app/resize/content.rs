@@ -66,8 +66,36 @@ pub(in crate::app) fn field_label(info: &ContentFieldInfo, unit: Option<&Content
     }
 }
 
+/// Every field the enabled plugins offer with its name in the window, `Image facts: Width (cm)`,
+/// one entry per unit.
+pub(in crate::app) fn offered_fields(catalogue: &ContentCatalogue) -> Vec<(PluginField, String)> {
+    let mut offered = Vec::new();
+    for plugin in &catalogue.plugins {
+        for info in &plugin.fields {
+            let units: Vec<_> = if info.units.is_empty() {
+                vec![None]
+            } else {
+                info.units.iter().map(Some).collect()
+            };
+            for unit in units {
+                let unit_key = unit.map(|unit| unit.key.as_str());
+                let Ok(field) = PluginField::new(&plugin.id, &info.key, unit_key) else {
+                    continue;
+                };
+                let name = t!(
+                    "settings.columns.plugin_field",
+                    plugin = plugin.name,
+                    field = field_label(info, unit)
+                );
+                offered.push((field, name));
+            }
+        }
+    }
+    offered
+}
+
 /// The window's language as the engine and the plugins' texts name it.
-fn language() -> &'static str {
+pub(in crate::app) fn fields_language() -> &'static str {
     match locale::current() {
         Lang::En => "en",
         Lang::De => "de",
@@ -89,11 +117,17 @@ impl App {
         if !shown && self.settings.is_none() {
             return Task::none();
         }
+        self.read_content_fields(|catalogue| wrap(ResizeMsg::Content(catalogue)))
+    }
+
+    /// The plugins' fields in the window's language, read off its thread and handed on as `told`.
+    pub(in crate::app) fn read_content_fields(
+        &self,
+        told: impl Fn(Arc<ContentCatalogue>) -> Message + Send + 'static,
+    ) -> Task<Message> {
         let engine = self.engine.clone();
-        engine.name_fields_in(language());
-        Task::perform(async move { engine.content_plugins().await }, |catalogue| {
-            wrap(ResizeMsg::Content(catalogue))
-        })
+        engine.name_fields_in(fields_language());
+        Task::perform(async move { engine.content_plugins().await }, told)
     }
 
     /// Hands the engine the rows each panel shows, when they or its plugin columns changed since

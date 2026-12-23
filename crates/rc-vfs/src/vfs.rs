@@ -10,7 +10,7 @@ use tokio::{
 
 use crate::{
     Capabilities, CopyWatch, Details, Entry, LinkKind, PropertyCapabilities, PropertyChange,
-    Result, SetAttributes, VfsError,
+    Result, SetAttributes, TreeFeatures, VfsError,
 };
 
 /// [`Vfs::rename_no_replace`] for a backend that cannot refuse in the rename itself: `to` is
@@ -64,6 +64,9 @@ pub struct Settled<'a> {
     /// Its rights where it replaces nothing.
     pub mode: Option<u32>,
     pub modified: Option<SystemTime>,
+    /// Its size, where the backend has to know it before the first byte
+    /// ([`Vfs::open_write_sized`]).
+    pub size: Option<u64>,
 }
 
 /// One file system. Object safe: the engine holds backends as `Arc<dyn Vfs>`.
@@ -74,6 +77,19 @@ pub struct Settled<'a> {
 pub trait Vfs: Send + Sync {
     /// What this backend can do.
     fn capabilities(&self) -> Capabilities;
+
+    /// What a plugin's tree takes (RC-120-41); `None` for every backend of rCommander's own, which
+    /// takes all of it.
+    fn tree_features(&self) -> Option<TreeFeatures> {
+        None
+    }
+
+    /// This backend for the calls a person at the window made: a plugin's tree may put its
+    /// questions to them (RC-120-41). `None` for a backend that asks nothing - every one of
+    /// rCommander's own - and for the one that already asks.
+    fn attended(&self) -> Option<Arc<dyn Vfs>> {
+        None
+    }
 
     /// The entries of `dir`, without `.` and `..`, in no particular order.
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>>;
@@ -177,9 +193,16 @@ pub trait Vfs: Send + Sync {
     }
 
     /// Creates `path`, never onto an existing entry, to be written and given what `settled` says
-    /// as it is closed. By default it is [`Vfs::open_write`] and `settled` is left to the caller.
-    async fn open_settled(&self, path: &Path, _settled: Settled<'_>) -> Result<WriteStream> {
-        self.open_write(path, WriteMode::CreateNew).await
+    /// as it is closed. By default it is [`Vfs::open_write`] - [`Vfs::open_write_sized`] where the
+    /// size is known - and the rest of `settled` is left to the caller.
+    async fn open_settled(&self, path: &Path, settled: Settled<'_>) -> Result<WriteStream> {
+        match settled.size {
+            Some(size) => {
+                self.open_write_sized(path, WriteMode::CreateNew, size)
+                    .await
+            }
+            None => self.open_write(path, WriteMode::CreateNew).await,
+        }
     }
 
     /// Renames `from` onto `to` and replaces a file there in the same step, where the backend

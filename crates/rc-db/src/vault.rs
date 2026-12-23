@@ -22,6 +22,8 @@ use crate::{
     CREDENTIALS_TABLE, Db, DbError, Result, SECRETS_ROW_ID, SECRETS_TABLE,
     inventory::{INVENTORY_SECRET_COLUMN, INVENTORY_SECRETS_TABLE},
     login_scripts::{SCRIPT_SECRET_COLUMN, SCRIPT_SECRETS_TABLE},
+    plugin_connections::{PLUGIN_CONNECTION_SECRET_COLUMN, PLUGIN_CONNECTION_SECRETS_TABLE},
+    secret_source_access::{SOURCE_ACCESS_SECRET_COLUMN, SOURCE_ACCESS_SECRETS_TABLE},
 };
 
 /// A column whose values are vault ciphertexts (`v1 | nonce | ciphertext`).
@@ -38,8 +40,9 @@ pub struct SecretColumn {
 
 /// Every column that holds secrets, re-encrypted when the master password changes: a
 /// connection's password, private key and passphrase (migration 0006), a login script's own
-/// secrets (migration 0009), a shared credential's (migration 0018) and the one-time code seeds
-/// of both (migration 0025).
+/// secrets (migration 0009), a shared credential's (migration 0018), the one-time code seeds of
+/// both (migration 0025), an inventory source's slots (migration 0026) and a secret source's
+/// (migration 0037).
 pub const SECRET_COLUMNS: &[SecretColumn] = &[
     SecretColumn {
         table: SECRETS_TABLE,
@@ -90,6 +93,18 @@ pub const SECRET_COLUMNS: &[SecretColumn] = &[
     SecretColumn {
         table: INVENTORY_SECRETS_TABLE,
         column: INVENTORY_SECRET_COLUMN,
+        row_id: "id",
+    },
+    // A secret source's access to the address the person entered (RC-130-11).
+    SecretColumn {
+        table: SOURCE_ACCESS_SECRETS_TABLE,
+        column: SOURCE_ACCESS_SECRET_COLUMN,
+        row_id: "id",
+    },
+    // A plugin connection's secret slots (RC-130-09).
+    SecretColumn {
+        table: PLUGIN_CONNECTION_SECRETS_TABLE,
+        column: PLUGIN_CONNECTION_SECRET_COLUMN,
         row_id: "id",
     },
 ];

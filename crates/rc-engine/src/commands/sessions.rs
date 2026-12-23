@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     ConnectionId, ConnectionKind, Engine, EngineError, EngineEvent, Inner, Outcome, SessionError,
+    secret_sources::LeaseClaim,
     sessions::{
         ChannelLease, Live, SessionChange, SessionChannel, SessionPrefs, SessionStatus,
         SessionTestReport,
@@ -52,10 +53,10 @@ impl Engine {
         self.stop_forwards(Some(id));
         if let Some(live) = &live {
             live.session.disconnect().await;
+            // What a PAM system lent the session goes back (RC-100-38).
+            self.end_claim(&live.leases).await;
         }
         let ftp = self.forget_remote(id).await;
-        // What a PAM system lent the connection goes back (RC-100-38).
-        self.return_leases(id).await;
         if quick {
             self.forget_quick(id);
             self.publish(EngineEvent::Drives);
@@ -93,10 +94,13 @@ impl Engine {
         let slot = self.inner.sessions.slot(id);
         let (cancel, _setup) = slot.begin_setup();
         let started = Instant::now();
-        let (session, hops) = match Box::pin(self.open_session(id, announce, &cancel)).await {
+        // It borrows for itself: what a session of the connection holds may be good once only.
+        let leases = self.lone_claim();
+        let opened = Box::pin(self.open_session(id, announce, &cancel, &leases)).await;
+        let (session, hops) = match opened {
             Ok(opened) => opened,
             Err(error) => {
-                self.return_unused_leases(id).await;
+                self.end_claim(&leases).await;
                 return Err(error);
             }
         };
@@ -109,8 +113,7 @@ impl Engine {
             hops,
         };
         session.disconnect().await;
-        // A lease the test took goes back, unless the pooled session uses it (RC-100-38).
-        self.return_unused_leases(id).await;
+        self.end_claim(&leases).await;
         Ok(report)
     }
 
@@ -203,12 +206,14 @@ impl Engine {
             return Ok(live);
         }
         let (cancel, setup) = slot.begin_setup();
-        let (session, hops) = match Box::pin(self.open_session(id, announce, &cancel)).await {
+        let leases = self.lease_claim();
+        let opened = Box::pin(self.open_session(id, announce, &cancel, &leases)).await;
+        let (session, hops) = match opened {
             Ok(opened) => opened,
             Err(error) => {
                 // A login that failed gives back what a PAM system lent it (RC-100-38).
                 drop(setup);
-                self.return_unused_leases(id).await;
+                self.end_claim(&leases).await;
                 return Err(error);
             }
         };
@@ -216,11 +221,11 @@ impl Engine {
             // Closed while the last step finished: it does not go into the pool.
             session.disconnect().await;
             drop(setup);
-            self.return_unused_leases(id).await;
+            self.end_claim(&leases).await;
             return Err(EngineError::Cancelled);
         }
         let idle_close_secs = self.session_prefs(id).await?.idle_close_secs;
-        let live = Arc::new(Live::new(session, idle_close_secs, hops));
+        let live = Arc::new(Live::new(session, idle_close_secs, hops, leases));
         slot.set_live(Arc::clone(&live));
         drop(setup);
         tokio::spawn(watch(Arc::downgrade(&self.inner), id, Arc::clone(&live)));
@@ -243,6 +248,7 @@ impl Engine {
         id: ConnectionId,
         announce: bool,
         cancel: &CancellationToken,
+        leases: &Arc<LeaseClaim>,
     ) -> Result<(SshSession, Vec<String>), EngineError> {
         if let Some(quick) = self.quick_for_call(id)? {
             let session = self.open_quick_session(quick, cancel).await?;
@@ -255,7 +261,7 @@ impl Engine {
         // Directly, or through its jump hosts (RC-110-03, `sessions_chain.rs`).
         // Boxed: the chain's handshakes make a large future, and an SFTP copy awaits it deep
         // inside a worker's stack (the canary sweep overflowed it unboxed).
-        Box::pin(self.open_chain(connection, announce, cancel)).await
+        Box::pin(self.open_chain(connection, announce, cancel, leases)).await
     }
 }
 
@@ -298,9 +304,8 @@ async fn watch(inner: Weak<Inner>, id: ConnectionId, live: Arc<Live>) {
     };
     let engine = Engine { inner };
     engine.inner.sessions.slot(id).forget(&live);
-    // Closed, idle or lost: what a PAM system lent it goes back, unless a new session of the
-    // connection is up already (RC-100-38).
-    engine.return_unused_leases(id).await;
+    // Closed, idle or lost: what a PAM system lent it goes back (RC-100-38).
+    engine.end_claim(&live.leases).await;
     let change = if live.closing.load(Ordering::SeqCst) {
         SessionChange::Closed
     } else {

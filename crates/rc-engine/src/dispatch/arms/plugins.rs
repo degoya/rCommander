@@ -4,6 +4,9 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
+            Command::AnswerPluginQuestion { question, answer } => {
+                $self.answer_plugin_question(question, answer)
+            }
             Command::DisablePlugin { id } => on_heap(|| $self.enable_plugin(&id, false)).await,
             Command::EnablePlugin { id } => on_heap(|| $self.enable_plugin(&id, true)).await,
             Command::InstallPlugin {

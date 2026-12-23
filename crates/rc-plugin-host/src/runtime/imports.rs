@@ -12,7 +12,9 @@
 //! the two files of its call through `source` and writes nothing, so it has no `sink`. A packer
 //! (RC-120-40) reads the archive through `source`, writes through `sink`, and asks the host for
 //! each entry's sink (`entry-sinks`) and each file to pack (`pack-sources`). A content plugin
-//! (RC-120-42) reads the one file of its call through `source`, as a compare plugin does.
+//! (RC-120-42) reads the one file of its call through `source`, as a compare plugin does. A file
+//! system (RC-120-41) has `source`, `sink` and `ask`; a connection (RC-130-09) `connection` as well,
+//! and `http` with `http-streams` when granted.
 
 use crate::manifest::{NET_HTTP, PluginManifest, PluginType};
 
@@ -28,12 +30,23 @@ const SETTINGS: &str = "rcommander:plugin/settings";
 /// The interface `net_http` grants (contract 0.3.0, RC-100-33).
 const HTTP: &str = "rcommander:plugin/http";
 
-/// Whether `manifest` may import `http`: a secret source or an inventory (RC-100-39) granted
-/// `net_http`.
+/// `http`'s bodies past 1 MiB, for a connection alone (contract 0.9.0, RC-130-09).
+const HTTP_STREAMS: &str = "rcommander:plugin/http-streams";
+
+/// What a tree of files is made of (RC-120-41): the file read, the file written, the questions of
+/// the call - handles and a dialog of the host's, no grant.
+const TREE_IMPORTS: [&str; 3] = [
+    "rcommander:plugin/source",
+    "rcommander:plugin/sink",
+    "rcommander:plugin/ask",
+];
+
+/// Whether `manifest` may import `http`: a secret source, an inventory (RC-100-39) or a connection
+/// (RC-130-09) granted `net_http`.
 pub(crate) fn http_granted(manifest: &PluginManifest) -> bool {
     matches!(
         manifest.plugin_type,
-        PluginType::Secrets | PluginType::Inventory
+        PluginType::Secrets | PluginType::Inventory | PluginType::Connection
     ) && manifest.capabilities.declared.contains_key(NET_HTTP)
 }
 
@@ -60,6 +73,11 @@ pub(crate) fn allowed_imports(manifest: &PluginManifest) -> Vec<String> {
             "rcommander:plugin/entry-sinks",
             "rcommander:plugin/pack-sources",
         ]),
+        PluginType::Filesystem => allowed.extend(TREE_IMPORTS),
+        PluginType::Connection => {
+            allowed.extend(TREE_IMPORTS);
+            allowed.push("rcommander:plugin/connection");
+        }
         _ => {}
     }
     if settings_granted(manifest) {
@@ -67,6 +85,9 @@ pub(crate) fn allowed_imports(manifest: &PluginManifest) -> Vec<String> {
     }
     if http_granted(manifest) {
         allowed.push(HTTP);
+        if manifest.plugin_type == PluginType::Connection {
+            allowed.push(HTTP_STREAMS);
+        }
     }
     allowed
         .into_iter()

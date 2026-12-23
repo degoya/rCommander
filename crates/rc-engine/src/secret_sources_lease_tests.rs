@@ -1,7 +1,9 @@
 //! A PAM system as a connection's source (RC-100-38), over an installed lending test source:
-//! lent at connect and held for the session; given back at disconnect, when the session ends by
-//! itself and when rCommander ends; an ended lease is lent anew; a wanted reason is asked for in
+//! lent at connect and held for the session; given back with the last login that uses it and when
+//! rCommander ends; an ended lease is lent anew; a wanted reason is asked for in
 //! the window, never for MCP, and handed over at the next connect.
+
+use std::sync::{Arc, Mutex};
 
 use rc_db::{Db, connections::ConnectionDraft};
 use rc_plugin_host::{
@@ -11,7 +13,7 @@ use rc_plugin_host::{
 };
 
 use super::*;
-use crate::{Command, ConnectionId, EngineEvent, Outcome, SecretRef, test_support};
+use crate::{Command, ConnectionId, EngineEvent, Outcome, SecretKind, SecretRef, test_support};
 
 const ID: &str = "019d0000-0000-7000-8000-0000000000b2";
 const SOURCE: &str = "plugin:019d0000-0000-7000-8000-0000000000b2";
@@ -21,6 +23,8 @@ struct Setup {
     _root: tempfile::TempDir,
     engine: Engine,
     connection: ConnectionId,
+    /// The logins that got a password and go on as sessions.
+    logins: Mutex<Vec<Arc<LeaseClaim>>>,
 }
 
 impl Setup {
@@ -51,7 +55,7 @@ impl Setup {
             .await
             .expect("the window installs");
         let connection = db
-            .create_connection(None, &ConnectionDraft::new("db01", "db01.example.org"))
+            .create_connection(None, &ConnectionDraft::new("db01", "192.0.2.17"))
             .await
             .expect("create")
             .id;
@@ -69,6 +73,7 @@ impl Setup {
             _root: root,
             engine,
             connection,
+            logins: Mutex::default(),
         }
     }
 
@@ -79,12 +84,22 @@ impl Setup {
         }
     }
 
-    /// A connect's read of the password, the person's (`announce`) or an agent's.
+    /// A connect's read of the password, the person's (`announce`) or an agent's; its session
+    /// stays up until [`Setup::end`].
     async fn connect(&self, announce: bool) -> Result<String, EngineError> {
-        self.engine
-            .secret_for(self.secret(), announce)
-            .await
-            .map(|value| value.expect("a value").expose_secret().to_owned())
+        let login = self.engine.lease_claim();
+        let value = self
+            .engine
+            .secret_for(self.secret(), announce, &login)
+            .await?;
+        self.logins.lock().expect("logins").push(login);
+        Ok(value.expect("a value").expose_secret().to_owned())
+    }
+
+    /// Ends the oldest session that is up.
+    async fn end(&self) {
+        let login = self.logins.lock().expect("logins").remove(0);
+        self.engine.end_claim(&login).await;
     }
 
     /// How often the source was asked `operation`.
@@ -110,7 +125,7 @@ async fn a_connect_borrows_once_for_the_session() {
     let setup = Setup::new(&SecretsBed::new()).await;
     assert_eq!(setup.connect(true).await.expect("lent"), LENT);
     assert_eq!(setup.connect(true).await.expect("held"), LENT);
-    assert_eq!(setup.calls("checkout"), 1);
+    assert_eq!(setup.calls("checkout-for"), 1);
     assert_eq!(setup.calls("get"), 0);
     assert_eq!(setup.held(), 1);
     let scrubbed = setup
@@ -139,50 +154,42 @@ async fn a_connect_borrows_once_for_the_session() {
     );
 }
 
-/// `connections.disconnect` gives the lease back, and the next connect borrows anew.
+/// A lease two logins use goes back with the second one's end, and the next connect borrows anew.
 #[tokio::test]
-async fn disconnecting_gives_the_lease_back() {
+async fn the_last_session_gives_the_lease_back() {
     let setup = Setup::new(&SecretsBed::new()).await;
     setup.connect(true).await.expect("lent");
-    setup
-        .engine
-        .dispatch(Command::DisconnectSession {
-            id: setup.connection,
-        })
-        .await
-        .expect("disconnected");
+    setup.connect(true).await.expect("joined");
+    setup.end().await;
+    assert_eq!(setup.calls("checkin"), 0, "the other one still uses it");
+    assert_eq!(setup.held(), 1);
+    setup.end().await;
     assert_eq!(setup.calls("checkin"), 1);
     assert_eq!(setup.held(), 0);
     setup.connect(true).await.expect("lent again");
-    assert_eq!(setup.calls("checkout"), 2);
+    assert_eq!(setup.calls("checkout-for"), 2);
 }
 
-/// A session that ends by itself - closed for being idle, lost, or a login that failed - gives
-/// the lease back as its watch does, unless another session of the connection is up; so does
-/// the end of rCommander, for every connection.
+/// The end of rCommander gives back what every connection holds.
 #[tokio::test]
-async fn an_ended_session_and_the_end_of_rcommander_give_leases_back() {
+async fn the_end_of_rcommander_gives_leases_back() {
     let setup = Setup::new(&SecretsBed::new()).await;
     setup.connect(true).await.expect("lent");
-    // No session of the connection is up: what the watch and a failed login call.
-    setup.engine.return_unused_leases(setup.connection).await;
-    assert_eq!(setup.calls("checkin"), 1);
-    assert_eq!(setup.held(), 0);
-
-    setup.connect(true).await.expect("lent again");
     setup.engine.return_all_leases().await;
-    assert_eq!(setup.calls("checkin"), 2);
+    assert_eq!(setup.calls("checkin"), 1);
     assert_eq!(setup.held(), 0);
 }
 
-/// A lease the system has ended is not used again: the next connect gives it back and borrows
-/// anew.
+/// A lease the system has ended serves no further login: the next connect borrows anew, and the
+/// session that has the old one gives it back at its own end.
 #[tokio::test]
 async fn an_ended_lease_is_lent_anew() {
     let setup = Setup::new(&SecretsBed::new().lending_until(1)).await;
     assert_eq!(setup.connect(true).await.expect("lent"), LENT);
     assert_eq!(setup.connect(true).await.expect("lent anew"), LENT);
-    assert_eq!(setup.calls("checkout"), 2);
+    assert_eq!(setup.calls("checkout-for"), 2);
+    assert_eq!(setup.calls("checkin"), 0);
+    setup.end().await;
     assert_eq!(setup.calls("checkin"), 1);
     assert_eq!(setup.held(), 1);
 }

@@ -37,9 +37,12 @@ macro_rules! codes {
             /// [`crate::PluginAdminError::ALL_CODES`], a secret source's one of
             /// [`crate::SecretSourceError::ALL_CODES`], a workspace's one of
             /// [`crate::WorkspaceError::ALL_CODES`], an inventory's one of
-            /// [`crate::inventory::InventorySourceError::ALL_CODES`], a port forward's one of
+            /// [`crate::inventory::InventorySourceError::ALL_CODES`], a plugin connection's one of
+            /// [`crate::PluginConnectionsError::ALL_CODES`] or
+            /// [`rc_db::PluginConnectionError::ALL_CODES`], a port forward's one of
             /// [`crate::ForwardError::ALL_CODES`], a column set's one of
-            /// [`crate::ColumnSetError::ALL_CODES`], an own command's one of
+            /// [`crate::ColumnSetError::ALL_CODES`], a search field's one of
+            /// [`crate::search::SearchFieldError::ALL_CODES`], an own command's one of
             /// [`crate::UserCommandError::ALL_CODES`] and a remote edit's one of
             /// [`crate::RemoteEditError::ALL_CODES`]; a jump host's failure keeps its own.
             pub const ALL_CODES: &[&str] = &[$($code,)*];
@@ -123,6 +126,7 @@ codes! {
         EngineError::EndpointChangeNeedsGui { .. } => "endpoint_change_needs_gui",
         EngineError::MultiRename(MultiRenameError::Busy) => "rename_busy",
         EngineError::MultiRename(MultiRenameError::NoChanges) => "rename_no_changes",
+        EngineError::MultiRename(MultiRenameError::PreviewOutdated) => "rename_preview_outdated",
         EngineError::MultiRename(MultiRenameError::NothingToUndo) => "rename_nothing_to_undo",
         EngineError::MultiRename(MultiRenameError::UndoIncomplete) => "rename_undo_incomplete",
         EngineError::MultiRename(MultiRenameError::UndoMismatch { .. }) => "rename_undo_mismatch",
@@ -197,9 +201,11 @@ codes! {
         EngineError::Update(error) => error.code(),
         EngineError::Workspace(error) => error.code(),
         EngineError::Inventory(error) => error.code(),
+        EngineError::PluginConnection(error) => error.code(),
         EngineError::Hop { source, .. } => source.code(),
         EngineError::Forward(error) => error.code(),
         EngineError::ColumnSet(error) => error.code(),
+        EngineError::SearchField(error) => error.code(),
         EngineError::UserCommand(error) => error.code(),
         EngineError::RemoteEdit(error) => error.code(),
     }

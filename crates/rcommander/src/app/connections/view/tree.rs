@@ -9,7 +9,6 @@ use iced::{
     Alignment, Background, Element, Length, Padding,
     widget::{Column, Space, column, container, mouse_area, responsive, row, scrollable, stack},
 };
-use rc_engine::TreeItem;
 
 use super::{
     FILTER_FIELD, NAME_FIELD, TREE_SCROLL_ID, TREE_SIDE_ID, TREE_STOP_ID, cut, field, hint, label,
@@ -19,7 +18,7 @@ use crate::{
     app::{
         Message,
         connections::{
-            ConnMsg, ConnectionManager, Focus, NameFor, Pending, RdmImportMsg,
+            ConnMsg, ConnectionManager, Focus, NameFor, Pending, RdmImportMsg, TreeItem,
             drop::{DropAt, Zone},
             import::ImportMsg,
             tree::Row,
@@ -34,6 +33,8 @@ use crate::{
 const INDENT: f32 = 16.0;
 /// The insertion line's thickness.
 const LINE: f32 = 2.0;
+/// A plugin's connection: the puzzle piece the drive bar has for it (`drive_bar/view.rs`).
+const PLUGIN_SIGN: &str = "\u{1f9e9}";
 /// Below this width the list shows the names without the hosts.
 const HOST_MIN_WIDTH: f32 = 360.0;
 
@@ -84,9 +85,12 @@ pub(super) fn side<'a>(
         ));
     }
     let buttons = iced::widget::Row::with_children(
-        buttons(manager.tree.offer_credentials)
-            .into_iter()
-            .map(|(icon, title, message)| small(icon, title, message)),
+        buttons(
+            manager.tree.offer_credentials,
+            manager.addressed_sources().next().is_some(),
+        )
+        .into_iter()
+        .map(|(icon, title, message)| small(icon, title, message)),
     )
     .spacing(6)
     .wrap()
@@ -102,9 +106,9 @@ pub(super) fn side<'a>(
 }
 
 /// The buttons under the tree: their texts and messages; a new shared credential only while
-/// they are offered. The Total Commander import is not one; it takes more than connections, and
+/// they are offered, the secret sources only while one needs an address (RC-130-11). The Total Commander import is not one; it takes more than connections, and
 /// the settings open it (RC-050-10).
-fn buttons(credentials: bool) -> Vec<(Option<Icon>, &'static str, ConnMsg)> {
+fn buttons(credentials: bool, sources: bool) -> Vec<(Option<Icon>, &'static str, ConnMsg)> {
     let mut buttons = vec![
         (
             Some(Icon::Add),
@@ -147,6 +151,13 @@ fn buttons(credentials: bool) -> Vec<(Option<Icon>, &'static str, ConnMsg)> {
         ),
         (None, t!("connections.login_scripts"), ConnMsg::LoginScripts),
     ]);
+    if sources {
+        buttons.push((
+            None,
+            t!("source_access.open"),
+            ConnMsg::SourceAccess(crate::app::connections::source_access::SourceAccessMsg::Open),
+        ));
+    }
     buttons
 }
 
@@ -265,6 +276,7 @@ fn row_view<'a>(
         TreeItem::Connection(id) if manager.favourites.contains(&id) => "\u{2605}",
         TreeItem::Connection(_) => "\u{00B7}",
         TreeItem::Credential(_) => "\u{25C6}",
+        TreeItem::Plugin(_) => PLUGIN_SIGN,
     };
     let cut_out = manager.clipboard == Some(item);
     let dragging = manager.drag.is_some();
@@ -349,7 +361,9 @@ fn delete_question<'a>(
         TreeItem::Folder(_) => {
             Counted::now().delete_folder(&name, folders.saturating_sub(1), connections)
         }
-        TreeItem::Connection(_) => t!("connections.delete_connection", name = name),
+        TreeItem::Connection(_) | TreeItem::Plugin(_) => {
+            t!("connections.delete_connection", name = name)
+        }
         TreeItem::Credential(_) => t!(
             "connections.delete_credential",
             name = name,

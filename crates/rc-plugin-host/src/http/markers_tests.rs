@@ -1,6 +1,6 @@
 use secrecy::SecretString;
 
-use super::{MASK, fill, mask, named, named_in};
+use super::{MASK, fill, mask, named, named_in, names_slot};
 use crate::failure::codes;
 
 const CANARY: &str = "canary-token-5521";
@@ -47,6 +47,18 @@ fn a_marker_is_found_also_percent_encoded() {
     assert!(!named("https://netbox.example.net/api/dcim/devices/"));
     assert!(named_in(b"{\"token\":\"{{secret:api_token}}\"}"));
     assert!(!named_in(b"{}"));
+}
+
+#[test]
+fn a_slot_is_named_by_its_own_marker_only() {
+    assert!(names_slot(
+        "a {{secret:x}}{{secret:api_token}}",
+        "api_token"
+    ));
+    assert!(names_slot("{{secret:api_token", "api_token"));
+    for text in ["api_token", "{{secret:api_token2}}", "{{secret:api}}", ""] {
+        assert!(!names_slot(text, "api_token"), "{text}");
+    }
 }
 
 #[test]

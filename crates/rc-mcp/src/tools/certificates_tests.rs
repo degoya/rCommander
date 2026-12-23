@@ -1,8 +1,8 @@
 //! The MCP boundary of certificate trust: trusted certificates can be listed - never trusted,
 //! accepted or removed, by no tool, the `connections` group's included.
 
-use rc_db::NewTrustedCertificate;
-use rc_engine::{CertificateQuestion, Engine, EngineEvent};
+use rc_db::{NewTrustedCertificate, connections::ConnectionDraft};
+use rc_engine::{CertificateQuestion, ConnectionKind, Engine, EngineEvent};
 use rc_remote::ftp::{CertificateRejection, fingerprint};
 use rmcp::{RoleClient, model::CallToolRequestParams, service::RunningService};
 use serde_json::{Map, Value, json};
@@ -130,6 +130,20 @@ async fn the_list_shows_what_a_person_trusted() {
         .expect("add")
         .expect("stored");
     let client = connect(&context).await;
+    // No server MCP reads: a secret source's, whose address is the person's.
+    assert_eq!(list(&client).await["certificates"], json!([]));
+    context
+        .db
+        .create_connection(
+            None,
+            &ConnectionDraft {
+                kind: ConnectionKind::FtpsImplicit,
+                username: Some("tester".to_owned()),
+                ..ConnectionDraft::new("nas", "nas.example")
+            },
+        )
+        .await
+        .expect("create");
 
     let listed = list(&client).await;
 

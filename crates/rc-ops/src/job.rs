@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rc_checksum::{Algorithm, Layout};
 use rc_rename::RenameStep;
-use rc_vfs::VfsPath;
+use rc_vfs::{PluginWords, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -174,11 +174,12 @@ impl JobKind {
     }
 }
 
-/// The lane of a transfer: the source's server when it downloads to a backend that is no
-/// server, else the target.
+/// The lane of a transfer: the source's server - or plugin's tree (RC-120-41) - when it downloads
+/// to a backend that is neither, else the target.
 fn transfer_lane<'a>(source: Option<&'a VfsPath>, target: &'a VfsPath) -> &'a VfsPath {
+    let apart = |path: &VfsPath| is_remote(&path.backend) || path.backend.is_plugin();
     match source {
-        Some(source) if is_remote(&source.backend) && !is_remote(&target.backend) => source,
+        Some(source) if apart(source) && !apart(target) => source,
         _ => target,
     }
 }
@@ -293,6 +294,9 @@ pub struct Failure {
     /// file's source. Boxed so the `Err` side of every step stays small.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Box<VfsPath>>,
+    /// What the plugin of a tree says of it, in its own words (RC-120-41); shown with its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<Box<PluginWords>>,
 }
 
 impl Failure {
@@ -302,6 +306,10 @@ impl Failure {
             code: error.code().to_owned(),
             message: error.to_string(),
             target: None,
+            said: match error {
+                OpsError::Vfs(error) => error.plugin_words().cloned().map(Box::new),
+                _ => None,
+            },
         }
     }
 }

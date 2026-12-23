@@ -218,7 +218,7 @@ async fn a_disconnect_closes_every_control_connection_and_both_panels_leave_the_
         .remotes
         .ftp()
         .get(&id.0)
-        .cloned()
+        .map(|kept| kept.session.clone())
         .expect("the kept session");
     let mut events = engine.subscribe();
 

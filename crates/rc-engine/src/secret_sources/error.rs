@@ -1,6 +1,8 @@
 //! Why a secret could not be taken from its source, or a reference was refused; each with a
 //! stable code. The source's name is in the message so the person knows which one to look at.
 
+use rc_vfs::PluginWords;
+
 /// A secret source's failure.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -17,7 +19,12 @@ pub enum SecretSourceError {
     /// The plugin failed by itself: crashed, ran out of time, answered nothing or something
     /// invalid, or is suspended; `code` is the host's (`plugin_failed`, `plugin_timeout`, ...).
     #[error("the secret source {name} failed ({code})")]
-    Failed { name: String, code: String },
+    Failed {
+        name: String,
+        code: String,
+        /// The plugin's text for a code of its own. Not in this message, which log lines carry.
+        words: Option<Box<PluginWords>>,
+    },
     /// The source is ready and has no such entry: removed or renamed in the manager.
     #[error("the secret source {name} has no such entry; pick it again in the connection")]
     EntryMissing { name: String },
@@ -33,6 +40,30 @@ pub enum SecretSourceError {
     /// (RC-100-38).
     #[error("the secret source {name} lends only with a reason; give one and connect again")]
     ReasonNeeded { name: String },
+    /// The account a session logged in with has ended, or the source lends another one now
+    /// (RC-130-11): the session stays who it is.
+    #[error(
+        "what the secret source {name} lent this session has ended; disconnect and connect again"
+    )]
+    LeaseEnded { name: String },
+    /// A source that answers on an address only the person knows, and none is entered and
+    /// approved for the plugin as it is signed now (RC-130-11).
+    #[error(
+        "the secret source {name} has no approved address; set it up in the connection manager"
+    )]
+    NotSetUp { name: String },
+    /// An address no secret source may have.
+    #[error("the address is refused: {reason}")]
+    AddressInvalid { reason: &'static str },
+    /// A value for the access to such a source that no header can carry.
+    #[error("the value holds a line break or another control character")]
+    AccessValueInvalid,
+    /// MCP searched a source at an address the person entered.
+    #[error(
+        "the secret source {name} answers at an address a person entered; only a person searches \
+         it, in the rCommander window"
+    )]
+    SearchGuiOnly { name: String },
 }
 
 impl SecretSourceError {
@@ -46,7 +77,21 @@ impl SecretSourceError {
         "secret_source_missing",
         "secret_source_invalid",
         "secret_source_reason_needed",
+        "secret_source_lease_ended",
+        "secret_source_not_set_up",
+        "secret_source_address_invalid",
+        "secret_source_value_invalid",
+        "secret_source_search_gui_only",
     ];
+
+    /// What the plugin says of its failure in its own words, shown with its name (RC-130-11).
+    #[must_use]
+    pub fn plugin_words(&self) -> Option<&PluginWords> {
+        match self {
+            Self::Failed { words, .. } => words.as_deref(),
+            _ => None,
+        }
+    }
 
     /// The stable code.
     #[must_use]
@@ -60,6 +105,11 @@ impl SecretSourceError {
             Self::Missing { .. } => "secret_source_missing",
             Self::Invalid { .. } => "secret_source_invalid",
             Self::ReasonNeeded { .. } => "secret_source_reason_needed",
+            Self::LeaseEnded { .. } => "secret_source_lease_ended",
+            Self::NotSetUp { .. } => "secret_source_not_set_up",
+            Self::AddressInvalid { .. } => "secret_source_address_invalid",
+            Self::AccessValueInvalid => "secret_source_value_invalid",
+            Self::SearchGuiOnly { .. } => "secret_source_search_gui_only",
         }
     }
 }

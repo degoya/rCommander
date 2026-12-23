@@ -3,10 +3,10 @@
 //! shared credential and the mark, all stored or none. A shared credential's form saves through
 //! `credentials.rs`.
 
-use rc_engine::{Command, ConnectionId, Outcome, TreeItem, VaultStateKind};
+use rc_engine::{Command, ConnectionId, Outcome, VaultStateKind};
 
 use super::{
-    ConnJob, ConnMsg, ConnectionManager, Focus,
+    ConnJob, ConnMsg, ConnectionManager, Focus, TreeItem,
     form::{Field, Form, secret_field},
     jobs::Then,
     run,
@@ -85,6 +85,9 @@ impl ConnectionManager {
         if self.busy {
             return Vec::new();
         }
+        if self.plugin_form.is_some() {
+            return self.save_plugin_connection();
+        }
         if self.form.as_ref().is_some_and(Form::is_credential) {
             return self.save_credential();
         }
@@ -160,6 +163,10 @@ impl ConnectionManager {
             return self.ask_vault(ask, AfterVault::Save);
         }
         let text = error_text(code);
+        if let Some(form) = &mut self.plugin_form {
+            self.note = Some(form.refused(code, text));
+            return Vec::new();
+        }
         let field = self.form.as_ref().and_then(|form| form.field_of(code));
         match (field, self.form.as_mut()) {
             (Some(field), Some(form)) => {

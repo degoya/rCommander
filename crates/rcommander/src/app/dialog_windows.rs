@@ -207,6 +207,7 @@ impl App {
         layers.extend(self.quit_layer(tokens));
         layers.extend(self.ask_layer(tokens));
         layers.extend(self.vault_password_layer(tokens));
+        layers.extend(self.plugin_ask_layer(tokens));
         layers.extend(self.host_key_layer(tokens));
         layers.extend(self.cert_trust_layer(tokens));
         layers.extend(mcp_confirm::layer(

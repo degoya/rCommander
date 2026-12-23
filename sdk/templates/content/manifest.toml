@@ -1,7 +1,7 @@
 manifest_version = 1
 plugin_type = "content"
 # The contract in `wit/` this plugin is built against; a content plugin needs 0.8.0 or later.
-api_version = "0.8.0"
+api_version = "0.9.0"
 # Your plugin's identity: `plugin new` generated it. Keep it across versions; two plugins
 # sharing one would fight over the same installation folder.
 id = "{{PLUGIN_ID}}"
@@ -25,7 +25,7 @@ description = "The number of lines, the line ending and the first line of a text
 author = "Your name"
 license = "MIT"
 # The first rCommander release that accepts this plugin's `api_version`.
-min_app_version = "0.46.0"
+min_app_version = "0.47.0"
 
 # One call reads one file. The first pass gets at most 2 s; this is the time of the slow pass,
 # which counts the lines of a large file.

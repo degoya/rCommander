@@ -51,7 +51,10 @@ async fn no_password_leaves_before_a_person_allowed_it() {
 
     // Asked: the server saw no password; "cancel" sends none either.
     let mut events = engine.subscribe();
-    let refused = engine.connect_ftp(id, true).await.expect_err("asked");
+    let refused = engine
+        .connect_ftp(id, true, &engine.lease_claim())
+        .await
+        .expect_err("asked");
     assert_eq!(refused.code(), "ftp_plaintext_unconfirmed");
     let question = asked(&mut events);
     assert_eq!(
@@ -60,17 +63,25 @@ async fn no_password_leaves_before_a_person_allowed_it() {
     );
     assert!(question.info.is_none());
     answer(engine, question.id, CertificateAnswer::Cancel).await;
-    let again = engine.connect_ftp(id, true).await.expect_err("asked again");
+    let again = engine
+        .connect_ftp(id, true, &engine.lease_claim())
+        .await
+        .expect_err("asked again");
     assert_eq!(again.code(), "ftp_plaintext_unconfirmed");
     assert_eq!(server.passwords_received(), 0, "no PASS after a no");
 
     // "Accept once": this login, and the next one asks again.
     let question = asked(&mut events);
     answer(engine, question.id, CertificateAnswer::AcceptOnce).await;
-    drop(engine.connect_ftp(id, true).await.expect("logged in"));
+    drop(
+        engine
+            .connect_ftp(id, true, &engine.lease_claim())
+            .await
+            .expect("logged in"),
+    );
     assert_eq!(server.passwords_received(), 1);
     let next = engine
-        .connect_ftp(id, true)
+        .connect_ftp(id, true, &engine.lease_claim())
         .await
         .expect_err("once is once");
     assert_eq!(next.code(), "ftp_plaintext_unconfirmed");
@@ -79,7 +90,12 @@ async fn no_password_leaves_before_a_person_allowed_it() {
     let question = asked(&mut events);
     answer(engine, question.id, CertificateAnswer::TrustAndSave).await;
     for _ in 0..2 {
-        drop(engine.connect_ftp(id, true).await.expect("logged in"));
+        drop(
+            engine
+                .connect_ftp(id, true, &engine.lease_claim())
+                .await
+                .expect("logged in"),
+        );
     }
     assert_eq!(server.passwords_received(), 3);
     let db = engine.db().expect("db");
@@ -93,7 +109,12 @@ async fn off_the_login_goes_at_once_and_an_mcp_call_is_refused_alike() {
     let server = TestServer::start(Options::default()).await;
     let id = add_ftp(engine, &server, ConnectionKind::Ftp, "plain").await;
     ask(engine, false).await;
-    drop(engine.connect_ftp(id, true).await.expect("no question"));
+    drop(
+        engine
+            .connect_ftp(id, true, &engine.lease_claim())
+            .await
+            .expect("no question"),
+    );
     assert_eq!(server.passwords_received(), 1);
 
     // On: an agent's call is refused the same way, and the person decides in the window.

@@ -179,15 +179,17 @@ impl Engine {
                 continue;
             }
             opened.push(&source.backend);
+            self.tree_ready(source).await;
             self.open_backend(source)?;
             self.open_server(source).await?;
         }
         Ok(())
     }
 
-    /// Opens the SFTP or FTP backend of `path`'s connection for the queue, when it is one.
+    /// Opens the SFTP or FTP backend of `path`'s connection for the queue, when it is one; a
+    /// plugin's tree has to be there.
     pub(crate) async fn open_server(&self, path: &VfsPath) -> Result<(), EngineError> {
-        if path.backend.is_server() {
+        if path.backend.is_server() || path.backend.is_plugin() {
             self.open_vfs(path, self.announces_locked_vault()).await?;
         }
         Ok(())

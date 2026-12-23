@@ -142,6 +142,7 @@ impl Default for Fake {
                 pack: true,
                 modify: true,
                 delete: true,
+                level: true,
             },
             flaw: None,
             sequential: false,

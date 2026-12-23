@@ -34,6 +34,8 @@ pub struct ContentPluginInfo {
     pub id: String,
     pub name: String,
     pub version: String,
+    /// The name its fields go by, `<prefix>.<field>`; empty in what was made without one.
+    pub prefix: String,
     /// Which files it is asked about.
     pub matching: MatchSection,
     pub fields: Vec<ContentFieldInfo>,
@@ -67,6 +69,7 @@ impl ContentPluginInfo {
             id: id.to_owned(),
             name: name.to_owned(),
             version: version.to_owned(),
+            prefix: String::new(),
             matching,
             fields: fields
                 .iter()
@@ -80,6 +83,13 @@ impl ContentPluginInfo {
                 })
                 .collect(),
         }
+    }
+
+    /// The plugin with the `prefix` of its manifest.
+    #[must_use]
+    pub(crate) fn with_prefix(mut self, prefix: &str) -> Self {
+        prefix.clone_into(&mut self.prefix);
+        self
     }
 
     /// Whether the plugin may claim the file `name` of `size` bytes; one it knows by its first
@@ -120,6 +130,34 @@ impl ContentCatalogue {
             }
             None => Some((info, info.units.first())),
         }
+    }
+
+    /// The field written `<prefix>.<field>` or `<prefix>.<field>.<unit>`, as a rename mask, a
+    /// search and MCP name it: `None` when no enabled plugin has it, or when two share the prefix
+    /// and it would be a guess.
+    #[must_use]
+    pub fn named(&self, text: &str) -> Option<PluginField> {
+        let mut parts = text.split('.');
+        let (prefix, field, unit) = (parts.next()?, parts.next()?, parts.next());
+        if prefix.is_empty() || parts.next().is_some() {
+            return None;
+        }
+        let mut owners = self.plugins.iter().filter(|plugin| plugin.prefix == prefix);
+        let (plugin, None) = (owners.next()?, owners.next()) else {
+            return None;
+        };
+        let field = PluginField::new(&plugin.id, field, unit).ok()?;
+        self.find(&field).map(|_| field)
+    }
+
+    /// How [`Self::named`] writes `field`; `None` when its plugin is not among the enabled ones.
+    #[must_use]
+    pub fn name_of(&self, field: &PluginField) -> Option<String> {
+        let prefix = &self.plugin(field.plugin())?.prefix;
+        Some(match field.unit() {
+            Some(unit) => format!("{prefix}.{}.{unit}", field.field()),
+            None => format!("{prefix}.{}", field.field()),
+        })
     }
 
     /// The indices of `field` and its unit as its plugin counts them; unit 0 for none.

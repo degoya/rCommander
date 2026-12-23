@@ -1,0 +1,9 @@
+{
+  "name": "{{PLUGIN_NAME}}",
+  "description": "A small file system in memory.",
+  "codes": {
+    "{{PLUGIN_ID}}.full": "There is no room left: this file system holds 4 MiB.",
+    "{{PLUGIN_ID}}.not_empty": "The folder is not empty.",
+    "{{PLUGIN_ID}}.wrong_kind": "There is a folder where a file is needed, or a file where a folder is needed."
+  }
+}

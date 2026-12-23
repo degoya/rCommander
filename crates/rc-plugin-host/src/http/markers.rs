@@ -52,7 +52,14 @@ pub(super) fn not_allowed() -> Failure {
     )
 }
 
-fn missing() -> Failure {
+/// Whether `text` names the marker of `slot`.
+pub(super) fn names_slot(text: &str, slot: &str) -> bool {
+    text.split(SECRET_MARKER_OPEN)
+        .skip(1)
+        .any(|rest| rest.split("}}").next() == Some(slot))
+}
+
+pub(super) fn missing() -> Failure {
     failure::coded(FailureKind::NotFound, codes::PLUGIN_SECRET_MISSING)
 }
 

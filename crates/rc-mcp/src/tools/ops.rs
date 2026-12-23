@@ -93,13 +93,15 @@ impl From<ErrorArg> for ErrorPolicy {
 pub(crate) struct TransferParams {
     /// Entries: absolute, relative to the panel's directory, on an SSH connection as
     /// sftp://<connection name>/<path>, on a portable device as device://<device name>/<path>,
+    /// in a file-system plugin's tree as <scheme>:///<path> (plugins_list has the scheme),
     /// or file:///<absolute path> on this machine. Omitted or empty: the panel's selection, else
     /// the entry under its cursor.
     #[serde(default)]
     pub sources: Vec<String>,
     /// The directory to put them into (created when missing): absolute, relative to the other
     /// panel's directory, sftp://<connection name>/<path>, or device://<device name>/<path> on a
-    /// portable device (the drive bar's name, its id where two share it), or
+    /// portable device (the drive bar's name, its id where two share it),
+    /// <scheme>:///<path> in a file-system plugin's tree (plugins_list has the scheme), or
     /// file:///<absolute path> on this machine, also while the other panel shows a server or an
     /// archive. Omitted: the other panel's directory.
     #[serde(default)]
@@ -163,8 +165,9 @@ fn keep_by_default() -> bool {
 #[schemars(transform = crate::confirm::argument)]
 pub(crate) struct DeleteParams {
     /// Entries: absolute, relative to the panel's directory, file:///<absolute path> on this
-    /// machine, or on a server as sftp://<connection name>/<path> or ftp://... Omitted or empty:
-    /// the panel's selection, else the entry under its cursor.
+    /// machine, or on a server as sftp://<connection name>/<path> or ftp://..., in a
+    /// file-system plugin's tree as <scheme>:///<path>. Omitted or empty: the panel's
+    /// selection, else the entry under its cursor.
     #[serde(default)]
     pub sources: Vec<String>,
     /// The panel the sources are in; the active one when omitted.
@@ -183,7 +186,8 @@ pub(crate) struct DeleteParams {
 pub(crate) struct MkdirParams {
     /// The directory to create (with missing parents): absolute, relative to the panel's
     /// directory, file:///<absolute path> on this machine, or on a server as
-    /// sftp://<connection name>/<path> or ftp://...
+    /// sftp://<connection name>/<path> or ftp://..., or in a file-system plugin's tree as
+    /// <scheme>:///<path>.
     pub path: String,
     /// The panel a relative path starts from; the active one when omitted.
     #[serde(default)]

@@ -4,8 +4,10 @@
 
 use rc_engine::{
     Chord, Command, ConnectionDraft, ConnectionId, ConnectionTree, CredentialId, FolderId,
-    MoveFolderRequest, Outcome, TreeItem,
+    MoveFolderRequest, Outcome,
 };
+
+use crate::app::connections::TreeItem;
 
 use super::{TreeAction, TreeMsg};
 use crate::app::{

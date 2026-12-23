@@ -43,6 +43,7 @@ mod plugins;
 mod plugins_calls;
 mod plugins_old;
 mod plugins_revoke;
+mod plugins_tree;
 mod plugins_view;
 mod save;
 mod saving;

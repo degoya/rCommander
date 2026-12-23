@@ -29,6 +29,7 @@ fn row(path: &str, l: &str, r: &str, state: PairState, options: &SyncOptions) ->
         state,
         action: proposed_action(state, options.mode),
         partial: false,
+        field: None,
     }
 }
 

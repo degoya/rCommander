@@ -12,7 +12,8 @@
 #
 # Stand-ins read FAKE_FAIL_CHECK (check.sh --full exits 3 while the file exists), FAKE_STRAY
 # (check.sh --full leaves stray.txt in the tree), FAKE_SNEAK (package-windows.sh commits a change
-# of its own), FAKE_FAIL_PUBLIC_CI (public-ci.sh exits 1 while it exists), FAKE_NO_PACKAGES (the
+# of its own), FAKE_FAIL_PUBLIC_CI (public-ci.sh exits 1 while it exists), FAKE_FAIL_RELEASE_RUN
+# (public-ci.sh --release does), FAKE_NO_PACKAGES (the
 # gh stand-in's `run download` writes no Linux tarball), FAKE_REFUSE_SITE (update-website.sh
 # --push exits 4: its push alone was refused) and FAKE_FAIL_PUBLISH (export-public.sh --push exits 1); every call of a publishing script, and of `gh run download`, is appended to
 # $FAKE_CALLS.
@@ -39,6 +40,7 @@ release_fixture() {
     done
     export FAKE_CALLS="$dir/calls" FAKE_FAIL_CHECK="$dir/fail-check" FAKE_FAIL_PUBLIC_CI="$dir/fail-ci"
     export FAKE_STRAY="$dir/stray" FAKE_SNEAK="$dir/sneak" FAKE_FAIL_PUBLISH="$dir/fail-publish"
+    export FAKE_FAIL_RELEASE_RUN="$dir/fail-release-run"
     export FAKE_NO_PACKAGES="$dir/no-packages" FAKE_REFUSE_SITE="$dir/refuse-site"
 
     # The tools the preflight asks for, and a pgrep that sees no other cargo job.
@@ -102,6 +104,7 @@ fake-package "artifacts/windows/rcommander-$v-windows-x64.zip" "$v"'
 fake-package "artifacts/linux/rcommander-$v-linux-${!#}.tar.gz" "$v"'
     fake "$tree/scripts/archive-jobs.sh" 'echo "archive-jobs $*: nothing due"'
     fake "$tree/scripts/public-ci.sh" 'echo "public-ci $*" >> "$FAKE_CALLS"; echo "public-ci $*"
+[[ "$1" != --release || ! -e "$FAKE_FAIL_RELEASE_RUN" ]] || { echo "release.yml is red"; exit 1; }
 [[ ! -e "$FAKE_FAIL_PUBLIC_CI" ]] || { echo "ci.yml: windows red"; exit 1; }
 echo "  12:00:00 run 42 completed success https://github.com/o/r/actions/runs/42 CI"'
     for file in export-public export-wiki update-website; do

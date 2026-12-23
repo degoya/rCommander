@@ -66,6 +66,7 @@ fn an_archive_test_reports_passed_damaged_and_encrypted_entries() {
         code: code.into(),
         message: String::new(),
         target: None,
+        said: None,
     };
     let job = JobSnapshot {
         id: 1,

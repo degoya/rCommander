@@ -1,7 +1,11 @@
-//! The `certificates.*` commands: the FTPS certificates a person trusted (list, remove) and the
+//! The `certificates.*` commands: the server certificates a person trusted (list, remove) and the
 //! answers to the questions of `crate::certs`.
 
+use std::collections::HashSet;
+
 use rc_db::NewTrustedCertificate;
+use rc_remote::hostkey::normalize_host;
+use url::Url;
 
 use crate::{
     Engine, EngineError, EngineEvent, Outcome,
@@ -9,16 +13,23 @@ use crate::{
         CertificateAnswer, CertificateError, CertificateQuestion, CertificateQuestionKind,
         question_error,
     },
+    read_guard::from_mcp,
 };
 
 impl Engine {
     /// `certificates.list`: every trusted certificate, or those whose host, subject, issuer or
-    /// fingerprint contains `filter` (ignoring case).
+    /// fingerprint contains `filter` (ignoring case). MCP gets those of the servers it reads
+    /// anyway - the FTPS connections' and the inventories': the address of a secret source or of a
+    /// plugin's connection is the person's, also after it was removed.
     pub(crate) async fn list_certificates(
         &self,
         filter: Option<&str>,
     ) -> Result<Outcome, EngineError> {
         let mut certificates = self.db()?.trusted_certificates().await?;
+        if from_mcp() {
+            let known = self.servers_mcp_reads().await?;
+            certificates.retain(|stored| known.contains(&(stored.host.clone(), stored.port)));
+        }
         if let Some(filter) = filter.map(str::trim).filter(|filter| !filter.is_empty()) {
             let needle = filter.to_lowercase();
             certificates.retain(|stored| {
@@ -33,6 +44,23 @@ impl Engine {
             });
         }
         Ok(Outcome::TrustedCertificates { certificates })
+    }
+
+    /// Host and port of every server with a certificate whose address MCP reads elsewhere.
+    async fn servers_mcp_reads(&self) -> Result<HashSet<(String, u16)>, EngineError> {
+        let db = self.db()?;
+        let connections = db.connection_tree().await?.connections;
+        let ftps = connections
+            .into_iter()
+            .filter(|connection| connection.kind.is_ftp())
+            .map(|connection| (normalize_host(&connection.host), connection.port));
+        let inventories = db.inventory_sources().await?;
+        let inventories = inventories.iter().filter_map(|source| {
+            let url = Url::parse(&source.address).ok()?;
+            let host = url.host_str()?.trim_matches(['[', ']']);
+            Some((normalize_host(host), url.port_or_known_default()?))
+        });
+        Ok(ftps.chain(inventories).collect())
     }
 
     /// `certificates.remove`: forgets a trusted certificate; the next connection asks again.

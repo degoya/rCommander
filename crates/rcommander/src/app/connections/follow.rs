@@ -1,14 +1,19 @@
 //! The form follows the tree: the connection or shared credential under the cursor, as stored
-//! now, unless the form has edits.
+//! now, unless the form has edits; a plugin's connection has a form of its own
+//! (`plugin_connection.rs`).
 
-use rc_engine::{SecretKind, TreeItem};
+use rc_engine::SecretKind;
 
-use super::{ConnectionManager, form::Form};
+use super::{ConnectionManager, TreeItem, form::Form};
 
 impl ConnectionManager {
     /// A form without edits shows what is under the cursor as stored now; one with edits keeps
     /// them and is measured against it.
     pub(super) fn refresh_form(&mut self) {
+        if self.refresh_plugin_form() {
+            self.form = None;
+            return;
+        }
         let dirty = self.form.as_ref().is_some_and(|form| form.dirty);
         if dirty {
             self.rebase_form();
@@ -41,6 +46,7 @@ impl ConnectionManager {
         if let Some(form) = &mut self.form {
             form.dirty = false;
         }
+        self.plugin_form = None;
         if !matches!(
             item,
             Some(TreeItem::Connection(_) | TreeItem::Credential(_))

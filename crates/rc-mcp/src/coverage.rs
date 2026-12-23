@@ -40,6 +40,7 @@ mod multi_rename;
 mod ops;
 mod panel;
 mod panel_lists;
+mod plugin_connections;
 mod plugins;
 mod properties;
 mod queue;

@@ -5,25 +5,27 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    COMPARE, CONTENT, IGNORED, INVENTORY, PACKER, PluginKind, SECRETS, SIGNING_KEY_FILE, VIEWER,
-    scaffold, slug, write_gitignore,
+    COMPARE, CONNECTION, CONTENT, FILESYSTEM, IGNORED, INVENTORY, PACKER, PluginKind, SECRETS,
+    SIGNING_KEY_FILE, VIEWER, scaffold, slug, write_gitignore,
 };
 
 fn template_dir(kind: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../sdk/templates/{kind}"))
 }
 
-/// A template's files as `scaffold.rs` embeds them.
+/// A template's files as `scaffold/templates.rs` embeds them.
 type Files = &'static [(&'static str, &'static str)];
 
 /// Every template folder with its embedded files.
-const TEMPLATES: [(&str, Files); 6] = [
+const TEMPLATES: [(&str, Files); 8] = [
     ("viewer", VIEWER),
     ("secrets", SECRETS),
     ("inventory", INVENTORY),
     ("compare", COMPARE),
     ("packer", PACKER),
     ("content", CONTENT),
+    ("filesystem", FILESYSTEM),
+    ("connection", CONNECTION),
 ];
 
 fn files_under(root: &Path, directory: &Path, found: &mut Vec<String>) {
@@ -171,6 +173,16 @@ fn a_scaffold_packages_verifies_and_passes_conformance_unchanged() {
         "text_facts",
         &rc_plugin_host::test_support::current_content_component(),
     );
+    passes_conformance(
+        PluginKind::Filesystem,
+        "memory_tree",
+        &rc_plugin_host::test_support::current_filesystem_component(),
+    );
+    passes_conformance(
+        PluginKind::Connection,
+        "file_server",
+        &rc_plugin_host::test_support::current_connection_component(),
+    );
 }
 
 fn passes_conformance(kind: PluginKind, name: &str, component: &[u8]) {
@@ -303,4 +315,23 @@ fn a_content_scaffold_keeps_no_placeholder() {
     assert!(manifest.contains("plugin_type = \"content\""));
     let lib = std::fs::read_to_string(out.join("src/lib.rs")).expect("lib.rs");
     assert!(lib.contains(&format!("\"{}.not_text\"", made.id)));
+}
+
+#[test]
+fn a_filesystem_scaffold_keeps_no_placeholder() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let out = temp.path().join("memory-tree");
+    let made = scaffold(PluginKind::Filesystem, &out, None).expect("scaffold");
+    for (path, _) in FILESYSTEM {
+        let text = std::fs::read_to_string(out.join(path)).expect("a scaffolded file");
+        assert!(!text.contains("{{"), "{path} keeps a placeholder");
+        assert!(
+            !text.contains("REPLACE_WITH_YOUR"),
+            "{path} keeps a placeholder"
+        );
+    }
+    let manifest = std::fs::read_to_string(out.join("manifest.toml")).expect("manifest");
+    assert!(manifest.contains("plugin_type = \"filesystem\""));
+    let lib = std::fs::read_to_string(out.join("src/lib.rs")).expect("lib.rs");
+    assert!(lib.contains(&format!("\"{}.full\"", made.id)));
 }

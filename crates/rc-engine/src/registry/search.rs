@@ -62,7 +62,7 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "files.search",
         class: CommandClass::Read,
-        summary: "Find files and folders by name masks or regex, content, size, date and attributes, page by page",
+        summary: "Find files and folders by name masks or regex, content, size, date, attributes and a content plugin's field, page by page",
     },
     CommandSpec {
         id: "panel.branch_view",

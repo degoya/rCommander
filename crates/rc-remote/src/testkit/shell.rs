@@ -80,13 +80,12 @@ impl ShellServer {
     pub async fn start_serving(host_key: PrivateKey, sftp: Option<SftpServe>) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
         let port = listener.local_addr().expect("address").port();
-        let config = Arc::new(server::Config {
-            keys: vec![host_key],
-            methods: MethodSet::from([MethodKind::Password].as_slice()),
-            auth_rejection_time: Duration::ZERO,
-            auth_rejection_time_initial: Some(Duration::ZERO),
-            ..server::Config::default()
-        });
+        let mut config = server::Config::default();
+        config.keys = vec![host_key];
+        config.methods = MethodSet::from([MethodKind::Password].as_slice());
+        config.auth_rejection_time = Duration::ZERO;
+        config.auth_rejection_time_initial = Some(Duration::ZERO);
+        let config = Arc::new(config);
         let seen = Arc::new(ShellSeen::default());
         let recorded = Arc::clone(&seen);
         let links: Arc<Mutex<Vec<Arc<AtomicBool>>>> = Arc::default();

@@ -17,10 +17,14 @@ use rc_plugin_host::{
     preview_package,
 };
 
-use super::{PluginAdminError, PluginInfo, PluginsOutcome, listing::setting_key};
+use super::{
+    PluginAdminError, PluginInfo, PluginsOutcome,
+    listing::{filesystem_info, setting_key},
+};
 use crate::recover::LogPanic as _;
 use crate::{
     Engine, EngineError, EngineEvent, Outcome,
+    plugins::same_scheme,
     settings::{DEFAULT_RECENT_CALLS_SHOWN, RECENT_CALLS_SHOWN_KEY, stored_setting},
 };
 
@@ -102,6 +106,7 @@ impl Engine {
             path: path.to_owned(),
             digest,
             installable: preview.installable(state.development_mode),
+            filesystem: preview.filesystem.as_ref().map(filesystem_info),
             preview,
             installed_versions,
             added_permissions,
@@ -149,7 +154,7 @@ impl Engine {
                 let package = verify(&trial, &installed_keys, bytes)
                     .await?
                     .map_err(PluginAdminError::from_verify)?;
-                self.refuse_second_packer(&state, &package).await?;
+                self.refuse_taken(&state, &package).await?;
                 self.db()?
                     .trust_plugin_key(&key_id, &public_key, &shown)
                     .await?;
@@ -157,7 +162,7 @@ impl Engine {
             }
             Err(error) => return Err(PluginAdminError::from_verify(error).into()),
         };
-        self.refuse_second_packer(&state, &package).await?;
+        self.refuse_taken(&state, &package).await?;
         let id = package.manifest.id.clone();
         let version = package.manifest.version.clone();
         // A plugin with a version that runs gets the new one from the next start.
@@ -196,40 +201,66 @@ impl Engine {
         }))
     }
 
-    /// Refuses a packer plugin for a format another installed one has, switched on or not
-    /// (`plugin_format_taken`, RC-120-40): a format is one plugin's.
-    async fn refuse_second_packer(
+    /// Refuses a packer plugin for a format (`plugin_format_taken`, RC-120-40) and a file-system
+    /// plugin for a scheme (`plugin_scheme_taken`, RC-120-41) another installed one has, switched
+    /// on or not: each is one plugin's. The built-in ones the manifest's check refused already.
+    async fn refuse_taken(
         &self,
         state: &PluginState,
         package: &VerifiedPackage,
     ) -> Result<(), EngineError> {
-        let Some(packer) = &package.manifest.packer else {
+        let manifest = &package.manifest;
+        if manifest.packer.is_none() && manifest.filesystem.is_none() {
             return Ok(());
-        };
-        let installed = self.plugin_infos(state, None).await?;
-        let other = installed.iter().find(|plugin| {
-            plugin.id != package.manifest.id
-                && plugin
-                    .packer
-                    .as_ref()
-                    .is_some_and(|other| other.format == packer.format)
-        });
-        let Some(other) = other else {
-            return Ok(());
-        };
-        Err(PluginAdminError::Refused {
-            code: "plugin_format_taken",
-            reason: format!(
-                "the installed plugin {} packs the format {} already",
-                other.name, packer.format
-            ),
         }
-        .into())
+        let mut installed = self.plugin_infos(state, None).await?;
+        installed.retain(|plugin| plugin.id != manifest.id);
+        if let Some(packer) = &manifest.packer
+            && let Some(other) = installed.iter().find(|plugin| {
+                let other = plugin.packer.as_ref();
+                other.is_some_and(|other| other.format == packer.format)
+            })
+        {
+            return Err(PluginAdminError::Refused {
+                code: "plugin_format_taken",
+                reason: format!(
+                    "the installed plugin {} packs the format {} already",
+                    other.name, packer.format
+                ),
+            }
+            .into());
+        }
+        if let Some(tree) = &manifest.filesystem
+            && let Some(other) = installed.iter().find(|plugin| {
+                let other = plugin.filesystem.as_ref();
+                other.is_some_and(|other| same_scheme(&other.scheme, &tree.scheme))
+            })
+        {
+            return Err(PluginAdminError::Refused {
+                code: "plugin_scheme_taken",
+                reason: format!(
+                    "the installed plugin {} has the scheme {}:/// already",
+                    other.name, tree.scheme
+                ),
+            }
+            .into());
+        }
+        Ok(())
+    }
+
+    /// What a secret source lent goes back while the source still runs as it lent (RC-130-11): a
+    /// new version runs from the next start on, so an update needs none of this.
+    async fn return_plugin_leases(&self, id: &str) {
+        let source = format!("{}{id}", crate::secret_sources::PLUGIN_SOURCE_PREFIX);
+        self.return_leases_of(&source).await;
     }
 
     /// `plugins.enable` and `plugins.disable`.
     pub(crate) async fn enable_plugin(&self, id: &str, on: bool) -> Result<Outcome, EngineError> {
         self.known_plugin(id).await?;
+        if !on {
+            self.return_plugin_leases(id).await;
+        }
         let db = self.db()?;
         db.record_plugin(id, false).await?;
         db.set_plugin_enabled(id, on).await?;
@@ -252,6 +283,7 @@ impl Engine {
             .as_deref()
             .and_then(|current| rc_plugin_host::previous_version(&loaded, current))
             .ok_or_else(|| PluginAdminError::NoPreviousVersion { id: id.to_owned() })?;
+        self.return_plugin_leases(id).await;
         let db = self.db()?;
         let row = db.record_plugin(id, false).await?;
         db.set_plugin_versions(id, Some(previous), row.staged_version.as_deref(), None)
@@ -278,6 +310,7 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         self.plugin_desk()?;
         let state = self.plugin_state().await?;
+        self.return_plugin_leases(id).await;
         if !self.remove_version_quietly(&state, id, version).await? {
             return Err(PluginAdminError::NotFound { id: id.to_owned() }.into());
         }

@@ -1,12 +1,14 @@
 //! A job command handed to the engine, and what became of it: its jobs, or the refusal the
 //! panel's status line shows - a rename mask's (RC-110-04) with the names it is about.
 
-use rc_engine::{Command, Engine, EngineError, JobSnapshot, Outcome, PanelId, RenameError};
+use rc_engine::{
+    Command, Engine, EngineError, FileDialog, JobSnapshot, Outcome, PanelId, RenameError,
+};
 
-use super::FollowUp;
+use super::{FollowUp, RENAME_ID, focus, last_copies::LastCopies};
 use crate::{
-    app::cert_trust,
-    i18n::{said::shown, t},
+    app::{App, Effect, cert_trust},
+    i18n::{error_text, said::shown, t},
 };
 
 /// A job command for the engine, with what the window does with its job.
@@ -35,6 +37,8 @@ pub struct Submitted {
     /// The open certificate or plain FTP question that stopped its connection, and the command:
     /// a yes submits it again (RC-110-37).
     pub asked: Option<(u64, Command)>,
+    /// The question a delete out of a duplicate result comes back with (RC-130-53).
+    pub last_copies: Option<Box<LastCopies>>,
 }
 
 impl Submit {
@@ -45,13 +49,24 @@ impl Submit {
         let mut refused = None;
         let mut asked = None;
         let mut detail = None;
+        let mut last_copies = None;
+        let folder = engine.panel(self.panel).path;
         let result = match engine.dispatch(self.command).await {
             Ok(Outcome::Job(job)) => Ok(vec![*job]),
             Ok(Outcome::Jobs { jobs }) if !jobs.is_empty() => Ok(jobs),
             // The ops commands answer with their jobs; anything else is no job to follow.
             Ok(_) => Err("io"),
             Err(error) => {
-                if error.code() == "vault_locked" {
+                if let EngineError::LastCopies { groups, names } = &error {
+                    let submit = Submit {
+                        panel: self.panel,
+                        command: again,
+                        follow: self.follow.clone(),
+                        background: self.background,
+                    };
+                    let question = LastCopies::new(folder, *groups, names.clone(), submit);
+                    last_copies = question.map(Box::new);
+                } else if error.code() == "vault_locked" {
                     refused = Some(again);
                 } else if let Some(question) = cert_trust::asked(&engine, &error) {
                     asked = Some((question, again));
@@ -68,6 +83,81 @@ impl Submit {
             detail,
             refused,
             asked,
+            last_copies,
+        }
+    }
+}
+
+impl App {
+    /// OK in the dialog: its command, or the reason it has none shown in the dialog. "Queue"
+    /// (F2) puts a copy or move into the chosen queue list and remembers it (RC-010-15).
+    pub(super) fn start(&mut self, background: bool) -> Vec<Effect> {
+        let Some(dialog) = self.file_ops.dialog.as_mut() else {
+            return Vec::new();
+        };
+        if self.panes[dialog.panel.index()].state.path != dialog.folder {
+            dialog.error = Some("folder_changed");
+            return Vec::new();
+        }
+        if let Some(question) = dialog.last_copies.take() {
+            // "Delete anyway": what was asked about, and nothing else.
+            self.file_ops.dialog = None;
+            return vec![Effect::Ops(question.submit)];
+        }
+        let submitted = if background && dialog.queues() {
+            self.file_ops.queue_target = dialog.queue;
+            dialog.submit_queued()
+        } else {
+            dialog.submit()
+        };
+        let (command, follow) = match submitted {
+            Ok(submitted) => submitted,
+            Err(code) => {
+                dialog.error = Some(code);
+                return Vec::new();
+            }
+        };
+        let (panel, kind) = (dialog.panel, dialog.kind);
+        self.file_ops.dialog = None;
+        if kind == FileDialog::NewText {
+            // No job: the file is made and handed to the editor at once.
+            let mut commands = vec![command];
+            commands.extend(self.follow_up(panel, &follow, true));
+            return vec![Effect::Dispatch(panel, commands)];
+        }
+        vec![Effect::Ops(Submit {
+            panel,
+            command,
+            follow,
+            background,
+        })]
+    }
+
+    /// Enter in the rename editor: the rename as a background job; a name that will not do
+    /// keeps the editor open with the reason in the panel's status line.
+    pub(super) fn rename_submit(&mut self) -> Vec<Effect> {
+        let Some(rename) = self.file_ops.rename.take() else {
+            return Vec::new();
+        };
+        // The panel went to another folder under the editor (a click on `..`, the watcher, an
+        // MCP `cd`): its name would rename a namesake there, so the editor just closes.
+        if self.pane(rename.panel).state.path != rename.folder {
+            return Vec::new();
+        }
+        match rename.submit() {
+            Ok(None) => Vec::new(),
+            Ok(Some((command, follow))) => vec![Effect::Ops(Submit {
+                panel: rename.panel,
+                command,
+                follow,
+                background: true,
+            })],
+            Err(code) => {
+                let panel = rename.panel;
+                self.pane_mut(panel).error = Some(error_text(code));
+                self.file_ops.rename = Some(rename);
+                vec![focus(RENAME_ID, None)]
+            }
         }
     }
 }

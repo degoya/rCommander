@@ -100,6 +100,7 @@ async fn an_archive_is_not_packed_onto_the_server_so_never_into_itself() {
         sources: vec![on_server("/home/Archive.zip")],
         target: on_server("/home/archive.zip"),
         settings: PackSettings::default(),
+        there: Default::default(),
     }));
     let error = submitted.expect_err("refused when submitted");
     assert_eq!(error.code(), "unsupported", "{error}");

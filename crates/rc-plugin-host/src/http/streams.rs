@@ -218,7 +218,7 @@ impl PluginStoreState {
         if wanted.is_some_and(|wanted| *moved < wanted) {
             return Err(request::request_failed());
         }
-        let (status, headers) = grant.head(&reply);
+        let (status, headers) = grant.head(&reply, false);
         Ok(http::HttpResponse {
             status,
             headers,
@@ -256,10 +256,10 @@ impl PluginStoreState {
         }
     }
 
-    /// `work`, dropped with everything it holds once the person stops the call. Only transfers end
-    /// this way: `http.request` still goes out afterwards, so a plugin can take back what it began
-    /// at the server.
-    async fn unless_cancelled<T>(
+    /// `work`, dropped with everything it holds once the person stops the call. Only transfers and
+    /// the reading `http.request`s under way end this way: one sent afterwards still goes out, so a
+    /// plugin can take back what it began at the server.
+    pub(super) async fn unless_cancelled<T>(
         &mut self,
         work: impl Future<Output = Result<T, Failure>> + Send,
     ) -> Result<T, Failure> {

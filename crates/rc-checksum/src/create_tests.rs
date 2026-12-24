@@ -246,3 +246,61 @@ async fn the_file_at_work_moves_while_it_is_hashed() {
     );
     assert_eq!(control.bytes_done(), 1_000 + done);
 }
+
+/// A folder that takes no new file stops the run before it hashes a byte, whichever of the
+/// folders written to it is, and nothing the look left stays in the others.
+#[tokio::test]
+async fn a_folder_that_takes_no_new_file_stops_the_run_before_anything_is_read() {
+    let (root, _) = test_support::local();
+    test_support::write(root.path(), "a.txt", b"abc");
+    test_support::write(root.path(), "sub/b.txt", b"abc");
+    let sub = root.path().join("sub");
+    let cases = [
+        (
+            root.path().to_path_buf(),
+            Layout::Combined { file_name: None },
+        ),
+        (sub.clone(), Layout::PerFile),
+    ];
+    for (closed, layout) in cases {
+        let vfs: Arc<dyn Vfs> = Arc::new(test_support::Closed {
+            inner: rc_vfs::LocalFs::new(),
+            closed,
+        });
+        let control = Control::new();
+        let error = create(
+            &vfs,
+            root.path(),
+            &names(&["a.txt", "sub"]),
+            Algorithm::Sha256,
+            &layout,
+            &control,
+        )
+        .await
+        .expect_err("refused");
+        assert_eq!(error.code(), "permission_denied", "{layout:?}");
+        assert_eq!(control.bytes_done(), 0, "{layout:?}");
+        assert_eq!(listed(root.path()), vec!["a.txt", "sub"], "{layout:?}");
+        assert_eq!(listed(&sub), vec!["b.txt"], "{layout:?}");
+    }
+}
+
+/// The look whether a folder takes a new file leaves nothing beside the checksum files.
+#[tokio::test]
+async fn only_the_checksum_files_are_new_in_the_folders() {
+    let (root, vfs) = test_support::local();
+    test_support::write(root.path(), "a.txt", b"abc");
+    test_support::write(root.path(), "sub/b.txt", b"abc");
+    create(
+        &vfs,
+        root.path(),
+        &names(&["a.txt", "sub"]),
+        Algorithm::Md5,
+        &Layout::PerFile,
+        &Control::new(),
+    )
+    .await
+    .expect("created");
+    assert_eq!(listed(root.path()), vec!["a.txt", "a.txt.md5", "sub"]);
+    assert_eq!(listed(&root.path().join("sub")), vec!["b.txt", "b.txt.md5"]);
+}

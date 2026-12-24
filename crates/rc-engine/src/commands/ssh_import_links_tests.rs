@@ -6,7 +6,10 @@ use rc_db::Db;
 
 use super::super::ssh_import::LocalUser;
 use crate::test_support;
-use crate::{Command, Connection, Engine, ForwardsOutcome, Outcome, SshConfigReport};
+use crate::{
+    Command, Connection, Engine, ForwardDraft, ForwardsOutcome, MAX_FORWARDS, Outcome,
+    SshConfigReport,
+};
 
 const CONFIG: &str = "\
 Host bastion
@@ -141,4 +144,37 @@ async fn an_mcp_import_creates_no_forward_and_says_so() {
     let web = connection(&engine, "web").await;
     assert!(forwards(&engine, &web).await.is_empty());
     assert_eq!(web.jump_id, Some(connection(&engine, "bastion").await.id));
+}
+
+/// RC-130-44: a connection that keeps as many forwards as it can takes no further one, and the
+/// report names it.
+#[tokio::test]
+async fn a_forward_that_was_not_added_is_named_in_the_report() {
+    let (root, engine) = setup().await;
+    let first = import(&engine, root.path(), false).await;
+    assert!(first.hosts[1].forwards_missing.is_empty());
+    let web = connection(&engine, "web").await;
+    let db = engine.db().expect("db");
+    for port in 0..MAX_FORWARDS - 2 {
+        let draft = ForwardDraft {
+            bind_address: String::new(),
+            bind_port: 20_000 + i64::try_from(port).expect("small"),
+            target_host: "db".to_owned(),
+            target_port: 5432,
+            auto_start: false,
+            name: None,
+        };
+        db.create_forward(web.id, &draft).await.expect("room");
+    }
+    let more = CONFIG.replace(
+        "    LocalForward 15432 db:5432\n",
+        "    LocalForward 15432 db:5432\n    LocalForward 9000 late:90\n",
+    );
+    fs::write(root.path().join("home/tester/.ssh/config"), more).expect("config");
+    let report = import(&engine, root.path(), false).await;
+    assert_eq!(
+        report.hosts[1].forwards_missing,
+        ["127.0.0.1:9000 \u{2192} late:90"]
+    );
+    assert_eq!(forwards(&engine, &web).await.len(), MAX_FORWARDS);
 }

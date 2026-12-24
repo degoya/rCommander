@@ -162,7 +162,9 @@ fn form<'a>(dialog: &'a SyncDialog, tokens: &'static Tokens) -> Element<'a, Mess
             ),
         ]
         .spacing(12)
-        .align_y(Alignment::Center),
+        .align_y(Alignment::Center)
+        // Wider than the window at its smallest, in every language (RC-130-26).
+        .wrap(),
         row![
             tolerance_label,
             tolerance,
@@ -284,10 +286,10 @@ fn status<'a>(dialog: &SyncDialog, tokens: &'static Tokens) -> Element<'a, Messa
         (Phase::Idle, _) => (t!("sync.idle").to_owned(), tokens.text_secondary),
         (Phase::Comparing, _) => (t!("sync.comparing").to_owned(), tokens.text_secondary),
         (Phase::Starting, _) => (t!("sync.starting").to_owned(), tokens.text_secondary),
-        (Phase::Nothing, _) => (t!("sync.nothing").to_owned(), tokens.accent),
+        (Phase::Nothing, summary) => (nothing(summary, dialog), tokens.accent_text),
         (Phase::Failed(code), _) => (error_text(code), tokens.status.danger),
-        (Phase::Ready, Some(summary)) => (found(&summary, dialog), tokens.accent),
-        (Phase::Ready, None) => (String::new(), tokens.accent),
+        (Phase::Ready, Some(summary)) => (found(&summary, dialog), tokens.accent_text),
+        (Phase::Ready, None) => (String::new(), tokens.accent_text),
     };
     fit::prose(message).color(color).into()
 }
@@ -300,10 +302,7 @@ fn found(summary: &SyncSummary, dialog: &SyncDialog) -> String {
         summary.left_only,
         summary.right_only,
     ])];
-    let skipped = dialog.plan.as_ref().map_or(0, |plan| plan.skipped);
-    if skipped > 0 {
-        text.push(t!("sync.skipped", count = format::count(skipped)));
-    }
+    text.extend(not_known(summary, dialog));
     if summary.not_by_field > 0 {
         let count = format::count(summary.not_by_field);
         text.push(t!("sync.not_by_field", count = count));
@@ -314,6 +313,30 @@ fn found(summary: &SyncSummary, dialog: &SyncDialog) -> String {
     }
     text.push(t!("sync.hint").to_owned());
     text.join(" ")
+}
+
+/// That no row has an action, with what the comparison does not know.
+fn nothing(summary: Option<SyncSummary>, dialog: &SyncDialog) -> String {
+    let mut text = vec![t!("sync.nothing").to_owned()];
+    text.extend(summary.iter().flat_map(|found| not_known(found, dialog)));
+    text.join(" ")
+}
+
+/// What the comparison left out, and what it therefore leaves alone (RC-130-26).
+fn not_known(summary: &SyncSummary, dialog: &SyncDialog) -> Vec<String> {
+    let mut text = Vec::new();
+    let skipped = dialog.plan.as_ref().map_or(0, |plan| plan.skipped);
+    if skipped > 0 {
+        text.push(t!("sync.skipped", count = format::count(skipped)));
+    }
+    if summary.not_compared > 0 {
+        let count = format::count(summary.not_compared);
+        text.push(t!("sync.not_compared", count = count));
+    }
+    if summary.unsure > 0 {
+        text.push(t!("sync.unsure", count = format::count(summary.unsure)));
+    }
+    text
 }
 
 /// The header and the rows on screen; the wheel scrolls, the list reports its size.
@@ -419,14 +442,19 @@ fn date(item: Option<&SyncItem>) -> String {
 /// A row's action as drawn; without one, how the two sides compare.
 fn action(action: SyncAction, state: PairState, tokens: &'static Tokens) -> (&'static str, Color) {
     match action {
-        SyncAction::CopyToRight => (t!("sync.action_copy_right"), tokens.accent),
-        SyncAction::CopyToLeft => (t!("sync.action_copy_left"), tokens.accent),
+        SyncAction::CopyToRight => (t!("sync.action_copy_right"), tokens.accent_text),
+        SyncAction::CopyToLeft => (t!("sync.action_copy_left"), tokens.accent_text),
         SyncAction::DeleteRight => (t!("sync.action_delete_right"), tokens.status.danger),
         SyncAction::DeleteLeft => (t!("sync.action_delete_left"), tokens.status.danger),
         SyncAction::None => match state {
             PairState::Equal => (t!("sync.state_equal"), tokens.text_secondary),
             PairState::LeftOnly | PairState::RightOnly => ("", tokens.text_secondary),
+            PairState::NotCompared => (t!("sync.state_not_compared"), tokens.status.danger),
             _ => (t!("sync.state_different"), tokens.text_secondary),
         },
     }
 }
+
+#[cfg(test)]
+#[path = "sync_view_tests.rs"]
+mod tests;

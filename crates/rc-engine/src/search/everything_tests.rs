@@ -218,3 +218,22 @@ fn only_everything_1_4_and_later_answers() {
     assert!(answers((1, 5)));
     assert!(!answers((0, 9)));
 }
+
+/// The first number of the header is what Everything found, the second what the answer holds.
+#[test]
+fn an_answer_with_a_part_of_the_results_is_an_error() {
+    let mut part = reply(&["C:\\a.txt", "C:\\b.txt"]);
+    part[..4].copy_from_slice(&100_001_u32.to_le_bytes());
+    assert_eq!(
+        parse_reply(&part, 10),
+        Err(EverythingError::Incomplete {
+            found: 100_001,
+            given: 2
+        })
+    );
+    part[..4].copy_from_slice(&1_u32.to_le_bytes());
+    assert_eq!(
+        parse_reply(&part, 10),
+        Err(EverythingError::Reply("more items than results"))
+    );
+}

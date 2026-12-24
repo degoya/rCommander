@@ -5,7 +5,7 @@
 use rc_engine::{Command, Outcome, WorkspaceId, workspaces::ON_START_KEY};
 
 use super::{
-    NameFor, Pending, WsMsg, calls,
+    NameFor, Pending, WorkspaceWindow, WsMsg, calls,
     calls::Then,
     focus,
     form::{self, FormMsg},
@@ -19,6 +19,7 @@ use crate::{
         App, Effect, Message,
         palette::workspaces::key_name,
         settings::{SettingsMessage, ShortcutsMsg, Tab, WorkspaceKeyMsg},
+        unsaved::{Editing as _, Next},
     },
     i18n::{error_text, t},
     theme::layout,
@@ -42,6 +43,21 @@ impl App {
                 return Vec::new();
             }
             WsMsg::Answer(then, answer) => return self.workspaces_answer(then, *answer),
+            WsMsg::Unsaved(answer) => return self.unsaved_answer::<WorkspaceWindow>(answer),
+            _ => {}
+        }
+        if let WsMsg::Activate(id) = message
+            && let Some(window) = self.workspaces.as_mut()
+            && window.activate_instead(id)
+        {
+            return Vec::new();
+        }
+        // What would drop changes asks first; while it is asked nothing else is taken.
+        let message = match self.unsaved_gate::<WorkspaceWindow>(message) {
+            Ok(message) => message,
+            Err(asked) => return asked,
+        };
+        match message {
             WsMsg::Close => {
                 self.workspaces = None;
                 return Vec::new();
@@ -50,12 +66,15 @@ impl App {
             WsMsg::StartUp(on) => return self.workspace_start_up(on),
             WsMsg::Apply => return self.apply_workspace(),
             WsMsg::Activate(id) => {
-                if let Some(window) = self.workspaces.as_mut() {
+                if let Some(window) = self.workspaces.as_mut()
+                    && !window.shows_changes_of(id)
+                {
                     window.select(Some(id), &known::all());
                 }
                 return self.apply_workspace();
             }
             WsMsg::Form(form) => return self.workspace_form(form),
+            WsMsg::Save => return self.save_workspace(false),
             _ => {}
         }
         let Some(window) = self.workspaces.as_mut() else {
@@ -69,17 +88,28 @@ impl App {
                 window.filter = filter;
                 let shown = window.shown(&rows);
                 let cursor = list::keep(&shown, window.cursor, None);
-                if cursor != window.cursor {
+                // The filter never takes a draft with changes away: its workspace may be hidden
+                // meanwhile.
+                if cursor != window.cursor && !window.changed() {
                     window.select(cursor, &known::all());
                 }
             }
             WsMsg::Select(id) => {
-                window.select(Some(id), &known::all());
+                // A click on the row of a draft with changes leaves them.
+                if !window.shows_changes_of(id) {
+                    window.select(Some(id), &known::all());
+                }
                 window.focus = Focus::List;
             }
             WsMsg::Step(by) => {
                 let cursor = list::step(&window.shown(&rows), window.cursor, by);
-                if cursor != window.cursor {
+                // Nothing to go to leaves a draft with changes as it is.
+                if cursor != window.cursor && (cursor.is_some() || !window.changed()) {
+                    if let Some(step) = cursor.map(WsMsg::Select)
+                        && window.loses(Some(&step))
+                    {
+                        return self.ask_unsaved::<WorkspaceWindow>(Next::Step(step));
+                    }
                     window.select(cursor, &known::all());
                 }
             }
@@ -163,19 +193,6 @@ impl App {
                     return run(Then::Captured, command);
                 }
             }
-            WsMsg::Save => {
-                let Some(form) = window.form.as_ref() else {
-                    return Vec::new();
-                };
-                match form.request() {
-                    Ok(request) => {
-                        window.busy = true;
-                        let command = Command::UpdateWorkspace(request);
-                        return run(Then::Saved { apply: false }, command);
-                    }
-                    Err(code) => window.note = Some((error_text(code), true)),
-                }
-            }
             WsMsg::Focused(id) => window.focus = keys::focus_of(id.as_ref()),
             WsMsg::SaveCurrentAs
             | WsMsg::Close
@@ -184,6 +201,8 @@ impl App {
             | WsMsg::Activate(_)
             | WsMsg::Form(_)
             | WsMsg::Apply
+            | WsMsg::Save
+            | WsMsg::Unsaved(_)
             | WsMsg::AddKey
             | WsMsg::StartUp(_) => {}
         }
@@ -205,6 +224,29 @@ impl App {
         vec![Effect::Dispatch(self.active, vec![set])]
     }
 
+    /// Save, or the save before the workspace is applied (`apply`): the form stored
+    /// (`workspaces.update`). What the form sees is wrong is refused in the note.
+    pub(super) fn save_workspace(&mut self, apply: bool) -> Vec<Effect> {
+        let Some(window) = self.workspaces.as_mut() else {
+            return Vec::new();
+        };
+        let Some(form) = window.form.as_mut() else {
+            return Vec::new();
+        };
+        match form.request() {
+            Ok(request) => {
+                let number = form.stored.send(form.content());
+                let then = Then::Saved { number, apply };
+                let command = Command::UpdateWorkspace(request);
+                vec![Effect::Task(calls::run(self.engine.clone(), then, command))]
+            }
+            Err(code) => {
+                window.note = Some((error_text(code), true));
+                Vec::new()
+            }
+        }
+    }
+
     /// Enter, a double click or Apply: the workspace at the cursor applied - its changes saved
     /// first - and the window closed. A failure shows in the active panel's status line, as a
     /// key's does.
@@ -215,23 +257,8 @@ impl App {
         let Some(id) = window.cursor else {
             return Vec::new();
         };
-        if let Some(form) = window
-            .form
-            .as_ref()
-            .filter(|form| form.dirty && form.id == id)
-        {
-            return match form.request() {
-                Ok(request) => {
-                    window.busy = true;
-                    let command = Command::UpdateWorkspace(request);
-                    let then = Then::Saved { apply: true };
-                    vec![Effect::Task(calls::run(self.engine.clone(), then, command))]
-                }
-                Err(code) => {
-                    window.note = Some((error_text(code), true));
-                    Vec::new()
-                }
-            };
+        if window.shows_changes_of(id) {
+            return self.save_workspace(true);
         }
         self.workspaces = None;
         self.apply_workspace_now(id)
@@ -290,7 +317,8 @@ impl App {
         Vec::new()
     }
 
-    /// The answer to a command of the window.
+    /// The answer to a command of the window. The answer to a save touches only the draft that
+    /// sent it, and what waited for the save follows.
     fn workspaces_answer(
         &mut self,
         then: Then,
@@ -302,29 +330,45 @@ impl App {
         let Some(window) = self.workspaces.as_mut() else {
             return Vec::new();
         };
-        let Some(outcome) = layout::editor_answer(&mut window.busy, &mut window.note, answer)
-        else {
-            return Vec::new();
+        let saved = match then {
+            Then::Saved { number, .. } => {
+                let stored = answer.is_ok();
+                let form = window.form.as_mut();
+                if !form.is_some_and(|form| form.stored.answered(number, stored)) {
+                    return vec![Effect::Task(self.workspaces_task())];
+                }
+                true
+            }
+            _ => false,
+        };
+        let Some(outcome) = layout::editor_answer(&mut window.note, answer) else {
+            return saved
+                .then(|| self.unsaved_saved::<WorkspaceWindow>(false))
+                .flatten()
+                .unwrap_or_default();
         };
         match then {
             Then::Created => {
                 let id = calls::field::<WorkspaceId>(&outcome, "id");
-                window.filter.clear();
-                window.select(id, &known::all());
+                // A draft changed meanwhile keeps the cursor.
+                if !window.changed() {
+                    window.filter.clear();
+                    window.select(id, &known::all());
+                }
             }
-            Then::Saved { apply } => {
-                if let Some(form) = window.form.as_mut() {
-                    form.saved();
+            Then::Saved { apply, .. } => {
+                window.note = Some((t!("workspaces.saved").to_owned(), false));
+                if let Some(next) = self.unsaved_saved::<WorkspaceWindow>(true) {
+                    let mut effects = vec![Effect::Task(self.workspaces_task())];
+                    effects.extend(next);
+                    return effects;
                 }
                 if apply {
                     return self.apply_workspace();
                 }
-                window.note = Some((t!("workspaces.saved").to_owned(), false));
             }
             Then::Captured => {
-                if let Some(form) = window.form.as_mut() {
-                    form.dirty = false;
-                }
+                // The form is read again with the list below.
                 window.note = Some((t!("workspaces.captured").to_owned(), false));
             }
             Then::Changed | Then::Applied => {}

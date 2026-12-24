@@ -70,7 +70,7 @@ impl Engine {
             return false;
         }
         match self.hand_over_update(false).await {
-            Ok(()) => true,
+            Ok(handed) => handed,
             Err(refusal) => {
                 tracing::warn!(code = refusal.code(), %refusal, "the update was not installed at quitting");
                 false
@@ -107,7 +107,7 @@ impl Engine {
             return false;
         }
         match self.hand_over_update(true).await {
-            Ok(()) => {
+            Ok(true) => {
                 tracing::info!(
                     version = RUNNING,
                     "rCommander restarts into the update while idle"
@@ -115,6 +115,8 @@ impl Engine {
                 self.publish(EngineEvent::Quit { unfinished: 0 });
                 true
             }
+            // Edits begun meanwhile: a later look tries again.
+            Ok(false) => false,
             Err(refusal) => {
                 // Never again by itself for this version: a refused hand-over is a failure.
                 self.desk_state().waiting = Some(Wait::FailedBefore);

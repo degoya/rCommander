@@ -115,6 +115,7 @@ async fn one_job_per_item_follows_its_setting() {
         mode: rc_ops::DeleteMode::Permanent,
         on_error: rc_ops::ErrorPolicy::Skip,
         queue: None,
+        delete_last_copies: false,
     });
     let jobs = expect_jobs(engine.dispatch(delete).await.expect("queued"));
     let names: Vec<_> = jobs
@@ -202,6 +203,7 @@ async fn nothing_under_the_cursor_is_no_sources() {
             mode: rc_ops::DeleteMode::Permanent,
             on_error: rc_ops::ErrorPolicy::Ask,
             queue: None,
+            delete_last_copies: false,
         }))
         .await
         .expect_err("empty panel");

@@ -5,8 +5,15 @@ use crate::test_support::{Fake, Fault, element, error_body};
 fn names(listing: &Listing) -> Vec<(&str, EntryKind)> {
     let entries = listing.entries.iter();
     entries
+        .filter(|entry| !entry.name.is_empty())
         .map(|entry| (entry.name.as_str(), entry.kind))
         .collect()
+}
+
+/// The keys rCommander is told of and not shown.
+fn nameless_of(listing: &Listing) -> usize {
+    let entries = listing.entries.iter();
+    entries.filter(|entry| entry.name.is_empty()).count()
 }
 
 #[test]
@@ -61,6 +68,7 @@ fn keys_that_are_no_path_are_counted_not_renamed() {
         .with("back\\slash", b"");
     let listing = list(&mut fake, "/", None).expect("the bucket");
     assert_eq!(names(&listing), [("a", EntryKind::File)]);
+    assert_eq!(nameless_of(&listing), 5, "rCommander counts them");
     assert_eq!(fake.logged.len(), 1);
     assert!(fake.logged[0].starts_with("warn: 5 "), "{:?}", fake.logged);
     assert!(!fake.logged[0].contains("slash"));
@@ -117,15 +125,16 @@ fn a_token_that_repeats_itself_ends_the_listing() {
 }
 
 #[test]
-fn a_foreign_key_in_the_answer_is_not_shown() {
-    let mut fake = Fake::new();
-    let foreign = element(
-        "ListBucketResult",
+fn a_foreign_key_makes_the_answer_a_wrong_one() {
+    for foreign in [
         "<Contents><Key>else/where</Key></Contents><Contents><Key>d/ok</Key></Contents>",
-    );
-    fake.fail("GET", Fault::Answer(200, foreign));
-    let listing = list(&mut fake, "/d", None).expect("a page");
-    assert_eq!(names(&listing), [("ok", EntryKind::File)]);
+        "<Contents><Key>d/ok</Key></Contents><CommonPrefixes><Prefix>else/</Prefix></CommonPrefixes>",
+    ] {
+        let mut fake = Fake::new();
+        let answer = element("ListBucketResult", foreign);
+        fake.fail("GET", Fault::Answer(200, answer));
+        assert_eq!(list(&mut fake, "/d", None), Err(bad_answer()), "{foreign}");
+    }
 }
 
 #[test]

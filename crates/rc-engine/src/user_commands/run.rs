@@ -289,6 +289,14 @@ impl Engine {
             Some(context) => (file_params(&template), context.clone()),
             None => (template, self.param_context(run.panel)?),
         };
+        // The elevated program does not see the session's drive letters: its folders, the paths in
+        // its parameters and lists, and the files dropped go as UNC paths (RC-130-51).
+        let drives = if action.elevated && cfg!(windows) {
+            self.inner.drives.list(false).await
+        } else {
+            Vec::new()
+        };
+        context.reach_elevated(&drives);
         let kinds = lists_in(&template);
         if !kinds.is_empty() {
             let folder = context
@@ -304,21 +312,15 @@ impl Engine {
         } else {
             expand_posix(&template, &context)?
         };
-        add_files(&mut expanded, std::mem::take(&mut run.files));
+        let files = std::mem::take(&mut run.files);
+        let files = files.iter().map(|file| unc_folder(file, &drives)).collect();
+        add_files(&mut expanded, files);
         // The batch-file check reads the program as found (`launch::resolve_checked`).
         let program = expand_variables(&action.command);
-        let mut folder = match expand_variables(&action.folder).trim() {
+        let folder = match expand_variables(&action.folder).trim() {
             "" => context.source_dir,
-            folder => Some(folder.to_owned()),
+            folder => Some(unc_folder(folder, &drives)),
         };
-        if action.elevated
-            && cfg!(windows)
-            && let Some(local) = &folder
-        {
-            // The elevated program does not see the session's drive letters.
-            let drives = self.inner.drives.list(false).await;
-            folder = Some(unc_folder(local, &drives));
-        }
         let folder = folder.map(PathBuf::from);
         let started = start(Launch {
             program,

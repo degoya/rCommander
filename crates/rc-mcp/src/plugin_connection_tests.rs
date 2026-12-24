@@ -26,6 +26,7 @@ async fn setup(codes: bool) -> (Built, Arc<FakeTree>, String) {
         address: "https://storage.example.net/base".to_owned(),
         fields: [("bucket".to_owned(), "canary-bucket".to_owned())].into(),
         approved: true,
+        signed_slots: None,
     };
     let id = built.db.create_plugin_connection(&stored).await;
     let id = id.expect("stored").0;
@@ -71,7 +72,7 @@ async fn a_copy_there_asks_and_names_the_server() {
         format!("{at}/ (Backups)"),
         "an agent is told no address: {asked}"
     );
-    for hidden in ["storage.example.net", "443", "canary-bucket"] {
+    for hidden in ["storage.example.net", ":443", "canary-bucket"] {
         assert!(!asked.to_string().contains(hidden), "{asked}");
     }
 

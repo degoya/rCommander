@@ -20,6 +20,10 @@
 //! A job an MCP call submitted asks its guard before each step (`write_guard.rs`); a refused step
 //! stops the run like any other failure. The reversal is not asked: it only puts names back.
 //!
+//! A connection lost during a step may have taken only the answer: both names are looked at then,
+//! over a connection opened again, and a step that happened counts as done (RC-130-25). Otherwise a
+//! step onto a temporary name would be missing from the report.
+//!
 //! A new name spelled `sub/name` (`rc_rename::SUBFOLDER_SEPARATOR`) moves the entry into a
 //! subfolder of the directory, created first when it is missing, as Total Commander does; the
 //! plan has kept such a name below the directory (`rc_rename::check_path`), and the queue holds
@@ -28,11 +32,12 @@
 use std::{path::Path, sync::Arc};
 
 use rc_rename::{RenameStep, SUBFOLDER_SEPARATOR, TEMP_PREFIX, nested_path, undo_steps};
-use rc_vfs::{Vfs, VfsPath};
+use rc_vfs::{Vfs, VfsError, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Failure, JobReport, JobState, OpsError,
+    resume::is_connection_lost,
     runner::{Runner, Step, Stop, attempt},
 };
 
@@ -158,7 +163,6 @@ impl Runner {
         steps: &[RenameStep],
         done: &mut usize,
     ) -> Result<(), Stop> {
-        let vfs = Arc::clone(&self.dst);
         for (index, step) in steps.iter().enumerate() {
             self.checkpoint().await?;
             let at = dir.join(&step.from);
@@ -167,9 +171,10 @@ impl Runner {
                 nested_path(&dir.path, &step.from),
                 nested_path(&dir.path, &step.to),
             );
+            let mut lost = false;
             let renamed = attempt!(self, &at, {
                 match self.admit_rename(dir, steps, index).await {
-                    Ok(()) => rename_new(vfs.as_ref(), &dir.path, &from, &to).await,
+                    Ok(()) => self.rename_step(&dir.path, &from, &to, &mut lost).await,
                     Err(refused) => Err(refused.into()),
                 }
             });
@@ -191,21 +196,51 @@ impl Runner {
         Ok(())
     }
 
+    /// [`rename_new`] on the target. After a lost connection the names say whether the rename
+    /// happened; `lost` keeps that in mind for a retry, which meets the entry under its new name.
+    async fn rename_step(
+        &mut self,
+        dir: &Path,
+        from: &Path,
+        to: &Path,
+        lost: &mut bool,
+    ) -> Result<(), Step> {
+        let vfs = Arc::clone(&self.dst);
+        let error = match rename_new(vfs.as_ref(), dir, from, to).await {
+            Err(Step::Fail(error)) => error,
+            other => return other,
+        };
+        if is_connection_lost(&error) {
+            *lost = true;
+            // A rename stays on one backend: the source's, opened again, is the target's.
+            self.reconnect().await?;
+            self.dst = Arc::clone(&self.src);
+        }
+        if *lost
+            && matches!(self.dst.stat(from).await, Err(VfsError::NotFound { .. }))
+            && self.dst.stat(to).await.is_ok()
+        {
+            return Ok(());
+        }
+        Err(error.into())
+    }
+
     /// Reverses the first `done` of `steps`, last first, each cleared in the journal; stops at
     /// the first reversal that fails, which is a failure of the job beside the one that stopped
     /// it. How many of the steps are still in effect: 0 when all are reversed.
     async fn roll_back(&mut self, dir: &VfsPath, steps: &[RenameStep], done: usize) -> usize {
-        let vfs = Arc::clone(&self.dst);
         let mut left = done;
         for back in undo_steps(&steps[..done]) {
+            let at = dir.join(&back.from);
             let (from, to) = (
                 nested_path(&dir.path, &back.from),
                 nested_path(&dir.path, &back.to),
             );
-            if let Err(step) = rename_new(vfs.as_ref(), &dir.path, &from, &to).await {
-                // A rename gives no stop; were there one, the steps left stay listed.
+            let back = self.rename_step(&dir.path, &from, &to, &mut false).await;
+            if let Err(step) = back {
+                // After a stop - the connection leads to another server - the steps left stay listed.
                 if let Step::Fail(error) = step {
-                    let failure = Failure::new(&dir.join(&back.from), &error);
+                    let failure = Failure::new(&at, &error);
                     self.job.update(|snapshot| snapshot.failures.push(failure));
                 }
                 return left;

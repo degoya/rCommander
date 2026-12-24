@@ -5,7 +5,7 @@
 //! [`super::SftpLimits::listing_timeout`]. Each block is passed on as it arrives
 //! ([`rc_vfs::Vfs::list_batches`], RC-060-02), so a panel shows the first entries of a long
 //! listing before its end; a receiver that is gone ends the listing after the block in flight. A
-//! name that is not one entry of the directory ([`safe_name`]) is dropped. Links are listed as
+//! name that is not one entry of the directory ([`safe_name`]) is dropped and counted. Links are listed as
 //! links: their target is read and followed a few at a time, so a link to a directory can be
 //! entered and shows its target's size and time. The owner comes from the `longname`
 //! (`owner.rs`).
@@ -16,7 +16,7 @@ use std::{
 };
 
 use futures_util::{StreamExt, stream};
-use rc_vfs::{Attributes, Entry, EntryKind, Result, TargetKind, VfsError, unix_time};
+use rc_vfs::{Attributes, Entry, EntryKind, Listed, Result, TargetKind, VfsError, unix_time};
 use russh_sftp::protocol::{FileAttributes, FileType};
 use tokio::{
     sync::mpsc::{self, Sender},
@@ -113,7 +113,7 @@ pub(crate) fn link_entry(
 impl SftpVfs {
     /// The entries of `dir`; links resolved when `links`, else listed without their target
     /// (enough to remove a tree, which never follows one).
-    pub(super) async fn list_dir(&self, dir: &Path, links: bool) -> Result<Vec<Entry>> {
+    pub(super) async fn list_dir(&self, dir: &Path, links: bool) -> Result<Listed> {
         let (sender, mut receiver) = mpsc::channel(BLOCKS_AHEAD);
         let mut entries = Vec::new();
         let collect = async {
@@ -122,17 +122,18 @@ impl SftpVfs {
             }
         };
         let (listed, ()) = tokio::join!(self.list_blocks(dir, links, sender), collect);
-        listed.map(|()| entries)
+        listed.map(|left_out| Listed { entries, left_out })
     }
 
     /// The entries of `dir` sent to `blocks` one `READDIR` answer at a time, links resolved
-    /// when `links`; the listing ends early, without an error, once the receiver is gone.
+    /// when `links`; the listing ends early, without an error, once the receiver is gone. How many
+    /// names were left out.
     pub(super) async fn list_blocks(
         &self,
         dir: &Path,
         links: bool,
         blocks: Sender<Vec<Entry>>,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         let wire = wire_path(dir)?;
         let limits = self.limits;
         timeout(
@@ -155,13 +156,13 @@ impl SftpVfs {
         wire: &str,
         links: bool,
         sender: Sender<Vec<Entry>>,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         let handle = match self.unless_gone(self.raw.opendir(wire)).await {
             Ok(handle) => handle.handle,
             Err(error) => return Err(self.explain_list(dir, error).await),
         };
         let max = self.limits.max_entries;
-        let (mut listed, mut blocks, mut dropped) = (0usize, 0usize, 0usize);
+        let (mut listed, mut blocks, mut dropped) = (0usize, 0usize, 0u64);
         let outcome = loop {
             match self.unless_gone(self.raw.readdir(handle.clone())).await {
                 Ok(block) => {
@@ -209,7 +210,7 @@ impl SftpVfs {
                 "an SFTP listing named entries outside its directory"
             );
         }
-        outcome
+        outcome.map(|()| dropped)
     }
 
     /// Why opening the directory `dir` failed: the server says "no such file" also for a path

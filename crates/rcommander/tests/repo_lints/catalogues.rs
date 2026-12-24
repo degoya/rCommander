@@ -248,6 +248,59 @@ fn every_plural_pair_is_whole() {
     );
 }
 
+/// Texts that send the person to a place name it as that language's window does (RC-130-41): a
+/// settings page or label by its own text, a section of the handbook by its English title.
+#[test]
+fn a_text_that_names_a_place_names_it_as_shown() {
+    const PLACES: &[(&str, &[&str])] = &[
+        (
+            "setting.colours.light.stripe.help",
+            &[
+                "settings.page.file_lists",
+                "setting.appearance.alternate_rows",
+            ],
+        ),
+        (
+            "setting.colours.dark.stripe.help",
+            &[
+                "settings.page.file_lists",
+                "setting.appearance.alternate_rows",
+            ],
+        ),
+        (
+            "error.compare_tool_not_found",
+            &[
+                "settings.title",
+                "settings.page.programs",
+                "setting.compare.external_preset",
+            ],
+        ),
+    ];
+    const HANDBOOK: &str = "Taking an update back by hand";
+    let root = workspace_root();
+    let mut found = Vec::new();
+    for lang in std::iter::once("en").chain(TRANSLATIONS.iter().copied()) {
+        let texts: BTreeMap<String, String> = entries(&root, lang).into_iter().collect();
+        for (key, places) in PLACES {
+            for place in *places {
+                let shown = texts[*place].replace('&', "");
+                if !texts[*key].contains(&shown) {
+                    found.push(format!("{lang}.json: {key} does not name \"{shown}\""));
+                }
+            }
+        }
+        for key in [
+            "error.update.rollback_failed",
+            "error.update.instance_running",
+        ] {
+            if !texts[key].contains(HANDBOOK) {
+                found.push(format!("{lang}.json: {key} does not name \"{HANDBOOK}\""));
+            }
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
 /// Every catalogue file beside `en.json` is one `i18n.rs` compiles in: a new language is a
 /// variant of `locale::Lang` and a line in both.
 #[test]

@@ -16,8 +16,8 @@ use std::{
 };
 
 use rc_vfs::{
-    ArchiveFormat, ArchiveFs, PluginChange, PluginFormat, PluginFormatInfo, PluginMember,
-    PluginPackers, PluginWrite, VfsError,
+    ArchiveFormat, ArchiveFs, ArchiveStamp, BackendId, PluginChange, PluginFormat,
+    PluginFormatInfo, PluginMember, PluginPackers, PluginWrite, VfsError,
 };
 use tokio::sync::watch;
 
@@ -76,6 +76,33 @@ pub(crate) fn plausible(base: u64, members: &[Member]) -> u64 {
             .saturating_add(name + ENTRY_ROOM)
     });
     data.saturating_add(data / 64).saturating_add(1 << 20)
+}
+
+/// Refuses to write `archive` in `format` from sources on `from` that the same plugin would have to
+/// unpack meanwhile: an archive of the format, or one inside such an archive. The plugin runs one
+/// call at a time, so its packing would wait for its own unpacking.
+pub(crate) fn check_sources(
+    format: PackFormat,
+    from: &BackendId,
+    archive: &Path,
+) -> Result<(), OpsError> {
+    let PackFormat::Plugin { format } = format else {
+        return Ok(());
+    };
+    let mut at = from;
+    while let BackendId::Archive {
+        outer,
+        format: read,
+    } = at
+    {
+        if *read == (ArchiveFormat::Plugin { format }) {
+            return Err(OpsError::PackerSameFormat {
+                path: archive.to_path_buf(),
+            });
+        }
+        at = &outer.backend;
+    }
+    Ok(())
 }
 
 impl Runner {
@@ -207,6 +234,7 @@ impl Runner {
         temp: &Path,
         members: Vec<Member>,
         settings: &PackSettings,
+        begun: Option<ArchiveStamp>,
     ) -> Result<Vec<PathBuf>, Step> {
         if !self.packer(format, dest).await?.pack {
             return Err(OpsError::PackerFeatureMissing {
@@ -240,7 +268,7 @@ impl Runner {
         };
         let done = self.pack_checked(order, &wanted, contents).await;
         let failed = match done {
-            Ok(grown) => match super::place(temp, dest, settings.overwrite).await {
+            Ok(grown) => match self.take_name(temp, dest, settings.overwrite, begun).await {
                 Ok(()) => return Ok(grown),
                 Err(error) => Step::from(error),
             },
@@ -261,10 +289,10 @@ impl Runner {
     ) -> Result<Vec<PathBuf>, Step> {
         let (format, archive, temp) = (order.format, order.archive.clone(), order.temp.clone());
         let mut grown = self.write_with_plugin(order).await?;
-        grown.extend(
-            self.check_written(&archive, &temp, format, wanted, contents)
-                .await?,
-        );
+        let checked = self
+            .check_written(&archive, &temp, format, wanted, contents)
+            .await?;
+        grown.extend(checked.grown);
         Ok(grown)
     }
 }

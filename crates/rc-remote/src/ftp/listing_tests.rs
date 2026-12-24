@@ -7,8 +7,8 @@ use std::{
 
 use rc_vfs::{Entry, EntryKind};
 
-use super::{Dialect, parse_facts, parse_line};
-use crate::ftp::encoding::Wire;
+use super::{Dialect, hides_entry, parse_facts};
+use crate::ftp::{encoding::Wire, name_column::Names};
 
 const UNIX: &str = include_str!("../../tests/fixtures/ftp_list/unix.txt");
 const DOS: &str = include_str!("../../tests/fixtures/ftp_list/dos.txt");
@@ -24,10 +24,19 @@ fn at(seconds: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
 }
 
+/// The entry of a line that is a listing of its own.
+fn parse_line(line: &str, dialect: Dialect, now: SystemTime) -> Option<Entry> {
+    super::parse_line(line, dialect, now).entry().cloned()
+}
+
 fn parse_all(text: &str, dialect: Dialect) -> Vec<Entry> {
-    text.lines()
-        .filter_map(|line| parse_line(line, dialect, now()))
-        .collect()
+    let mut names = Names::default();
+    let mut entries = Vec::new();
+    for line in text.lines() {
+        names.take(super::parse_line(line, dialect, now()), &mut entries);
+    }
+    entries.extend(names.rest());
+    entries
 }
 
 fn find<'a>(entries: &'a [Entry], name: &str) -> &'a Entry {
@@ -228,5 +237,34 @@ fn a_listed_name_never_leaves_its_directory() {
     for fine in ["fine name.txt", "notes: draft.txt", "1:2"] {
         let plain = parse_line(&format!("type=file;size=1; {fine}"), Dialect::Mlsd, now());
         assert_eq!(plain.map(|entry| entry.name).as_deref(), Some(fine));
+    }
+}
+
+/// RC-130-26: a line that names an entry which cannot be shown counts; one that names none does not.
+#[test]
+fn a_line_that_hides_an_entry_is_told_from_one_without() {
+    for line in [
+        "",
+        "  \r",
+        "total 12",
+        "insgesamt 12",
+        "total 4.0K",
+        "type=cdir;modify=20260110120000; .",
+        "Type=pdir; /home",
+        "type=dir; ..",
+        "drwxr-xr-x 2 a b 4096 Jan 10 12:00 .",
+        "drwxr-xr-x 2 a b 4096 Jan 10 12:00 ..",
+    ] {
+        assert!(!hides_entry(line), "{line:?} counted");
+    }
+    for line in [
+        "type=file;size=1; a/b",
+        "type=file;size=1; tab\tinside",
+        "type=file;size=x; odd",
+        "-rw-r--r-- 1 owner group 12 Jan 10 12:00 Z:autoexec.bat",
+        "a line of no known format",
+    ] {
+        assert!(parse_line(line, Dialect::Mlsd, now()).is_none(), "{line:?}");
+        assert!(hides_entry(line), "{line:?} not counted");
     }
 }

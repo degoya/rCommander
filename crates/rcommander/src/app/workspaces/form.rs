@@ -9,6 +9,7 @@ use rc_engine::{
 };
 
 use super::panel_edit::{self, PanelMsg};
+use crate::app::unsaved::Stored;
 
 /// The longest name, in characters (the engine's `MAX_NAME_CHARS`).
 pub const MAX_NAME_CHARS: usize = 64;
@@ -31,6 +32,16 @@ pub enum FormMsg {
     Panel(PanelId, PanelMsg),
 }
 
+/// What a save stores of the form.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Content {
+    /// Trimmed, as it is stored.
+    name: String,
+    theme_light: Option<String>,
+    theme_dark: Option<String>,
+    spec: WorkspaceSpec,
+}
+
 /// The workspace being edited.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Form {
@@ -39,24 +50,42 @@ pub struct Form {
     pub theme_light: Option<String>,
     pub theme_dark: Option<String>,
     pub spec: WorkspaceSpec,
-    /// Changed since it was read or saved.
-    pub dirty: bool,
-    /// The name as stored: a save sends a name only when it changed.
-    stored_name: String,
+    /// What is stored of it, and the save under way. A save sends a name only when it changed.
+    pub stored: Stored<Content>,
 }
 
 impl Form {
     /// The form of `workspace` as stored.
     pub fn of(workspace: &Workspace) -> Self {
+        let content = Content {
+            name: workspace.name.trim().to_owned(),
+            theme_light: workspace.theme_light.clone(),
+            theme_dark: workspace.theme_dark.clone(),
+            spec: workspace.spec.clone(),
+        };
         Self {
             id: workspace.id,
             name: workspace.name.clone(),
             theme_light: workspace.theme_light.clone(),
             theme_dark: workspace.theme_dark.clone(),
             spec: workspace.spec.clone(),
-            dirty: false,
-            stored_name: workspace.name.clone(),
+            stored: Stored::new(content),
         }
+    }
+
+    /// What a save of the form as it is now stores.
+    pub fn content(&self) -> Content {
+        Content {
+            name: self.name.trim().to_owned(),
+            theme_light: self.theme_light.clone(),
+            theme_dark: self.theme_dark.clone(),
+            spec: self.spec.clone(),
+        }
+    }
+
+    /// Whether the draft differs from what is stored.
+    pub fn changed(&self) -> bool {
+        self.stored.differs(&self.content())
     }
 
     /// The panel `panel` of the draft.
@@ -83,7 +112,7 @@ impl Form {
         }
     }
 
-    /// `message` applied; the draft is changed from now on.
+    /// `message` applied to the draft.
     pub fn update(&mut self, message: FormMsg) {
         match message {
             FormMsg::Name(name) => self.name = name,
@@ -93,7 +122,6 @@ impl Form {
             FormMsg::Split(split) => self.spec.split_permille = split,
             FormMsg::Panel(panel, message) => panel_edit::apply(self.panel_mut(panel), message),
         }
-        self.dirty = true;
     }
 
     /// The draft as one `workspaces.update`, or the error code of what the form can see is
@@ -110,18 +138,11 @@ impl Form {
         }
         Ok(UpdateWorkspaceRequest {
             id: self.id,
-            name: (name != self.stored_name).then(|| name.to_owned()),
+            name: (name != self.stored.kept().name).then(|| name.to_owned()),
             spec: Some(self.spec.clone()),
             theme_light: Some(self.theme_light.clone()),
             theme_dark: Some(self.theme_dark.clone()),
         })
-    }
-
-    /// The draft is stored as it is now.
-    pub fn saved(&mut self) {
-        self.name = self.name.trim().to_owned();
-        self.stored_name = self.name.clone();
-        self.dirty = false;
     }
 }
 

@@ -54,8 +54,10 @@ CONF
     supervise vsftpd "$file" &
 }
 
+# Everything of ProFTPD lies in the directories of its own: a host whose AppArmor has a profile for
+# /usr/sbin/proftpd (Ubuntu) applies it in the container too, and it allows no others.
 proftpd_instance() { # port, pasv min, pasv max, extra lines
-    local file="/etc/proftpd-$1.conf"
+    local file="/etc/proftpd/live-$1.conf"
     cat > "$file" << CONF
 ModulePath /usr/lib/proftpd
 LoadModule mod_xfer.c
@@ -76,11 +78,12 @@ AllowStoreRestart on
 AllowRetrieveRestart on
 RequireValidShell off
 UseReverseDNS off
-PidFile /run/proftpd-$1.pid
-ScoreboardFile /run/proftpd-$1.scoreboard
+PidFile /run/proftpd/live-$1.pid
+ScoreboardFile /run/proftpd/live-$1.scoreboard
 WtmpLog off
-SystemLog /var/log/proftpd-$1.log
-TransferLog /var/log/proftpd-$1.xfer
+ControlsEngine off
+SystemLog /var/log/proftpd/live-$1.log
+TransferLog /var/log/proftpd/live-$1.xfer
 CONF
     printf '%s\n' "${@:4}" >> "$file"
     supervise proftpd --nodaemon --config "$file" &
@@ -88,9 +91,9 @@ CONF
 
 tls_vsftpd=(ssl_enable=YES rsa_cert_file=/certs/server.pem rsa_private_key_file=/certs/server.key
     force_local_logins_ssl=YES force_local_data_ssl=YES)
-tls_proftpd=("TLSEngine on" "TLSRequired on" "TLSRSACertificateFile /certs/server.pem"
-    "TLSRSACertificateKeyFile /certs/server.key" "TLSProtocol TLSv1.2 TLSv1.3"
-    "TLSVerifyClient off" "TLSLog /var/log/proftpd-tls.log")
+tls_proftpd=("TLSEngine on" "TLSRequired on" "TLSRSACertificateFile /etc/proftpd/live.pem"
+    "TLSRSACertificateKeyFile /etc/proftpd/live.key" "TLSProtocol TLSv1.2 TLSv1.3"
+    "TLSVerifyClient off" "TLSLog /var/log/proftpd/live-tls.log")
 
 slow_proftpd="TransferRate RETR,STOR,APPE 2000"
 
@@ -115,6 +118,9 @@ pureftpd)
     supervise "${pure_ftpd[@]}" -S 127.0.0.1,2129 -p 30030:30034 -Y 0 -T 2000:2000 &
     ;;
 proftpd)
+    mkdir -p /run/proftpd /var/log/proftpd
+    install -m 600 /certs/server.pem /etc/proftpd/live.pem
+    install -m 600 /certs/server.key /etc/proftpd/live.key
     proftpd_instance 2125 30035 30039
     proftpd_instance 2126 30040 30044 "${tls_proftpd[@]}"
     proftpd_instance 9901 30045 30049 "${tls_proftpd[@]}" "TLSOptions UseImplicitSSL"

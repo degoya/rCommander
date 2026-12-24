@@ -15,7 +15,8 @@ use crate::{
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The longest the SSH handshake (version, key exchange, host-key check) may take.
 pub const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
-/// The longest the authentication may take, every method together.
+/// The longest the authentication may take, every method together, without the time the
+/// connection's secrets take ([`super::Credentials`]).
 pub const DEFAULT_AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the server may stay silent before a keepalive is sent.
 pub const DEFAULT_KEEPALIVE: Duration = Duration::from_secs(30);

@@ -2,13 +2,14 @@
 //! success colours of the look's mode, and a border for every input field, each moved towards
 //! black (light) or white (dark) until it reads on every background of the look - its window,
 //! surface, header and lists. A built-in theme and a person's own get them the same way: a theme
-//! file names none of them, so no theme can lose them.
+//! file names none of them, so no theme can lose them. The accent as text ([`accent_text`],
+//! RC-130-45) is fitted the same way; the accent itself stays as chosen.
 
 use iced::Color;
 
 use super::{
     Tokens,
-    colours::{MIN_CONTRAST, contrast},
+    colours::{MIN_CONTRAST, contrast, over},
     hex,
 };
 
@@ -77,10 +78,42 @@ pub fn backgrounds(tokens: &Tokens) -> [Color; 4] {
     ]
 }
 
-/// `tokens` with the status colours of its mode fitted to its backgrounds: every look's last
-/// step, again after a theme's own colours are laid over it (`themes.rs`).
+/// `tokens` with the status colours of its mode and the accent as text fitted to its
+/// backgrounds: every look's last step, again after a theme's own colours are laid over it
+/// (`themes.rs`).
 pub(super) fn fit(tokens: &mut Tokens) {
     tokens.status = Status::of(tokens.dark, &backgrounds(tokens));
+    tokens.accent_text = accent_text(tokens);
+}
+
+/// The accent as text (RC-130-45): moved until it reads at [`MIN_CONTRAST`] on the look's
+/// backgrounds - the window's text where no shade of it does - and then on its rows: striped,
+/// marked and under the inactive cursor, last under the active one. For the rows it goes half the
+/// way to black or white at most, so a cursor of the opposite brightness does not take the
+/// accent's hue away everywhere else.
+fn accent_text(tokens: &Tokens) -> Color {
+    let dark = tokens.dark;
+    let Some(mut colour) = moved(
+        tokens.accent,
+        dark,
+        &backgrounds(tokens),
+        MIN_CONTRAST,
+        STEPS,
+    ) else {
+        return tokens.text;
+    };
+    let on = |fill| [tokens.surface, tokens.list_fill].map(|back| over(fill, back));
+    let rows = [
+        tokens.stripe_fill,
+        tokens.selected_fill,
+        tokens.cursor_fill_inactive,
+    ]
+    .map(on)
+    .concat();
+    for fills in [rows, on(tokens.cursor_fill).to_vec()] {
+        colour = moved(colour, dark, &fills, MIN_CONTRAST, STEPS / 2).unwrap_or(colour);
+    }
+    colour
 }
 
 /// The steps from a colour to black or white.
@@ -90,9 +123,25 @@ const STEPS: u16 = 20;
 /// of `backgrounds`; white or black where nothing short of it does. The backgrounds are opaque.
 #[must_use]
 pub fn readable(base: Color, dark: bool, backgrounds: &[Color], minimum: f32) -> Color {
-    let target = if dark { Color::WHITE } else { Color::BLACK };
+    moved(base, dark, backgrounds, minimum, STEPS).unwrap_or(target(dark))
+}
+
+/// What a colour of a light or `dark` look moves towards.
+const fn target(dark: bool) -> Color {
+    if dark { Color::WHITE } else { Color::BLACK }
+}
+
+/// [`readable`] within `steps` twentieths; `None` where they do not reach `minimum`.
+fn moved(
+    base: Color,
+    dark: bool,
+    backgrounds: &[Color],
+    minimum: f32,
+    steps: u16,
+) -> Option<Color> {
+    let target = target(dark);
     let mix = |from: f32, to: f32, share: f32| from + (to - from) * share;
-    (0..=STEPS)
+    (0..=steps)
         .map(|step| {
             let share = f32::from(step) / f32::from(STEPS);
             Color::from_rgb(
@@ -106,7 +155,6 @@ pub fn readable(base: Color, dark: bool, backgrounds: &[Color], minimum: f32) ->
                 .iter()
                 .all(|back| contrast(*colour, *back) >= minimum)
         })
-        .unwrap_or(target)
 }
 
 #[cfg(test)]

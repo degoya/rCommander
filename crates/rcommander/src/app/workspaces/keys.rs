@@ -5,7 +5,8 @@
 //! question, Ctrl+Up and Ctrl+Down move it in the order. Tab and Shift+Tab walk the focus ring
 //! (`field_walk.rs`): the filter, the list, the buttons, each control of the form; after each step
 //! the ring says which stop has the keyboard and the keys follow it. Escape closes the window
-//! from every stop; a name being typed or the delete question take it first.
+//! from every stop; a name being typed or the delete question take it first, and the question
+//! before changes are dropped has every key while it is asked (`app/unsaved.rs`).
 
 use iced::widget::Id;
 use rc_engine::Chord;

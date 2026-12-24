@@ -20,7 +20,7 @@ use std::{
 
 use rc_vfs::{
     BackendId, Entry, EntryKind, PropertyChange, Settled, Vfs, VfsError, VfsPath, WriteMode,
-    WriteStream,
+    WriteStream, case_sensitive_at,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -174,15 +174,19 @@ fn nanos() -> u32 {
         .map_or(0, |since| since.subsec_nanos())
 }
 
-/// The comments of the folder `dir`; none when it has no `descript.ion`.
+/// The comments of the folder `dir`; none when it has no `descript.ion`. Their names compare as
+/// names do there: `README` and `readme` are two files on Linux and one on Windows.
 pub(crate) async fn read_descriptions(
     vfs: &Arc<dyn Vfs>,
     dir: &VfsPath,
 ) -> Result<Descriptions, EngineError> {
+    let case_sensitive = case_sensitive_at(vfs.capabilities().case_sensitive, &dir.path);
     let file = dir.join(DESCRIPTION_FILE);
     let entry = match vfs.stat(&file.path).await {
         Ok(entry) => entry,
-        Err(VfsError::NotFound { .. }) => return Ok(Descriptions::default()),
+        Err(VfsError::NotFound { .. }) => {
+            return Ok(Descriptions::default().for_case(case_sensitive));
+        }
         Err(error) => return Err(error.into()),
     };
     if entry.size > MAX_FILE {
@@ -197,7 +201,7 @@ pub(crate) async fn read_descriptions(
         .read_to_end(&mut bytes)
         .await
         .map_err(|error| VfsError::from_io(error, &file.path))?;
-    Ok(Descriptions::from_bytes(&bytes))
+    Ok(Descriptions::from_bytes(&bytes).for_case(case_sensitive))
 }
 
 /// Sets the comment of `name` in the `descript.ion` of `dir` - an empty one removes it, and a

@@ -34,6 +34,7 @@ fn delete(sources: &[&str]) -> Command {
         mode: DeleteMode::Permanent,
         on_error: ErrorPolicy::Skip,
         queue: None,
+        delete_last_copies: false,
     })
 }
 
@@ -154,6 +155,7 @@ async fn the_commands_check_the_pin_where_they_read_the_folder() {
             &["a.txt".to_owned()],
             (DeleteMode::Permanent, ErrorPolicy::Skip),
             None,
+            false,
         ),
     )
     .await;

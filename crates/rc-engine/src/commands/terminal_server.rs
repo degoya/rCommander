@@ -77,7 +77,10 @@ impl Engine {
         let wanted = match reported {
             Some(folder) => folder,
             None if current.backend == backend => current.clone(),
-            None => self.sftp_start(shell.connection, announce).await?,
+            None => {
+                self.server_wait(self.sftp_start(shell.connection, announce))
+                    .await?
+            }
         };
         if wanted != current {
             let shown = self.show_nearest(panel, &wanted).await?;
@@ -101,7 +104,7 @@ impl Engine {
     ) -> Result<VfsPath, EngineError> {
         // Opened first: a server without SFTP is asked once, not once per folder.
         let sftp = self
-            .open_sftp_backend(&wanted.backend, self.announces_locked_vault())
+            .server_wait(self.open_sftp_backend(&wanted.backend, self.announces_locked_vault()))
             .await?;
         let home = VfsPath {
             backend: wanted.backend.clone(),

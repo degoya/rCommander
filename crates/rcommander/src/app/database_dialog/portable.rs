@@ -65,7 +65,7 @@ impl App {
                 }))];
             }
             (PortableMsg::Restart, PortableStep::Made) => {
-                // The diff window's changes first; its question is not left under this dialog.
+                // Changes not saved first; their question is not left under this dialog.
                 if let Some(asked) = self.unsaved_first(Then::Restart) {
                     self.database = None;
                     return asked;
@@ -158,7 +158,7 @@ pub(super) fn body<'a>(
                 _ => "",
             };
             (
-                prose(done).color(tokens.accent),
+                prose(done).color(tokens.accent_text),
                 layout::primary_icon_button(
                     Icon::Refresh,
                     t!("db.portable_restart"),

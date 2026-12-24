@@ -9,11 +9,13 @@ use crate::app::workspaces::fixtures::workspace;
 fn an_edit_makes_a_draft() {
     let stored = workspace(3, "Servers", false);
     let mut form = Form::of(&stored);
-    assert!(!form.dirty);
+    assert!(!form.changed());
     assert_eq!(form.spec, stored.spec);
     form.update(FormMsg::Active(PanelId::Right));
-    assert!(form.dirty);
+    assert!(form.changed());
     assert_eq!(form.spec.active, PanelId::Right);
+    form.update(FormMsg::Active(PanelId::Left));
+    assert!(!form.changed(), "back as it was");
 }
 
 /// The form writes a valid spec: the edited panels, the active panel, the split and the themes
@@ -58,8 +60,9 @@ fn the_form_writes_its_spec() {
     form.update(FormMsg::Name("  Build servers ".to_owned()));
     let request = form.request().expect("a valid form");
     assert_eq!(request.name.as_deref(), Some("Build servers"), "trimmed");
-    form.saved();
-    assert!(!form.dirty);
+    let number = form.stored.send(form.content());
+    assert!(form.stored.answered(number, true));
+    assert!(!form.changed());
     assert_eq!(form.request().expect("valid").name, None, "stored now");
 }
 

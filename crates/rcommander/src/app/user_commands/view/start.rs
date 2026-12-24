@@ -161,7 +161,7 @@ fn row_view<'a>(
     };
     let line = row![
         Space::new().width(indent(item.depth)),
-        fit::label(sign).width(16).color(tokens.accent),
+        fit::label(sign).width(16).color(tokens.accent_text),
         body,
     ]
     .spacing(4)
@@ -256,7 +256,7 @@ fn form_rows<'a>(
         |message| start(StartMsg::Cmd(message)),
         tokens,
     ));
-    if let Some(key) = command::key_row(form.id.is_some() && !form.dirty, key) {
+    if let Some(key) = command::key_row(form.id.is_some() && !form.changed(), key) {
         rows = rows.push(key);
     }
     rows

@@ -10,10 +10,13 @@
 //! verified download, `update.install` downloads first and installs once it is there
 //! (`requested.rs`, RC-100-84).
 
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
 use jiff::Timestamp;
 use rc_update::install::{
-    self, DEFAULT_CONFIRM_TIMEOUT_SECS, DOWNLOAD_DIR, Journal, PRE_UPDATE_DIR, Phase, Plan,
-    process, steps, update_dir,
+    self, DEFAULT_CONFIRM_TIMEOUT_SECS, DOWNLOAD_DIR, INSTANCE_WAIT_SECS, Journal, PRE_UPDATE_DIR,
+    Phase, Plan, process, steps, update_dir, updater_running,
 };
 
 use super::{DownloadState, RUNNING, UpdateRefusal};
@@ -21,7 +24,14 @@ use crate::recover::LogPanic as _;
 use crate::{Engine, EngineError, EngineEvent, Outcome};
 
 /// How often a running download reports its bytes.
-const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+const PROGRESS_EVERY: Duration = Duration::from_millis(500);
+
+/// How often a hand-over is looked after while the window still runs.
+const HANDED_LOOK: Duration = Duration::from_secs(1);
+
+/// After this an updater that wrote nothing into the journal counts as gone: its own wait for the
+/// window, and time to start.
+const HANDED_LIMIT: Duration = Duration::from_secs(INSTANCE_WAIT_SECS + 30);
 
 impl Engine {
     /// `update.download`: fetches the offer's archive in the background; the status says how
@@ -49,9 +59,14 @@ impl Engine {
                 .map_err(Self::update_refused)?;
             return self.update_status_outcome().await;
         }
-        self.hand_over_update(true)
+        if !self
+            .hand_over_update(true)
             .await
-            .map_err(Self::update_refused)?;
+            .map_err(Self::update_refused)?
+        {
+            self.publish(EngineEvent::UpdateHeld);
+            return self.update_status_outcome().await;
+        }
         // The window ends as `app.quit` ends it; the queue is empty.
         self.publish(EngineEvent::Quit { unfinished: 0 });
         self.update_status_outcome().await
@@ -197,8 +212,10 @@ impl Engine {
     }
 
     /// The hand-over: preflight, database copy, journal, updater. `start_new` is false for
-    /// "install when quitting": the next start a person makes proves the new version.
-    pub(crate) async fn hand_over_update(&self, start_new: bool) -> Result<(), UpdateRefusal> {
+    /// "install when quitting": the next start a person makes proves the new version. Answers
+    /// whether it was handed over: `false` when the window got edits meanwhile that are not saved,
+    /// unless it is ending already.
+    pub(crate) async fn hand_over_update(&self, start_new: bool) -> Result<bool, UpdateRefusal> {
         let started = self.installs_itself()?;
         let (offer, handed) = {
             let state = self.desk_state();
@@ -261,6 +278,13 @@ impl Engine {
             .log_panic("engine.update_digest")
             .map_err(|error| UpdateRefusal::new("update.failed", error.to_string()))?
             .map_err(|error| UpdateRefusal::new("update.failed", format!("{error:#}")))?;
+        // The database copy took its time; from here on nothing is waited for.
+        if start_new && self.unsaved_edits() {
+            tracing::info!("the update waits for edits that are not saved");
+            // The next hand-over writes its own.
+            let _ = tokio::fs::remove_file(&copy).await;
+            return Ok(false);
+        }
         let plan = Plan {
             kind: started.installation.kind,
             from_version: RUNNING.to_owned(),
@@ -294,7 +318,30 @@ impl Engine {
         self.desk_state().handed = true;
         tracing::info!(version = %offer.version, start_new, "the update is handed to the updater");
         self.publish(EngineEvent::Update);
-        Ok(())
+        self.watch_hand_over(data_dir);
+        Ok(true)
+    }
+
+    /// Looks after a hand-over for as long as this window runs: when a question kept it open and
+    /// the updater gave up waiting, the window says so and the update can be installed again.
+    fn watch_hand_over(&self, data_dir: PathBuf) {
+        let engine = self.clone();
+        tokio::spawn(async move {
+            let since = tokio::time::Instant::now();
+            loop {
+                tokio::time::sleep(HANDED_LOOK).await;
+                let (data, late) = (data_dir.clone(), since.elapsed() >= HANDED_LIMIT);
+                let ended = tokio::task::spawn_blocking(move || given_up(&data, late))
+                    .await
+                    .log_panic("engine.update_watch");
+                if ended.unwrap_or(false) {
+                    break;
+                }
+            }
+            engine.note_update_result(&data_dir).await;
+            engine.desk_state().handed = false;
+            engine.publish(EngineEvent::Update);
+        });
     }
 
     /// The installation once the window started the self-update, when it replaces itself:
@@ -322,6 +369,21 @@ impl Engine {
         }
         process::launch_updater(journal)
     }
+}
+
+/// Whether the updater ended without the update: the journal says so, or `late` it says nothing
+/// more. Its lock is asked for only then, since a look at it takes it for a moment, and an updater
+/// just starting would find it taken.
+fn given_up(data: &Path, late: bool) -> bool {
+    let ended = match Journal::read(data) {
+        Ok(Some(journal)) => match journal.phase {
+            Phase::Failed | Phase::RolledBack => true,
+            Phase::Handed | Phase::Staged => late,
+            _ => false,
+        },
+        Ok(None) | Err(_) => late,
+    };
+    ended && !updater_running(data)
 }
 
 /// Refuses a stored offer that is not newer than the running version: an offer is kept in the

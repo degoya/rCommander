@@ -140,6 +140,7 @@ async fn make_archives(engine: &Engine, dir: &Path, bytes: u64) -> Result<(), Bo
             overwrite: true,
             ..PackSettings::default()
         },
+        there: Default::default(),
     };
     run_job(engine, pack).await?;
     File::open(&zip)?.sync_all()?;

@@ -13,7 +13,7 @@ use std::path::Path;
 
 use rc_ops::{
     ExtractSettings, JobId, JobKind, JobOptions, JobSpec, OpsError, PackFormat, PackSettings,
-    UpdateSettings,
+    PackTargets, UpdateSettings,
 };
 use rc_vfs::{
     ArchiveFormat, ArchivePassword, BackendId, PluginFormat, PluginFormatInfo, VfsError, VfsPath,
@@ -166,7 +166,8 @@ impl Engine {
     }
 
     /// `archive.pack`: the sources of `panel` into `target`, or into an archive named after them
-    /// in the other panel's directory; at once or queued ([`Engine::tool_list`]).
+    /// in the other panel's directory; at once or queued ([`Engine::tool_list`]). With "overwrite"
+    /// the job takes the state of the archives it may replace with it (RC-130-28).
     pub(crate) async fn archive_pack(
         &self,
         panel: Option<PanelId>,
@@ -193,10 +194,12 @@ impl Engine {
                     other.join(format!("{}.{ending}", default_archive_name(from, sources)))
                 }
             })?;
+        let there = PackTargets::now(&sources, &target, &settings, &ending).await;
         let kind = JobKind::Pack {
             sources,
             target,
             settings,
+            there,
         };
         Ok(Outcome::job(self.submit_job(
             JobSpec { kind, options },
@@ -240,11 +243,13 @@ impl Engine {
     /// good - each by the index the archive lists it by, a folder with every entry below it, so
     /// a name cleaned for the listing never stands for another entry. The job takes the state of
     /// the archive these indices belong to with it and removes nothing in any other (RC-130-19).
+    /// The last copies of a duplicate result only with `delete_last_copies` (RC-130-53).
     pub(crate) async fn archive_delete(
         &self,
         panel: Option<PanelId>,
         entries: &[String],
         options: JobOptions,
+        delete_last_copies: bool,
     ) -> Result<Outcome, EngineError> {
         let list = self.tool_list().await;
         let id = self.resolve(panel);
@@ -262,6 +267,9 @@ impl Engine {
         let fs = self.archive_fs(&here.backend)?;
         if let Some(elsewhere) = targets.iter().find(|to| to.backend != here.backend) {
             return Err(not_an_archive(elsewhere));
+        }
+        if !delete_last_copies {
+            self.keep_last_copies(id, &targets).await?;
         }
         let paths: Vec<&Path> = targets.iter().map(|to| to.path.as_path()).collect();
         let (remove, stamp) = fs.entry_indices(&paths).await?;

@@ -52,7 +52,7 @@ pub enum RevokeMsg {
 /// What `plugin` offers to take back while no command runs and no question is open: its key
 /// when a person confirmed it, the version that runs when there is one.
 fn offered(page: &PluginsPage, plugin: &PluginInfo, message: RevokeMsg) -> Option<Revoke> {
-    if page.busy || page.revoke.is_some() {
+    if page.busy || page.revoke.is_some() || page.removal.is_some() {
         return None;
     }
     match message {

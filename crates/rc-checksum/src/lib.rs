@@ -38,7 +38,7 @@ pub use error::ChecksumError;
 pub use format::{ChecksumLine, MAX_CHECKSUM_FILE, parse_checksums, sfv_header, sum_line};
 pub use names::plain as plain_name;
 pub use split::{MAX_PARTS, SplitReport, part_name, split};
-pub use verify::{VerifyEntry, VerifyReport, VerifyStatus, VerifySummary, verify};
+pub use verify::{VerifyEntry, VerifyReport, VerifyStatus, VerifySummary, decode_text, verify};
 
 #[cfg(test)]
 mod test_support;

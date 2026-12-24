@@ -5,7 +5,9 @@
 //! A jump host is found by its mark - this installation's own (its id) or one an earlier import
 //! wrote - among the connections here after the writes. One that is neither in the file nor here
 //! leaves the connection without a jump host and the row says so (`jump_missing`), in the
-//! preview already. A forward already there (same port and target) is not added twice; the
+//! preview already. A forward that could not be added - the connection has as many as it keeps,
+//! or the file names an impossible one - is said the same way (`forward_missing`; `links_missing`
+//! for both, RC-130-44). A forward already there (same port and target) is not added twice; the
 //! forwards come in as the file has them, `auto_start` included: `config.import` is the person's
 //! (`GuiOnly`).
 
@@ -61,13 +63,19 @@ impl Engine {
             let Some(id) = resolve(&here, &own, &mark) else {
                 continue;
             };
+            let mut jump_set = true;
             if let Some(jump) = jump {
                 let target = resolve(&here, &own, jump).filter(|jump| *jump != id);
-                if !self.set_exchanged_jump(id, target).await {
-                    row.warning = Some("jump_missing".to_owned());
-                }
+                jump_set = self.set_exchanged_jump(id, target).await;
             }
-            self.add_exchanged_forwards(id, entry).await?;
+            let forwards_added = self.add_exchanged_forwards(id, entry).await?;
+            let missing = match (jump_set, forwards_added) {
+                (true, true) => continue,
+                (false, true) => "jump_missing",
+                (true, false) => "forward_missing",
+                (false, false) => "links_missing",
+            };
+            row.warning = Some(missing.to_owned());
         }
         Ok(())
     }
@@ -105,15 +113,17 @@ impl Engine {
         }
     }
 
-    /// Adds the forwards of `entry` that the connection `id` does not have.
+    /// Adds the forwards of `entry` that the connection `id` does not have; whether it has every
+    /// one of them then.
     async fn add_exchanged_forwards(
         &self,
         id: ConnectionId,
         entry: &ExportedConnection,
-    ) -> Result<(), EngineError> {
+    ) -> Result<bool, EngineError> {
         if entry.forwards.is_empty() {
-            return Ok(());
+            return Ok(true);
         }
+        let mut all = true;
         let db = self.db()?;
         let present = db.forwards(id).await?;
         for forward in &entry.forwards {
@@ -137,9 +147,10 @@ impl Engine {
             };
             if let Err(error) = db.create_forward(id, &draft).await {
                 tracing::warn!(connection = %id, code = error.code(), "an imported port forward was not added");
+                all = false;
             }
         }
-        Ok(())
+        Ok(all)
     }
 }
 

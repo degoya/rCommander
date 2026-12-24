@@ -150,7 +150,8 @@ pub use packer::{
     PackerOptions, PackerPlugin, PackerSession,
 };
 pub use preview::{
-    ADDED_FILE, ADDED_MAGIC, KeyStatus, PackagePreview, Permissions, RIGHTS, preview_package,
+    ADDED_FILE, ADDED_MAGIC, ADDED_SENT, KeyStatus, PackagePreview, Permissions, RIGHTS,
+    preview_package,
 };
 pub use revocation::{RevokedDigests, RevokedKeys, format_package_digest, parse_package_digest};
 pub use runtime::CANCEL_GRACE;

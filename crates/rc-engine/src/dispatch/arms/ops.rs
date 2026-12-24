@@ -24,8 +24,18 @@ macro_rules! arms {
                 mode,
                 on_error,
                 queue,
+                delete_last_copies,
             }) => {
-                on_heap(|| $self.ops_delete(panel, &sources, (mode, on_error), queue)).await
+                on_heap(|| {
+                    $self.ops_delete(
+                        panel,
+                        &sources,
+                        (mode, on_error),
+                        queue,
+                        delete_last_copies,
+                    )
+                })
+                .await
             }
             Command::OpsList { job } => $self.ops_list(job),
             Command::OpsMkdir { panel, path } => on_heap(|| $self.ops_mkdir(panel, &path)).await,

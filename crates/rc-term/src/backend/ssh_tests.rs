@@ -1,6 +1,6 @@
 //! The SSH back end against the in-process shell server of `rc-remote`'s testkit: the PTY
 //! request, `window-change`, the exit status, a channel or connection that ends without one, and
-//! the end the terminal asks for.
+//! the end the terminal asks for, also of a program that reads nothing ([`deaf_server`]).
 
 use std::{
     path::PathBuf,
@@ -13,6 +13,11 @@ use rc_remote::{
     ssh::{SessionOptions, SshTarget, start_pty_shell},
     testkit::{MemoryCredentials, MemoryGate, PASSWORD, PtyRequest, ShellServer, host_key_a},
 };
+use russh::{
+    Channel, ChannelId,
+    server::{self, Auth, ChannelOpenHandle, Msg, Session},
+};
+use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
 use super::spawn_ssh;
@@ -20,9 +25,14 @@ use crate::{SessionOptions as TermOptions, TermError, TermId, TermSession, TermS
 
 /// A logged-in session on `server`.
 async fn connect(server: &ShellServer) -> SshSession {
+    connect_to(server.port).await
+}
+
+/// A logged-in session on the server at `port` of this computer.
+async fn connect_to(port: u16) -> SshSession {
     let target = SshTarget {
         host: "127.0.0.1".to_owned(),
-        port: server.port,
+        port,
         user: "tester".to_owned(),
     };
     let credentials = MemoryCredentials {
@@ -182,6 +192,92 @@ async fn shutdown_closes_the_channel_and_keeps_the_connection() {
     let again = open(&ssh, TermSize::default(), Arc::new(())).await;
     shows(&again, "$").await;
     assert_eq!(server.accepts(), 1, "both terminals on one TCP connection");
+}
+
+/// A connection whose programs read nothing: its channels are kept and never read, so their
+/// window is not given back.
+#[derive(Default)]
+struct Deaf {
+    kept: Vec<Channel<Msg>>,
+}
+
+impl server::Handler for Deaf {
+    type Error = russh::Error;
+
+    async fn auth_password(&mut self, _user: &str, _password: &str) -> Result<Auth, Self::Error> {
+        Ok(Auth::Accept)
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.kept.push(channel);
+        reply.accept().await;
+        Ok(())
+    }
+
+    async fn pty_request(
+        &mut self,
+        channel: ChannelId,
+        _term: &str,
+        _cols: u32,
+        _rows: u32,
+        _pix_width: u32,
+        _pix_height: u32,
+        _modes: &[(russh::Pty, u32)],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_success(channel)
+    }
+
+    async fn shell_request(
+        &mut self,
+        channel: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_success(channel)
+    }
+}
+
+/// The port of a server that takes one connection ([`Deaf`]) and 4 KiB per channel.
+async fn deaf_server() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
+    let port = listener.local_addr().expect("address").port();
+    let mut config = server::Config::default();
+    config.keys = vec![host_key_a()];
+    config.window_size = 4096;
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("a connection");
+        let running = server::run_stream(Arc::new(config), stream, Deaf::default())
+            .await
+            .expect("served");
+        let _ = running.await;
+    });
+    port
+}
+
+/// RC-130-44: the end comes although the program takes none of what was typed, and the
+/// connection is free again.
+#[tokio::test]
+async fn shutdown_ends_a_terminal_whose_program_reads_nothing() {
+    let port = deaf_server().await;
+    let ssh = connect_to(port).await;
+    let keep = Arc::new(());
+    let session = open(&ssh, TermSize::default(), Arc::clone(&keep)).await;
+    session.write(vec![b'x'; 64 * 1024]).expect("queued");
+    session.shutdown();
+    // The writer's grace, the reader's, and room for a slow machine.
+    let ended = tokio::time::timeout(Duration::from_secs(15), session.wait_exit()).await;
+    assert_eq!(ended.expect("the terminal ends"), None);
+    assert_eq!(
+        Arc::strong_count(&keep),
+        1,
+        "the channel let go of its lease"
+    );
+    assert!(!ssh.is_closed(), "only the channel ended");
 }
 
 #[test]

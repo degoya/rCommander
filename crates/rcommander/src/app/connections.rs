@@ -71,6 +71,7 @@ pub(super) use self::{
     rdm_import::RdmImportMsg,
     sources::SourceMsg,
     tc_import::TcImportMsg,
+    vault::{AfterVault, VaultPrompt},
     view::{FILTER_FIELD, VAULT_FIELD, body, layer, prompt_body, prompt_title, title},
 };
 use self::{
@@ -81,7 +82,6 @@ use self::{
     sources::SourcePanel,
     tc_import::TcImportDialog,
     tree::TreeState,
-    vault::VaultPrompt,
 };
 use super::{App, Effect, Message};
 

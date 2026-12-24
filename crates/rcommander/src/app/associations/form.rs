@@ -5,9 +5,10 @@
 
 use rc_engine::{AssociationVerb, CommandRef, FileAssociation};
 
-use super::keys::Focus;
+use super::{AssocMsg, keys::Focus};
 use crate::app::{
     list_window::step_among,
+    unsaved::{Question, Stored},
     user_commands::{CmdMsg, edit},
 };
 
@@ -43,10 +44,10 @@ pub struct AssocWindow {
     pub focus: Focus,
     /// The last outcome: a text, and whether it is an error.
     pub note: Option<(String, bool)>,
-    /// Changes not saved yet.
-    pub dirty: bool,
-    /// A save runs.
-    pub busy: bool,
+    /// The rules as stored, and the save under way.
+    pub stored: Stored<Vec<FileAssociation>>,
+    /// The question before changes are dropped, while it is asked (RC-130-52).
+    pub unsaved: Option<Question<AssocMsg>>,
 }
 
 /// Whether `rule` shows under `filter`: its mask or its description holds it, case ignored.
@@ -61,11 +62,25 @@ impl AssocWindow {
     /// The window over `rules`, the cursor on the first.
     pub fn new(rules: Vec<FileAssociation>) -> Self {
         let cursor = (!rules.is_empty()).then_some(0);
-        Self {
+        let mut window = Self {
             rules,
             cursor,
             ..Self::default()
+        };
+        window.stored = Stored::new(window.content());
+        window
+    }
+
+    /// What a save stores of the rules; an `open` without anything set is none.
+    pub(super) fn content(&self) -> Vec<FileAssociation> {
+        let mut rules = self.rules.clone();
+        for rule in &mut rules {
+            rule.open = rule
+                .open
+                .take()
+                .filter(|open| *open != CommandRef::default());
         }
+        rules
     }
 
     /// The places of the rules the filter shows, in order.
@@ -134,7 +149,6 @@ impl AssocWindow {
         self.rules.insert(at, FileAssociation::default());
         self.filter.clear();
         self.select(Some(at));
-        self.dirty = true;
     }
 
     /// The rule at the cursor goes; the cursor to the one after it, else before it.
@@ -150,7 +164,6 @@ impl AssocWindow {
             .find(|place| *place >= at)
             .or_else(|| shown.last().copied());
         self.select(next);
-        self.dirty = true;
     }
 
     /// The rule at the cursor one place up (`up`) or down among all rules: the order they are
@@ -165,7 +178,6 @@ impl AssocWindow {
         };
         self.rules.swap(at, other);
         self.cursor = Some(other);
-        self.dirty = true;
     }
 
     /// `message` applied to the rule at the cursor.
@@ -178,10 +190,7 @@ impl AssocWindow {
             RuleMsg::Mask(text) => rule.mask = text,
             RuleMsg::Description(text) => rule.description = text,
             RuleMsg::Icon(text) => rule.icon = text,
-            RuleMsg::Command(at) => {
-                self.command = at.min(rule.verbs.len());
-                return;
-            }
+            RuleMsg::Command(at) => self.command = at.min(rule.verbs.len()),
             RuleMsg::AddCommand => {
                 rule.verbs.push(AssociationVerb::default());
                 self.command = rule.verbs.len();
@@ -192,19 +201,18 @@ impl AssocWindow {
                     rule.verbs.remove(at);
                     self.command = at.min(rule.verbs.len());
                 }
-                Some(_) => return,
+                Some(_) => {}
             },
             RuleMsg::Name(name) => match command.checked_sub(1) {
                 Some(at) if at < rule.verbs.len() => rule.verbs[at].name = name,
-                _ => return,
+                _ => {}
             },
             RuleMsg::Cmd(message) => match command.checked_sub(1) {
                 None => edit(rule.open.get_or_insert_with(CommandRef::default), message),
                 Some(at) if at < rule.verbs.len() => edit(&mut rule.verbs[at].action, message),
-                Some(_) => return,
+                Some(_) => {}
             },
         }
-        self.dirty = true;
     }
 }
 

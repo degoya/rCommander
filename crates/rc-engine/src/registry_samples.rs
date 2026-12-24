@@ -72,6 +72,7 @@ pub(super) fn one_of_each() -> Vec<Command> {
             mode: DeleteMode::Permanent,
             on_error: ErrorPolicy::Skip,
             queue: None,
+            delete_last_copies: false,
         }),
         Command::OpsList { job: None },
         Command::OpsMkdir {
@@ -218,6 +219,7 @@ pub(super) fn one_of_each() -> Vec<Command> {
         Command::ToggleCursorSelection { panel: None },
         Command::ToggleTerminal { panel: None },
         Command::Refresh { panel: None },
+        Command::Reread { panel: None },
         Command::SelectAll { panel: None },
         Command::DeselectAll { panel: None },
         Command::InvertSelection { panel: None },

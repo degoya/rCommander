@@ -230,16 +230,17 @@ impl HttpGrant {
         if !self.masks_answers {
             return markers::mask(text, &self.secrets);
         }
-        match self.masked(text.as_bytes(), None) {
+        match self.masked(text.as_bytes(), None, true) {
             Some(masked) => Cow::Owned(String::from_utf8_lossy(&masked).into_owned()),
             None => Cow::Borrowed(text),
         }
     }
 
-    /// The bytes of a connection's answer masked; `None` when nothing in them is a secret.
-    fn masked(&self, text: &[u8], signature: Option<&str>) -> Option<Vec<u8>> {
+    /// The bytes of a connection's answer masked, the key id its requests are signed with only when
+    /// `key_id` says so; `None` when nothing in them is masked.
+    fn masked(&self, text: &[u8], signature: Option<&str>, key_id: bool) -> Option<Vec<u8>> {
         if let Some(signer) = &self.signer {
-            return signer.masked(text, &self.secrets, signature);
+            return signer.masked(text, &self.secrets, signature, key_id);
         }
         let values: Vec<&[u8]> = self
             .secrets
@@ -343,7 +344,15 @@ impl http::Host for PluginStoreState {
         // The service is waiting, not the plugin thinking (rDownloader's RA-HOST-05) - within
         // the request's time limit and the call's budget (RC-080-69).
         let started = Instant::now();
-        let answer = grant.request(&method, &url, &headers, body).await;
+        // A stopped call waits for no more reading. What changes something at the server runs to its
+        // answer, and what is sent after the stop takes back what the plugin began.
+        let reads = matches!(method.as_str(), "GET" | "HEAD") && !self.cancelled();
+        let request = grant.request(&method, &url, &headers, body);
+        let answer = if reads {
+            self.unless_cancelled(request).await
+        } else {
+            request.await
+        };
         if !self.credit_http_time(started.elapsed(), grant.timeout) {
             return Err(self.handed(over_budget()));
         }

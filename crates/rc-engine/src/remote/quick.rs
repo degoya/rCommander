@@ -126,7 +126,8 @@ impl Engine {
     /// The host, port or user is missing or invalid; the vault is not unlocked for a save
     /// (`vault_locked`, or `vault_absent` before the first secret); the name is taken; the login
     /// fails with the codes of `connections.connect` (`host_key_unknown` files the question for
-    /// a person); the server offers no SFTP.
+    /// a person); the server offers no SFTP; `cancelled` when the call's token ended it: the
+    /// session is closed and an unsaved connection forgotten, a saved one stays in the tree.
     pub(crate) async fn quick_connect(
         &self,
         request: QuickConnectRequest,
@@ -149,6 +150,10 @@ impl Engine {
         let key_path = given(request.key_path.as_deref());
         let password = typed(request.password.as_ref());
         let passphrase = typed(request.passphrase.as_ref());
+        let cancel = crate::dispatch::call_token();
+        if cancel.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
         let id = match given(request.save_as.as_deref()) {
             Some(name) => {
                 let draft = ConnectionDraft {
@@ -179,16 +184,31 @@ impl Engine {
                 passphrase: passphrase.map(|secret| secret.secret().clone()),
             }),
         };
-        let start = match self.sftp_start(id, true).await {
-            Ok(start) => start,
-            Err(error) => {
-                // A failed quick connection is not kept: the next try types it again.
-                self.forget_quick(id);
-                return Err(error);
-            }
+        let shown = async {
+            let start = match self.sftp_start(id, true).await {
+                Ok(start) => start,
+                Err(error) => {
+                    // A failed quick connection is not kept: the next try types it again.
+                    self.forget_quick(id);
+                    return Err(error);
+                }
+            };
+            self.publish(crate::EngineEvent::Drives);
+            self.go_to(panel, start).await
         };
-        self.publish(crate::EngineEvent::Drives);
-        self.go_to(panel, start).await
+        // Given up, the attempt ends at once, whatever the server does (RC-130-38).
+        let ended = tokio::select! {
+            biased;
+            () = cancel.cancelled() => None,
+            outcome = shown => Some(outcome),
+        };
+        if let Some(outcome) = ended {
+            return outcome;
+        }
+        if let Err(error) = self.disconnect_session(id).await {
+            tracing::warn!(connection = %id, %error, "a cancelled quick connection was not closed");
+        }
+        Err(EngineError::Cancelled)
     }
 
     /// Creates the connection of `draft` and stores its secrets; the vault is asked first, so a

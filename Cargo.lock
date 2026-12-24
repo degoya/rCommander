@@ -5510,7 +5510,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5520,11 +5520,12 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "async-trait",
  "blake3",
  "crc32fast",
+ "encoding_rs",
  "hex",
  "md-5",
  "rc-recover",
@@ -5542,7 +5543,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5560,7 +5561,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5634,7 +5635,7 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5667,7 +5668,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5698,7 +5699,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5775,7 +5776,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5822,7 +5823,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-json-viewer"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "rc-plugin-kit",
  "wit-bindgen",
@@ -5830,7 +5831,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-kit"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "rc-plugin-text",
 ]
@@ -5920,7 +5921,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-s3-storage"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "quick-xml 0.43.0",
  "wit-bindgen",
@@ -5972,7 +5973,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-svg-viewer"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "base64 0.23.1",
  "filtra",
@@ -5989,11 +5990,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.48.0"
+version = "0.49.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6010,7 +6011,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-xml-viewer"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "rc-plugin-kit",
  "wit-bindgen",
@@ -6026,14 +6027,14 @@ dependencies = [
 
 [[package]]
 name = "rc-process"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -6042,7 +6043,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -6077,7 +6078,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -6091,7 +6092,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6103,7 +6104,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6128,7 +6129,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6140,7 +6141,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6171,7 +6172,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6191,7 +6192,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vfs"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6235,7 +6236,7 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -10438,15 +10439,15 @@ dependencies = [
 
 [[package]]
 name = "zune-core"
-version = "0.5.5"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
 
 [[package]]
 name = "zune-jpeg"
-version = "0.5.17"
+version = "0.5.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
 dependencies = [
  "zune-core",
 ]

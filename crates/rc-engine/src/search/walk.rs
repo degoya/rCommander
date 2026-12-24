@@ -390,7 +390,7 @@ fn descend(
 }
 
 /// `.` and `..` folded away without asking the file system (`..` at the root stays there).
-fn fold(path: &Path) -> PathBuf {
+pub(crate) fn fold(path: &Path) -> PathBuf {
     let mut folded = PathBuf::new();
     for component in path.components() {
         match component {

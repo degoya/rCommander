@@ -32,7 +32,7 @@ pub use crate::event::{
     DockColumn, EngineEvent, FavoritesSection, InspectorSection, PanelChange, TerminalChange,
 };
 pub use crate::file_filter::FileFilter;
-pub use crate::flat::{FlatSource, FlatView, MAX_FLAT_ENTRIES};
+pub use crate::flat::{FlatSource, FlatView, MAX_FLAT_ENTRIES, SeenCopy};
 pub use crate::hostkeys::{HostKeyAnswer, HostKeyQuestion, HostKeyQuestionKind};
 pub use crate::import::ssh_config_apply::{
     SshConfigHost, SshConfigReport, SshConfigSkip, SshConfigWarning,
@@ -48,9 +48,10 @@ pub use crate::mcp_questions::{
     McpVerdict, SCREEN_TOOL, readable as mcp_readable, with_mcp_judged, with_mcp_pins,
 };
 pub use crate::plugin_admin::{
-    ADDED_FILE, ADDED_KIND, ADDED_MAGIC, FilesystemInfo, KeyStatus, OldReason, OldVersion,
-    PackagePreview, PackerInfo, Permissions, PluginAdminError, PluginInfo, PluginSettingInfo,
-    PluginStart, PluginVersionRef, PluginsOutcome, VersionInfo, bundled_plugins_dir,
+    ADDED_FILE, ADDED_KIND, ADDED_MAGIC, ADDED_SENT, FilesystemInfo, KeyStatus, OldReason,
+    OldVersion, PackagePreview, PackerInfo, Permissions, PluginAdminError, PluginInfo,
+    PluginSettingInfo, PluginStart, PluginVersionRef, PluginsOutcome, VersionInfo,
+    bundled_plugins_dir,
 };
 pub use crate::properties::{DirSize, ItemProperties, NameFormat, PathUsage, PropertiesReport};
 pub use crate::question_desk::MAX_QUESTIONS;

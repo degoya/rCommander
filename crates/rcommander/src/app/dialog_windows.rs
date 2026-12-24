@@ -436,9 +436,12 @@ impl App {
             }
             // Escape in that window, the top layer first: a question in the dialog, a running
             // search, then the dialog. Clicking the X gives the window the keyboard anyway.
-            Some(_) => {
+            Some(kind) => {
                 self.dialog_windows.focus(id, true);
-                return self.apply(Message::close_dialog());
+                let close = self
+                    .compare_close(kind)
+                    .unwrap_or_else(Message::close_dialog);
+                return self.apply(close);
             }
             None => {}
         }

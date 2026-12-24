@@ -6,7 +6,7 @@ use std::{fs, path::Path, sync::Arc};
 
 use crate::{
     archive_update::{has_part, inside, slow_source, small_zip, update},
-    support::{Harness, flaky::wait_until},
+    support::{Harness, flaky::wait_until, packer},
 };
 use rc_ops::{
     AT_ONCE, Answer, ConflictChoice, ErrorChoice, ErrorPolicy, JobChange, JobKind, JobOptions,
@@ -71,6 +71,7 @@ async fn packed(harness: &Harness, dir: &Path, format: PackFormat) -> std::path:
                     format,
                     ..PackSettings::default()
                 },
+                there: Default::default(),
             },
             options: JobOptions::default(),
         })
@@ -240,6 +241,60 @@ async fn a_deletion_through_a_link_works() {
     assert_eq!(names(&archive).await, ["b.txt"]);
 }
 
+/// RC-130-28: another program writes the archive between the last look and the replacement, as when
+/// it was open there: its archive stays.
+#[tokio::test]
+async fn a_change_right_before_the_replacement_is_kept() {
+    struct Writes(std::path::PathBuf);
+    impl rc_ops::ArchiveRelease for Writes {
+        fn release(&self, _archive: &VfsPath) {
+            fs::write(&self.0, b"another program's").expect("write");
+        }
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = dir.path().join("a.zip");
+    small_zip(&archive);
+    let harness = Harness::start();
+    harness.local();
+    let hook = Arc::new(Writes(archive.clone()));
+    harness.queue.set_archive_release(hook);
+    let done = harness.run(update(&archive, Vec::new(), "", &[0])).await;
+    assert_eq!(done.state, JobState::Failed);
+    assert_eq!(done.failures[0].code, "archive_changed");
+    let now = fs::read(&archive).expect("read");
+    assert_eq!(now, b"another program's");
+    assert!(!has_part(dir.path()));
+}
+
+/// RC-130-28: two jobs that run side by side add to one archive: the second waits for the first, and
+/// both files are in it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_jobs_at_one_archive_run_one_after_the_other() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = dir.path().join("a.zip");
+    small_zip(&archive);
+    let harness = Harness::start();
+    harness.local();
+    let slow = slow_source(&harness, 256 * 1024).await;
+    let quick = dir.path().join("quick.txt");
+    fs::write(&quick, b"quick").expect("write");
+    let submit = |source| {
+        let spec = update(&archive, vec![source], "", &[]);
+        let job = harness.queue.submit_into(spec, None, AT_ONCE);
+        job.expect("accepted").id
+    };
+    let first = submit(slow);
+    wait_until("the first writes", || has_part(dir.path())).await;
+    let second = submit(VfsPath::local(&quick));
+    for job in [first, second] {
+        let done = harness.finish(job).await;
+        assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
+    }
+    let all = ["a.txt", "b.txt", "big.bin", "quick.txt"];
+    assert_eq!(names(&archive).await, all);
+    assert!(!has_part(dir.path()));
+}
+
 /// An update clears away what earlier runs left beside the archive, not what a job of this
 /// queue is writing there.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -258,6 +313,7 @@ async fn an_update_leaves_a_running_jobs_temporary_archive() {
                 overwrite: true,
                 ..PackSettings::default()
             },
+            there: Default::default(),
         },
         options: JobOptions {
             on_error: ErrorPolicy::Cancel,
@@ -273,7 +329,79 @@ async fn an_update_leaves_a_running_jobs_temporary_archive() {
     let part = |job: u64| dir.path().join(format!(".a.zip.{job}.rcpart"));
     assert!(part(packing).exists(), "the pack still writes it");
     assert!(!part(4711).exists(), "a leftover goes");
+    // What it was told to replace is there no more.
     let done = harness.finish(packing).await;
-    assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
-    assert_eq!(names(&archive).await, ["big.bin"]);
+    assert_eq!(done.state, JobState::Failed);
+    assert_eq!(done.failures[0].code, "archive_changed");
+    assert_eq!(names(&archive).await, ["b.txt"]);
+}
+
+/// A slow pack over `archive`, at once and with questions; its number once it writes.
+async fn packing_over(harness: &Harness, archive: &Path, format: PackFormat) -> u64 {
+    let source = slow_source(harness, 256 * 1024).await;
+    let kind = JobKind::Pack {
+        sources: vec![source],
+        target: VfsPath::local(archive),
+        settings: PackSettings {
+            format,
+            overwrite: true,
+            ..PackSettings::default()
+        },
+        there: Default::default(),
+    };
+    let options = JobOptions::default();
+    let spec = JobSpec { kind, options };
+    let job = harness.queue.submit_into(spec, None, AT_ONCE);
+    let dir = archive.parent().expect("a folder");
+    wait_until("the pack writes", || has_part(dir)).await;
+    job.expect("accepted").id
+}
+
+/// RC-130-28: files moved into an archive while a pack that may overwrite it runs: the pack fails,
+/// and the archive that holds the only copy of them stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pack_replaces_no_archive_files_were_moved_into() {
+    let plugin = PackFormat::Plugin {
+        format: packer::format(),
+    };
+    for format in [PackFormat::Zip, plugin] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("a.zip");
+        small_zip(&archive);
+        let moved = dir.path().join("moved.txt");
+        fs::write(&moved, b"the only copy").expect("write");
+        let harness = Harness::start();
+        harness.local();
+        packer::Fake::default().install(&harness);
+        let packing = packing_over(&harness, &archive, format).await;
+        let mut spec = update(&archive, vec![VfsPath::local(&moved)], "", &[]);
+        if let JobKind::ArchiveUpdate { settings, .. } = &mut spec.kind {
+            settings.delete_sources = true;
+        }
+        let done = harness.run(spec).await;
+        assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
+        assert!(!moved.exists(), "moved");
+        let done = harness.finish(packing).await;
+        assert_eq!(done.state, JobState::Failed, "{format:?}");
+        assert_eq!(done.failures[0].code, "archive_changed", "{format:?}");
+        assert!(!asked_for_another_try(&harness), "{format:?}");
+        assert_eq!(inside(&archive, "/moved.txt").await, b"the only copy");
+        assert!(!has_part(dir.path()), "{format:?}");
+    }
+}
+
+/// RC-130-28: the same for an archive that was not there when the pack began.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pack_replaces_no_archive_made_meanwhile() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = dir.path().join("a.zip");
+    let harness = Harness::start();
+    harness.local();
+    let packing = packing_over(&harness, &archive, PackFormat::Zip).await;
+    small_zip(&archive);
+    let done = harness.finish(packing).await;
+    assert_eq!(done.state, JobState::Failed);
+    assert_eq!(done.failures[0].code, "archive_changed");
+    assert_eq!(names(&archive).await, ["a.txt", "b.txt"]);
+    assert!(!has_part(dir.path()));
 }

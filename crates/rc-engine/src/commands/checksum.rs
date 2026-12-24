@@ -5,7 +5,8 @@
 //! it, and whatever it had created is removed. A queue with pause and an explicit cancel is
 //! `rc-ops`' (RC-010-06), which runs these same functions with its own token. Under MCP a run
 //! hashes no file the read guard keeps from MCP (`read_guard.rs`), however it reached it: a
-//! folder's contents or a checksum file's lines.
+//! folder's contents or a checksum file's lines - and a run that names one file writes none the
+//! write guard refuses, judged by the name it really gets, as a job's is (`rc-ops`).
 //!
 //! The window's dialogs (`checksum.dialog`) run the same work through `checksum.queue`, as a job
 //! of that queue: pause, cancel and progress in the progress window, the result the finished
@@ -41,6 +42,16 @@ fn control(backend: &BackendId) -> Control {
 }
 
 impl Engine {
+    /// [`control`] of a run that writes a file on `target`: with the write guard of the MCP
+    /// dispatch this runs in, if any.
+    fn writing_control(&self, source: &BackendId, target: &BackendId) -> Control {
+        let control = control(source);
+        match self.write_guard(target) {
+            Some(guard) => control.with_write_guard(guard),
+            None => control,
+        }
+    }
+
     /// `target` resolved against the directory of `panel` (the active one by default); inside
     /// [`Engine::pin_mcp_panels`] the folder pinned, so the MCP write guard judged exactly this
     /// path (RC-080-42).
@@ -104,7 +115,7 @@ impl Engine {
             names,
             algorithm,
             layout,
-            &control(&dir.backend),
+            &self.writing_control(&dir.backend, &dir.backend),
         )
         .await?;
         Ok(Outcome::ChecksumsCreated { dir, report })
@@ -162,7 +173,7 @@ impl Engine {
             &target_vfs,
             &dir.path,
             target_name,
-            &control(&first.backend),
+            &self.writing_control(&first.backend, &dir.backend),
         )
         .await?;
         Ok(Outcome::Combined { dir, report })

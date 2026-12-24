@@ -151,12 +151,6 @@ pub(super) fn more() -> Vec<Command> {
             selection: true,
             show: None,
         },
-        Command::FeedPaths {
-            panel: Some(PanelId::Right),
-            root: None,
-            paths: vec!["a.txt".into()],
-            groups: Vec::new(),
-        },
         Command::FindFilesDialog { panel: None },
         Command::ViewFile {
             panel: None,
@@ -205,6 +199,7 @@ pub(super) fn more() -> Vec<Command> {
             panel: None,
             entries: vec!["old.txt".into()],
             options: JobOptions::default(),
+            delete_last_copies: false,
         },
         Command::OpenTerminalHere {
             panel: None,

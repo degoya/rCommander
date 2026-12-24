@@ -1,6 +1,7 @@
 //! What the Themes tab's buttons do (RC-100-50): New, Duplicate, Rename and Delete through the
 //! engine's `theme.save` and `theme.delete`, Import and Export through a file, the question when
-//! an import's name is taken - and, once the engine answered, the themes read again.
+//! an import's name is taken, the questions before a delete and before an export over a file
+//! (`question.rs`, RC-130-55) - and, once the engine answered, the themes read again.
 
 use iced::Task;
 use rc_engine::{
@@ -9,10 +10,14 @@ use rc_engine::{
 };
 
 use super::{
-    Answer, Conflict, ConflictChoice, ThemesMsg, ThemesPage, editor::Editor, file, page_message,
+    Answer, Conflict, ConflictChoice, ThemesMsg, ThemesPage,
+    editor::Editor,
+    file::{self, Export, Exported},
+    page_message,
+    question::{self, Question},
 };
 use crate::{
-    app::{App, Effect},
+    app::{App, Effect, settings::find},
     i18n::{error_text, t},
     theme,
 };
@@ -125,6 +130,40 @@ fn save_imported(
     )]
 }
 
+/// Writes `export` to its file; what came of it comes back as [`ThemesMsg::Exported`].
+fn write(page: &mut ThemesPage, export: Export, overwrite: bool) -> Vec<Effect> {
+    page.busy = true;
+    vec![Effect::Task(Task::perform(
+        file::write(export, overwrite),
+        |done| page_message(ThemesMsg::Exported(done)),
+    ))]
+}
+
+/// Opens `question`, scrolled into view; nothing without one.
+fn ask(page: &mut ThemesPage, question: Option<Question>) -> Vec<Effect> {
+    page.question = question;
+    if page.question.is_none() {
+        return Vec::new();
+    }
+    vec![Effect::Task(find::reveal(question::QUESTION))]
+}
+
+/// Whether `message` starts something else, which closes an open question unanswered.
+fn leaves_question(message: &ThemesMsg) -> bool {
+    matches!(
+        message,
+        ThemesMsg::Choose(_)
+            | ThemesMsg::New
+            | ThemesMsg::Duplicate
+            | ThemesMsg::Edit
+            | ThemesMsg::Delete
+            | ThemesMsg::Rename
+            | ThemesMsg::File(_)
+            | ThemesMsg::Import
+            | ThemesMsg::Export
+    )
+}
+
 impl App {
     /// A button, a field or a file of the Themes tab.
     pub(super) fn themes_action(&mut self, message: ThemesMsg) -> Vec<Effect> {
@@ -133,6 +172,9 @@ impl App {
         let Some(page) = self.settings.as_mut().map(|dialog| &mut dialog.themes) else {
             return Vec::new();
         };
+        if leaves_question(&message) {
+            page.question = None;
+        }
         let mut restyle = false;
         let effects = match message {
             ThemesMsg::Choose(id) => {
@@ -186,26 +228,23 @@ impl App {
                 Vec::new()
             }
             ThemesMsg::Delete => {
-                let id = page
-                    .marked()
-                    .filter(|theme| !theme.builtin)
-                    .map(|theme| theme.id.clone())
-                    .filter(|id| !page.chosen(id));
-                match id {
-                    Some(id) => {
-                        page.busy = true;
-                        let note = t!("settings.themes.deleted").to_owned();
-                        vec![send(
-                            &engine,
-                            Command::DeleteTheme { id },
-                            note,
-                            None,
-                            false,
-                        )]
-                    }
-                    None => Vec::new(),
-                }
+                let question = question::deletion(page);
+                ask(page, question)
             }
+            ThemesMsg::Question(reply) => match question::answered(page, reply) {
+                Some(Question::Delete { id, .. }) => {
+                    let note = t!("settings.themes.deleted").to_owned();
+                    vec![send(
+                        &engine,
+                        Command::DeleteTheme { id },
+                        note,
+                        None,
+                        false,
+                    )]
+                }
+                Some(Question::Overwrite(export)) => write(page, export, true),
+                None => Vec::new(),
+            },
             ThemesMsg::Rename => {
                 page.renaming = page
                     .marked()
@@ -257,13 +296,7 @@ impl App {
             ThemesMsg::Export => {
                 let bytes = page.marked().map(file::exported);
                 match (bytes, file::path_of(&page.file, true)) {
-                    (Some(bytes), Some(path)) => {
-                        page.busy = true;
-                        vec![Effect::Task(Task::perform(
-                            file::write(path, bytes),
-                            |done| page_message(ThemesMsg::Exported(done)),
-                        ))]
-                    }
+                    (Some(bytes), Some(path)) => write(page, Export { path, bytes }, false),
                     _ => {
                         page.note = Some((t!("settings.themes.no_file").to_owned(), true));
                         Vec::new()
@@ -294,12 +327,16 @@ impl App {
                     }
                 }
             }
-            ThemesMsg::Imported(Err(code)) | ThemesMsg::Exported(Err(code)) => {
+            ThemesMsg::Exported(Exported::Exists(export)) => {
+                page.busy = false;
+                ask(page, Some(Question::Overwrite(export)))
+            }
+            ThemesMsg::Imported(Err(code)) | ThemesMsg::Exported(Exported::Failed(code)) => {
                 page.busy = false;
                 page.note = Some((error_text(code), true));
                 Vec::new()
             }
-            ThemesMsg::Exported(Ok(path)) => {
+            ThemesMsg::Exported(Exported::Written(path)) => {
                 page.busy = false;
                 page.note = Some((t!("settings.themes.exported", path = path), false));
                 Vec::new()

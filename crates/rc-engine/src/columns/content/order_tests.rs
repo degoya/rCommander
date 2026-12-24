@@ -132,3 +132,18 @@ async fn without_its_plugin_the_field_sorts_by_name() {
     let by_name = ["sub", "a.val", "b.val", "c.val", "d.txt", "e.val"];
     until("the names", || names(&engine) == by_name).await;
 }
+
+#[tokio::test]
+async fn a_file_that_could_not_be_read_is_asked_again_with_the_next_listing() {
+    let (_root, engine) = test_support::engine(&[("a.val", "locked"), ("b.val", "2")]).await;
+    let seen = fake::attach(&engine, Duration::ZERO);
+    sort(&engine, key()).await;
+    until("the sort", || sorted(&engine)).await;
+    assert_eq!(names(&engine), ["b.val", "a.val"], "last, as without one");
+    assert_eq!(seen.calls().len(), 2);
+    let refresh = Command::Refresh { panel: Some(LEFT) };
+    engine.dispatch(refresh).await.expect("read again");
+    until("the file asked again", || seen.calls().len() >= 3).await;
+    let last = seen.calls().pop().expect("asked");
+    assert_eq!(last.0, "a.val");
+}

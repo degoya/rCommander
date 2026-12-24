@@ -19,6 +19,7 @@ mod info;
 mod listing;
 mod remove_old;
 mod revoke;
+mod takeover;
 
 use std::{
     collections::HashMap,
@@ -42,7 +43,7 @@ pub use info::{
     PluginVersionRef, PluginsOutcome, VersionInfo,
 };
 pub use rc_plugin_host::{
-    ADDED_FILE, ADDED_MAGIC, KeyStatus, PackagePreview, Permissions,
+    ADDED_FILE, ADDED_MAGIC, ADDED_SENT, KeyStatus, PackagePreview, Permissions,
     installed::bundled_dir as bundled_plugins_dir,
 };
 
@@ -176,12 +177,9 @@ impl Engine {
     pub async fn start_plugins(&self) -> Result<PluginStart, EngineError> {
         let desk = self.plugin_desk()?;
         let db = self.db()?;
-        for row in db.plugins().await? {
-            if row.pending_version.is_some() {
-                db.set_plugin_versions(&row.id, None, row.staged_version.as_deref(), None)
-                    .await?;
-            }
-        }
+        // By the versions that ran until now, so before an update takes over.
+        self.complete_approvals().await?;
+        self.take_over_updates().await?;
         let state = self.sync_plugin_state().await?;
         let mut start = PluginStart::default();
         if let Some(bundled) = desk.bundled.clone() {
@@ -256,6 +254,14 @@ impl Engine {
             .map_err(PluginAdminError::from)?
             .map_err(|error| PluginAdminError::from_host(&error))?;
         Ok(state)
+    }
+
+    /// `value` is about to be stored as the setting `key`: before the plugins are switched off all at
+    /// once, what they lent goes back while they still run.
+    pub(crate) async fn plugin_setting_changes(&self, key: &str, value: &Value) {
+        if key == PLUGINS_ENABLED_KEY && *value == Value::Bool(false) {
+            self.return_held_leases().await;
+        }
     }
 
     /// A `plugins.*` setting changed: the state file follows at once, and so does every

@@ -7,8 +7,8 @@
 //! it would have met it ([`super::walk`]'s candidates), so exclusions, filters, depth, hidden
 //! entries and the content keep rCommander's meaning. A regular expression is not handed over
 //! (Everything's dialect is not Rust's); neither is a search of archives, whose insides
-//! Everything does not index. When Everything cannot be asked, the dialog's search walks the
-//! folders as without it.
+//! Everything does not index. When Everything cannot be asked, or holds more results than it hands
+//! over ([`MAX_CANDIDATES`]), the dialog's search walks the folders as without it.
 //!
 //! Here is what compiles everywhere: the search expression, the request and the parser of the
 //! answer - foreign input, every offset and length checked against the buffer before it is
@@ -76,6 +76,8 @@ pub enum EverythingError {
     TimedOut,
     #[error("the search was stopped")]
     Cancelled,
+    #[error("Everything handed over {given} of its {found} results")]
+    Incomplete { found: u32, given: u32 },
     #[error("Everything's answer does not read: {0}")]
     Reply(&'static str),
     #[error("Everything cannot be asked: {0}")]
@@ -214,23 +216,35 @@ pub fn request(reply_window: u32, reply_id: u32, search: &str, max: u32) -> Vec<
 /// The full paths of Everything's answer (`EVERYTHING_IPC_LIST2`), at most `max`. A path that is
 /// no valid UTF-16 or holds a NUL is left out.
 ///
+/// The header, as the protocol is taken to have it (the SDK's header is not in this repository):
+/// `totitems`, the results found; `numitems`, those in the answer; `offset`; `request_flags`;
+/// `sort_type`. The request starts at offset 0, so `totitems` is never below `numitems`.
+///
 /// # Errors
 ///
 /// [`EverythingError::Reply`] for an answer that is too large, too short, names more items than
-/// `max`, carries no full paths, or points outside itself.
+/// `max` or than were found, carries no full paths, or points outside itself;
+/// [`EverythingError::Incomplete`] when more was found than the answer holds.
 pub fn parse_reply(bytes: &[u8], max: usize) -> Result<Vec<PathBuf>, EverythingError> {
     if bytes.len() > MAX_REPLY_BYTES {
         return Err(EverythingError::Reply("too large"));
     }
     let truncated = EverythingError::Reply("truncated");
-    let count = dword(bytes, 4).ok_or_else(|| truncated.clone())?;
+    let found = dword(bytes, 0).ok_or_else(|| truncated.clone())?;
+    let given = dword(bytes, 4).ok_or_else(|| truncated.clone())?;
     let flags = dword(bytes, 12).ok_or(truncated)?;
     if flags & REQUEST_FULL_PATH_AND_NAME == 0 {
         return Err(EverythingError::Reply("no full paths"));
     }
-    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    let count = usize::try_from(given).unwrap_or(usize::MAX);
     if count > max {
         return Err(EverythingError::Reply("too many items"));
+    }
+    if found < given {
+        return Err(EverythingError::Reply("more items than results"));
+    }
+    if found > given {
+        return Err(EverythingError::Incomplete { found, given });
     }
     let items_end = count
         .checked_mul(ITEM2_SIZE)

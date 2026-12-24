@@ -11,7 +11,7 @@
 
 use std::{path::Path, sync::atomic::Ordering, time::SystemTime};
 
-use rc_vfs::{Entry, EntryKind, Result, TargetKind, VfsError};
+use rc_vfs::{Entry, EntryKind, Listed, Result, TargetKind, VfsError};
 use tokio::sync::mpsc::Sender;
 
 use super::{
@@ -23,7 +23,8 @@ use crate::{
     ftp::{
         encoding::Wire,
         error::{Failure, FtpError},
-        listing::{Dialect, parse_facts, parse_line},
+        listing::{Dialect, hides_entry, parse_facts, parse_line},
+        name_column::Names,
         pool::{Lease, Listing},
         time::parse_stamp,
     },
@@ -37,6 +38,9 @@ struct Parser {
     now: SystemTime,
     max: usize,
     listed: usize,
+    /// Lines whose entry is not shown.
+    left_out: u64,
+    names: Names,
 }
 
 impl Parser {
@@ -47,14 +51,19 @@ impl Parser {
             now: SystemTime::now(),
             max,
             listed: 0,
+            left_out: 0,
+            names: Names::default(),
         }
     }
 
-    /// The entries `lines` name; an `ftp_protocol` failure once the listing passes `max`.
+    /// The entries `lines` name, but those whose names only a later line settles ([`Names`]); an
+    /// `ftp_protocol` failure once the listing passes `max`.
     fn parse(&mut self, lines: &[u8]) -> std::result::Result<Vec<Entry>, FtpError> {
         let mut entries = Vec::new();
         for line in lines.split(|&byte| byte == b'\n') {
-            if let Some(entry) = parse_line(&self.wire.decode(line), self.dialect, self.now) {
+            let text = self.wire.decode(line);
+            let line = parse_line(&text, self.dialect, self.now);
+            if line.entry().is_some() {
                 self.listed += 1;
                 if self.listed > self.max {
                     return Err(FtpError::Protocol(format!(
@@ -62,10 +71,28 @@ impl Parser {
                         self.max
                     )));
                 }
-                entries.push(entry);
+            } else {
+                self.left_out += u64::from(hides_entry(&text));
             }
+            self.names.take(line, &mut entries);
         }
         Ok(entries)
+    }
+
+    /// The entries still held back once every line is read.
+    fn rest(&mut self) -> impl Iterator<Item = Entry> {
+        self.names.rest()
+    }
+
+    /// Says how many entries are not shown; a name itself is the server's text and stays out of
+    /// the log.
+    fn report(&self) {
+        if self.left_out > 0 {
+            tracing::warn!(
+                left_out = self.left_out,
+                "an FTP listing named entries that cannot be shown"
+            );
+        }
     }
 }
 
@@ -93,7 +120,8 @@ fn bare_entry(name: String, kind: EntryKind, size: u64, modified: Option<SystemT
 }
 
 impl FtpVfs {
-    pub(super) async fn list_dir(&self, dir: &Path) -> Result<Vec<Entry>> {
+    /// The entries of `dir`, and how many lines named one that is not shown.
+    pub(super) async fn list_dir(&self, dir: &Path) -> Result<Listed> {
         let wire_dir = self.wire_path(dir)?;
         let mut lease = self.lease(dir).await?;
         // `CWD` first: it fails on a file, where `LIST file` would list the file itself, and
@@ -116,15 +144,19 @@ impl FtpVfs {
         let bytes = bytes.map_err(|failure| failure.into_vfs(dir))?;
 
         let wire = self.pool.wire;
-        let mut entries = Parser::new(wire, dialect, MAX_ENTRIES)
-            .parse(&bytes)
-            .map_err(|error| error.into_vfs(dir))?;
+        let mut parser = Parser::new(wire, dialect, MAX_ENTRIES);
+        let mut entries = parser.parse(&bytes).map_err(|error| error.into_vfs(dir))?;
+        entries.extend(parser.rest());
         if self.pool.config.resolve_links {
             resolve_links(&mut lease, wire, &wire_dir, &mut entries, &self.links).await;
         } else {
             self.links.fill(&wire_dir, &mut entries);
         }
-        Ok(entries)
+        parser.report();
+        Ok(Listed {
+            entries,
+            left_out: parser.left_out,
+        })
     }
 
     /// [`Self::list_dir`] sent to `batches` as it arrives: every entry with the chunk it came in,
@@ -160,7 +192,7 @@ impl FtpVfs {
                 Some(chunk) => complete_lines(&mut partial, &chunk),
                 None => std::mem::take(&mut partial),
             };
-            let entries = match parser.parse(&lines) {
+            let mut entries = match parser.parse(&lines) {
                 Ok(entries) => entries,
                 Err(error) => {
                     // The transfer is left unfinished: the connection is not reused.
@@ -168,6 +200,9 @@ impl FtpVfs {
                     return Err(error.into_vfs(dir));
                 }
             };
+            if done {
+                entries.extend(parser.rest());
+            }
             let ready = if resolving {
                 let (held, ready): (Vec<Entry>, Vec<Entry>) =
                     entries.into_iter().partition(unresolved_link);
@@ -187,6 +222,7 @@ impl FtpVfs {
                 break;
             }
         }
+        parser.report();
         lease
             .listing_end(listing)
             .await

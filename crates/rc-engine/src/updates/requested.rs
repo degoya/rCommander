@@ -53,10 +53,16 @@ impl Engine {
         self.desk().unsaved.store(unsaved, Ordering::Relaxed);
     }
 
+    /// What [`Self::note_unsaved`] noted last.
+    #[must_use]
+    pub fn unsaved_edits(&self) -> bool {
+        self.desk().unsaved.load(Ordering::Relaxed)
+    }
+
     /// Whether the window's edits hold an install back; the window is told then and asks about
     /// them ([`EngineEvent::UpdateHeld`]).
     pub(super) fn held_by_edits(&self) -> bool {
-        let held = self.desk().unsaved.load(Ordering::Relaxed);
+        let held = self.unsaved_edits();
         if held {
             self.publish(EngineEvent::UpdateHeld);
         }
@@ -93,7 +99,11 @@ impl Engine {
         }
         match self.hand_over_update(true).await {
             // The window ends as `app.quit` ends it; the queue is empty.
-            Ok(()) => self.publish(EngineEvent::Quit { unfinished: 0 }),
+            Ok(true) => self.publish(EngineEvent::Quit { unfinished: 0 }),
+            Ok(false) => {
+                self.publish(EngineEvent::UpdateHeld);
+                self.publish(EngineEvent::Update);
+            }
             Err(refusal) => {
                 tracing::warn!(code = refusal.code(), %refusal, "the requested update was not installed");
                 {

@@ -57,6 +57,7 @@ async fn fed(harness: &mut Harness, root: &TempDir) {
             root: None,
             paths,
             groups: vec![0, 0, 1, 1],
+            seen: Vec::new(),
         })
         .await
         .expect("feed");

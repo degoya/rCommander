@@ -169,6 +169,14 @@ pub enum OpsError {
     /// copy (RC-120-95). The copy stands; a move keeps its source instead (`verify_failed`).
     #[error("{}: the source ended early, the copy may be incomplete", path.display())]
     SourceShort { path: PathBuf },
+    /// A folder's listing left names out that cannot be an entry here (RC-130-26): what they name
+    /// was not copied. The rest was.
+    #[error("{}: {count} name(s) in this folder cannot be used here and were left out", path.display())]
+    NamesLeftOut { path: PathBuf, count: u64 },
+    /// A synchronization's delete or replacement met an entry that is not the one compared
+    /// (RC-130-26): it was left as it is.
+    #[error("{}: changed since the comparison, left as it is", path.display())]
+    ChangedSinceSeen { path: PathBuf },
     /// The packer plugin of the archive's format does not pack, add or delete: its manifest does
     /// not name the feature (RC-120-40).
     #[error("{}: the packer plugin of this format does not offer {feature}", path.display())]
@@ -176,6 +184,23 @@ pub enum OpsError {
         path: PathBuf,
         feature: &'static str,
     },
+    /// A plugin's archive was changed, and what `entries` of the entries it kept hold could not be
+    /// compared with the old archive: links, files without a stated size and entries that could not
+    /// be read before either (RC-130-28). A note: the new archive stands.
+    #[error("{}: changed; the contents of {entries} kept entries could not be compared", path.display())]
+    ArchiveUnchecked { path: PathBuf, entries: usize },
+    /// A source changed while or after it was packed: it stays, and the archive holds what was read
+    /// (RC-130-28).
+    #[error("{}: changed since it was packed; it stays, the archive holds what was read", path.display())]
+    SourceChanged { path: PathBuf },
+    /// Files of a packer plugin's archive are to go into another archive of its format: one
+    /// plugin does not unpack while it packs (RC-130-28). Refused before anything is written.
+    #[error("{}: files out of an archive of this plugin's format; unpack them first", path.display())]
+    PackerSameFormat { path: PathBuf },
+    /// "Each into an archive of its own" with two sources of one name, from two folders: both would
+    /// get the same archive (RC-130-51). Refused before anything is written.
+    #[error("{}: more than one source of this name; each would need the same archive", path.display())]
+    SameArchiveName { path: PathBuf },
 }
 
 impl OpsError {
@@ -225,7 +250,13 @@ impl OpsError {
         "zone_not_kept",
         "attributes_not_kept",
         "source_short",
+        "names_left_out",
+        "changed_since_compared",
         "packer_feature_missing",
+        "archive_unchecked",
+        "source_changed",
+        "packer_same_format",
+        "same_archive_name",
     ];
 
     /// The stable code.
@@ -276,7 +307,13 @@ impl OpsError {
             Self::ZoneNotKept { .. } => "zone_not_kept",
             Self::AttributesNotKept { .. } => "attributes_not_kept",
             Self::SourceShort { .. } => "source_short",
+            Self::NamesLeftOut { .. } => "names_left_out",
+            Self::ChangedSinceSeen { .. } => "changed_since_compared",
             Self::PackerFeatureMissing { .. } => "packer_feature_missing",
+            Self::ArchiveUnchecked { .. } => "archive_unchecked",
+            Self::SourceChanged { .. } => "source_changed",
+            Self::PackerSameFormat { .. } => "packer_same_format",
+            Self::SameArchiveName { .. } => "same_archive_name",
         }
     }
 

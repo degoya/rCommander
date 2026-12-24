@@ -109,7 +109,7 @@ pub fn place(tree: &TreeState, item: TreeItem, parent: Option<FolderId>) -> Opti
 
 /// The command that puts `item` into `parent` at the position `to` among its siblings (`None`:
 /// at the end); a credential and a plugin's connection have no position. `None` for a plugin's
-/// connection that cannot be saved now (`plugin_connection::kept`).
+/// connection that cannot be moved now (`plugin_connection::kept`).
 pub fn moved(
     tree: &TreeState,
     item: TreeItem,
@@ -133,9 +133,9 @@ pub fn moved(
             folder_id: parent,
         },
         TreeItem::Plugin(id) => {
-            let mut request = kept(tree.plugin(id)?)?;
-            request.folder = parent;
-            Command::SavePluginConnection(request)
+            let mut place = kept(tree.plugin(id)?)?;
+            place.folder = parent;
+            Command::PlacePluginConnection(place)
         }
     })
 }

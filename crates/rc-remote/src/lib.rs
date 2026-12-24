@@ -16,6 +16,7 @@
 
 pub mod agent;
 pub mod certificate;
+mod dial;
 pub mod ftp;
 mod hashed;
 pub mod hostkey;

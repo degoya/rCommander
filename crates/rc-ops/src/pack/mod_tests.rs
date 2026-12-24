@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 
+use rc_vfs::VfsPath;
+
 use super::{
-    PackFormat, PackSettings,
+    PackFormat, PackSettings, check_own_archives,
     members::{is_itself, member_name},
     own_archive,
 };
@@ -79,4 +81,36 @@ fn the_archive_itself_is_found_in_the_case_of_its_disk() {
     assert!(is_itself(Path::new("/data/Archive.zip"), dest, false));
     assert!(is_itself(Path::new("/DATA/ARCHIVE.ZIP"), dest, false));
     assert!(!is_itself(Path::new("/data/archive.zip.bak"), dest, false));
+}
+
+/// RC-130-51: two sources of one name need one archive, in the case of the target's disk; only
+/// where each gets its own.
+#[test]
+fn two_sources_of_one_name_get_no_archive_of_their_own() {
+    let own = PackSettings {
+        each_own_archive: true,
+        ..PackSettings::default()
+    };
+    let check = |sources: &[&str], target: &str, settings: &PackSettings, case_sensitive| {
+        let sources: Vec<VfsPath> = sources.iter().map(VfsPath::local).collect();
+        check_own_archives(&sources, &VfsPath::local(target), settings, case_sensitive)
+            .map_err(|error| error.code())
+    };
+    let refused = Err("same_archive_name");
+    for sources in [
+        &["/x/a.txt", "/y/a.txt"][..],
+        &["/x/a.txt", "/x/b.txt", "/y/a.txt"],
+    ] {
+        assert_eq!(check(sources, "/out", &own, true), refused);
+        assert_eq!(
+            check(sources, "/out", &PackSettings::default(), true),
+            Ok(())
+        );
+    }
+    let other_case = ["/x/a.txt", "/y/A.TXT"];
+    assert_eq!(check(&other_case, "/out", &own, true), Ok(()));
+    assert_eq!(check(&other_case, "/out", &own, false), refused);
+    let in_wsl = r"\\wsl.localhost\Debian\out";
+    assert_eq!(check(&other_case, in_wsl, &own, false), Ok(()));
+    assert_eq!(check(&["/x/a.txt", "/x/a"], "/out", &own, false), Ok(()));
 }

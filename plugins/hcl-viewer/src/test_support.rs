@@ -27,25 +27,3 @@ pub(crate) fn lexed(text: &str) -> Vec<Vec<(&str, TokenClass)>> {
         })
         .collect()
 }
-
-/// The texts of the tokens of `class` in `lines`, in order.
-pub(crate) fn texts_of<'a>(
-    lines: &[Vec<(&'a str, TokenClass)>],
-    class: TokenClass,
-) -> Vec<&'a str> {
-    lines
-        .iter()
-        .flatten()
-        .filter(|(_, of)| *of == class)
-        .map(|(text, _)| *text)
-        .collect()
-}
-
-/// The class of the first token whose text is `text`, if one is.
-pub(crate) fn class_of(lines: &[Vec<(&str, TokenClass)>], text: &str) -> Option<TokenClass> {
-    lines
-        .iter()
-        .flatten()
-        .find(|(of, _)| *of == text)
-        .map(|(_, class)| *class)
-}

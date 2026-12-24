@@ -482,6 +482,7 @@ impl App {
                 detail: None,
                 refused: None,
                 asked: None,
+                last_copies: None,
             };
             effects.extend(self.on_file_ops(FileOpsMsg::Submitted(Box::new(submitted))));
         }

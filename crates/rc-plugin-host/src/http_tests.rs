@@ -1,4 +1,10 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use rc_remote::{
     ftp::{HttpsTls, PinnedCertificates, fingerprint},
@@ -9,8 +15,12 @@ use tokio::{
     net::TcpListener,
 };
 
-use super::HttpGrant;
-use crate::failure::codes;
+use super::{
+    HttpGrant,
+    fake_s3::{FakeS3, reply},
+    http::Host as _,
+};
+use crate::{PluginLimits, failure::codes, runtime::SandboxEngine};
 
 /// A server on a free loopback port that answers one connection with `answer`, and the port.
 async fn serve_once(answer: &'static str) -> u16 {
@@ -396,5 +406,52 @@ async fn an_inventorys_client_prefers_the_post_quantum_group_and_forces_none() {
             .expect("an answer");
         assert_eq!(answer.body, HTTPS_BODY.as_bytes());
         assert_eq!(server.groups(), [group.name()]);
+    }
+}
+
+/// A server that says nothing holds no stopped call that only reads. What may have changed
+/// something there runs to its end, and what is sent after the stop still goes out.
+#[tokio::test]
+async fn a_reading_request_ends_with_the_call() {
+    let server = FakeS3::start(|seen| match seen.target.as_str() {
+        "/silent" => Vec::new(),
+        _ => reply("200 OK", "", b""),
+    })
+    .await;
+    let address = |path: &str| format!("http://127.0.0.1:{}{path}", server.port);
+    for (method, code) in [
+        ("GET", codes::PLUGIN_CANCELLED),
+        ("HEAD", codes::PLUGIN_CANCELLED),
+        ("DELETE", codes::PLUGIN_HTTP_FAILED),
+    ] {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut store = SandboxEngine::new(PluginLimits::default(), 5_000)
+            .expect("a sandbox")
+            .create_store("plugin", "1.0.0", Arc::clone(&cancel))
+            .expect("a store");
+        let grant = HttpGrant::new(server.port, 1024, Duration::from_secs(3));
+        store.data_mut().http = Some(grant.expect("a client"));
+        let before = server.requests().len();
+        let request =
+            store
+                .data_mut()
+                .request(method.to_owned(), address("/silent"), vec![], vec![]);
+        let (answer, ()) = tokio::join!(request, async {
+            while server.requests().len() == before {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            cancel.store(true, Ordering::Relaxed);
+        });
+        let failure = answer.map(drop).expect_err("no answer");
+        assert_eq!(failure.code.as_deref(), Some(code), "{method}");
+
+        for late in ["GET", "DELETE"] {
+            let answer = store
+                .data_mut()
+                .request(late.to_owned(), address("/"), vec![], vec![])
+                .await
+                .expect("an answer");
+            assert_eq!(answer.status, 200, "{late} after the stop");
+        }
     }
 }

@@ -345,7 +345,7 @@ fn segments(
 /// chosen font lacks would be drawn in another font, and the path would jump.
 fn look(list: theme::fonts::AreaFont, active: bool, tokens: &Tokens) -> (iced::Font, iced::Color) {
     let color = if active {
-        tokens.accent
+        tokens.accent_text
     } else {
         tokens.text_secondary
     };

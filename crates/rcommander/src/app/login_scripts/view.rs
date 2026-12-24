@@ -384,7 +384,7 @@ impl Editor {
         if !saved {
             section = section.push(help_line(t!("login_scripts.secrets_unsaved"), tokens));
         }
-        section
+        section.extend(self.vault_prompt(tokens))
     }
 
     fn rehearsal<'a>(&'a self, rehearsal: &'a Rehearsal) -> Column<'a, Message> {

@@ -33,11 +33,13 @@ fn a_failure_is_named_as_every_backend_names_it() {
         "its own words"
     );
     assert_eq!(tree_error(&gone().into(), at).code(), "plugin_tree_missing");
-    assert!(
-        matches!(coded(codes::PLUGIN_HTTP_FAILED), VfsError::Io { source, .. }
-            if source.kind() == std::io::ErrorKind::NotConnected),
-        "a lost connection a job waits for"
-    );
+    for code in [codes::PLUGIN_HTTP_FAILED, codes::PLUGIN_HTTP_TIME_BUDGET] {
+        assert!(
+            matches!(coded(code), VfsError::Io { source, .. }
+                if source.kind() == std::io::ErrorKind::NotConnected),
+            "{code}: a lost connection a job waits for"
+        );
+    }
 }
 
 #[test]

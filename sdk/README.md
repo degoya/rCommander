@@ -26,8 +26,9 @@ The command kind follows with its stage, its scaffold and its example.
 
 Start from a scaffold, and read an example when you want to know how the rest is done. The plugins
 in `examples/` are written to be read: each has a README that walks through its code and says how
-to try it, and the two that need a server bring a small one with invented data (`cargo run -p
-<crate> --example server`). They are members of rCommander's workspace and part of none of its
+to try it, and the two that need a server bring a small one with invented data
+(`cargo run -p rc-example-key-cabinet --example cabinet_server`, `cargo run -p
+rc-example-machine-list --example list_server`). They are members of rCommander's workspace and part of none of its
 packages; `scripts/check-sdk-scaffold.sh <name>` builds, packs and checks one. The plugins in
 `plugins/` are the ones rCommander itself ships, but for `memory-drive`, which is an example too.
 

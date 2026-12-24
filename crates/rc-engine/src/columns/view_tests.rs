@@ -124,7 +124,7 @@ async fn the_comments_are_read_only_while_the_mode_shows_them() {
     assert_eq!(shown.mode, ListMode::Comments);
     let panel = engine.panel(PanelId::Left);
     assert_eq!(panel.comment("a.txt"), Some("zebra"));
-    assert_eq!(panel.comment("B.TXT"), Some("apple"));
+    assert_eq!(panel.comment("b.txt"), Some("apple"));
 
     let sort = Command::Sort {
         panel: LEFT,

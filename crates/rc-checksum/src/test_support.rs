@@ -1,15 +1,15 @@
 //! What the tests share: a local file system in a temporary folder, one that cancels a run
-//! half way, and one whose files never yield a byte.
+//! half way, one whose files never yield a byte, and one with a folder that takes no new file.
 
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     pin::Pin,
     sync::Arc,
     task::{Context, Poll},
 };
 
 use async_trait::async_trait;
-use rc_vfs::{LocalFs, ReadStream, Vfs};
+use rc_vfs::{LocalFs, ReadStream, Vfs, VfsError, WriteMode, WriteStream};
 use tempfile::TempDir;
 use tokio::io::{AsyncRead, ReadBuf};
 
@@ -135,6 +135,28 @@ impl rc_vfs::testing::Forward for Stalled {
             inner: self.inner.open_read(path).await?,
             left: self.after,
         }))
+    }
+}
+
+/// The local file system, except that no file is made in the folder `closed`: one without the
+/// right to write there.
+pub(crate) struct Closed {
+    pub(crate) inner: LocalFs,
+    pub(crate) closed: PathBuf,
+}
+
+#[async_trait]
+impl rc_vfs::testing::Forward for Closed {
+    fn inner(&self) -> &dyn Vfs {
+        &self.inner
+    }
+    async fn open_write(&self, path: &Path, mode: WriteMode) -> rc_vfs::Result<WriteStream> {
+        if path.parent() == Some(self.closed.as_path()) {
+            return Err(VfsError::PermissionDenied {
+                path: path.to_path_buf(),
+            });
+        }
+        Vfs::open_write(&self.inner, path, mode).await
     }
 }
 

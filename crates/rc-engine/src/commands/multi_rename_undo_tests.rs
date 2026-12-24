@@ -2,9 +2,10 @@
 
 use std::{fs, time::Duration};
 
-use rc_db::LoggedStep;
+use rc_db::{LoggedStep, RetentionLimits, RetentionSettings, retained_table};
 use rc_ops::JobState;
 use rc_rename::{RenameRule, SearchReplace};
+use rc_vfs::VfsPath;
 
 use super::after_run;
 use crate::commands::MultiRenameRequest;
@@ -116,4 +117,53 @@ async fn next_step_chains_two_rules() {
         .await
         .expect_err("both undone");
     assert_eq!(nothing.code(), "rename_nothing_to_undo");
+}
+
+/// The code an undo is refused with.
+async fn undo_refused(engine: &Engine) -> &'static str {
+    engine
+        .dispatch(Command::MultiRenameUndo)
+        .await
+        .expect_err("refused")
+        .code()
+}
+
+/// A run the sweep cut, and one whose folder does not read, are refused as a whole.
+#[tokio::test]
+async fn a_run_no_longer_whole_in_the_log_is_not_undone() {
+    let (root, engine) = test_support::engine_with_db(&[("new1000", "kept")]).await;
+    let db = engine.db().expect("db");
+    let dir = serde_json::to_string(&VfsPath::local(root.path())).expect("json");
+    let names: Vec<(String, String)> = (0..=1000)
+        .map(|at| (format!("old{at}"), format!("new{at}")))
+        .collect();
+    let steps: Vec<(&str, &str)> = names
+        .iter()
+        .map(|(from, to)| (from.as_str(), to.as_str()))
+        .collect();
+    db.log_rename_run("cut", &dir, &steps).await.expect("log");
+    db.set_rename_marks("cut", steps.len())
+        .await
+        .expect("marks");
+    // One row over the lowest limit a setting may give: the sweep takes the run's first step.
+    let limits = retained_table("rename_log")
+        .expect("retained")
+        .check(RetentionLimits {
+            max_rows: 1000,
+            max_age_days: 30,
+        })
+        .expect("within the bounds");
+    let swept = db
+        .prune(&RetentionSettings::defaults().with(limits))
+        .await
+        .expect("sweep");
+    assert_eq!(swept.deleted, 1);
+    assert_eq!(undo_refused(&engine).await, "rename_undo_incomplete");
+    let kept = fs::read_to_string(root.path().join("new1000"));
+    assert_eq!(kept.ok().as_deref(), Some("kept"), "nothing renamed");
+
+    db.log_rename_run("unreadable", "no folder", &[("a", "b")])
+        .await
+        .expect("log");
+    assert_eq!(undo_refused(&engine).await, "rename_undo_incomplete");
 }

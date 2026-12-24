@@ -70,6 +70,14 @@ impl Assigned {
         self.themes.get(&connection)?[usize::from(dark)].as_deref()
     }
 
+    /// How many connections have the theme `id` for a mode, with the switch on or off.
+    pub fn connections_with(&self, id: &str) -> usize {
+        self.themes
+            .values()
+            .filter(|pair| pair.iter().flatten().any(|theme| theme == id))
+            .count()
+    }
+
     /// The id of the theme the WSL distribution `distro` draws with in the light or the `dark`
     /// mode; `None` with the switch off or no theme of its own for the mode.
     pub fn distro_theme(&self, distro: &str, dark: bool) -> Option<&str> {

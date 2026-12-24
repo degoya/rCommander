@@ -207,6 +207,7 @@ async fn delete_and_delete_for_good_pick_the_mode() {
                 mode,
                 on_error: ErrorPolicy::Ask,
                 queue: None,
+                delete_last_copies: false,
             })
         );
         assert_eq!(follow, FollowUp::Refresh);

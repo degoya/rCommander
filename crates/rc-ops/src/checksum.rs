@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Failure, JobKind,
     runner::{Runner, Stop},
+    write_guard::Written,
 };
 
 /// How often a running checksum job passes its flags on and publishes its progress.
@@ -83,10 +84,12 @@ impl Runner {
             None => control,
         };
         let control = match kind {
-            JobKind::Combine { target, .. } => match self.write_guard_on(&target.backend) {
-                Some(guard) => control.with_write_guard(guard),
-                None => control,
-            },
+            JobKind::Combine { target, .. } => {
+                match self.write_guard_on(&target.backend, Written::File) {
+                    Some(guard) => control.with_write_guard(guard),
+                    None => control,
+                }
+            }
             _ => control,
         };
         let (src, dst) = (Arc::clone(&self.src), Arc::clone(&self.dst));

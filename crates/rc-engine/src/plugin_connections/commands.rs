@@ -10,18 +10,40 @@ use rc_plugin_host::{InstalledPlugin, PluginType, secret_slots};
 use rc_vault::{FieldRef, SecretString};
 
 use super::{
-    PluginConnectionForm, PluginConnectionInfo, PluginConnectionRequest, PluginConnectionsError,
-    PluginConnectionsOutcome,
-    form::{checked_address, checked_fields, plugin_info, unready},
+    PluginConnectionForm, PluginConnectionInfo, PluginConnectionPlace, PluginConnectionRequest,
+    PluginConnectionsError, PluginConnectionsOutcome,
+    form::{approval_stands, checked_address, checked_fields, plugin_info, signed_slots, unready},
 };
 use crate::{
     Engine, EngineError, Outcome, compare::structure::plugin_codes, inventory::InventorySecret,
-    plugins::PLUGIN_KEY_CHANGED, read_guard::from_mcp, remote::location,
-    secret_sources::refused_ports,
+    read_guard::from_mcp, remote::location, secret_sources::refused_ports,
 };
 
 fn answer(outcome: PluginConnectionsOutcome) -> Outcome {
     Outcome::PluginConnections(Box::new(outcome))
+}
+
+/// What was entered for `connection`, as the window shows it beside `package`, the installed plugin.
+/// What was approved and stored for another key is none of this one's.
+fn form_of(
+    connection: &PluginConnection,
+    package: Option<&InstalledPlugin>,
+) -> PluginConnectionForm {
+    let manifest = package.map(|package| &package.manifest);
+    let own = manifest.is_none_or(|manifest| manifest.public_key == connection.plugin_key);
+    PluginConnectionForm {
+        plugin_key: connection.plugin_key.clone(),
+        address: connection.address.clone(),
+        fields: connection.fields.clone(),
+        approved: manifest.map_or(connection.approved, |manifest| {
+            approval_stands(connection, manifest)
+        }),
+        stored: if own {
+            connection.slots.clone()
+        } else {
+            Vec::new()
+        },
+    }
 }
 
 /// `connection` as it is shown; its form unless `quiet`.
@@ -34,8 +56,7 @@ fn info(
         .iter()
         .find(|package| package.manifest.id == connection.plugin_id);
     let reason = unready(&connection, package);
-    // What was approved and stored was so for the other key.
-    let other_key = reason == Some(PLUGIN_KEY_CHANGED);
+    let form = (!quiet).then(|| form_of(&connection, package));
     let scheme = package
         .and_then(|package| package.manifest.filesystem.as_ref())
         .map_or(connection.plugin_id.as_str(), |tree| tree.scheme.as_str());
@@ -55,17 +76,7 @@ fn info(
         reason: reason.map(str::to_owned),
         name: connection.name,
         plugin: connection.plugin_id,
-        form: (!quiet).then(|| PluginConnectionForm {
-            plugin_key: connection.plugin_key,
-            address: connection.address,
-            fields: connection.fields,
-            approved: connection.approved && !other_key,
-            stored: if other_key {
-                Vec::new()
-            } else {
-                connection.slots
-            },
-        }),
+        form,
     }
 }
 
@@ -113,10 +124,10 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let db = self.db()?;
         let installed = self.connection_plugins().await;
-        let manifest = match installed
+        let package = installed
             .iter()
-            .find(|package| package.manifest.id == request.plugin)
-        {
+            .find(|package| package.manifest.id == request.plugin);
+        let manifest = match package {
             Some(package) if package.enabled => &package.manifest,
             Some(package) => {
                 return Err(PluginConnectionsError::PluginDisabled {
@@ -146,6 +157,7 @@ impl Engine {
             address: checked_address(&request.address, &refused_ports())?,
             fields: checked_fields(manifest, &request.fields)?,
             approved: request.approve,
+            signed_slots: request.approve.then(|| signed_slots(manifest)),
         };
         let slots = secret_slots(manifest).unwrap_or_default();
         let given: Vec<&InventorySecret> = request
@@ -172,6 +184,13 @@ impl Engine {
             Some(id) => Some(db.plugin_connection(id).await?),
             None => None,
         };
+        // What the person saw is what they change: an approval taken back or an address entered
+        // elsewhere since is not undone by a form that does not show it (RC-130-30).
+        if let (Some(before), Some(seen)) = (&before, &request.seen)
+            && form_of(before, package) != *seen
+        {
+            return Err(PluginConnectionsError::Changed.into());
+        }
         // Another name or folder alone ends no transfer.
         let reached = !given.is_empty()
             || !request.clear.is_empty()
@@ -180,6 +199,7 @@ impl Engine {
                     || before.fields != draft.fields
                     || before.approved != draft.approved
                     || before.plugin_key != draft.plugin_key
+                    || before.signed_slots != draft.signed_slots
             });
         let id = {
             let _writes = self.inner.secret_writes.lock().await;
@@ -219,6 +239,19 @@ impl Engine {
             // Another address or `clear` dropped values; the vault may hold nothing now.
             self.announce_if_vault_unused().await;
         }
+        Ok(answer(PluginConnectionsOutcome::Saved { connection: id }))
+    }
+
+    /// `plugin_connections.place`: another name or folder, and nothing else (RC-130-30).
+    pub(crate) async fn place_plugin_connection(
+        &self,
+        place: PluginConnectionPlace,
+    ) -> Result<Outcome, EngineError> {
+        let id = place.connection;
+        self.db()?
+            .place_plugin_connection(id, &place.name, place.folder)
+            .await?;
+        self.plugin_connection_changed(id, false);
         Ok(answer(PluginConnectionsOutcome::Saved { connection: id }))
     }
 

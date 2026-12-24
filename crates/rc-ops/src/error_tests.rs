@@ -73,10 +73,22 @@ fn one_of_each_own() -> Vec<OpsError> {
         OpsError::ZoneNotKept { path: path() },
         OpsError::AttributesNotKept { path: path() },
         OpsError::SourceShort { path: path() },
+        OpsError::NamesLeftOut {
+            path: path(),
+            count: 2,
+        },
+        OpsError::ChangedSinceSeen { path: path() },
         OpsError::PackerFeatureMissing {
             path: path(),
             feature: "pack",
         },
+        OpsError::ArchiveUnchecked {
+            path: path(),
+            entries: 1,
+        },
+        OpsError::SourceChanged { path: path() },
+        OpsError::PackerSameFormat { path: path() },
+        OpsError::SameArchiveName { path: path() },
     ];
     for sample in &samples {
         match sample {
@@ -124,7 +136,13 @@ fn one_of_each_own() -> Vec<OpsError> {
             | OpsError::ZoneNotKept { .. }
             | OpsError::AttributesNotKept { .. }
             | OpsError::SourceShort { .. }
-            | OpsError::PackerFeatureMissing { .. } => {}
+            | OpsError::NamesLeftOut { .. }
+            | OpsError::ChangedSinceSeen { .. }
+            | OpsError::PackerFeatureMissing { .. }
+            | OpsError::ArchiveUnchecked { .. }
+            | OpsError::SourceChanged { .. }
+            | OpsError::PackerSameFormat { .. }
+            | OpsError::SameArchiveName { .. } => {}
         }
     }
     samples

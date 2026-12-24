@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use rc_engine::{Chord, PanelId, PanelView};
 
 use super::{
-    DragMsg,
+    DragMsg, dropped,
     fetch::{self, Purpose},
     wrap,
 };
@@ -84,8 +84,13 @@ impl App {
             self.info = Some(t!("clipboard.no_files").to_owned());
             return Vec::new();
         };
+        // Taking a part would leave the rest behind unsaid, after a cut in two places.
+        if files.paths.len() > dropped::MAX_PATHS {
+            self.info = Some(t!("clipboard.too_many", limit = dropped::MAX_PATHS));
+            return Vec::new();
+        }
         let active = self.active;
-        self.copy_in(active, files.paths, files.cut)
+        self.copy_in(active, files.paths, 0, files.cut)
     }
 }
 

@@ -443,10 +443,12 @@ pub(in crate::app) fn editor_body<'a>(
     ]
     .spacing(6)
     .align_y(Alignment::Center);
-    column![row![list, form].spacing(12).height(Length::Fill), buttons]
-        .spacing(12)
-        .height(Length::Fill)
-        .into()
+    let mut body = column![row![list, form].spacing(12).height(Length::Fill)];
+    if let Some(question) = editor.question() {
+        let answer = |yes| wrap(TabsMessage::ConfirmDelete(yes));
+        body = body.push(layout::delete_question(question, answer, tokens));
+    }
+    body.push(buttons).spacing(12).height(Length::Fill).into()
 }
 
 /// A button that sends `message`, greyed without one; a stop of the focus ring with the access

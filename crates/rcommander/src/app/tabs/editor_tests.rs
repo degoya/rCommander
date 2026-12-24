@@ -120,3 +120,39 @@ fn a_row_gone_after_a_reload_is_no_longer_chosen() {
     assert_eq!(editor.chosen, None);
     assert_eq!(editor.delete(), None);
 }
+
+/// RC-130-38: a folder that holds something is deleted after a question only; an entry and an
+/// empty folder go at once.
+#[test]
+fn deleting_a_folder_with_entries_asks_first() {
+    let key = |keys: &str| -> Chord { keys.parse().expect("a chord") };
+    let mut editor = editor();
+    editor.choose(0);
+    assert_eq!(editor.delete(), None, "asked first");
+    assert!(editor.question().expect("asked").contains("n1"));
+    assert_eq!(editor.delete(), None, "Delete again is no answer");
+    assert!(matches!(
+        editor.key(&key("Escape")),
+        Some(TabsMessage::ConfirmDelete(false))
+    ));
+    assert_eq!(editor.confirm(false), None);
+    assert!(editor.question().is_none());
+    assert_eq!(editor.confirm(true), None, "nothing was asked");
+    assert!(matches!(
+        editor.key(&key("Escape")),
+        Some(TabsMessage::CloseEditor)
+    ));
+
+    editor.delete();
+    editor.choose(4);
+    assert!(editor.question().is_none(), "another row drops it");
+    assert_eq!(editor.delete(), Some(Command::DeleteHotlist { id: 5 }));
+
+    editor.choose(0);
+    editor.delete();
+    assert_eq!(editor.confirm(true), Some(Command::DeleteHotlist { id: 1 }));
+
+    let mut empty = HotlistEditor::new(vec![entry(1, None, true)]);
+    empty.choose(0);
+    assert_eq!(empty.delete(), Some(Command::DeleteHotlist { id: 1 }));
+}

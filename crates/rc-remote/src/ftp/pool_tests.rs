@@ -6,29 +6,7 @@ use crate::ftp::{
     test_server::{Options, PASSWORD, TestServer},
 };
 
-#[tokio::test]
-async fn a_listing_within_the_limit_is_read_whole() {
-    let bytes = read_capped(&b"type=file; a\r\n"[..], 14)
-        .await
-        .expect("within the limit");
-    assert_eq!(bytes, b"type=file; a\r\n");
-}
-
-#[tokio::test]
-async fn a_listing_past_the_limit_is_a_protocol_failure() {
-    // An endless listing: only `limit + 1` bytes are ever read.
-    let error = read_capped(tokio::io::repeat(b'x'), 1024)
-        .await
-        .expect_err("too large");
-    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-    let inner = error
-        .get_ref()
-        .and_then(|inner| inner.downcast_ref::<FtpError>())
-        .expect("an FtpError inside");
-    assert_eq!(inner.code(), "ftp_protocol");
-}
-
-fn config(server: &TestServer) -> FtpConfig {
+pub(super) fn config(server: &TestServer) -> FtpConfig {
     let mut config = FtpConfig::new(
         "127.0.0.1",
         Encryption::None,

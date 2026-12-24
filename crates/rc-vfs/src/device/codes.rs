@@ -13,7 +13,7 @@ use jiff::{
     civil::{DateTime, date},
 };
 
-use super::DeviceError;
+use super::{DeviceError, DeviceResult};
 
 /// The `HRESULT`s of a device that is gone, hangs or keeps its files to itself: Win32's
 /// `ERROR_DEVICE_NOT_CONNECTED`, `ERROR_NO_SUCH_DEVICE`, `ERROR_NOT_READY`, `ERROR_GEN_FAILURE`
@@ -30,8 +30,9 @@ const UNAVAILABLE: &[u32] = &[
     0x802A_0006,
 ];
 
-/// `ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND`, `ERROR_NOT_FOUND`.
-const NOT_FOUND: &[u32] = &[0x8007_0002, 0x8007_0003, 0x8007_0490];
+/// `ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND`, `ERROR_NOT_FOUND`, and what WPD hands on of
+/// an MTP device whose object is gone (response 0x2009, "Invalid ObjectHandle", RC-130-44).
+const NOT_FOUND: &[u32] = &[0x8007_0002, 0x8007_0003, 0x8007_0490, 0x8004_2009];
 
 /// `ERROR_FILE_EXISTS`, `ERROR_ALREADY_EXISTS`.
 const EXISTS: &[u32] = &[0x8007_0050, 0x8007_00B7];
@@ -64,6 +65,27 @@ pub(crate) fn failure(code: u32) -> DeviceError {
             "the device answered 0x{code:08X}"
         )))
     }
+}
+
+/// The objects of a folder out of what reading each one answered: one that went away since the
+/// folder was enumerated is left out, any other failure is the folder's (RC-130-44). When every
+/// one is gone, the folder says so rather than look empty.
+pub(crate) fn still_there<T>(
+    read: impl IntoIterator<Item = DeviceResult<T>>,
+) -> DeviceResult<Vec<T>> {
+    let mut there = Vec::new();
+    let mut gone = false;
+    for object in read {
+        match object {
+            Ok(object) => there.push(object),
+            Err(DeviceError::NotFound) => gone = true,
+            Err(error) => return Err(error),
+        }
+    }
+    if gone && there.is_empty() {
+        return Err(DeviceError::NotFound);
+    }
+    Ok(there)
 }
 
 /// An OLE automation date (`VT_DATE`: days since 1899-12-30, the fraction the time of day) as

@@ -34,7 +34,6 @@ use std::{
 
 use suppaftp::FtpResult;
 use tokio::{
-    io::{AsyncRead, AsyncReadExt},
     sync::{Notify, OwnedSemaphorePermit, Semaphore},
     time::MissedTickBehavior,
 };
@@ -393,27 +392,6 @@ impl Lease {
         self.open_data("APPE", &format!("APPE {path}")).await
     }
 
-    /// Runs a listing command (`MLSD`, `LIST`, `LIST -a`) and returns its raw bytes, at most
-    /// [`LISTING_MAX`].
-    pub async fn listing(&mut self, command: &'static str) -> Result<Vec<u8>, Failure> {
-        let name = command.split(' ').next().unwrap_or(command);
-        let mut transfer = self.open_data(name, command).await?;
-        let read =
-            tokio::time::timeout(self.timeout(), read_capped(&mut transfer, LISTING_MAX)).await;
-        let read = read.map(|result| result.map_err(suppaftp::FtpError::ConnectionError));
-        // The data is not the reply: `226` is still owed.
-        let bytes = match self.outcome(name, read) {
-            Ok(bytes) => bytes,
-            Err(failure) => {
-                // The transfer is dropped unfinished; the connection is not reused.
-                self.discard();
-                return Err(failure);
-            }
-        };
-        self.finish(transfer).await?;
-        Ok(bytes)
-    }
-
     /// Closes a transfer and reads its completion reply.
     pub async fn finish(&mut self, transfer: Transfer) -> Result<(), Failure> {
         let (timeout, command) = (self.timeout(), transfer.command);
@@ -421,36 +399,6 @@ impl Lease {
         let result = tokio::time::timeout(timeout, transfer.finish(self.connection())).await;
         self.settle(command, result)
     }
-}
-
-/// The most bytes a directory listing may have, some 300 000 lines: a server that sends more
-/// is broken or hostile, and the listing is not held in memory.
-pub(crate) const LISTING_MAX: u64 = 64 * 1024 * 1024;
-
-/// All of `reader`, unless it holds more than `limit` bytes: then an `ftp_protocol` failure.
-pub(crate) async fn read_capped<R: AsyncRead + Unpin>(
-    reader: R,
-    limit: u64,
-) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .await?;
-    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
-        return Err(too_large(limit));
-    }
-    Ok(bytes)
-}
-
-/// The failure of a listing past `limit` bytes: an `ftp_protocol` one.
-fn too_large(limit: u64) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        FtpError::Protocol(format!(
-            "the directory listing is larger than {limit} bytes"
-        )),
-    )
 }
 
 #[cfg(test)]

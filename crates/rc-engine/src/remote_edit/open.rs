@@ -48,9 +48,9 @@ impl Engine {
         let name = file_name(&target)?;
         // RC-080-43: a copy's name must be one a local folder takes (`con`, `a:b` are not).
         check_name(&name)?;
-        self.open_server(&target).await?;
+        self.server_wait(self.open_server(&target)).await?;
         let vfs = self.vfs(&target)?;
-        let (remote, entry) = self.follow_links(&target, &name).await?;
+        let (remote, entry) = self.server_wait(self.follow_links(&target, &name)).await?;
         if how.system
             && rules::runs_here(&name, entry.attributes.mode)
             && !self.setting_on(REMOTE_EDIT_PROGRAMS_KEY).await

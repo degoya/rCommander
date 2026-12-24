@@ -23,6 +23,7 @@
 
 #![warn(unreachable_pub)]
 
+mod about;
 mod answer;
 mod arguments;
 mod ask;
@@ -39,6 +40,7 @@ mod guard_write;
 mod http;
 pub mod instance;
 mod mask;
+mod named;
 mod policy;
 mod recover;
 mod redact;

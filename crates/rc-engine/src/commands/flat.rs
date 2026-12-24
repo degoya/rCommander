@@ -7,6 +7,9 @@
 //! [`FLUSH_EVERY`] or so - less often as the list grows, so the sorting stays a small part of the
 //! work - and once more at the end. Each flush checks that the panel still shows this run; when
 //! it does not (the panel went elsewhere, or a refresh started a new run) the task ends there.
+//!
+//! A view read again (after a job, RC-130-35; the hidden-files switch) keeps what it shows until
+//! the new reading is complete, then its cursor and selection as far as their files are there.
 
 use std::{
     collections::HashSet,
@@ -19,7 +22,7 @@ use rc_vfs::{Entry, Vfs, VfsError, VfsPath};
 use super::panel::resolve_path;
 use crate::{
     CursorTarget, Engine, EngineError, EngineEvent, Outcome, PanelChange, PanelId, PanelState,
-    flat::{FlatPlan, FlatSource, FlatView, MAX_FLAT_ENTRIES, flat_name, next_run},
+    flat::{FlatPlan, FlatSource, FlatView, MAX_FLAT_ENTRIES, SeenCopy, flat_name, next_run},
     search::{Filters, KindFilter, SearchCancel, SearchEvent, SearchQuery, Walk},
     sort::{names_for, sort_entries},
     state::{by_name, is_hidden},
@@ -71,13 +74,15 @@ impl Engine {
     /// entries at `paths` (relative ones from `root`), each once; missing ones are counted as
     /// skipped. A `root` through an archive file (`C:\data\backup.zip`) is inside the archive:
     /// the search's hits from one archive (RC-100-93). With `groups`, one per path, the panel
-    /// shows a duplicate result (RC-100-98).
+    /// shows a duplicate result (RC-100-98); `seen` has each file as the search compared it
+    /// (RC-130-53).
     pub(crate) async fn feed_paths(
         &self,
         panel: Option<PanelId>,
         root: Option<&str>,
         paths: &[String],
         groups: &[u32],
+        seen: &[SeenCopy],
     ) -> Result<Outcome, EngineError> {
         if paths.len() > MAX_FLAT_ENTRIES {
             return Err(EngineError::InvalidSearch {
@@ -89,6 +94,11 @@ impl Engine {
                 reason: "groups need one group per path".to_owned(),
             });
         }
+        if !seen.is_empty() && (groups.is_empty() || seen.len() != paths.len()) {
+            return Err(EngineError::InvalidSearch {
+                reason: "seen needs groups and one file per path".to_owned(),
+            });
+        }
         let id = self.resolve(panel);
         let current = self.state().panel(id).path.clone();
         let mut root = root.map_or_else(|| current.clone(), |root| resolve_path(&current, root));
@@ -98,13 +108,12 @@ impl Engine {
                 None => return Err(VfsError::NotADirectory { path: root.path }.into()),
             }
         }
-        let mut seen = HashSet::new();
+        let mut fed = HashSet::new();
         let mut plan = FlatPlan::default();
         for (at, path) in paths.iter().enumerate() {
             let path = resolve_path(&root, path).path;
-            if seen.insert(path.clone()) {
-                plan.stat.push(path);
-                plan.groups.extend(groups.get(at));
+            if fed.insert(path.clone()) {
+                plan.feed(path, groups.get(at).copied(), seen.get(at).copied());
             }
         }
         let source = if groups.is_empty() {
@@ -122,15 +131,49 @@ impl Engine {
         Outcome::Panel(self.snapshot(Some(id)))
     }
 
-    /// `panel.refresh` of a flat view: the same view read again. `None` when the panel shows no
-    /// flat view.
+    /// The panel's flat view read again: it stays as it is until the reading is complete, which
+    /// keeps cursor and selection ([`Filler::flush`]). `None` when the panel shows no flat view.
     pub(crate) fn refresh_flat(&self, id: PanelId) -> Option<Result<Outcome, EngineError>> {
         let (path, flat) = {
             let state = self.state();
             let panel = state.panel(id);
             (panel.path.clone(), panel.flat.clone()?)
         };
-        Some(self.start_flat(id, path, flat.source, flat.plan))
+        Some(self.reread_flat(id, path, &flat))
+    }
+
+    /// Starts a run that reads `flat`, the view panel `id` shows in `path`, again.
+    fn reread_flat(
+        &self,
+        id: PanelId,
+        path: VfsPath,
+        flat: &FlatView,
+    ) -> Result<Outcome, EngineError> {
+        let vfs = self.vfs(&path)?;
+        let run = next_run();
+        let (snapshot, show_hidden) = {
+            let mut state = self.state();
+            let show_hidden = state.show_hidden;
+            let active = state.active == id;
+            let panel = state.panel_mut(id);
+            match panel.flat.as_mut() {
+                Some(shown) if shown.run == flat.run => {
+                    shown.run = run;
+                    shown.loading = true;
+                }
+                // The panel moved on meanwhile: it keeps where it went.
+                _ => return Ok(Outcome::Panel(panel.snapshot(id, active))),
+            }
+            panel.show_hidden = show_hidden;
+            (panel.snapshot(id, active), show_hidden)
+        };
+        self.publish(EngineEvent::Panel {
+            panel: id,
+            change: PanelChange::Navigated,
+        });
+        let filler = Filler::new(self.clone(), id, run, true);
+        tokio::spawn(filler.fill(vfs, path, Arc::clone(&flat.plan), show_hidden));
+        Ok(Outcome::Panel(snapshot))
     }
 
     /// The folder a flat view was made from, for the Ctrl+R command; `None` when the panel shows
@@ -199,15 +242,7 @@ impl Engine {
             panel: id,
             change: PanelChange::Navigated,
         });
-        let filler = Filler {
-            engine: self.clone(),
-            panel: id,
-            run,
-            found: Vec::new(),
-            skipped: 0,
-            truncated: false,
-            last_flush: Instant::now(),
-        };
+        let filler = Filler::new(self.clone(), id, run, false);
         tokio::spawn(filler.fill(vfs, path, plan, show_hidden));
         Ok(Outcome::Panel(snapshot))
     }
@@ -270,12 +305,31 @@ struct Filler {
     skipped: u64,
     truncated: bool,
     last_flush: Instant,
+    /// A shown view is read again: it changes once, when everything is read.
+    again: bool,
 }
 
 impl Filler {
+    fn new(engine: Engine, panel: PanelId, run: u64, again: bool) -> Self {
+        Self {
+            engine,
+            panel,
+            run,
+            found: Vec::new(),
+            skipped: 0,
+            truncated: false,
+            last_flush: Instant::now(),
+            again,
+        }
+    }
+
     async fn fill(mut self, vfs: Arc<dyn Vfs>, root: VfsPath, plan: Arc<FlatPlan>, shown: bool) {
-        for path in &plan.stat {
-            match vfs.stat(path).await {
+        for (at, path) in plan.stat.iter().enumerate() {
+            let found = vfs.stat(path).await;
+            if let Ok(entry) = &found {
+                plan.note(at, entry);
+            }
+            match found {
                 Ok(mut entry)
                     if (shown || !is_hidden(&entry)) && !ignored_at(&root, path, &entry) =>
                 {
@@ -283,6 +337,8 @@ impl Filler {
                     self.push(entry);
                 }
                 Ok(_) => {}
+                // Moved or deleted since it was listed: it leaves the view.
+                Err(VfsError::NotFound { .. }) if self.again => {}
                 Err(_) => self.skipped += 1,
             }
             if self.truncated {
@@ -358,13 +414,21 @@ impl Filler {
         let every = FLUSH_EVERY.max(Duration::from_millis(
             (self.found.len() / ENTRIES_PER_MS) as u64,
         ));
-        self.last_flush.elapsed() < every || self.flush(false)
+        if self.last_flush.elapsed() < every {
+            return true;
+        }
+        if self.again {
+            self.last_flush = Instant::now();
+            return self.shown_in(self.engine.state().panel(self.panel));
+        }
+        self.flush(false)
     }
 
     /// The entries found so far, sorted in the panel's order, into the panel - with `done`, as
     /// the finished view. `false` when the panel no longer shows this run. The next flush is due
     /// counted from the end of this one: a sort slower than the interval (a long view in a debug
-    /// build) would otherwise run the flushes back to back, one entry apart.
+    /// build) would otherwise run the flushes back to back, one entry apart. The panel's filter
+    /// stays in force; the cursor stays on its entry, or at its place when that is gone.
     fn flush(&mut self, done: bool) -> bool {
         loop {
             let (order, names) = {
@@ -393,8 +457,14 @@ impl Filler {
                     return true;
                 }
                 let cursor = panel.cursor_entry().map(|entry| entry.name.clone());
-                panel.entries = sorted.into();
-                panel.cursor = cursor.and_then(|name| panel.index_of(&name)).unwrap_or(0);
+                panel.relist(sorted.into());
+                panel.cursor = cursor
+                    .and_then(|name| panel.index_of(&name))
+                    .unwrap_or_else(|| panel.cursor.min(panel.entries.len().saturating_sub(1)));
+                if self.again {
+                    let kept = panel.selection.still_listed(&by_name(&panel.entries));
+                    panel.selection = kept;
+                }
                 if let Some(flat) = panel.flat.as_mut() {
                     flat.loading = !done;
                     flat.truncated = self.truncated;

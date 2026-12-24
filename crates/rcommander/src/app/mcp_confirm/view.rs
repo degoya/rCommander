@@ -86,6 +86,13 @@ pub fn body<'a>(
     if root && question.class == CommandClass::Read {
         body = body.push(text(t!("mcp_confirm.note_root")).size(theme::TEXT_SIZE));
     }
+    if deletes_last_copies(question) {
+        body = body.push(
+            text(t!("mcp_confirm.note_last_copies"))
+                .size(theme::TEXT_SIZE)
+                .color(tokens.status.danger),
+        );
+    }
     if questions.len() > 1 {
         body = body.push(label_or_glyph(t!(
             "mcp_confirm.more_waiting",
@@ -147,12 +154,22 @@ pub fn body<'a>(
     Some(body.push(buttons).into())
 }
 
+/// Whether the call deletes duplicates of which no unchanged copy is left (RC-130-53): the person
+/// reads what a yes loses.
+pub(super) fn deletes_last_copies(question: &McpQuestion) -> bool {
+    question
+        .arguments
+        .iter()
+        .any(|shown| shown.name == "delete_last_copies" && shown.value == "true")
+}
+
 /// The name an argument is shown under: what the MCP server writes into a question in the
 /// window's language - the parts of its workspace for `workspaces_apply` (RC-110-21), the server
 /// a call writes to or saves and how many entries a copy sends there (RC-110-59, `remote_ask.rs`
-/// of rc-mcp; no tool takes an argument of these names) - every other argument as the call names
+/// of rc-mcp), what a number in the call stands for (RC-130-31, `named.rs` there; no tool takes an
+/// argument of these names) - every other argument as the call names
 /// it.
-fn argument_label<'a>(tool: &str, name: &'a str) -> &'a str {
+pub(super) fn argument_label<'a>(tool: &str, name: &'a str) -> &'a str {
     match (tool, name) {
         ("workspaces_apply", "workspace") => t!("mcp_confirm.shown.workspace"),
         ("workspaces_apply", "left_tabs") => t!("mcp_confirm.shown.left_tabs"),
@@ -161,6 +178,11 @@ fn argument_label<'a>(tool: &str, name: &'a str) -> &'a str {
         ("workspaces_apply", "right_terminal") => t!("mcp_confirm.shown.right_terminal"),
         (_, "root_files") => t!("mcp_confirm.shown.root_files"),
         (_, "remote_host") => t!("mcp_confirm.shown.remote_host"),
+        (_, "item_name") => t!("mcp_confirm.shown.item_name"),
+        (_, "item_place") => t!("mcp_confirm.shown.item_place"),
+        (_, "script_name") => t!("mcp_confirm.shown.script_name"),
+        (_, "runs") => t!("mcp_confirm.shown.runs"),
+        (_, "delete_last_copies") => t!("mcp_confirm.shown.delete_last_copies"),
         ("ops_copy" | "ops_move" | "archives_extract" | "archives_pack", "entries") => {
             t!("mcp_confirm.shown.entries")
         }
@@ -196,7 +218,7 @@ pub fn status<'a>(questions: &[McpQuestion], tokens: &'static Tokens) -> Element
     }
     label_or_glyph(t!("status.mcp_waiting", count = questions.len()))
         .size(theme::STATUS_SIZE)
-        .color(tokens.accent)
+        .color(tokens.accent_text)
         .wrapping(text::Wrapping::None)
         .into()
 }
@@ -209,7 +231,7 @@ pub fn grants<'a>(grants: &[McpGrant], tokens: &'static Tokens) -> Element<'a, M
     }
     let face = label_or_glyph(t!("status.mcp_allowed", count = grants.len()))
         .size(theme::STATUS_SIZE)
-        .color(tokens.accent)
+        .color(tokens.accent_text)
         .wrapping(text::Wrapping::None);
     let revoke = button(face)
         .padding(0)

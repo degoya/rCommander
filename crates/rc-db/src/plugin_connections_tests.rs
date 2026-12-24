@@ -20,6 +20,7 @@ fn draft(name: &str) -> PluginConnectionDraft {
         address: ADDRESS.to_owned(),
         fields: BTreeMap::from([("region".to_owned(), "eu-central-1".to_owned())]),
         approved: true,
+        signed_slots: Some(vec!["secret_key".to_owned()]),
     }
 }
 
@@ -65,6 +66,7 @@ async fn a_connection_is_kept_with_the_slots_it_holds() {
             address: ADDRESS.to_owned(),
             fields: draft("").fields,
             approved: true,
+            signed_slots: Some(vec!["secret_key".to_owned()]),
             slots: vec!["secret_key".to_owned()],
         }
     );
@@ -269,4 +271,89 @@ async fn a_folder_is_not_empty_with_one_inside() {
     assert_eq!((removed.folders, removed.connections), (1, 1));
     let gone = db.plugin_connection(id).await.expect_err("gone too");
     assert_eq!(gone.code(), "plugin_connection_not_found");
+}
+
+/// Another name and folder leave everything else as it is by now: an approval taken back stays so,
+/// and an address and its values entered meanwhile stay too.
+#[tokio::test]
+async fn another_name_or_folder_leaves_the_access_as_it_is() {
+    let (db, id) = with_connection().await;
+    let folder = db
+        .create_folder(None, "Storage")
+        .await
+        .expect("a folder")
+        .id;
+    let mut now = draft("Backups");
+    now.address = "https://storage.example.org/".to_owned();
+    now.approved = false;
+    db.update_plugin_connection(id, &now).await.expect("saved");
+    store(&db, id, &now.address, "secret_key")
+        .await
+        .expect("stored");
+    let before = db.plugin_connection(id).await.expect("read");
+
+    db.place_plugin_connection(id, " Archive ", Some(folder))
+        .await
+        .expect("placed");
+    let after = db.plugin_connection(id).await.expect("read");
+    assert_eq!(
+        after,
+        PluginConnection {
+            name: "Archive".to_owned(),
+            folder_id: Some(folder),
+            ..before
+        }
+    );
+    let refused = db.place_plugin_connection(id, " ", None).await;
+    assert!(matches!(refused, Err(PluginConnectionError::NameInvalid)));
+    let refused = db
+        .place_plugin_connection(id, "A", Some(FolderId(99)))
+        .await;
+    assert!(matches!(
+        refused,
+        Err(PluginConnectionError::FolderNotFound)
+    ));
+    let gone = db
+        .place_plugin_connection(PluginConnectionId(99), "A", None)
+        .await;
+    assert!(matches!(gone, Err(PluginConnectionError::NotFound { .. })));
+}
+
+/// The slots go with the approval; one given before they were stored is completed once, and no
+/// other is touched.
+#[tokio::test]
+async fn an_approval_keeps_the_slots_it_was_given_for() {
+    let (db, id) = with_connection().await;
+    let signed = async || {
+        let kept = db.plugin_connection(id).await.expect("read");
+        kept.signed_slots
+    };
+    let own = ["secret_key".to_owned()];
+    let other = ["access_key".to_owned()];
+    let adopted = db.adopt_signed_slots(PLUGIN, KEY, &other).await;
+    assert_eq!(adopted.expect("read"), 0, "it has its own");
+    assert_eq!(signed().await.as_deref(), Some(&own[..]));
+
+    let mut old = draft("Backups");
+    old.signed_slots = None;
+    db.update_plugin_connection(id, &old)
+        .await
+        .expect("as before the migration");
+    for (plugin, key) in [(OTHER, KEY), (PLUGIN, "another")] {
+        let adopted = db.adopt_signed_slots(plugin, key, &other).await;
+        assert_eq!(adopted.expect("read"), 0);
+    }
+    assert_eq!(signed().await, None);
+    let adopted = db.adopt_signed_slots(PLUGIN, KEY, &other).await;
+    assert_eq!(adopted.expect("written"), 1);
+    assert_eq!(signed().await.as_deref(), Some(&other[..]));
+
+    let mut taken_back = draft("Backups");
+    taken_back.approved = false;
+    db.update_plugin_connection(id, &taken_back)
+        .await
+        .expect("saved");
+    assert_eq!(signed().await, None);
+    let adopted = db.adopt_signed_slots(PLUGIN, KEY, &other).await;
+    assert_eq!(adopted.expect("read"), 0, "nothing is approved");
 }

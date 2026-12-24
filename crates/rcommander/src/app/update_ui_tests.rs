@@ -6,7 +6,7 @@ use rc_engine::{DownloadState, UpdateNotice, UpdateStatus};
 
 use super::{
     PageAction, PageButton, UpdateMsg, changelog_url, manager_line, notice_actions, notice_line,
-    page_buttons,
+    page_buttons, up_to_date,
 };
 use crate::app::{Effect, Message, harness::Harness, settings::Page, viewer::links};
 
@@ -316,4 +316,22 @@ fn a_managers_installation_keeps_download_and_copies_its_command() {
     );
     assert_eq!(primary(&buttons).action, PageAction::CopyCommand);
     assert!(buttons[1].enabled, "the download");
+}
+
+/// "No newer version is offered" is the word of a check that went through, never beside the
+/// failure of one.
+#[test]
+fn a_failed_check_does_not_say_that_nothing_newer_is_offered() {
+    let failed = UpdateStatus {
+        last_check: Some(jiff::Timestamp::now()),
+        ..status()
+    };
+    assert!(failed.last_code.is_some());
+    assert!(!up_to_date(&failed));
+    let through = UpdateStatus {
+        last_code: None,
+        ..failed
+    };
+    assert!(up_to_date(&through));
+    assert!(!up_to_date(&offered(through)));
 }

@@ -204,3 +204,35 @@ fn context_with_marked(marked: &[&str]) -> ParamContext {
         ..context()
     }
 }
+
+/// RC-130-51: a program started as administrator gets the folders of mapped network drives as UNC
+/// paths, in every placeholder with a folder; a folder on a fixed drive stays.
+#[test]
+fn an_elevated_program_gets_unc_paths_for_mapped_drives() {
+    let drive = crate::Drive {
+        id: "Z:".into(),
+        group: crate::DriveGroup::Drives,
+        kind: crate::DriveKind::Network,
+        label: "Z:".into(),
+        root: None,
+        state: crate::DriveState::Unknown,
+        volume: None,
+        space: None,
+        folder: Vec::new(),
+        folder_buttons: Vec::new(),
+        terminal: false,
+        favourite: false,
+        remote: Some("\\\\server\\share".into()),
+    };
+    let mut context = context();
+    context.source_dir = Some("Z:\\".to_owned());
+    context.reach_elevated(std::slice::from_ref(&drive));
+    assert_eq!(
+        windows("\"%P%N\" %P%S", &context),
+        "\"\\\\server\\share\\a b.txt\" \"\\\\server\\share\\a b.txt\""
+    );
+    assert_eq!(windows("%T%M", &context), "D:\\Out\\x.log");
+    context.target_dir = Some("z:\\Out".to_owned());
+    context.reach_elevated(&[drive]);
+    assert_eq!(windows("%T%M", &context), "\\\\server\\share\\Out\\x.log");
+}

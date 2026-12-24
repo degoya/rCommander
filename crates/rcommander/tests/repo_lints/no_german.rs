@@ -6,11 +6,14 @@ use std::path::Path;
 
 use crate::{files_with, relative, workspace_root};
 
-/// This lint's own word list, and the test that reads the four catalogues' counted texts word
-/// for word (RC-110-91).
+/// The folders with Rust sources: the program, the bundled plugins, the SDK's examples.
+const SOURCE_FOLDERS: &[&str] = &["crates", "plugins", "sdk"];
+/// This lint's own word list, the test that reads the four catalogues' counted texts word for
+/// word (RC-110-91), and the log lexer's, whose lines need words beyond ASCII beside a level.
 const ALLOWED_FILES: &[&str] = &[
     "crates/rcommander/tests/repo_lints/no_german.rs",
     "crates/rcommander/src/i18n/counted_tests.rs",
+    "plugins/log-viewer/src/lexer_tests.rs",
 ];
 const GERMAN_CHARS: &str = "\u{e4}\u{f6}\u{fc}\u{c4}\u{d6}\u{dc}\u{df}";
 /// Whole words, case-sensitive: the nouns and verbs a German user text in a file manager is made
@@ -45,11 +48,14 @@ fn is_german(line: &str) -> bool {
 fn rust_sources_contain_no_german_text() {
     let root = workspace_root();
     let mut sources = Vec::new();
-    files_with(&root.join("crates"), &[".rs"], &mut sources);
-    assert!(
-        !sources.is_empty(),
-        "expected to scan the workspace sources"
-    );
+    for folder in SOURCE_FOLDERS {
+        let before = sources.len();
+        files_with(&root.join(folder), &[".rs"], &mut sources);
+        assert!(
+            sources.len() > before,
+            "expected to scan the sources in {folder}"
+        );
+    }
     let offenders: Vec<String> = sources
         .iter()
         .filter(|path| {

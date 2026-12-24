@@ -3,7 +3,9 @@
 
 use std::{path::Path, sync::Arc};
 
-use rc_remote::testkit::{PASSWORD, ServerOptions, SftpServe, TestServer, host_key_b};
+use rc_remote::testkit::{
+    PASSWORD, ServerOptions, SftpServe, TestServer, host_key_b, silent_server,
+};
 use rc_vfs::BackendId;
 
 use super::*;
@@ -377,4 +379,51 @@ async fn a_copy_reaches_a_quick_connection_by_its_drive_name() {
         std::fs::read(harness.served.path().join("home/tester/docs/up.txt")).expect("uploaded"),
         b"up"
     );
+}
+
+/// RC-130-38: an attempt given up ends at once, though the server never answers: nothing of an
+/// unsaved connection is left, a saved one stays in the tree, and the panel stays where it is.
+#[tokio::test]
+async fn a_cancelled_quick_connection_ends_and_leaves_nothing_open() {
+    let harness = harness().await;
+    let (port, _silent) = silent_server().await;
+    let before = harness.engine.panel(PanelId::Right).path;
+    for save_as in [None, Some("silent box")] {
+        let request = QuickConnectRequest {
+            port: Some(port),
+            ..request(&harness, save_as)
+        };
+        let cancel = CancellationToken::new();
+        let stop = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            cancel.cancel();
+        };
+        let attempt = harness
+            .engine
+            .dispatch_cancellable(Command::QuickConnect(request), cancel.clone());
+        let (ended, ()) = tokio::time::timeout(Duration::from_secs(3), async {
+            tokio::join!(attempt, stop)
+        })
+        .await
+        .expect("ends with the token, not with the server");
+        assert_eq!(ended.expect_err("given up").code(), "cancelled");
+    }
+    assert!(harness.engine.quick_drives().is_empty(), "none is kept");
+    assert_eq!(harness.engine.panel(PanelId::Right).path, before);
+    let named = |tree: Vec<crate::Connection>| tree.iter().any(|row| row.name == "silent box");
+    assert!(named(tree(&harness).await), "saved before the attempt");
+
+    // Given up before it began - while the vault opened -, nothing is saved.
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let refused = harness
+        .engine
+        .dispatch_cancellable(
+            Command::QuickConnect(request(&harness, Some("never"))),
+            cancel,
+        )
+        .await
+        .expect_err("cancelled");
+    assert_eq!(refused.code(), "cancelled");
+    assert!(!tree(&harness).await.iter().any(|row| row.name == "never"));
 }

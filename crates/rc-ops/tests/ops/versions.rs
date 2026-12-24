@@ -90,6 +90,7 @@ async fn a_packed_file_replaced_before_its_removal_stays() {
                     delete_sources: true,
                     ..PackSettings::default()
                 },
+                there: Default::default(),
             },
             options: JobOptions {
                 on_error: ErrorPolicy::Skip,

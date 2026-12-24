@@ -1,9 +1,9 @@
 //! Sources and sinks for the tests: a file in memory or generated on the fly, counting what is
-//! read from it. A plugin's `src/test_support.rs` re-exports them (`pub(crate) use
+//! read from it; and lexed lines, each token as its text and class, asked by class or by text. A plugin's `src/test_support.rs` re-exports them (`pub(crate) use
 //! rc_plugin_kit::test_support::*;`) beside the helpers only it has; a helper of its own with a
 //! name used here shadows this one.
 
-use crate::types::{Failure, FailureKind, Sink, Source};
+use crate::types::{Failure, FailureKind, Sink, Source, TokenClass};
 
 /// The most one `read-at` or `write-at` moves (`docs/plugins.md`, "Shared interfaces").
 pub const MAX_WINDOW: u32 = 1 << 20;
@@ -166,4 +166,23 @@ impl Sink for VecSink {
         self.0[start..start + bytes.len()].copy_from_slice(bytes);
         Ok(())
     }
+}
+
+/// The texts of the tokens of `class` in `lines`, in order.
+pub fn texts_of<'a>(lines: &[Vec<(&'a str, TokenClass)>], class: TokenClass) -> Vec<&'a str> {
+    lines
+        .iter()
+        .flatten()
+        .filter(|(_, of)| *of == class)
+        .map(|(text, _)| *text)
+        .collect()
+}
+
+/// The class of the first token whose text is `text`, if one is.
+pub fn class_of(lines: &[Vec<(&str, TokenClass)>], text: &str) -> Option<TokenClass> {
+    lines
+        .iter()
+        .flatten()
+        .find(|(of, _)| *of == text)
+        .map(|(_, class)| *class)
 }

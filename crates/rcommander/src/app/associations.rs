@@ -5,8 +5,8 @@
 //! form: the mask, the description, the symbol and its commands - `open`, which Enter runs, and
 //! named ones for the context menu -, each with the own commands' fields (RC-100-86). Save checks
 //! every rule (`rc_engine::associations::check_rules`: a program needs `%1`, `%2` or another file
-//! parameter) and stores them as the protected setting `files.associations`; Close drops what
-//! was not saved.
+//! parameter) and stores them as the protected setting `files.associations`; Close
+//! asks when something is not saved (`unsaved.rs`).
 //!
 //! The window is always one of its own, as the settings are: the settings' Programs page opens
 //! it beside themselves (`docs/design.md` reasoned in the job file). `known.rs` keeps the rules
@@ -16,6 +16,7 @@
 mod form;
 mod keys;
 pub mod known;
+mod unsaved;
 mod view;
 
 use iced::{
@@ -34,7 +35,11 @@ use self::{
     form::RuleMsg,
     keys::{Focus, KeyAction},
 };
-use super::{App, Effect, Message, dialog_windows::DialogWindow};
+use super::{
+    App, Effect, Message,
+    dialog_windows::DialogWindow,
+    unsaved::{Answer, Editing as _, intercept as question_keys},
+};
 use crate::i18n::{error_text, t};
 
 /// What the window's controls and the engine's answers say.
@@ -56,8 +61,10 @@ pub enum AssocMsg {
     Move(bool),
     Edit(RuleMsg),
     Save,
-    /// The store's answer: an error's code when it failed.
-    Saved(Result<(), &'static str>),
+    /// The store's answer to the save of this number: an error's code when it failed.
+    Saved(u64, Result<(), &'static str>),
+    /// The answer to the question before changes are dropped.
+    Unsaved(Answer),
     /// After Tab: the id of the stop of the focus ring that has the keyboard.
     Focused(Option<Id>),
 }
@@ -130,7 +137,11 @@ impl App {
         &mut self,
         message: &Message,
     ) -> Option<Vec<Effect>> {
-        let focus = self.associations.as_ref()?.focus;
+        let window = self.associations.as_ref()?;
+        if window.unsaved.is_some() {
+            return question_keys(message, |answer| self.unsaved_answer::<AssocWindow>(answer));
+        }
+        let focus = window.focus;
         let action = KeyAction::of(message, |chord, captured| keys::key(focus, chord, captured))?;
         Some(action.effects(moved, |message| self.on_associations(message)))
     }
@@ -143,6 +154,16 @@ impl App {
                 return Vec::new();
             }
             AssocMsg::Open => return self.open_associations(),
+            AssocMsg::Saved(number, answer) => return self.associations_saved(number, answer),
+            AssocMsg::Unsaved(answer) => return self.unsaved_answer::<AssocWindow>(answer),
+            _ => {}
+        }
+        // What would drop changes asks first; while it is asked nothing else is taken.
+        let message = match self.unsaved_gate::<AssocWindow>(message) {
+            Ok(message) => message,
+            Err(asked) => return asked,
+        };
+        match message {
             AssocMsg::Close => {
                 self.associations = None;
                 return Vec::new();
@@ -167,20 +188,33 @@ impl App {
             AssocMsg::Delete => window.delete(),
             AssocMsg::Move(up) => window.move_rule(up),
             AssocMsg::Edit(edit) => window.edit(edit),
-            AssocMsg::Saved(answer) => {
-                window.busy = false;
-                window.note = Some(match answer {
-                    Ok(()) => {
-                        window.dirty = false;
-                        (t!("associations.saved").to_owned(), false)
-                    }
-                    Err(code) => (error_text(code), true),
-                });
-            }
             AssocMsg::Focused(id) => window.focus = keys::focus_of(id.as_ref()),
-            AssocMsg::Open | AssocMsg::Known(_) | AssocMsg::Close | AssocMsg::Save => {}
+            AssocMsg::Open
+            | AssocMsg::Known(_)
+            | AssocMsg::Close
+            | AssocMsg::Save
+            | AssocMsg::Saved(..)
+            | AssocMsg::Unsaved(_) => {}
         }
         Vec::new()
+    }
+
+    /// The store answered the save `number`; another window's is no concern of this one. What
+    /// waited for the save follows.
+    fn associations_saved(&mut self, number: u64, answer: Result<(), &'static str>) -> Vec<Effect> {
+        let Some(window) = self.associations.as_mut() else {
+            return Vec::new();
+        };
+        let stored = answer.is_ok();
+        if !window.stored.answered(number, stored) {
+            return Vec::new();
+        }
+        window.note = Some(match answer {
+            Ok(()) => (t!("associations.saved").to_owned(), false),
+            Err(code) => (error_text(code), true),
+        });
+        self.unsaved_saved::<AssocWindow>(stored)
+            .unwrap_or_default()
     }
 
     /// Save: the rules checked, then stored as `files.associations` - the window's way to a
@@ -189,7 +223,7 @@ impl App {
         let Some(window) = self.associations.as_mut() else {
             return Vec::new();
         };
-        if window.busy || !window.dirty {
+        if window.saving() || !window.changed() {
             return Vec::new();
         }
         let checked = match check_rules(&window.rules) {
@@ -210,7 +244,7 @@ impl App {
             }
         };
         window.rules = checked;
-        window.busy = true;
+        let number = window.stored.send(window.content());
         window.note = None;
         let text = serde_json::Value::from(write_rules(&window.rules));
         let engine = self.engine.clone();
@@ -221,8 +255,8 @@ impl App {
                 .map(|_| ())
                 .map_err(|error| error.code())
         };
-        vec![Effect::Task(Task::perform(stored, |answer| {
-            Message::Associations(AssocMsg::Saved(answer))
+        vec![Effect::Task(Task::perform(stored, move |answer| {
+            Message::Associations(AssocMsg::Saved(number, answer))
         }))]
     }
 }

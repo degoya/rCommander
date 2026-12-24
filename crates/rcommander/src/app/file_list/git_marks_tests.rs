@@ -38,7 +38,7 @@ fn files_carry_a_letter_and_folders_a_dot() {
     assert_eq!(badge(None, false, tokens), None);
     assert!(dimmed(Some(GitMark::Ignored)));
     assert!(!dimmed(Some(GitMark::Modified)));
-    assert_eq!(colour(GitMark::Renamed, tokens), tokens.accent);
+    assert_eq!(colour(GitMark::Renamed, tokens), tokens.accent_text);
 }
 
 #[test]

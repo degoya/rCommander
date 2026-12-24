@@ -26,6 +26,7 @@ pub(super) fn tokens(accent: Color) -> Tokens {
         text,
         text_secondary,
         accent,
+        accent_text: accent,
         cursor_fill: Color { a: 0.12, ..accent },
         cursor_fill_inactive: hex(0x000000, 0.06),
         selected_fill: Color { a: 0.06, ..accent },
@@ -45,5 +46,6 @@ pub(super) fn tokens(accent: Color) -> Tokens {
         status: Status::LIGHT,
     };
     status::fit(&mut tokens);
+    tokens.marked = tokens.accent_text;
     tokens
 }

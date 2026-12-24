@@ -32,6 +32,14 @@ pub struct McpJudged {
     pub(crate) no_root: bool,
 }
 
+impl McpJudged {
+    /// Whether the call was judged on a saved queue list: its places are read with this held.
+    #[must_use]
+    pub fn holds_a_list(&self) -> bool {
+        self.queue.is_some()
+    }
+}
+
 /// Whether the running MCP call was judged as one that writes no file as root.
 pub(crate) fn judged_without_root() -> bool {
     JUDGED.try_with(|judged| judged.no_root).unwrap_or(false)

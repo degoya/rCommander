@@ -12,10 +12,12 @@ use std::{
 };
 
 use crate::support::Harness;
+use async_trait::async_trait;
 use rc_ops::{
-    Backend, CopyLinks, ErrorPolicy, JobKind, JobOptions, JobSnapshot, JobSpec, JobState,
+    Backend, CopyLinks, ErrorPolicy, IgnoreRule, JobKind, JobOptions, JobSnapshot, JobSpec,
+    JobState,
 };
-use rc_vfs::{BackendId, LocalFs, MemoryFs, VfsPath};
+use rc_vfs::{BackendId, Entry, Listed, LocalFs, MemoryFs, Vfs, VfsError, VfsPath};
 
 /// The local disk once more under another id: a second file system to the queue, so a move
 /// there copies instead of renaming.
@@ -244,4 +246,126 @@ async fn contents_does_not_follow_a_link_into_its_own_way() {
     assert_eq!(done.failures[0].code, "link_loop");
     assert_eq!(fs::read(dst.join("folder/a.txt")).expect("copied"), b"a");
     assert!(fs::symlink_metadata(dst.join("folder/up")).is_err());
+}
+
+/// The local disk with folders named `sealed` that cannot be read, whoever runs the test.
+struct Sealed(LocalFs);
+
+#[async_trait]
+impl rc_vfs::testing::Forward for Sealed {
+    fn inner(&self) -> &dyn Vfs {
+        &self.0
+    }
+    async fn list(&self, dir: &Path) -> rc_vfs::Result<Vec<Entry>> {
+        if dir.ends_with("sealed") {
+            return Err(VfsError::PermissionDenied {
+                path: dir.to_path_buf(),
+            });
+        }
+        Vfs::list(&self.0, dir).await
+    }
+}
+
+/// RC-130-25: a folder the plan could not read did not arrive, so the link to it stays.
+#[tokio::test]
+async fn a_moved_link_stays_when_a_folder_below_it_cannot_be_read() {
+    let harness = harness();
+    let sealed = Backend::new(Arc::new(Sealed(LocalFs::new())));
+    harness.queue.register(BackendId::Local, sealed);
+    let (_root, real, src, dst) = tree();
+    fs::create_dir_all(real.join("deep/sealed")).expect("mkdir");
+    fs::write(real.join("deep/sealed/kept.txt"), b"kept").expect("write");
+    let done = run(
+        &harness,
+        true,
+        on(&BackendId::Local, &src.join("link")),
+        on(&OTHER, &dst),
+        CopyLinks::Contents,
+    )
+    .await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert_eq!(done.failures.len(), 1, "{done:?}");
+    assert_eq!(done.failures[0].code, "permission_denied");
+    assert_eq!(
+        fs::read(dst.join("link/inner.txt")).expect("copied"),
+        b"inner"
+    );
+    assert!(is_link(&src.join("link")), "not everything arrived");
+    the_folder_is_untouched(&real);
+}
+
+/// The local disk whose folders named `deep` hold a name their listing leaves out.
+struct LeavesOut(LocalFs);
+
+#[async_trait]
+impl rc_vfs::testing::Forward for LeavesOut {
+    fn inner(&self) -> &dyn Vfs {
+        &self.0
+    }
+    async fn list_counted(&self, dir: &Path) -> rc_vfs::Result<Listed> {
+        Ok(Listed {
+            entries: Vfs::list(&self.0, dir).await?,
+            left_out: u64::from(dir.ends_with("deep")),
+        })
+    }
+}
+
+/// RC-130-26: a name the listing left out did not arrive either, so the link to its folder stays.
+#[tokio::test]
+async fn a_moved_link_stays_when_a_listing_below_it_left_a_name_out() {
+    let harness = harness();
+    let leaves_out = Backend::new(Arc::new(LeavesOut(LocalFs::new())));
+    harness.queue.register(BackendId::Local, leaves_out);
+    let (_root, real, src, dst) = tree();
+    fs::create_dir(real.join("deep")).expect("mkdir");
+    let done = run(
+        &harness,
+        true,
+        on(&BackendId::Local, &src.join("link")),
+        on(&OTHER, &dst),
+        CopyLinks::Contents,
+    )
+    .await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert_eq!(done.failures.len(), 1, "{done:?}");
+    assert_eq!(done.failures[0].code, "names_left_out");
+    assert!(dst.join("link/deep").is_dir());
+    assert!(is_link(&src.join("link")), "not everything arrived");
+    the_folder_is_untouched(&real);
+}
+
+/// Hides every entry named `hidden.tmp`.
+struct HideTmp;
+
+impl IgnoreRule for HideTmp {
+    fn ignores(&self, _dir: &VfsPath, entry: &Entry) -> bool {
+        entry.name == "hidden.tmp"
+    }
+}
+
+/// RC-130-25: what the ignore list leaves out did not arrive either. A link beside it whose
+/// folder arrived whole goes.
+#[tokio::test]
+async fn a_moved_link_stays_when_the_ignore_list_left_something_out() {
+    let harness = harness();
+    harness.queue.set_ignore(Some(Arc::new(HideTmp)));
+    let (root, real, src, dst) = tree();
+    fs::create_dir(real.join("deep")).expect("mkdir");
+    fs::write(real.join("deep/hidden.tmp"), b"hidden").expect("write");
+    fs::create_dir(root.path().join("whole")).expect("mkdir");
+    symlink("../whole", src.join("other")).expect("link");
+    let done = run(
+        &harness,
+        true,
+        on(&BackendId::Local, &src),
+        on(&OTHER, &dst),
+        CopyLinks::Contents,
+    )
+    .await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert!(done.failures.is_empty(), "{done:?}");
+    assert!(!dst.join("src/link/deep/hidden.tmp").exists());
+    assert!(is_link(&src.join("link")), "not everything arrived");
+    assert!(!is_link(&src.join("other")), "this one arrived whole");
+    the_folder_is_untouched(&real);
 }

@@ -29,8 +29,12 @@
 //! own name. A folder already below the target is judged where it really is as well: a link
 //! there leads the copy elsewhere (RC-120-89). What a queued job copies, unpacks
 //! or combines is judged once more, entry by entry, right before it is written ([`job_judge`]). Links to folders in what is
-//! copied, moved or renamed are judged by what the job does with them, and a new link to a
-//! folder by its name (RC-120-97, `links.rs`).
+//! copied, moved or renamed are judged by what the job does with them, and a new link by
+//! its name (RC-120-97, `links.rs`).
+//!
+//! A `.git` may be a folder and no file: as a file it names the repository its folder belongs to,
+//! a linked worktree's or a submodule's, and with it the configuration and the hooks Git uses
+//! there (RC-130-32, `linked.rs`).
 //!
 //! The same places are no source of a move or a rename (RC-110-19): taking the program, a file
 //! of the data folder, an autostart entry or a shell's start-up file away breaks or changes the
@@ -45,16 +49,18 @@
 use std::path::{Path, PathBuf};
 
 use rc_db::Db;
-use rc_engine::{CopyLinks, Engine, PanelId, VfsPath, shown_path};
+use rc_engine::{CopyLinks, Engine, PanelId, VfsPath, Written, shown_path};
 use rmcp::model::CallToolResult;
 
 use crate::{RcMcpServer, answer::error_result};
 
+mod linked;
 mod links;
 mod places;
 mod renamed;
 mod trees;
 
+use linked::refusal_git_file;
 use links::{Links, Walk, refusal_unjudged};
 pub(crate) use places::program_dirs;
 pub use places::protected_target;
@@ -252,6 +258,12 @@ impl WriteGuard {
         if let Some(refusal) = self.refuse_kept(source, dest, &tree.kept).await {
             return Some(refusal);
         }
+        // What stays where it is gets no new name.
+        if source != dest
+            && let Some(refusal) = refusal_git_file(dest, &tree.git_files)
+        {
+            return Some(refusal);
+        }
         if let Some(rel) = &tree.unjudged {
             return Some(refusal_unjudged(source, rel));
         }
@@ -320,17 +332,18 @@ impl WriteGuard {
         archive: &str,
         unpack: Unpack<'_>,
     ) -> Option<CallToolResult> {
-        let rels = match archive_tree(engine, panel, Archive::File(archive)).await {
-            Ok(rels) => rels,
+        let tree = match archive_tree(engine, panel, Archive::File(archive)).await {
+            Ok(tree) => tree,
             Err(answer) => return Some(answer),
         };
-        let rels: Vec<PathBuf> = if unpack.keep_paths {
-            rels
-        } else {
+        let [rels, git_files] = [tree.own, tree.git_files].map(|rels| {
+            if unpack.keep_paths {
+                return rels;
+            }
             rels.iter()
                 .filter_map(|rel| rel.file_name().map(PathBuf::from))
-                .collect()
-        };
+                .collect::<Vec<_>>()
+        });
         let roots = if unpack.own_folder {
             let name = Path::new(archive)
                 .file_name()
@@ -348,6 +361,9 @@ impl WriteGuard {
                 return Some(refusal);
             }
             if let Some(refusal) = self.refuse_below(root, &rels).await {
+                return Some(refusal);
+            }
+            if let Some(refusal) = refusal_git_file(root, &git_files) {
                 return Some(refusal);
             }
         }
@@ -385,11 +401,17 @@ impl WriteGuard {
 /// place as written and, on the local backend, as it really is by then.
 pub(crate) fn job_judge(db: &Db, program_dirs: &[PathBuf]) -> rc_engine::WriteJudge {
     let guard = WriteGuard::new(db, program_dirs);
-    std::sync::Arc::new(move |path, local| {
-        guard.judge(path).or_else(|| {
-            let real = local.then(|| real_now(path)).flatten()?;
-            guard.judge(&real)
-        })
+    std::sync::Arc::new(move |path, local, what| {
+        let judge = |path: &Path| match what {
+            Written::File => guard.judge_file(path),
+            Written::Folder => guard.judge(path),
+            Written::Link => guard.leads(path),
+        };
+        let real = || match what {
+            Written::Link => Some(real_now(path.parent()?)?.join(path.file_name()?)),
+            _ => real_now(path),
+        };
+        judge(path).or_else(|| judge(&local.then(real).flatten()?))
     })
 }
 
@@ -460,6 +482,10 @@ mod places_tests;
 #[cfg(test)]
 #[path = "guard_write_job_tests.rs"]
 mod job_tests;
+
+#[cfg(test)]
+#[path = "guard_write_combine_tests.rs"]
+mod combine_tests;
 
 #[cfg(test)]
 #[path = "plugin_tree_tests.rs"]

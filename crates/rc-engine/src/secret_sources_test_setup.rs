@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use rc_db::Db;
 use rc_plugin_host::{
-    key_fingerprint,
-    test_support::{secrets_package_speaking, signing_key},
+    key_fingerprint, public_key_base64,
+    test_support::{repackaged, secrets_package_speaking, signing_key},
     testbed::{
         self,
         secrets::{Export, LEASE_ID, SecretsBed, get_with_headers, ok_grant},
@@ -123,6 +123,23 @@ impl Setup {
         setup
     }
 
+    /// Installs the same source once more as `version`.
+    pub(super) async fn install(&self, version: &str) {
+        let first = std::fs::read(self.root.path().join("vault.rcplug")).expect("the package");
+        let named = format!("\nversion = \"{version}\"\n");
+        let bytes = repackaged(&first, &signing_key(9), |manifest| {
+            manifest.replace("\nversion = \"1.0.0\"\n", &named)
+        });
+        let package = self.root.path().join(format!("vault-{version}.rcplug"));
+        std::fs::write(&package, &bytes).expect("write");
+        let install = Command::InstallPlugin {
+            path: package.display().to_string(),
+            fingerprint: None,
+            digest: rc_plugin_host::sha256_hex(&bytes),
+        };
+        self.engine.dispatch(install).await.expect("installed");
+    }
+
     /// A source that lends `value` with [`ACCOUNT`], set up and approved.
     pub(super) async fn lending(value: &str, kind: ConnectionKind, port: u16) -> Self {
         let setup = Self::new(&account_bed(value), LENDING, kind, port).await;
@@ -151,6 +168,7 @@ impl Setup {
     ) -> Result<SourceAccess, EngineError> {
         let request = SourceAccessRequest {
             source: SOURCE.to_owned(),
+            plugin_key: public_key_base64(&signing_key(9)),
             address: address.to_owned(),
             approved,
             secrets: vec![InventorySecret {

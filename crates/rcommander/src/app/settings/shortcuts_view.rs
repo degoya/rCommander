@@ -131,7 +131,7 @@ fn tab<'a>(
         .map(|selected| selected.name.as_str());
     if let (Some(_), Some(name)) = (page.recording, name) {
         let prompt = t!("settings.shortcuts.recording", name = label(name));
-        body = body.push(fit::prose(prompt).color(tokens.accent));
+        body = body.push(fit::prose(prompt).color(tokens.accent_text));
     }
     if let (Some(conflict), Some(name)) = (&page.asking, name) {
         body = body.push(question(

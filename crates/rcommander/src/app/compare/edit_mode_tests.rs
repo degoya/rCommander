@@ -9,7 +9,7 @@ use rc_engine::{
 };
 
 use super::{Ask, Note, Then};
-use crate::app::compare::{DiffWindow, Loaded};
+use crate::app::compare::{DiffOption, DiffWindow, Loaded};
 
 fn side(text: &str, name: &str) -> SideFile {
     SideFile {
@@ -172,4 +172,28 @@ fn a_read_only_side_is_named_and_not_changed() {
     assert!(!window.copy(Direction::LeftToRight));
     window.set_side(CompareSide::Right);
     assert!(!window.start_field(false));
+}
+
+/// An option switched while a line is in the field moves the rows; the line it opened on is the
+/// one changed, or the one a new line goes before, and the cursor follows it.
+#[test]
+fn a_line_in_the_field_stays_its_own_when_an_option_moves_the_rows() {
+    for (insert, expected) in [(false, "a\nB\ntyped\nc\n"), (true, "a\nB\ntyped\nx\nc\n")] {
+        let mut window = window("a\nB\nx\nc\n", "p\nq\nb\nc\n");
+        window.toggle_edit();
+        window.click(2, CompareSide::Left);
+        let line_at = |window: &DiffWindow, row: usize| window.diff().expect("text").rows[row].left;
+        assert_eq!(line_at(&window, 2), Some(2), "the cursor is on x");
+        assert!(window.start_field(insert));
+        window.type_field("typed".into());
+
+        window.set_option(DiffOption::Case, true);
+        recompute(&mut window);
+        assert_ne!(line_at(&window, 2), Some(2), "B meets b: x has another row");
+        let row = window.edit.expect("edit mode").row;
+        assert_eq!(line_at(&window, row), Some(2), "the cursor is still on x");
+
+        assert!(window.commit_field());
+        assert_eq!(text(&window, CompareSide::Left), expected);
+    }
 }

@@ -28,6 +28,7 @@ use std::{
 use rand::Rng as _;
 use rc_engine::McpArgument;
 
+use crate::about::About;
 use crate::freeze::Frozen;
 use crate::recover::LockOrRecover as _;
 
@@ -137,27 +138,35 @@ fn spend_oldest(pending: &mut HashMap<String, Pending>, session: Option<&str>) {
 #[derive(Clone, Default)]
 pub(crate) struct Confirmations(Arc<Mutex<HashMap<String, Pending>>>);
 
+/// What a code runs when it is redeemed.
+#[derive(Default)]
+pub(crate) struct Held {
+    /// The call as its question showed it, for a tool that reads a panel.
+    pub(crate) frozen: Option<Frozen>,
+    /// What the question named besides the arguments; the code runs nothing else (RC-130-31).
+    pub(crate) about: About,
+}
+
 struct Pending {
     session: String,
     tool: String,
     /// What the call acts on ([`subject_of`]), as frozen.
     subject: Option<String>,
-    /// The call as its question showed it, for a tool that reads a panel.
-    frozen: Option<Frozen>,
+    held: Held,
     asked: Instant,
 }
 
 impl Confirmations {
-    /// A fresh code for one question about `tool` acting on `subject` in `session`, holding the
-    /// `frozen` call it runs.
+    /// A fresh code for one question about `tool` acting on `subject` in `session`, with the call
+    /// it runs `held`.
     pub(crate) fn ask_for(
         &self,
         session: &str,
         tool: &str,
         subject: Option<&str>,
-        frozen: Option<Frozen>,
+        held: Held,
     ) -> String {
-        self.ask_for_at(session, tool, subject, frozen, Instant::now())
+        self.ask_for_at(session, tool, subject, held, Instant::now())
     }
 
     pub(crate) fn ask_for_at(
@@ -165,7 +174,7 @@ impl Confirmations {
         session: &str,
         tool: &str,
         subject: Option<&str>,
-        frozen: Option<Frozen>,
+        held: Held,
         now: Instant,
     ) -> String {
         let code = random_hex(16);
@@ -189,24 +198,24 @@ impl Confirmations {
                 session: session.to_owned(),
                 tool: tool.to_owned(),
                 subject: subject.map(str::to_owned),
-                frozen,
+                held,
                 asked: now,
             },
         );
         code
     }
 
-    /// The frozen call `code` answers, when it answers a question asked in `session` about
-    /// `tool`, in time, and the call's `subject` - worked out from the call held, if any - is
-    /// the one asked about; `Some(None)` for a question that froze nothing. A code is spent by
-    /// its first use, matching or not, so a wrong guess costs the question.
+    /// The call `code` answers, when it answers a question asked in `session` about `tool`, in
+    /// time, and the call's `subject` - worked out from the call held, if any - is the one asked
+    /// about. Whether what the question named still holds is the caller's to check ([`About`]).
+    /// A code is spent by its first use, matching or not, so a wrong guess costs the question.
     pub(crate) fn redeem_for(
         &self,
         session: &str,
         tool: &str,
         code: &str,
         subject: impl FnOnce(Option<&Frozen>) -> Option<String>,
-    ) -> Option<Option<Frozen>> {
+    ) -> Option<Held> {
         self.redeem_for_at(session, tool, code, subject, Instant::now())
     }
 
@@ -217,13 +226,13 @@ impl Confirmations {
         code: &str,
         subject: impl FnOnce(Option<&Frozen>) -> Option<String>,
         now: Instant,
-    ) -> Option<Option<Frozen>> {
+    ) -> Option<Held> {
         let question = self.0.lock_or_recover("confirm").remove(code)?;
         let answers = question.session == session
             && question.tool == tool
             && now.saturating_duration_since(question.asked) < VALID_FOR
-            && question.subject == subject(question.frozen.as_ref());
-        answers.then_some(question.frozen)
+            && question.subject == subject(question.held.frozen.as_ref());
+        answers.then_some(question.held)
     }
 }
 

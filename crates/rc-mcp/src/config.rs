@@ -17,7 +17,10 @@ pub const PORT_KEY: &str = "mcp.http.port";
 
 /// What `rcommander mcp` says when the server is switched off.
 pub const DISABLED_MESSAGE: &str = "rCommander's MCP server is switched off; a person can switch \
-it on in rCommander under Settings > MCP";
+it on in rCommander under Settings > MCP server";
+
+/// The settings page a refusal sends a person to, by the name the page has (`settings.page.mcp`).
+pub(crate) const SETTINGS_PAGE: &str = "Settings > MCP server";
 
 /// Whether the server may run.
 pub async fn enabled(db: &Db) -> bool {

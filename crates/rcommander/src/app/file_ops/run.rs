@@ -22,20 +22,27 @@ use crate::{
 };
 
 /// The codes of a failure that is a note: the file was copied, only something the copy should
-/// have carried was not kept (RC-110-56, RC-120-26), or its source ended early (RC-120-95).
-const NOTES: [&str; 3] = ["zone_not_kept", "attributes_not_kept", "source_short"];
+/// have carried was not kept (RC-110-56, RC-120-26), or its source ended early (RC-120-95); or an
+/// archive was changed whose kept entries could not all be compared (RC-130-28).
+const NOTES: [&str; 4] = [
+    "zone_not_kept",
+    "attributes_not_kept",
+    "source_short",
+    "archive_unchecked",
+];
 
 /// The commands that follow a finished operation of `panel`; `done` when it went through, so
-/// the cursor may go to what it made.
-pub fn follow_commands(panel: PanelId, follow: &FollowUp, done: bool) -> Vec<Command> {
-    let refresh = |panel| Command::Refresh { panel: Some(panel) };
+/// the cursor may go to what it made. A `flat` view (branch view, find results) stays (RC-130-35)
+/// and need not list what was made: its cursor stays where it is.
+fn follow_commands(panel: PanelId, follow: &FollowUp, done: bool, flat: bool) -> Vec<Command> {
+    let refresh = |panel| Command::Reread { panel: Some(panel) };
     match follow {
         FollowUp::Transfer { .. } | FollowUp::Refresh => {
             vec![refresh(panel), refresh(panel.other())]
         }
         FollowUp::Cursor(name) => {
             let mut commands = vec![refresh(panel)];
-            if let (true, Some(name)) = (done, name) {
+            if let (true, Some(name)) = (done && !flat, name) {
                 commands.push(Command::SetCursor {
                     panel: Some(panel),
                     target: cursor_on(name),
@@ -62,6 +69,7 @@ impl App {
             detail,
             refused,
             asked,
+            last_copies,
         } = submitted;
         if let Some(command) = refused {
             return self.ops_refused(Submit {
@@ -79,6 +87,15 @@ impl App {
                 background,
             };
             return self.cert_refused(question, panel, Again::Ops(Box::new(submit)));
+        }
+        // Over another dialog no question opens: the refusal stands in the status line.
+        if let Some(question) = last_copies
+            && !self.file_ops.modal()
+            && self.file_ops.rename.is_none()
+            && self.archive.is_none()
+        {
+            self.file_ops.dialog = Some(question.dialog());
+            return Vec::new();
         }
         let snapshots = match result {
             Ok(snapshots) => snapshots,
@@ -231,7 +248,7 @@ impl App {
         let batch_left = later || self.file_ops.jobs.batch_followed(snapshot.batch);
         if !batch_left {
             let clean = completed && snapshot.failures.is_empty();
-            commands.extend(follow_commands(panel, &done.follow, clean));
+            commands.extend(self.follow_up(panel, &done.follow, clean));
         }
         // A device another job still writes to is read when that one is over (RC-110-16).
         commands.retain(|command| !self.waits_for_device(command));
@@ -239,6 +256,12 @@ impl App {
             return Vec::new();
         }
         vec![Effect::Dispatch(panel, commands)]
+    }
+
+    /// [`follow_commands`] for what `panel` shows now.
+    pub(super) fn follow_up(&self, panel: PanelId, follow: &FollowUp, done: bool) -> Vec<Command> {
+        let flat = self.engine.panel(panel).flat.is_some();
+        follow_commands(panel, follow, done, flat)
     }
 
     /// The selected entries of the panel that a copy took and copied without a failure.
@@ -259,14 +282,12 @@ impl App {
         kinds
             .into_iter()
             .flat_map(jobs::sources_of)
-            .filter(|source| source.path.parent() == Some(state.path.path.as_path()))
             .filter(|source| {
                 !failures
                     .iter()
                     .any(|failure| failure.path.path.starts_with(&source.path))
             })
-            .filter_map(|source| source.path.file_name())
-            .map(|name| name.to_string_lossy().into_owned())
+            .filter_map(|source| state.name_of(&source.path))
             .filter(|name| state.selection.contains(name))
             .collect()
     }

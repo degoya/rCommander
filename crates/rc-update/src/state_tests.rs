@@ -1,4 +1,5 @@
 use super::*;
+use crate::manifest::tests::{at, manifest};
 
 #[test]
 fn a_state_round_trips_and_an_empty_or_broken_one_reads_as_fresh() {
@@ -56,4 +57,77 @@ fn a_stored_state_keeps_its_dates() {
         Some(Timestamp::new(1_790_000_000, 123_456_700).expect("instant"))
     );
     assert_eq!(serde_json::to_value(&state).expect("value"), stored);
+}
+
+fn place(channel: Channel, source: &str) -> CheckedAt {
+    CheckedAt {
+        channel,
+        source: source.to_owned(),
+    }
+}
+
+fn kept(
+    state: &UpdateState,
+    running: &str,
+    place: &CheckedAt,
+    problem: Option<&UpdateError>,
+    verified: &[UpdateManifest],
+) -> bool {
+    state
+        .offer_kept(running, place, problem, verified)
+        .is_some()
+}
+
+/// A check that reached no answer leaves the offer; one that did, a refused manifest, another
+/// channel or another source does not.
+#[test]
+fn an_offer_outlives_only_a_check_without_an_answer() {
+    let beta = place(Channel::Beta, "");
+    let state = UpdateState {
+        offer: Some(Offer {
+            version: "1.9.0-beta.1".to_owned(),
+            channel: Channel::Beta,
+            released_at: at(0),
+            notes: String::new(),
+            artifact: None,
+            schema_change: false,
+        }),
+        offered_at: Some(beta.clone()),
+        ..UpdateState::default()
+    };
+    let offline = UpdateError::Fetch("no route".to_owned());
+    let stable = manifest(Channel::Stable, "1.8.0", 10);
+    let newer = manifest(Channel::Beta, "1.9.0-beta.2", 11);
+    assert!(kept(&state, "1.8.0", &beta, Some(&offline), &[]));
+    assert!(
+        kept(&state, "1.8.0", &beta, Some(&offline), &[stable]),
+        "only the beta part failed"
+    );
+    assert!(!kept(&state, "1.8.0", &beta, Some(&offline), &[newer]));
+    assert!(!kept(&state, "1.8.0", &beta, None, &[]), "it went through");
+    assert!(!kept(
+        &state,
+        "1.8.0",
+        &beta,
+        Some(&UpdateError::Revoked),
+        &[]
+    ));
+    assert!(!kept(&state, "1.9.0", &beta, Some(&offline), &[]));
+    for other in [
+        place(Channel::Stable, ""),
+        place(Channel::Beta, "https://mirror.example/"),
+    ] {
+        assert!(!kept(&state, "1.8.0", &other, Some(&offline), &[]));
+    }
+    let of_an_older_build = UpdateState {
+        offered_at: None,
+        ..state
+    };
+    assert!(!kept(
+        &of_an_older_build,
+        "1.8.0",
+        &beta,
+        Some(&offline),
+        &[]
+    ));
 }

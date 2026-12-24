@@ -203,14 +203,3 @@ pub async fn run_job(engine: &Engine, job: Job) -> Message {
     }
     Message::Done(job.panel, Ok(()))
 }
-
-/// Runs `commands` one after the other on `engine`, stopping at the first failure; its code.
-pub async fn run_in_order(engine: &Engine, commands: Vec<Command>) -> Result<(), &'static str> {
-    for command in commands {
-        engine
-            .dispatch(command)
-            .await
-            .map_err(|error| shown(&error))?;
-    }
-    Ok(())
-}

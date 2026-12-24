@@ -2,12 +2,27 @@
 
 use rc_vfs::VfsPath;
 
-use super::{TabSet, commands::split};
+use super::{TabSet, commands::split, rename::checked_title};
 use crate::{Engine, EngineError, EngineEvent, PanelChange, PanelId};
 
+/// One tab an import brings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ImportedTab {
+    pub path: VfsPath,
+    pub locked: bool,
+    /// The name a person gave it there; one a tab cannot have leaves the folder's (RC-130-44).
+    pub title: Option<String>,
+}
+
+impl ImportedTab {
+    /// The name the tab takes here.
+    fn name(&self) -> Option<String> {
+        checked_title(self.title.as_deref()?).ok().flatten()
+    }
+}
+
 impl Engine {
-    /// Panel `panel` gets `tabs` (each a folder and whether it is locked) with the panel's sort
-    /// and mode: after its own tabs, the active one staying active; or with `replace` in their
+    /// Panel `panel` gets `tabs` with the panel's sort and mode: after its own tabs, the active one staying active; or with `replace` in their
     /// place, the one at `active` shown. Nothing happens for no tabs.
     ///
     /// # Errors
@@ -16,7 +31,7 @@ impl Engine {
     pub(crate) async fn add_imported_tabs(
         &self,
         panel: PanelId,
-        tabs: Vec<(VfsPath, bool)>,
+        tabs: Vec<ImportedTab>,
         active: usize,
         replace: bool,
     ) -> Result<(), EngineError> {
@@ -30,9 +45,11 @@ impl Engine {
                 let (live, all) = split(state, panel);
                 let made = tabs
                     .into_iter()
-                    .map(|(path, locked)| {
-                        let mut tab = all.new_tab(path, live.sort, live.mode);
-                        tab.locked = locked;
+                    .map(|imported| {
+                        let title = imported.name();
+                        let mut tab = all.new_tab(imported.path, live.sort, live.mode);
+                        tab.locked = imported.locked;
+                        tab.title = title;
                         tab
                     })
                     .collect();
@@ -48,9 +65,11 @@ impl Engine {
             let state = &mut *guard;
             state.sync_tab(panel);
             let (live, all) = split(state, panel);
-            for (path, locked) in tabs {
-                let mut tab = all.new_tab(path, live.sort, live.mode);
-                tab.locked = locked;
+            for imported in tabs {
+                let title = imported.name();
+                let mut tab = all.new_tab(imported.path, live.sort, live.mode);
+                tab.locked = imported.locked;
+                tab.title = title;
                 all.push(panel, tab);
             }
         }

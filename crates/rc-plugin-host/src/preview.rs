@@ -15,7 +15,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    FilesystemSection, PluginManifest, SECRETS, check_app_version, format_package_digest,
+    FilesystemSection, PluginManifest, SECRETS, SIGN, check_app_version, format_package_digest,
     key_fingerprint,
     package::{MAX_PACKAGE_BYTES, read_archive},
     package_digest, parse_manifest,
@@ -104,8 +104,8 @@ impl Permissions {
     }
 
     /// What `newer` may do or reach beyond these, shown before an update is confirmed: its
-    /// capabilities, the files it is handed besides ([`ADDED_FILE`], [`ADDED_MAGIC`]) and its
-    /// [`RIGHTS`]. A viewer's outputs are no right (RC-130-16).
+    /// capabilities, the secrets it fills in itself from now on ([`ADDED_SENT`]), the files it is
+    /// handed besides ([`ADDED_FILE`], [`ADDED_MAGIC`]) and its [`RIGHTS`]. A viewer's outputs are no right (RC-130-16).
     #[must_use]
     pub fn added_by(&self, newer: &Self) -> Vec<String> {
         let capabilities = newer
@@ -133,12 +133,30 @@ impl Permissions {
             .iter()
             .filter(|right| !self.rights.contains(right))
             .cloned();
+        let sent = self.sent_by(newer);
+        let sent = (!sent.is_empty()).then(|| format!("{ADDED_SENT}{}", sent.join(", ")));
         capabilities
+            .chain(sent)
             .chain(extensions)
             .chain(names)
             .chain(magics)
             .chain(rights)
             .collect()
+    }
+
+    /// The slots these keep for the host's signature and `newer` fills into its requests.
+    fn sent_by<'a>(&'a self, newer: &'a Self) -> Vec<&'a str> {
+        let named = |permissions: &'a Self, read: fn(&'a str) -> Option<Vec<&'a str>>| {
+            let lines = permissions.capabilities.iter();
+            lines
+                .filter_map(|line| read(line))
+                .flatten()
+                .collect::<Vec<&str>>()
+        };
+        let (filled, signed) = (named(newer, slots_of), named(newer, signed_slots_of));
+        let mut sent = named(self, signed_slots_of);
+        sent.retain(|slot| filled.contains(slot) && !signed.contains(slot));
+        sent
     }
 
     /// Whether `capability` is among these; a list of secret slots is when each slot was, so one
@@ -166,11 +184,22 @@ fn slots_of(capability: &str) -> Option<Vec<&str>> {
     Some(slots.split(", ").collect())
 }
 
+/// The slots of a `sign <scheme> <service>: a, b` line.
+fn signed_slots_of(capability: &str) -> Option<Vec<&str>> {
+    let grant = capability.strip_prefix(SIGN)?.strip_prefix(' ')?;
+    let (_, slots) = grant.split_once(": ")?;
+    Some(slots.split(", ").collect())
+}
+
 /// What [`Permissions::added_by`] names newly claimed files with: `.<extension>` or a file name
 /// after it, so no name can pass for a right.
 pub const ADDED_FILE: &str = "file ";
 /// The same for files claimed by their bytes, a [`Permissions::magic_patterns`] line after it.
 pub const ADDED_MAGIC: &str = "magic ";
+
+/// The same for secret slots that were used for the host's signature alone and that the plugin
+/// fills into its requests from now on, their names after it (RC-130-30).
+pub const ADDED_SENT: &str = "sends ";
 
 /// What a manifest lets a plugin do outside `[capabilities]`, each a name the window has words for.
 /// Features the preview says in one sentence are one right.

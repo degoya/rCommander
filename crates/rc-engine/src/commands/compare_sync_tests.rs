@@ -3,7 +3,7 @@
 
 use std::{fs, path::PathBuf, time::Duration};
 
-use rc_ops::{DeleteMode, JobSnapshot, JobState};
+use rc_ops::{ConflictChoice, DeleteMode, ErrorPolicy, JobSnapshot, JobState};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
@@ -191,6 +191,101 @@ async fn sync_apply_without_the_proposal_runs_only_the_named_rows() {
     assert_eq!(jobs.len(), 1);
     assert!(side(&root, "left", "extra.txt").exists());
     assert!(!side(&root, "right", "only.txt").exists());
+}
+
+/// RC-130-26: the window runs the plan it showed. What came into a folder to delete since, and a
+/// file changed since, stay; the rest runs.
+#[tokio::test]
+async fn the_shown_plan_runs_only_on_what_it_showed() {
+    let root = test_support::tree(&[
+        ("left/new.txt", "n"),
+        ("left/pair.txt", "left side"),
+        ("right/pair.txt", "right"),
+        ("right/old/a.txt", "a"),
+        ("right/gone/a.txt", "a"),
+    ]);
+    let engine = engine(&root).await;
+    let (left, right) = (
+        VfsPath::local(root.path().join("left")),
+        VfsPath::local(root.path().join("right")),
+    );
+    let options = SyncOptions {
+        mode: SyncMode::MirrorToRight,
+        ..SyncOptions::default()
+    };
+    let mut plan = engine
+        .plan_sync(&left, &right, &options, &CancellationToken::new())
+        .await
+        .expect("compares");
+    let pair = RowAction {
+        path: PathBuf::from("pair.txt"),
+        action: SyncAction::CopyToRight,
+    };
+    plan.assign(true, &[pair]).expect("allowed");
+    fs::write(side(&root, "right", "old/since.txt"), "s").expect("write");
+    fs::write(side(&root, "right", "pair.txt"), "right, edited").expect("write");
+    let run = SyncRun {
+        deletes_confirmed: true,
+        delete_mode: DeleteMode::Permanent,
+        on_conflict: Some(ConflictChoice::Overwrite),
+        on_error: ErrorPolicy::Skip,
+        verify: false,
+    };
+    let jobs = engine.sync_jobs(&plan, &run).await.expect("starts");
+    let done = finished(&engine, Outcome::Jobs { jobs }).await;
+    let codes: Vec<&str> = done
+        .iter()
+        .flat_map(|job| job.failures.iter().map(|failure| failure.code.as_str()))
+        .collect();
+    assert_eq!(codes, ["changed_since_compared"; 2]);
+    assert!(side(&root, "right", "new.txt").exists());
+    assert!(!side(&root, "right", "gone").exists());
+    assert!(side(&root, "right", "old/a.txt").exists());
+    assert!(side(&root, "right", "old/since.txt").exists());
+    let kept = fs::read(side(&root, "right", "pair.txt")).expect("kept");
+    assert_eq!(kept, b"right, edited");
+}
+
+/// RC-130-50: deletes into a recycle bin that is not there stop the whole synchronization before
+/// its first job, run at once or queued one by one.
+#[tokio::test]
+async fn a_sync_that_cannot_use_the_recycle_bin_runs_nothing() {
+    let root = trees();
+    let engine = engine(&root).await;
+    assert!(engine.attach_db(rc_db::Db::open_in_memory().await.expect("db")));
+    // The local folders without a recycle bin, as a share or a server is.
+    engine.ops().register(
+        rc_vfs::BackendId::Local,
+        rc_ops::Backend::new(std::sync::Arc::new(rc_vfs::LocalFs::new())),
+    );
+    let request = SyncApplyRequest {
+        options: SyncOptions {
+            mode: SyncMode::MirrorToRight,
+            ..SyncOptions::default()
+        },
+        run: SyncRun {
+            deletes_confirmed: true,
+            ..SyncRun::default()
+        },
+        ..SyncApplyRequest::default()
+    };
+    for at_once in [true, false] {
+        engine
+            .dispatch(Command::SetSetting {
+                key: crate::settings::TOOLS_AT_ONCE_KEY.into(),
+                value: serde_json::json!(at_once),
+            })
+            .await
+            .expect("set");
+        let error = engine
+            .dispatch(Command::SyncApply(request.clone()))
+            .await
+            .expect_err("no recycle bin");
+        assert_eq!(error.code(), "sync_trash_unavailable", "at once: {at_once}");
+        assert!(engine.ops().jobs().is_empty(), "no job was submitted");
+    }
+    assert!(!side(&root, "right", "only.txt").exists(), "nothing copied");
+    assert!(side(&root, "right", "extra.txt").exists());
 }
 
 /// A test read judge: `only.txt` is secret.

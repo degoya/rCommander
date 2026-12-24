@@ -77,7 +77,7 @@ impl App {
     /// Whether `command` reads a panel again whose device a followed job still writes to.
     pub(super) fn waits_for_device(&self, command: &Command) -> bool {
         match command {
-            Command::Refresh { panel: Some(panel) } => self.pane(*panel).transfer_hint.is_some(),
+            Command::Reread { panel: Some(panel) } => self.pane(*panel).transfer_hint.is_some(),
             _ => false,
         }
     }

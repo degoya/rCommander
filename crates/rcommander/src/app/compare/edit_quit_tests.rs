@@ -258,3 +258,134 @@ async fn changes_in_a_window_of_their_own_hold_the_idle_update() {
     saved(&mut harness).await;
     assert!(!harness.app.idle_update_waits());
 }
+
+/// A line only opened is no change: nothing is asked, and nothing of it reaches the file.
+#[tokio::test]
+async fn a_line_opened_and_not_changed_is_no_change() {
+    for open in ["Enter", "Insert"] {
+        let root = trees();
+        let mut harness = opened(&root).await;
+        harness.press("F6").await;
+        harness.press(open).await;
+        let field = |harness: &Harness| {
+            let window = harness.app.compare.diff.as_ref();
+            window.and_then(|window| window.field.clone())
+        };
+        let text = field(&harness).expect("a line in the field").text;
+        assert!(!harness.app.compare_unsaved(), "{open} alone");
+        send(&mut harness, EditMsg::Field("deux".into())).await;
+        assert!(harness.app.compare_unsaved(), "{open}, then typed");
+        send(&mut harness, EditMsg::Field(text)).await;
+        assert!(!harness.app.compare_unsaved(), "{open}, typed back");
+        close_main(&mut harness).await;
+        assert_eq!(asked(&harness), None);
+        assert!(leaving(&harness));
+    }
+}
+
+/// Saving another change on the way out leaves a new line nothing was typed in out of the file.
+#[tokio::test]
+async fn a_new_line_left_empty_is_not_saved_with_the_other_changes() {
+    let root = trees();
+    let mut harness = changed(&root).await;
+    harness.press("Insert").await;
+    close_main(&mut harness).await;
+    send(&mut harness, EditMsg::Answer(Answer::Save)).await;
+    saved(&mut harness).await;
+    assert_eq!(read(&root, "left"), LEFT);
+    assert_eq!(read(&root, "right"), LEFT);
+    assert!(leaving(&harness));
+}
+
+/// The X of the compare window asks about a line typed, as the button "Close" does, and closes at
+/// once over one only opened; Escape closes the field first and leaves the window open.
+#[tokio::test]
+async fn the_x_asks_about_a_line_typed_and_escape_closes_the_field_first() {
+    let root = trees();
+    let mut harness = opened(&root).await;
+    harness.app.dialog_windows = DialogWindows::new(window::Id::unique(), Vec::new());
+    harness.send(Message::DialogWindows(true)).await;
+    let _ = harness.app.sync_dialog_windows();
+    let id = harness.app.dialog_windows.id_of(DialogWindow::Compare);
+    let x = Message::CloseRequested(id.expect("a window of its own"));
+    harness.app.dialog_windows.focus(id.expect("open"), true);
+
+    harness.press("F6").await;
+    harness.press("Enter").await;
+    send(&mut harness, EditMsg::Field("deux".into())).await;
+    harness.send(x.clone()).await;
+    assert_eq!(asked(&harness), Some(Ask::Unsaved(Then::Close)));
+    // Over the question the X cancels it, as Escape does; the line is still there.
+    harness.send(x.clone()).await;
+    assert_eq!(asked(&harness), None);
+    assert!(harness.app.compare_unsaved());
+
+    harness.press("Escape").await;
+    let window = harness.app.compare.diff.as_ref().expect("still open");
+    assert_eq!((&window.field, window.ask), (&None, None));
+
+    harness.press("Enter").await;
+    harness.send(x).await;
+    assert!(harness.app.compare.diff.is_none(), "nothing to ask about");
+}
+
+/// The button "Edit mode" beside a line typed keeps the line; while a save runs, when nothing may
+/// change, the edit mode stays on with it.
+#[tokio::test]
+async fn leaving_the_edit_mode_keeps_a_line_typed() {
+    let root = trees();
+    let mut harness = changed(&root).await;
+    harness.press("Enter").await;
+    send(&mut harness, EditMsg::Field("deux".into())).await;
+    send(&mut harness, EditMsg::Save).await;
+    send(&mut harness, EditMsg::Toggle).await;
+    let window = harness.app.compare.diff.as_ref().expect("open");
+    assert!(window.edit.is_some() && window.typed(), "a save runs");
+    saved(&mut harness).await;
+
+    send(&mut harness, EditMsg::Toggle).await;
+    let window = harness.app.compare.diff.as_ref().expect("open");
+    assert!(window.edit.is_none() && window.field.is_none());
+    assert!(window.dirty(), "the line is a change of the text");
+    computed(&mut harness).await;
+    close_main(&mut harness).await;
+    send(&mut harness, EditMsg::Answer(Answer::Save)).await;
+    saved(&mut harness).await;
+    assert_eq!(read(&root, "left"), "one\ndeux\nthree\n");
+}
+
+/// The window's own way in, [`App::update`], tells the engine about the changes and that they are
+/// gone: what an install looks at before the hand-over.
+#[tokio::test]
+async fn every_update_of_the_window_notes_whether_changes_are_unsaved() {
+    let root = trees();
+    let mut harness = opened(&root).await;
+    let step = |harness: &mut Harness, message: Message| {
+        let _ = harness.app.update(message);
+        harness.app.engine().unsaved_edits()
+    };
+    let edit = |message| Message::Compare(super::edit(message));
+    let key = |keys: &str| Message::Key(keys.parse().expect("a chord"));
+    assert!(!step(&mut harness, key("F6")));
+    assert!(!step(&mut harness, key("Enter")), "only opened");
+    assert!(step(&mut harness, edit(EditMsg::Field("deux".into()))));
+    assert!(!step(&mut harness, key("Escape")), "the field closed");
+    assert!(step(&mut harness, key("Alt+ArrowRight")), "a block copied");
+    let close = Message::Compare(crate::app::compare::CompareMsg::DiffClose);
+    assert!(step(&mut harness, close), "the question is open");
+    let discard = edit(EditMsg::Answer(Answer::Discard));
+    assert!(!step(&mut harness, discard), "discarded");
+}
+
+/// The system's box after a lost graphics device says when the restart loses changes: the diff
+/// window's own question would be drawn by a window that draws nothing any more.
+#[tokio::test]
+async fn the_restart_after_a_lost_device_names_unsaved_changes() {
+    let root = trees();
+    let mut harness = opened(&root).await;
+    let lost = crate::i18n::t!("gpu_loss.unsaved");
+    harness.press("F6").await;
+    assert!(!harness.app.gpu_loss_text().contains(lost));
+    harness.press("Alt+ArrowRight").await;
+    assert!(harness.app.gpu_loss_text().contains(lost));
+}

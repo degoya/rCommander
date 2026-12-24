@@ -37,8 +37,10 @@ use crate::{
 mod exit;
 mod folder;
 pub mod opened;
+mod restore;
 
 pub(super) use exit::{QUIT_LIMIT, leave, within};
+use restore::Restored;
 
 /// What the window starts with; cloned into iced's start function.
 #[derive(Clone)]
@@ -127,18 +129,17 @@ async fn prepare() -> Result<Setup, EngineError> {
     let mut workspace = None;
     // A restore staged in the last run is swapped in before anything opens the file - only the
     // one whose digest the window's restore stored in the database and that passes its check
-    // again (RC-080-09); another file
-    // of that name is set aside, and the notice says so.
-    let restored = match Db::default_path() {
-        Ok(path) => Some(rc_db::apply_pending_restore(&path).await),
-        Err(_) => None,
-    };
-    let db = match open_db().await {
-        Ok(db) => Some(db),
-        Err(error) => {
-            notice = Some(match &error {
-                rc_db::DbError::Newer { .. } => t!("status.db_newer").to_owned(),
-                _ => t!("status.db_unavailable", error = error),
+    // again (RC-080-09); another file of that name is set aside, and the notice says so. While
+    // another window or a headless server has the database open, it waits (RC-130-24).
+    let (restored, refused) = restore::at_start().await;
+    let opened = if refused { None } else { Some(open_db().await) };
+    let db = match opened {
+        Some(Ok(db)) => Some(db),
+        failed => {
+            notice = Some(match failed {
+                Some(Err(rc_db::DbError::Newer { .. })) => t!("status.db_newer").to_owned(),
+                Some(Err(error)) => t!("status.db_unavailable", error = error),
+                _ => t!("status.db_restoring").to_owned(),
             });
             // A private database keeps the MCP server running; nothing of it is kept.
             Db::open_in_memory().await.ok()
@@ -149,9 +150,10 @@ async fn prepare() -> Result<Setup, EngineError> {
         choose_language(db).await;
     }
     match restored {
-        Some(Ok(true)) => info = Some(t!("db.restore_applied").to_owned()),
-        Some(Err(error)) => notice = notice.or_else(|| Some(error_text(error.code()))),
-        Some(Ok(false)) | None => {}
+        Restored::Applied => info = Some(t!("db.restore_applied").to_owned()),
+        Restored::Waiting => notice = notice.or_else(|| Some(t!("db.restore_waiting").to_owned())),
+        Restored::Failed(error) => notice = notice.or_else(|| Some(error_text(error.code()))),
+        Restored::Nothing => {}
     }
     if let Some(db) = &db {
         // Warn and error lines into the error log, the console on stderr; the watch for a lost

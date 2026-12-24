@@ -13,8 +13,8 @@ use std::{
 
 use async_trait::async_trait;
 use rc_vfs::{
-    Capabilities, Entry, ReadStream, Result, SeekStream, SetAttributes, Settled, Vfs, VfsError,
-    WriteMode, WriteStream,
+    Capabilities, Entry, Listed, ReadStream, Result, SeekStream, SetAttributes, Settled, Vfs,
+    VfsError, WriteMode, WriteStream,
 };
 use russh::{ChannelMsg, ChannelStream, client::Msg};
 use russh_sftp::{
@@ -371,12 +371,16 @@ impl Vfs for SftpVfs {
     }
 
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>> {
+        Ok(self.list_dir(dir, true).await?.entries)
+    }
+
+    async fn list_counted(&self, dir: &Path) -> Result<Listed> {
         self.list_dir(dir, true).await
     }
 
     /// Each `READDIR` answer as it arrives (RC-060-02).
     async fn list_batches(&self, dir: &Path, batches: Sender<Vec<Entry>>) -> Result<()> {
-        self.list_blocks(dir, true, batches).await
+        self.list_blocks(dir, true, batches).await.map(|_| ())
     }
 
     async fn stat(&self, path: &Path) -> Result<Entry> {

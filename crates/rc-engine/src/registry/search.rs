@@ -119,6 +119,11 @@ macro_rules! commands {
                 /// Empty for plain paths.
                 #[serde(default, skip_serializing_if = "Vec::is_empty")]
                 groups: Vec<u32>,
+                /// Each file as the search compared it, in the order of `paths`: `ops.delete`
+                /// holds the copies that stay against it (RC-130-53). Empty: as the files are
+                /// when the panel first reads them.
+                #[serde(default, skip_serializing_if = "Vec::is_empty")]
+                seen: Vec<crate::SeenCopy>,
             },
             /// Num+ over a duplicate result: Total Commander's "Select duplicate files"
             /// (RC-100-98).

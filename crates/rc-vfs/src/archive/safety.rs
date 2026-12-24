@@ -14,6 +14,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::tree::{RawEntry, RawKind};
 use crate::{Result, VfsError, drive_letter};
 
 /// Why a stored entry name was not safe to use as a path.
@@ -39,11 +40,28 @@ const DEFAULT_DECODER_MEMORY: u64 = 256 << 20;
 /// files against the target's free space besides.
 const DEFAULT_UNPACKED_SIZE: u64 = 64 << 30;
 
+/// [`ArchiveLimits::max_depth`] unless configured: a path of 4096 bytes, the longest Linux takes in
+/// one piece, has at most 2048 parts; real archives stay below a hundred.
+const DEFAULT_DEPTH: u64 = 2048;
+
+/// [`ArchiveLimits::max_name_len`] unless configured: 64 KiB, what the length field of a zip can
+/// state at most and more than Linux (4096 bytes) and Windows (32,767 characters) open.
+const DEFAULT_NAME_LEN: u64 = 64 << 10;
+
+/// [`ArchiveLimits::max_name_bytes`] unless configured: 256 MiB, for an archive of a million
+/// entries still more than 260 bytes each.
+const DEFAULT_NAME_BYTES: u64 = 256 << 20;
+
+/// [`ArchiveLimits::max_header_bytes`] unless configured: 16 MiB. Extended attributes and access
+/// lists in PAX records take kilobytes, the block map of a badly fragmented sparse file a few MiB.
+const DEFAULT_HEADER_BYTES: u64 = 16 << 20;
+
 /// The limits against archive bombs, with safe defaults; the settings may raise them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ArchiveLimits {
-    /// Entries an archive may have; more refuse the listing.
+    /// Entries an archive may have, the directories made up for paths without an entry of their
+    /// own included; more refuse the listing.
     pub max_entries: u64,
     /// Bytes all entries may unpack to together; more refuse the listing, and a compressed
     /// stream stops unpacking there.
@@ -56,6 +74,16 @@ pub struct ArchiveLimits {
     /// Bytes a decoder may set aside for its dictionary (xz, 7z's LZMA, LZMA2 and PPMd): a header
     /// that asks for more is refused before anything is reserved (RC-080-35).
     pub max_decoder_memory: u64,
+    /// Parts the path of an entry may have; more refuse the listing.
+    pub max_depth: u64,
+    /// Bytes the stored name or link target of an entry may have; more refuse the listing.
+    pub max_name_len: u64,
+    /// Bytes the names and link targets of all entries may have together, as a listing holds
+    /// them all; more refuse it.
+    pub max_name_bytes: u64,
+    /// Bytes a tar may take for the headers of one entry (long names, PAX records, the map of a
+    /// sparse file), which are read into memory whole; more refuse the archive.
+    pub max_header_bytes: u64,
 }
 
 impl Default for ArchiveLimits {
@@ -66,6 +94,10 @@ impl Default for ArchiveLimits {
             max_ratio: 500,
             ratio_threshold: 256 << 20,
             max_decoder_memory: DEFAULT_DECODER_MEMORY,
+            max_depth: DEFAULT_DEPTH,
+            max_name_len: DEFAULT_NAME_LEN,
+            max_name_bytes: DEFAULT_NAME_BYTES,
+            max_header_bytes: DEFAULT_HEADER_BYTES,
         }
     }
 }
@@ -116,7 +148,7 @@ impl ArchiveLimits {
     }
 }
 
-fn limit(path: &Path, limit: &'static str) -> VfsError {
+pub(super) fn limit(path: &Path, limit: &'static str) -> VfsError {
     VfsError::ArchiveLimit {
         path: path.to_path_buf(),
         limit,
@@ -138,6 +170,8 @@ pub(crate) struct Budget<'a> {
     /// The packed sizes the format states, summed: more than the archive holds means entries
     /// share their data.
     packed: u64,
+    /// The bytes of the names and link targets so far.
+    name_bytes: u64,
 }
 
 impl<'a> Budget<'a> {
@@ -150,6 +184,7 @@ impl<'a> Budget<'a> {
             archive_len: None,
             small_unpacked: 0,
             packed: 0,
+            name_bytes: 0,
         }
     }
 
@@ -184,6 +219,23 @@ impl<'a> Budget<'a> {
             if self.limits.over_ratio(self.small_unpacked, len) {
                 return Err(limit(self.path, "total compression ratio"));
             }
+        }
+        Ok(())
+    }
+
+    /// Counts the name and the link target of `entry`, before the listing keeps them.
+    pub(crate) fn admit_name(&mut self, entry: &RawEntry) -> Result<()> {
+        let target = match &entry.kind {
+            RawKind::Symlink(target) => target.len() as u64,
+            _ => 0,
+        };
+        let name = entry.name.len() as u64;
+        if name.max(target) > self.limits.max_name_len {
+            return Err(limit(self.path, "name length"));
+        }
+        self.name_bytes = self.name_bytes.saturating_add(name).saturating_add(target);
+        if self.name_bytes > self.limits.max_name_bytes {
+            return Err(limit(self.path, "length of all names"));
         }
         Ok(())
     }
@@ -257,3 +309,7 @@ pub(crate) fn clean_name(name: &str) -> CleanName {
 #[cfg(test)]
 #[path = "safety_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "safety/limits_tests.rs"]
+mod limits_tests;

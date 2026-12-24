@@ -1,7 +1,7 @@
 use rc_engine::{AssociationVerb, CommandKind, CommandRef, FileAssociation};
 
 use super::{AssocWindow, RuleMsg};
-use crate::app::user_commands::CmdMsg;
+use crate::app::{unsaved::Editing as _, user_commands::CmdMsg};
 
 fn rule(mask: &str, description: &str) -> FileAssociation {
     FileAssociation {
@@ -51,11 +51,11 @@ fn moving_changes_the_order_the_rules_are_tried_in() {
         ["*.log", "*.md", "*.txt"],
         "the first stays"
     );
-    assert!(!window.dirty);
+    assert!(!window.changed());
     window.move_rule(false);
     assert_eq!(masks(&window), ["*.md", "*.log", "*.txt"]);
     assert_eq!(window.cursor, Some(1));
-    assert!(window.dirty);
+    assert!(window.changed());
     window.select(Some(2));
     window.move_rule(false);
     assert_eq!(masks(&window), ["*.md", "*.log", "*.txt"], "the last stays");

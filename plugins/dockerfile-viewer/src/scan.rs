@@ -2,7 +2,8 @@
 //! last byte of the whole line that is no blank, which says whether the escape character
 //! continues it. A longer line is read through to its end, never held.
 
-use crate::reader::Reader;
+use rc_plugin_kit::lookahead::Reader;
+
 use crate::types::{Failure, Source};
 
 /// How much of the source one look takes.

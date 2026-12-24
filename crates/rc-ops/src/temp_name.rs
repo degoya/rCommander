@@ -3,7 +3,8 @@
 //! system's (RC-110-65) `.<name>.<job>.rcpart`, a case-only
 //! rename's `.rc-tmp-<process>-<time>-<n>`, the compare window's save `.rc-tmp-<process>-<time>-save`
 //! (RC-100-94), a move's look whether two folders are one `rc-<process>-<random>.rcpart`
-//! (RC-120-87) and a multi-rename's `.rc-rename-<tag>-<n>` - the last
+//! (RC-120-87; `rc_checksum` tries a folder with the same kind of name before it hashes) and a
+//! multi-rename's `.rc-rename-<tag>-<n>` - the last
 //! made by `rc_rename`, which this crate builds on, from its [`rc_rename::TEMP_PREFIX`].
 //! [`is_temp_name`] knows every one of them, for whatever sweeps or hides what a run left. A
 //! part or packing name that would pass 255 bytes is shortened (RC-120-12).

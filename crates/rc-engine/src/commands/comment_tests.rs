@@ -201,3 +201,25 @@ async fn the_new_file_keeps_the_old_ones_permission_bits() {
     assert_eq!(mode & 0o7777, 0o640);
     assert_eq!(fs::read(&file).expect("read"), b"notes.txt new\r\n");
 }
+
+/// On Linux `README` and `readme` are two files: the comment of one changes and goes without
+/// the other's, in the file and in the panel's comments view.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn two_names_that_differ_in_case_only_keep_their_own_comments() {
+    let (root, engine) = test_support::engine(&[("README", "x"), ("readme", "y")]).await;
+    let file = root.path().join(DESCRIPTION_FILE);
+    engine.dispatch(set("README", "big")).await.expect("set");
+    engine.dispatch(set("readme", "small")).await.expect("set");
+    assert_eq!(
+        fs::read(&file).expect("read"),
+        b"README big\r\nreadme small\r\n"
+    );
+    let show = Command::ToggleComments { panel: None };
+    test_support::run_panel(&engine, show).await;
+    let panel = engine.panel(engine.active_panel());
+    assert_eq!(panel.comment("README"), Some("big"));
+    assert_eq!(panel.comment("readme"), Some("small"));
+    engine.dispatch(set("README", "")).await.expect("removed");
+    assert_eq!(fs::read(&file).expect("read"), b"readme small\r\n");
+}

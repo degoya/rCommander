@@ -7,7 +7,8 @@
 //!   A second import therefore adds nothing twice. Folders are made when something selected
 //!   goes in.
 //! - A tab is there already when the panel has a tab on its folder (adding only); a tab whose
-//!   folder does not exist is `missing` and added only when `only` names it.
+//!   folder does not exist is `missing` and added only when `only` names it. An added tab keeps
+//!   the name it was given there (RC-130-44).
 //! - For an agent (RC-110-58) a menu entry or a tab on another machine's share is skipped with
 //!   `network_path` and never asked about: opening it signs in to that server with the person's
 //!   NTLM hash, the rule `network_path` keeps for every path an agent names (RC-080-10).
@@ -23,7 +24,7 @@ use super::{
     total_commander::{TcMenuItem, TcMenuKind, TcSkip, TcTab},
     total_commander_report::{DEFAULT_FOLDER, TcHotlistRow, TcRowStatus, TcTabRow, TcTabsMode},
 };
-use crate::{Engine, EngineError, EngineEvent, PanelId, read_guard};
+use crate::{Engine, EngineError, EngineEvent, PanelId, read_guard, tabs::ImportedTab};
 
 /// How long a tab's folder may take to answer whether it exists (a server share may not).
 const EXISTS_TIMEOUT: Duration = Duration::from_secs(2);
@@ -334,7 +335,11 @@ impl Engine {
                 .iter()
                 .filter_map(|&at| {
                     let path = rows[at].path.as_deref()?;
-                    Some((VfsPath::local(path), rows[at].locked))
+                    Some(ImportedTab {
+                        path: VfsPath::local(path),
+                        locked: rows[at].locked,
+                        title: rows[at].caption.clone(),
+                    })
                 })
                 .collect();
             self.add_imported_tabs(panel, tabs, active, mode == TcTabsMode::Replace)

@@ -3,6 +3,7 @@ use rc_engine::settings::themes::BUILTIN_THEMES;
 use super::{follows_system_accent, look, name};
 use crate::theme::{
     colours::{MIN_CONTRAST, contrast, low_contrast, over},
+    hex, page_entry,
     status::{MIN_BORDER_CONTRAST, backgrounds},
     system::DEFAULT_ACCENT,
 };
@@ -183,7 +184,11 @@ fn slate_reads_on_every_fill_of_a_row() {
         }
         check("marked on the list", tokens.marked, tokens.list_fill);
         check("marked on the stripe", tokens.marked, tokens.stripe_fill);
-        check("accent on the cursor", tokens.accent, tokens.cursor_fill);
+        check(
+            "accent on the cursor",
+            tokens.accent_text,
+            tokens.cursor_fill,
+        );
         assert_ne!(tokens.marked, tokens.cursor_text, "{id}");
     }
 }
@@ -238,6 +243,65 @@ fn the_shield_reads_on_a_tab_in_every_theme() {
                 let ratio = contrast(tokens.status.danger, back);
                 assert!(ratio >= 3.0, "{}: {ratio} on {back:?}", theme.id);
             }
+        }
+    }
+}
+
+/// The accents macOS offers (`system.rs`), the light and the dark look's shade of each; beside
+/// Windows' default blue the system accents a look is drawn with.
+const MAC_ACCENTS: [(u32, u32); 8] = [
+    (0x8C8C8C, 0x989898),
+    (0xE0383E, 0xFF5257),
+    (0xF7821B, 0xF7821B),
+    (0xFCB827, 0xFFC600),
+    (0x62BA46, 0x62BA46),
+    (0x953D96, 0xA550A7),
+    (0xF74F9E, 0xF74F9E),
+    (0x007AFF, 0x0A84FF),
+];
+
+/// RC-130-45: the accent as text - the active path, a link, a result - reads at 4.5:1 on the
+/// window, the surface, the header, the lists and the rows of every built-in look, with every
+/// accent the system offers; so does the chosen entry of a page list on its fill. The accent
+/// itself, the colour of fills and borders, stays the theme's.
+#[test]
+fn every_builtin_reads_its_accent_as_text() {
+    for theme in BUILTIN_THEMES.iter().filter(|theme| theme.available()) {
+        let offered =
+            MAC_ACCENTS.map(|(light, dark)| hex(if theme.dark { dark } else { light }, 1.0));
+        let default = if theme.dark {
+            DEFAULT_ACCENT.dark
+        } else {
+            DEFAULT_ACCENT.light
+        };
+        for accent in offered.into_iter().chain([default]) {
+            let tokens = look(theme.id, accent).expect("a look");
+            if follows_system_accent(theme.id) {
+                assert_eq!(tokens.accent, accent, "{}", theme.id);
+            }
+            let rows = [
+                tokens.stripe_fill,
+                tokens.selected_fill,
+                tokens.cursor_fill_inactive,
+            ];
+            // Classic's dark cursor is a mid cyan on which no cyan reads: its rows' signs stay
+            // as they are, the page list takes the cursor's text.
+            let cursor = (theme.id != "classic-dark").then_some(tokens.cursor_fill);
+            let rows = rows
+                .into_iter()
+                .chain(cursor)
+                .map(|fill| over(fill, tokens.list_fill));
+            for back in backgrounds(&tokens).into_iter().chain(rows) {
+                let ratio = contrast(tokens.accent_text, back);
+                assert!(
+                    ratio >= MIN_CONTRAST,
+                    "{} with {accent:?}: {ratio:.2}:1 on {back:?}",
+                    theme.id
+                );
+            }
+            let entry = page_entry(&tokens, true, iced::widget::button::Status::Active);
+            let ratio = contrast(entry.text_color, over(tokens.cursor_fill, tokens.surface));
+            assert!(ratio >= MIN_CONTRAST, "{} page: {ratio:.2}:1", theme.id);
         }
     }
 }

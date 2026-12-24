@@ -293,10 +293,10 @@ fn status<'a>(window: &'a DiskUsageWindow, tokens: &'static Tokens) -> Element<'
             text.push(t!("disk_usage.running").to_owned());
             tokens.text_secondary
         }
-        Stand::Done => tokens.accent,
+        Stand::Done => tokens.accent_text,
         Stand::Stopped => {
             text.push(t!("disk_usage.stopped").to_owned());
-            tokens.accent
+            tokens.accent_text
         }
         Stand::Failed(error) => {
             text.push(error.clone());

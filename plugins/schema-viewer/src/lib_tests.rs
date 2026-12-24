@@ -59,9 +59,9 @@ fn probe_takes_text_named_for_a_language_and_refuses_the_rest() {
     for name in ["notes.txt", "main.c", "README", ""] {
         assert!(!probe(&mut named(name, "type Q {}\r\n")), "{name}");
     }
-    assert!(!probe(&mut TestSource::new(
-        b"MZ\x90\0\x03\0\0\0\x04\0".to_vec()
-    )));
+    assert!(!probe(
+        &mut TestSource::new(b"MZ\x90\0\x03\0\0\0\x04\0".to_vec()).named("schema.proto")
+    ));
 }
 
 #[test]
@@ -136,7 +136,10 @@ fn the_text_is_utf8_after_the_byte_order_mark_and_crlf_stays_out_of_the_tokens()
 #[test]
 fn utf16_le_and_windows_1252_are_read_as_utf8_text() {
     let code = "option s = \"Gr\u{fc}\u{df}e\";\r\nint32 x = 1;\r\n";
-    let mut viewer = open(TestSource::new(utf16le(code, true)), None);
+    let mut viewer = open(
+        TestSource::new(utf16le(code, true)).named("schema.proto"),
+        None,
+    );
     assert_eq!(viewer.encoding(), Encoding::Utf16Le);
     assert_eq!(viewer.line_count(), 2);
     assert_eq!(text_of(&mut viewer), code);
@@ -161,7 +164,7 @@ fn utf16_le_and_windows_1252_are_read_as_utf8_text() {
         ]
     );
     let mut viewer = open(
-        TestSource::new(b"option s = \"Gr\xfc\xdfe\";\r\n".to_vec()),
+        TestSource::new(b"option s = \"Gr\xfc\xdfe\";\r\n".to_vec()).named("schema.proto"),
         None,
     );
     assert_eq!(viewer.encoding(), Encoding::Windows1252);
@@ -330,7 +333,7 @@ fn graphql_tokens_from_any_checkpoint_match_the_whole_text() {
 
 #[test]
 fn moving_on_cancels_the_open() {
-    let mut src = TestSource::new(large(4 << 20));
+    let mut src = TestSource::new(large(4 << 20)).named("schema.proto");
     src.stop_after = Some(2);
     let failure = Viewer::open(src, None).err().expect("the open stops");
     assert_eq!(failure.kind, FailureKind::Cancelled);
@@ -351,7 +354,7 @@ fn large(size: u64) -> Repeated {
 fn large_document_stays_bounded(size: u64) {
     let content = large(size);
     let (size, times) = (content.size(), content.times);
-    let mut viewer = open(TestSource::new(content), None);
+    let mut viewer = open(TestSource::new(content).named("schema.proto"), None);
     assert!(viewer.src.largest_read <= OPEN_CHUNK);
     assert!(viewer.src.bytes_read <= size, "one pass");
     assert!(

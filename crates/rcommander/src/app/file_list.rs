@@ -227,7 +227,7 @@ impl App {
             mouse_area(
                 cell(mask.as_str(), theme::UI_FONT)
                     .size(theme::STATUS_SIZE)
-                    .color(tokens.accent),
+                    .color(tokens.accent_text),
             )
             .on_press(Message::PromptRecall(mask.clone()))
             .into()
@@ -240,7 +240,7 @@ fn status_text<'a>(pane: &'a Pane, tokens: &'static Tokens) -> Element<'a, Messa
     let (message, color) = match (&pane.error, &pane.transfer_hint) {
         (Some(error), _) => (error.clone(), tokens.status.danger),
         // The device takes a file: its list is as it was before the transfer (RC-110-16).
-        (None, Some(hint)) => (hint.clone(), tokens.accent),
+        (None, Some(hint)) => (hint.clone(), tokens.accent_text),
         // Nothing was read, so there is nothing to count (RC-130-14).
         (None, None) if pane.state.unconnected => {
             (t!("panel.not_connected").to_owned(), tokens.text_secondary)
@@ -272,7 +272,7 @@ fn status_text<'a>(pane: &'a Pane, tokens: &'static Tokens) -> Element<'a, Messa
     let toggle = mouse_area(
         cell(hidden, theme::UI_FONT)
             .size(theme::STATUS_SIZE)
-            .color(tokens.accent),
+            .color(tokens.accent_text),
     )
     .on_press(Message::ToggleHidden);
     // The branch stands right, before the hidden-files switch (RC-100-97).

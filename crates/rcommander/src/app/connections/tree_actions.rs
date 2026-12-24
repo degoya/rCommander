@@ -151,11 +151,11 @@ impl ConnectionManager {
                 })
             }
             NameFor::Rename(TreeItem::Plugin(id)) => {
-                let Some(mut request) = self.tree.plugin(id).and_then(kept) else {
+                let Some(mut place) = self.tree.plugin(id).and_then(kept) else {
                     return vec![unfocus()];
                 };
-                request.name = name;
-                Command::SavePluginConnection(request)
+                place.name = name;
+                Command::PlacePluginConnection(place)
             }
         };
         vec![run(Then::Select, command), unfocus()]

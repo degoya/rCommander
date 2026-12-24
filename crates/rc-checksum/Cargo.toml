@@ -11,6 +11,8 @@ publish = false
 # The hash functions, pure Rust; md-5 and sha2 at the digest 0.11 line sha1 already uses.
 blake3.workspace = true
 crc32fast = "1.5"
+# Checksum and .crc files older tools wrote in Windows-1252.
+encoding_rs.workspace = true
 hex.workspace = true
 md-5 = "0.11"
 rc-recover = { path = "../rc-recover" }

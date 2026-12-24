@@ -15,7 +15,7 @@
 //! What is left to size and time: a restored job's file, a file replaced within the second it was
 //! written in and before the decision, and a file whose backend answers no version. A part file of an
 //! earlier copy says nothing of the version it was read from: its length and tail are compared
-//! (`resume.rs`).
+//! (`resume.rs`), before a move all of it (`part_origin.rs`).
 
 use std::{
     collections::HashMap,
@@ -23,7 +23,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use rc_vfs::{Entry, FileVersion, ReadStream, Vfs, VfsError, WriteMode, WriteStream};
+use rc_vfs::{Entry, FileVersion, FileVersions, ReadStream, Vfs, VfsError, WriteMode, WriteStream};
 
 use crate::{
     OpsError,
@@ -61,6 +61,20 @@ impl SourceVersions {
         known.insert(path.to_path_buf(), version);
     }
 
+    /// The version of `path` known since it was first asked for, which is now where it never was.
+    pub(crate) async fn known(
+        &self,
+        versions: &dyn FileVersions,
+        path: &Path,
+    ) -> rc_vfs::Result<Option<FileVersion>> {
+        if let Some(known) = self.get(path) {
+            return Ok(known);
+        }
+        let now = versions.version(path).await?;
+        self.note(path, now.clone());
+        Ok(now)
+    }
+
     /// `path` from `offset`: of the version known since it was first opened, which is asked for
     /// then.
     pub(crate) async fn open(
@@ -70,14 +84,7 @@ impl SourceVersions {
         offset: u64,
     ) -> rc_vfs::Result<ReadStream> {
         if let Some(versions) = vfs.versions() {
-            let version = match self.get(path) {
-                Some(known) => known,
-                None => {
-                    let now = versions.version(path).await?;
-                    self.note(path, now.clone());
-                    now
-                }
-            };
+            let version = self.known(versions, path).await?;
             return versions
                 .open_read_version(path, offset, version.as_ref())
                 .await;

@@ -12,12 +12,16 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicU64, Ordering},
     },
+    time::SystemTime,
 };
 
+use rc_vfs::{Entry, EntryKind};
 use serde::{Deserialize, Serialize};
+
+use crate::PanelState;
 
 /// The files a flat view lists at most; it stops there and says it was cut.
 pub const MAX_FLAT_ENTRIES: usize = 100_000;
@@ -54,6 +58,26 @@ pub struct FlatView {
     pub(crate) run: u64,
 }
 
+/// A file of a duplicate result as the search compared it (RC-130-53): what a delete holds the
+/// copies that stay against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenCopy {
+    pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<SystemTime>,
+}
+
+impl SeenCopy {
+    /// `entry` as it is now.
+    #[must_use]
+    pub fn of(entry: &Entry) -> Self {
+        Self {
+            size: entry.size,
+            modified: entry.modified,
+        }
+    }
+}
+
 /// What a flat view reads, all paths of the panel's backend.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct FlatPlan {
@@ -63,6 +87,9 @@ pub(crate) struct FlatPlan {
     pub(crate) stat: Vec<PathBuf>,
     /// The duplicate group of each of `stat`, when it holds a duplicate result; else empty.
     pub(crate) groups: Vec<u32>,
+    /// Each of `groups`' files as the search compared it; one fed without that, as the view
+    /// first finds it. A refresh changes none (RC-130-53).
+    pub(crate) seen: Vec<OnceLock<SeenCopy>>,
 }
 
 impl FlatPlan {
@@ -73,6 +100,42 @@ impl FlatPlan {
             .zip(&self.groups)
             .map(|(path, group)| (flat_name(root, path), *group))
             .collect()
+    }
+
+    /// Adds `path` to the entries listed as they are; a file of a duplicate result with its group
+    /// and as the search compared it.
+    pub(crate) fn feed(&mut self, path: PathBuf, group: Option<u32>, seen: Option<SeenCopy>) {
+        self.stat.push(path);
+        if let Some(group) = group {
+            self.groups.push(group);
+            self.seen
+                .push(seen.map_or_else(OnceLock::new, OnceLock::from));
+        }
+    }
+
+    /// The view found `entry` at place `at`: noted unless that place is known already.
+    pub(crate) fn note(&self, at: usize, entry: &Entry) {
+        if let Some(seen) = self.seen.get(at)
+            && entry.kind == EntryKind::File
+        {
+            let _ = seen.set(SeenCopy::of(entry));
+        }
+    }
+}
+
+impl PanelState {
+    /// The name the file at `path` has in this panel: in a flat view the one the view gives it,
+    /// in a folder its own when it lies directly in it, else `None`.
+    #[must_use]
+    pub fn name_of(&self, path: &Path) -> Option<String> {
+        if self.flat.is_some() {
+            return Some(flat_name(&self.path.path, path));
+        }
+        if path.parent() != Some(self.path.path.as_path()) {
+            return None;
+        }
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
     }
 }
 

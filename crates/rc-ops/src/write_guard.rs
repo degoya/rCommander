@@ -15,6 +15,15 @@ use rc_vfs::{BackendId, VfsPath};
 use crate::recover::LogPanic as _;
 use crate::{OpsError, runner::Runner};
 
+/// What a guarded job is about to write: a few names are a folder's to have and no file's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Written {
+    File,
+    Folder,
+    /// The name of a link: whether a link may have it, beside [`Written::Folder`].
+    Link,
+}
+
 /// One step of a multi-rename as its guard sees it: names in the job's folder.
 #[derive(Debug, Clone, Copy)]
 pub struct RenamedAs<'a> {
@@ -80,14 +89,15 @@ impl Runner {
         self.read_guard.is_some()
     }
 
-    /// Refuses to write at `path` on `backend` when the job's guard names a reason. The guard
+    /// Refuses to write `what` at `path` on `backend` when the job's guard names a reason. The guard
     /// follows links - blocking calls - so it runs on the blocking pool.
     pub(crate) async fn admit_write_on(
         &self,
         backend: &BackendId,
         path: &Path,
+        what: Written,
     ) -> Result<(), OpsError> {
-        let Some(guard) = self.write_guard_on(backend) else {
+        let Some(guard) = self.write_guard_on(backend, what) else {
             return Ok(());
         };
         let fallback = Arc::clone(&guard);
@@ -106,18 +116,36 @@ impl Runner {
     }
 
     /// [`Runner::admit_write_on`] for the target of a copy or a move.
-    pub(crate) async fn admit_write(&self, path: &Path) -> Result<(), OpsError> {
+    pub(crate) async fn admit_write(&self, path: &Path, what: Written) -> Result<(), OpsError> {
         match &self.dst_id {
-            Some(backend) => self.admit_write_on(backend, path).await,
+            Some(backend) => self.admit_write_on(backend, path, what).await,
             None => Ok(()),
         }
     }
 
-    /// The guard of the writes on `backend`; `None` for a job of the window.
-    pub(crate) fn write_guard_on(&self, backend: &BackendId) -> Option<crate::ReadGuard> {
+    /// Refuses the link `from`, made anew or renamed as `to` on the target: a place no
+    /// folder is written to, or a name only a folder may have there - unless the link has such a
+    /// name at its source already.
+    pub(crate) async fn admit_link(&self, from: &Path, to: &Path) -> Result<(), OpsError> {
+        self.admit_write(to, Written::Folder).await?;
+        let Err(refused) = self.admit_write(to, Written::Link).await else {
+            return Ok(());
+        };
+        match self.admit_write_on(&self.src_id, from, Written::Link).await {
+            Ok(()) => Err(refused),
+            Err(_) => Ok(()),
+        }
+    }
+
+    /// The guard of the writes of `what` on `backend`; `None` for a job of the window.
+    pub(crate) fn write_guard_on(
+        &self,
+        backend: &BackendId,
+        what: Written,
+    ) -> Option<crate::ReadGuard> {
         self.read_guard
             .as_ref()
-            .and_then(|guard| guard.on_write(backend))
+            .and_then(|guard| guard.on_write(backend, what))
     }
 }
 

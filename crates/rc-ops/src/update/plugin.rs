@@ -6,7 +6,8 @@
 //! the update is refused (`packer_feature_missing`). Replacing an entry is both, one after the
 //! other over a second temporary file, since the plugin adds behind what it keeps. The new
 //! archive is listed again whatever `archive.verify_after_update` says; with it, the contents of
-//! every kept and every new entry are read back, and before a move removes its sources those of
+//! every kept and every new entry are read back - how many kept ones could not be is a note
+//! (`archive_unchecked`) -, and before a move removes its sources those of
 //! the new ones always are.
 
 use std::{
@@ -20,13 +21,13 @@ use rc_vfs::{
     long_path,
 };
 
-use super::{Change, Old, needed_space, normalize, run::real_place};
+use super::{Change, Old, needed_space, normalize, place::real_place};
 use crate::{
-    OpsError, PackFormat,
+    Failure, OpsError, PackFormat,
     pack::{
         follow::remove_temp,
-        plugin::{Change as Write, Order, plausible},
-        plugin_check::{Contents, Wanted},
+        plugin::{Change as Write, Order, check_sources, plausible},
+        plugin_check::{Checked, Contents, Wanted},
         write::Member,
     },
     runner::{Runner, Step, Stop},
@@ -72,7 +73,13 @@ impl Runner {
         if !change.remove.is_empty() && !can.delete {
             return Err(lacks("delete").into());
         }
-        let named = self.named(change, PackFormat::Plugin { format }, items)?;
+        let pack_format = PackFormat::Plugin { format };
+        if let Err(error) = check_sources(pack_format, &self.src_id, path) {
+            // No further try would find other sources.
+            let failure = Failure::new(archive, &error);
+            return Err(Step::Stop(Stop::Failed(Box::new(failure))));
+        }
+        let named = self.named(change, pack_format, items)?;
         let old = real_place(long_path(path)).await;
         let reader = self.plugin_archive(&old, format);
         let listed = self.old_items(&reader, path).await?;
@@ -120,9 +127,17 @@ impl Runner {
         // The old archive is let go of before it is replaced.
         reader.close_sessions();
         let failed = match done {
-            Ok(grown) => match self.take_place(archive, stamp, &temp, &old).await {
+            Ok(checked) => match self.take_place(archive, stamp, &temp, &old).await {
                 Ok(()) => {
-                    added = self.without_grown(added, &grown);
+                    added = self.without_grown(added, &checked.grown);
+                    if checked.unread > 0 {
+                        let error = OpsError::ArchiveUnchecked {
+                            path: path.clone(),
+                            entries: checked.unread,
+                        };
+                        let note = Failure::new(archive, &error);
+                        self.job.update(|snapshot| snapshot.failures.push(note));
+                    }
                     added.extend(merged);
                     return Ok(added);
                 }
@@ -187,15 +202,15 @@ impl Runner {
         }
     }
 
-    /// Writes the new archive into `temp` and checks it; the sources that grew.
+    /// Writes the new archive into `temp` and checks it.
     async fn rewrite_with_plugin(
         &mut self,
         rewrite: &Rewrite<'_>,
         temp: &Path,
         contents: Contents<'_>,
-    ) -> Result<Vec<PathBuf>, Step> {
+    ) -> Result<Checked, Step> {
         let whole = (rewrite.old.to_path_buf(), rewrite.size);
-        let mut grown = if rewrite.remove.is_empty() {
+        let grown = if rewrite.remove.is_empty() {
             self.plugin_add(rewrite, whole, temp).await?
         } else if rewrite.members.is_empty() {
             self.plugin_remove(rewrite, whole, temp).await?;
@@ -213,11 +228,11 @@ impl Runner {
             .iter()
             .filter(|item| !rewrite.remove.contains(&item.index));
         let wanted = Wanted::kept(kept).and(&rewrite.members);
-        grown.extend(
-            self.check_written(rewrite.archive, temp, rewrite.format, &wanted, contents)
-                .await?,
-        );
-        Ok(grown)
+        let mut checked = self
+            .check_written(rewrite.archive, temp, rewrite.format, &wanted, contents)
+            .await?;
+        checked.grown.extend(grown);
+        Ok(checked)
     }
 
     /// Removes into `between`, then adds from there into `temp`.

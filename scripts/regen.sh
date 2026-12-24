@@ -9,9 +9,10 @@
 #   scripts/regen.sh --check    # run every generator's --check form, as the preflight does
 #
 # Every row runs even after another one failed; exit 1 when one did. It compiles nothing and
-# takes no lock. The keyboard, settings and contract references are pages of the wiki's checkout
-# (RC_WIKI, else rcommander.wiki beside the main checkout): what changed there is committed
-# there. licenses.sh may ask the network for the manifests of another platform's crates.
+# takes no lock. The keyboard reference (reference/keyboard-shortcuts.md and
+# reference/commands-without-a-key.md), the settings and the contract reference are pages of the
+# wiki's checkout (RC_WIKI, else rcommander.wiki beside the main checkout): what changed there,
+# a new page included, is committed there. licenses.sh may ask the network for the manifests of another platform's crates.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

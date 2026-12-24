@@ -13,6 +13,8 @@
 #   - `@WIKI@` in the arguments is the wiki's checkout (rc_wiki_dir); regen.sh leaves out a form
 #     that names it while there is none.
 # The arguments are split on blanks.
+# A row can write several files: keyboard-reference is the wiki's reference/keyboard-shortcuts.md
+# and reference/commands-without-a-key.md.
 #
 # The wiki is one checkout for every branch and worktree, so a page generated there fits one
 # branch at a time. rc_wiki_generator runs a wiki page's generator and lets a stale page fail

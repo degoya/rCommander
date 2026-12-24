@@ -116,6 +116,11 @@ async fn the_restart_asks_about_unsaved_changes_first() {
         .await;
     harness.press("F6").await;
     harness.press("Enter").await;
+    harness
+        .send(Message::Compare(CompareMsg::Edit(EditMsg::Field(
+            "typed".into(),
+        ))))
+        .await;
     assert!(harness.app.compare_unsaved(), "a line is being typed");
 
     harness.send(Message::Database(DatabaseMsg::Open)).await;

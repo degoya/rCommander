@@ -53,6 +53,25 @@ pub struct Entry {
     pub owner: Option<Owner>,
 }
 
+/// A directory's entries, and how many names in it the backend left out ([`crate::Vfs::list_counted`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Listed {
+    pub entries: Vec<Entry>,
+    /// Names the server or the plugin listed that cannot be an entry here (`safe_listed_name`),
+    /// and lines that could not be read. More than none: the entries are not all there is.
+    pub left_out: u64,
+}
+
+impl From<Vec<Entry>> for Listed {
+    /// Every entry there is.
+    fn from(entries: Vec<Entry>) -> Self {
+        Self {
+            entries,
+            left_out: 0,
+        }
+    }
+}
+
 /// The owner of an [`Entry`]: user and group by name, or by number where the backend knows no
 /// name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

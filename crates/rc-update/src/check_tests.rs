@@ -302,3 +302,20 @@ fn floors_only_rise() {
         }
     );
 }
+
+/// The beta part alone failed: the stable manifest stands and the failure is reported, while a
+/// source that publishes no beta is no failure.
+#[tokio::test]
+async fn a_beta_part_that_fails_is_reported_beside_a_good_stable_one() {
+    let (fetcher, sources) = served();
+    let report = run(&fetcher, &sources, Channel::Beta).await;
+    assert_eq!(report.manifests.len(), 1);
+    assert!(report.problem.is_none(), "{:?}", report.problem);
+    fetcher.serve(&list_url(&sources), b"not json".to_vec());
+    let report = run(&fetcher, &sources, Channel::Beta).await;
+    assert_eq!(report.manifests.len(), 1);
+    assert_eq!(
+        report.problem.map(|problem| problem.code()),
+        Some("update.fetch_failed")
+    );
+}

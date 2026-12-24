@@ -12,4 +12,6 @@ fn every_right_has_words_and_a_capability_keeps_its_name() {
         "net_http localhost:8087"
     );
     assert!(in_words(&format!("{ADDED_KIND}connection")).contains("connection"));
+    let sent = in_words(&format!("{ADDED_SENT}access_key, secret_key"));
+    assert!(sent.contains("access_key, secret_key") && !sent.starts_with(ADDED_SENT));
 }

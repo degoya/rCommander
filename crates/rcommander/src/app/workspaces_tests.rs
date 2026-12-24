@@ -40,11 +40,12 @@ fn a_new_list_keeps_the_draft() {
     renamed[1].name = "Renamed".to_owned();
     window.refresh(&renamed);
     let form = window.form.as_ref().expect("the draft");
-    assert!(form.dirty);
+    assert!(form.changed());
     assert_eq!(form.spec.active, PanelId::Right, "as typed");
 
     window.form = window.form.take().map(|mut form| {
-        form.saved();
+        let number = form.stored.send(form.content());
+        assert!(form.stored.answered(number, true));
         form
     });
     window.refresh(&renamed);

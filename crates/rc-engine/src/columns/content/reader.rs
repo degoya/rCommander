@@ -60,7 +60,7 @@ impl FieldReader {
             .into_iter()
             .map(|found| match found {
                 Found::Known(value) => value,
-                Found::Delayed => None,
+                Found::Delayed | Found::Unread => None,
             })
             .collect())
     }
@@ -78,6 +78,7 @@ impl FieldReader {
             .into_iter()
             .map(|found| match found {
                 Found::Known(value) => Ok(value),
+                Found::Unread => Ok(None),
                 Found::Delayed => Err(Slow),
             })
             .collect())

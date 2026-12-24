@@ -176,12 +176,12 @@ impl App {
             .collect()
     }
 
-    /// The diff window's question to the front: its window, or as a card the main window - out of
-    /// the taskbar first. The settings' window would lock the card away; it closes when nothing
-    /// in it is unsaved.
-    pub(in crate::app) fn compare_to_front(&mut self) -> Vec<Effect> {
-        let shown = if self.windowed(DialogWindow::Compare) {
-            self.dialog_windows.id_of(DialogWindow::Compare)
+    /// The question about changes not saved to the front - the diff window's or an editor
+    /// window's, `kind`: its window, or as a card the main window - out of the taskbar first. The
+    /// settings' window would lock the card away; it closes when nothing in it is unsaved.
+    pub(in crate::app) fn unsaved_to_front(&mut self, kind: DialogWindow) -> Vec<Effect> {
+        let shown = if self.windowed(kind) {
+            self.dialog_windows.id_of(kind)
         } else {
             if self.settings.as_ref().is_some_and(|open| open.untouched()) {
                 self.close_settings();

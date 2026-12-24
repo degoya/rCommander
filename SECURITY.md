@@ -20,7 +20,7 @@ Useful in a report, roughly in order of how much they help:
 - What an attacker gains, and what they need first - a crafted archive or file name, a hostile
   server, a plugin package, a local process talking to the MCP server, a prompt reaching the
   agent.
-- The version (Settings, page *About*) and the Windows version.
+- The version (Settings, page *About*) and the operating system with its version.
 - The smallest reproduction you have.
 - Whether the affected surface was reachable from outside the machine.
 
@@ -70,8 +70,10 @@ Stated so a report can be aimed at what is *not* covered, rather than at what is
   is refused until then.
 - Names from archives, servers and imports are checked before they become paths, so nothing is
   written outside its target folder.
-- Plugins are WebAssembly components without file system, network or WASI access, verified
-  against signing keys, limited by fuel, memory and time.
+- Plugins are WebAssembly components without file system, network or WASI access of their own,
+  verified against signing keys, limited by fuel, memory and time. A plugin for a server, a password
+  manager or a list of servers asks rCommander to send its requests; rCommander sends them only to the
+  address the person allowed, or to the port on this computer the installation named.
 
 ## Credit
 

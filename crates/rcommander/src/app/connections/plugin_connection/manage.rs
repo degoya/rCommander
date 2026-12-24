@@ -7,14 +7,11 @@ use rc_engine::{
     Command, ConnectionPluginInfo, FolderId, Outcome, PluginConnectionId, PluginConnectionsOutcome,
 };
 
-use super::{PLUGIN_NAME_FIELD, PluginConnMsg, PluginForm, kept, state_text};
+use super::{KIND_STOP, PluginConnMsg, PluginForm, kept, state_text};
 use crate::{
     app::{
         App, Effect, Message,
-        connections::{
-            ConnMsg, ConnectionManager, Focus, TreeItem, form::Form, jobs::Then, keys::focus_id,
-            run,
-        },
+        connections::{ConnMsg, ConnectionManager, Focus, TreeItem, form::Form, jobs::Then, run},
     },
     i18n::{error_text, t},
 };
@@ -63,7 +60,8 @@ impl ConnectionManager {
     }
 
     /// A new connection's form for a server (`None`) or for the plugin `plugin`; its name and
-    /// folder stay.
+    /// folder stay. The keyboard stays on the choice, whose arrows go through the kinds: the form
+    /// around it is another one, so the choice is given the keyboard again (RC-130-38).
     fn new_of_kind(&mut self, plugin: Option<&str>) -> Vec<Effect> {
         let (name, folder): (String, Option<FolderId>) = match (&self.plugin_form, &self.form) {
             (Some(form), _) => (form.name.clone(), form.folder),
@@ -77,7 +75,8 @@ impl ConnectionManager {
             form.name = name;
             self.form = Some(form);
             self.fit_form();
-            return Vec::new();
+            self.focus = Focus::Ring;
+            return vec![Effect::FocusHere(KIND_STOP)];
         };
         let Some(asks) = self.plugin_kinds.get(plugin) else {
             return Vec::new();
@@ -87,7 +86,7 @@ impl ConnectionManager {
         self.form = None;
         self.plugin_form = Some(form);
         self.focus = Focus::Ring;
-        vec![focus_id(PLUGIN_NAME_FIELD)]
+        vec![Effect::FocusHere(KIND_STOP)]
     }
 
     /// The form follows the tree (`follow.rs`): whether the right side is a plugin connection's -
@@ -164,7 +163,14 @@ impl ConnectionManager {
                 vec![list_plugin_connections()]
             }
             (Ok(_), _) => Vec::new(),
-            (Err(code), Some(_)) => self.save_failed(code),
+            (Err(code), Some(_)) => {
+                let mut effects = self.save_failed(code);
+                if code == "plugin_connection_changed" {
+                    // Stored otherwise by another window: the form learns how.
+                    effects.push(list_plugin_connections());
+                }
+                effects
+            }
             (Err(code), None) => {
                 self.note = Some((error_text(code), true));
                 Vec::new()

@@ -6,8 +6,8 @@
 //! rows on its tab "Settings" (RC-100-20, `tabs.rs`); a package's preview turns to "Installed".
 //!
 //! Every action is a registry command run as a [`PluginsCall`] - `plugins.list`, `.preview`,
-//! `.install`, `.enable`, `.disable`, `.rollback`, `.resume`, `.remove`, `.remove_old` ("Remove
-//! old versions...", `plugins_old.rs`), `.revoke_key`, `.revoke_digest` ("Revoke key...",
+//! `.install`, `.enable`, `.disable`, `.rollback`, `.resume`, `.remove` ("Remove version...",
+//! `plugins_remove.rs`), `.remove_old` ("Remove old versions...", `plugins_old.rs`), `.revoke_key`, `.revoke_digest` ("Revoke key...",
 //! "Withdraw version...", `plugins_revoke.rs`) - except a plugin's own setting, which only the
 //! window sets (`Engine::set_plugin_setting`). An unknown signing key is trusted only by
 //! installing from the preview that showed its fingerprint.
@@ -23,6 +23,7 @@ use rc_engine::{
 use super::{
     Page, SettingsMessage, Tab,
     plugins_old::{self, OldMsg, OldVersions},
+    plugins_remove::{self, Removal, RemoveMsg},
     plugins_revoke::{self, Revoke, RevokeMsg},
     wrap,
 };
@@ -84,6 +85,8 @@ pub struct PluginsPage {
     pub old: OldVersions,
     /// The open question before revoking a key or withdrawing a version (RC-120-25).
     pub revoke: Option<Revoke>,
+    /// The open question before one version is removed (RC-130-55).
+    pub removal: Option<Removal>,
 }
 
 impl PluginsPage {
@@ -116,8 +119,9 @@ pub enum PluginsMsg {
     Resume(String),
     /// The version of the selected plugin Remove takes.
     Version(String),
-    /// Remove the chosen version of the selected plugin.
-    Remove,
+    /// "Remove version..." for the chosen version of the selected plugin, and its question
+    /// (RC-130-55).
+    Remove(RemoveMsg),
     /// A plugin setting of the selected plugin, as edited.
     Setting(String, String),
     /// Store the selected plugin's edited settings.
@@ -341,6 +345,7 @@ impl App {
                 page.drafts.clear();
                 page.version = None;
                 page.revoke = None;
+                page.removal = None;
                 return call(PluginsCall::List { selected: Some(id) });
             }
             PluginsMsg::Enable(id, on) if !page.busy => {
@@ -368,16 +373,12 @@ impl App {
                     t!("settings.plugins.resumed"),
                 );
             }
-            PluginsMsg::Version(version) => page.version = Some(version),
-            PluginsMsg::Remove if !page.busy => {
-                let (Some(id), Some(version)) = (page.selected.clone(), page.version.take()) else {
-                    return Vec::new();
-                };
-                return change(
-                    page,
-                    Command::RemovePlugin { id, version },
-                    t!("settings.plugins.removed"),
-                );
+            PluginsMsg::Version(version) => {
+                page.version = Some(version);
+                page.removal = None;
+            }
+            PluginsMsg::Remove(message) => {
+                return plugins_remove::update(page, &mut dialog.note, message);
             }
             PluginsMsg::Setting(name, value) => {
                 page.drafts.insert(name, value);
@@ -401,7 +402,6 @@ impl App {
             PluginsMsg::Enable(..)
             | PluginsMsg::Rollback(_)
             | PluginsMsg::Resume(_)
-            | PluginsMsg::Remove
             | PluginsMsg::SaveSettings => {}
             PluginsMsg::Answered(answer) => match *answer {
                 PluginsAnswer::Listed(Ok((plugins, calls, sources, (versions, held)))) => {
@@ -416,6 +416,7 @@ impl App {
                         .filter(|id| plugins.iter().any(|plugin| plugin.id == *id));
                     page.calls = calls;
                     page.plugins = Some(plugins);
+                    plugins_remove::relisted(page);
                 }
                 PluginsAnswer::Previewed(Ok(preview)) => {
                     page.busy = false;

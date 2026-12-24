@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use rc_engine::{Command, CursorTarget, PanelId, SearchHit, archive_file, shown_path};
+use rc_engine::{Command, CursorTarget, PanelId, SearchHit, SeenCopy, archive_file, shown_path};
 
 use crate::app::{App, Effect};
 
@@ -49,8 +49,9 @@ impl App {
             return Vec::new();
         };
         let panel = dialog.panel;
-        // A duplicate result keeps each file's group (RC-100-98); it never lies in an archive.
-        let (root, paths, groups) = if dialog.results.is_duplicates() {
+        // A duplicate result keeps each file's group (RC-100-98) and how the search saw it
+        // (RC-130-53); it never lies in an archive.
+        let (root, paths, groups, seen) = if dialog.results.is_duplicates() {
             let paths = dialog
                 .results
                 .hits()
@@ -58,10 +59,12 @@ impl App {
                 .map(|hit| hit.path.path.display().to_string())
                 .collect();
             let groups = dialog.results.group_numbers().to_vec();
-            (dialog.root.clone(), paths, groups)
+            let seen = dialog.results.hits().iter();
+            let seen = seen.map(|hit| SeenCopy::of(&hit.entry)).collect();
+            (dialog.root.clone(), paths, groups, seen)
         } else {
             let (root, paths) = fed(dialog.results.hits(), dialog.root.clone());
-            (root, paths, Vec::new())
+            (root, paths, Vec::new(), Vec::new())
         };
         let mut commands = self.activating(panel);
         commands.push(Command::FeedPaths {
@@ -69,6 +72,7 @@ impl App {
             root,
             paths,
             groups,
+            seen,
         });
         self.close_search();
         vec![Effect::Dispatch(panel, commands)]

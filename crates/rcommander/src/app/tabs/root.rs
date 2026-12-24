@@ -90,7 +90,7 @@ pub(in crate::app) fn offer<'a>(app: &App, tokens: &'static Tokens) -> Element<'
         button(
             fit::label_or_glyph(caption)
                 .size(theme::STATUS_SIZE)
-                .color(tokens.accent)
+                .color(tokens.accent_text)
                 .wrapping(text::Wrapping::None),
         )
         .padding(0)

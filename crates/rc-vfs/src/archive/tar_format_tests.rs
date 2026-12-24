@@ -1,10 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io::Write as _,
+    path::{Path, PathBuf},
+};
 
 use crate::{
-    EntryKind, Vfs,
+    EntryKind, Vfs, VfsError,
     archive::{
-        UnsafeName,
-        test_support::{code, list, names, open, open_path, read},
+        ArchiveLimits, ArchiveSettings, UnsafeName,
+        test_support::{code, list, names, open, open_path, read, temp_file},
     },
 };
 
@@ -128,4 +131,96 @@ async fn a_sparse_bomb_is_over_the_ratio() {
     let read = read(&fs, "/holes.bin").await;
     assert_eq!(read.len(), 4096);
     assert!(read[..3584].iter().all(|byte| *byte == 0));
+}
+
+/// `first.bin` with 10,000 bytes, then an entry whose name of 2000 bytes lies in headers of its
+/// own (3072 bytes with the entry's own header): a GNU long name, or a PAX record.
+fn long_headers(pax: bool) -> Vec<u8> {
+    let header = |size: u64| {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(size);
+        header.set_mode(0o644);
+        header.set_entry_type(tar::EntryType::Regular);
+        header
+    };
+    let long = "n".repeat(2000);
+    let mut builder = tar::Builder::new(Vec::new());
+    builder
+        .append_data(&mut header(10_000), "first.bin", &[7_u8; 10_000][..])
+        .expect("first");
+    if pax {
+        builder
+            .append_pax_extensions([("path", long.as_bytes())])
+            .expect("records");
+        builder
+            .append_data(&mut header(1), "short", &b"x"[..])
+            .expect("second");
+    } else {
+        builder
+            .append_data(&mut header(1), &long, &b"x"[..])
+            .expect("second");
+    }
+    builder.into_inner().expect("tar")
+}
+
+/// The headers of one entry may take so many bytes and no more, in a plain tar and in a
+/// compressed one; the contents before them do not count, whether skipped or read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_headers_of_an_entry_have_a_limit() {
+    let within = |max_header_bytes| ArchiveSettings {
+        limits: ArchiveLimits {
+            max_header_bytes,
+            ..ArchiveLimits::default()
+        },
+        ..ArchiveSettings::default()
+    };
+    for pax in [false, true] {
+        let plain = long_headers(pax);
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gzip.write_all(&plain).expect("compress");
+        let packed = gzip.finish().expect("compress");
+        for (name, bytes) in [("long.tar", &plain), ("long.tar.gz", &packed)] {
+            let (_dir, path) = temp_file(name, bytes);
+            let fs = open_path(path.clone(), within(3072)).await;
+            let root = list(&fs, "/").await;
+            assert_eq!(root.len(), 2, "{name}, pax {pax}");
+            assert_eq!(root[1].name.len(), 2000, "{name}, pax {pax}");
+            assert_eq!(read(&fs, "/first.bin").await.len(), 10_000);
+            let second = format!("/{}", root[1].name);
+            assert_eq!(read(&fs, &second).await, b"x", "{name}, pax {pax}");
+
+            let fs = open_path(path, within(3071)).await;
+            let refused = fs.list(Path::new("/")).await;
+            assert!(
+                matches!(
+                    &refused,
+                    Err(VfsError::ArchiveLimit {
+                        limit: "entry headers",
+                        ..
+                    })
+                ),
+                "{name}, pax {pax}: {refused:?}"
+            );
+        }
+    }
+}
+
+/// A sparse file's holes are not bytes of the tar: they give the next entry's headers no room.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_holes_of_a_sparse_file_give_no_room_for_headers() {
+    let mut bytes = sparse_tar(1 << 20, 512);
+    bytes.truncate(bytes.len() - 1024);
+    bytes.extend_from_slice(&long_headers(false)[512 + 10_240..]);
+    let (_dir, path) = temp_file("sparse.tar", &bytes);
+    for (max_header_bytes, expected) in [(3072, "ok"), (3071, "archive_limit")] {
+        let settings = ArchiveSettings {
+            limits: ArchiveLimits {
+                max_header_bytes,
+                ..ArchiveLimits::default()
+            },
+            ..ArchiveSettings::default()
+        };
+        let fs = open_path(path.clone(), settings).await;
+        assert_eq!(code(fs.list(Path::new("/")).await), expected);
+    }
 }

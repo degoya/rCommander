@@ -17,10 +17,11 @@ unsound = "all"
 # (reviewed in RC-080-03, docs/security/). RUSTSEC-2026-0344 (ruzstd decompression bomb) was
 # never ignored: .zst files are untrusted input; ruzstd 0.9.1 fixes it (RC-080-13).
 ignore = [
-  # Unmaintained, no known vulnerability: paste (a build-time macro of metal, macOS GPU only)
-  # and ttf-parser (fontdb and owned_ttf_parser in iced's font stack). Leave with the iced
-  # release that drops them.
-  { id = "RUSTSEC-2024-0436", reason = "unmaintained build-time macro of metal (macOS); no vulnerability" },
+  # Unmaintained, no known vulnerability: paste (a build-time macro of metal, macOS GPU only,
+  # and of lofty, the audio tags of the media-viewer plugin) and ttf-parser (fontdb and
+  # owned_ttf_parser in iced's font stack). ttf-parser leaves with the iced release that drops
+  # it, paste only once both iced's metal and lofty have.
+  { id = "RUSTSEC-2024-0436", reason = "unmaintained build-time macro of metal (macOS) and lofty (media-viewer); no vulnerability" },
   { id = "RUSTSEC-2026-0192", reason = "unmaintained font parser of iced's font stack; no vulnerability" },
   # Unmaintained, no known vulnerability: zvariant, zbus_names and zvariant_derive, through zbus
   # 5 <- mundy <- iced_winit (the desktop's light/dark setting on Linux). Leave with the iced

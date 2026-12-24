@@ -345,3 +345,87 @@ async fn a_rename_whose_answer_is_lost_counts_when_it_happened() {
     assert_eq!(server.link().written, SIZE as u64, "sent once");
     assert_eq!(job.progress.bytes_done, SIZE as u64);
 }
+
+/// The first bytes of `data` as another version of the source had them: the tail is the same.
+fn older_part(data: &[u8]) -> Vec<u8> {
+    let mut part = data[..HALF as usize].to_vec();
+    part[0] ^= 0xff;
+    part
+}
+
+fn moved(options: JobOptions) -> JobSpec {
+    JobSpec {
+        kind: JobKind::Move {
+            sources: vec![mem(2, "/home/big.bin")],
+            target: on_server("/up"),
+        },
+        options,
+    }
+}
+
+/// RC-130-25: a move removes its source, so a part it did not begin is compared whole first.
+#[tokio::test]
+async fn a_move_starts_over_on_a_part_that_differs_before_its_tail() {
+    let (harness, local, server, data) = start(3, quick()).await;
+    write(&server.fs, "/up/big.bin.rcpart", &older_part(&data)).await;
+    let options = JobOptions {
+        on_conflict: Some(ConflictChoice::Resume),
+        ..JobOptions::default()
+    };
+    let job = harness.run(moved(options)).await;
+    assert_eq!(job.state, JobState::Completed, "{:?}", job.failures);
+    assert!(job.failures.is_empty(), "{:?}", job.failures);
+    assert!(
+        read(&server.fs, "/up/big.bin").await == data,
+        "never spliced"
+    );
+    assert!(!exists(&local, "/home/big.bin").await, "moved");
+    assert_eq!(server.link().written, SIZE as u64);
+}
+
+/// RC-130-25: the same move goes on where the part is the source's, and compares it only once.
+#[tokio::test]
+async fn a_move_continues_a_part_that_is_the_sources() {
+    let (harness, local, server, data) = start(3, quick()).await;
+    write(&server.fs, "/up/big.bin.rcpart", &data[..HALF as usize]).await;
+    {
+        let mut link = server.link();
+        link.break_writes_after = Some(256 * 1024);
+        link.write_breaks = 1;
+    }
+    let options = JobOptions {
+        on_conflict: Some(ConflictChoice::Resume),
+        ..JobOptions::default()
+    };
+    let job = harness.run(moved(options)).await;
+    assert_eq!(job.state, JobState::Completed, "{:?}", job.failures);
+    assert!(read(&server.fs, "/up/big.bin").await == data);
+    assert!(!exists(&local, "/home/big.bin").await, "moved");
+    assert_eq!(server.link().written, SIZE as u64 - HALF, "only the rest");
+    assert!(
+        server.link().read < 2 * HALF,
+        "the part is read whole once, after the break only its tail"
+    );
+}
+
+/// RC-130-25: the file is to be overwritten and nobody was asked about the old part beside it. A
+/// connection lost before that part is replaced does not make it one to continue.
+#[tokio::test]
+async fn a_part_nobody_agreed_to_is_not_continued_after_a_lost_connection() {
+    let (harness, _local, server, data) = start(3, quick()).await;
+    write(&server.fs, "/up/big.bin", b"old").await;
+    write(&server.fs, "/up/big.bin.rcpart", &older_part(&data)).await;
+    server.link().open_breaks = 1;
+    let options = JobOptions {
+        on_conflict: Some(ConflictChoice::Overwrite),
+        ..JobOptions::default()
+    };
+    let job = harness.run(upload(options)).await;
+    assert_eq!(job.state, JobState::Completed, "{:?}", job.failures);
+    assert_eq!(server.link().open_breaks, 0, "the link broke");
+    assert!(
+        read(&server.fs, "/up/big.bin").await == data,
+        "never spliced"
+    );
+    assert_eq!(server.link().written, SIZE as u64);
+}

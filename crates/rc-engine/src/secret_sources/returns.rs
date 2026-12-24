@@ -178,6 +178,15 @@ impl Engine {
         self.give_back(leases).await;
     }
 
+    /// Gives back every lease held out and what is still owed, before no source runs any more: the
+    /// plugins are switched off all at once (RC-130-30).
+    pub(crate) async fn return_held_leases(&self) {
+        let book = &self.inner.remotes.leases;
+        let mut leases = book.take_held();
+        leases.extend(book.returns.take(None));
+        self.give_back(leases).await;
+    }
+
     /// The last step as rCommander ends: every lease held or owed is given back, all at once, and
     /// what a login under way is still lent; beside it the transfers of plugins' trees end
     /// (RC-130-09, `plugins/filesystem/ending.rs`).

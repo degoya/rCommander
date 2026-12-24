@@ -13,7 +13,7 @@ use std::{
 use async_trait::async_trait;
 use rc_ops::{
     Backend, ConflictChoice, ErrorPolicy, JobChange, JobKind, JobOptions, JobSpec, JobState,
-    ReadGuard, ReadGuards,
+    ReadGuard, ReadGuards, Written,
 };
 use rc_vfs::{
     BackendId, Capabilities, MemoryFs, TreeFeatures, Vfs, VfsError, VfsPath, WriteMode, WriteStream,
@@ -422,7 +422,7 @@ impl ReadGuards for Mcp {
     fn guard(&self, _backend: &BackendId) -> ReadGuard {
         Arc::new(|_: &Path| None)
     }
-    fn write_guard(&self, _backend: &BackendId) -> Option<ReadGuard> {
+    fn write_guard(&self, _backend: &BackendId, _what: Written) -> Option<ReadGuard> {
         Some(Arc::new(|_: &Path| None))
     }
 }

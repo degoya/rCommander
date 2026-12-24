@@ -76,3 +76,8 @@ instance - then FTP to SFTP and SFTP back to FTP, byte for byte).
 `RC_LIVE_FTP_SFTP_PORT`, `RC_LIVE_FTP_SFTP_USER`, `RC_LIVE_FTP_SFTP_PASSWORD`; `in-container.sh`
 also needs `RC_LIVE_FTP_CONTAINER`, `RC_LIVE_FTP_IMAGE`, `RC_LIVE_FTP_ROOT` and takes
 `RC_LIVE_FTP_CAPS`.
+
+**A host with an AppArmor profile for `/usr/sbin/proftpd`** (Ubuntu) applies it inside the container
+too. ProFTPD's files therefore lie in `/etc/proftpd`, `/run/proftpd` and `/var/log/proftpd`. The profile
+also refuses the signal `recert.sh` ends the server with, so `live_ftp_tls_changed_certificate_is_refused`
+fails there against ProFTPD, with `Permission denied` from `kill`, and the suite ends with 1.

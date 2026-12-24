@@ -264,6 +264,8 @@ fn warning(code: &str) -> &'static str {
         "secret_sources" => t!("exchange.warning.secret_sources"),
         "theme_missing" => t!("exchange.warning.theme_missing"),
         "jump_missing" => t!("exchange.warning.jump_missing"),
+        "forward_missing" => t!("exchange.warning.forward_missing"),
+        "links_missing" => t!("exchange.warning.links_missing"),
         _ => t!("exchange.warning.other"),
     }
 }

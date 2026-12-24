@@ -14,15 +14,28 @@
 
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 use rc_update::install::InstanceLock;
 use rc_update::install::recover::{Recovery, database_is_aside, recover_at_start};
 
-/// The instance lock's share of a start that still has to prove an update, taken before the
-/// database opens (RC-120-91) and freed by the system with the process. The window's own share
-/// follows in `Engine::start_updates`.
-static UNPROVEN_START: OnceLock<InstanceLock> = OnceLock::new();
+use crate::recover::LockOrRecover as _;
+
+/// This start's share of the instance lock, taken before the database opens - by a start that
+/// still has to prove an update (RC-120-91) in [`recover_before_window`], by every other one in
+/// `app/startup/restore.rs` (RC-130-24) - and freed by the system with the process. The share of
+/// the window's updates follows in `Engine::start_updates`.
+static START_SHARE: Mutex<Option<InstanceLock>> = Mutex::new(None);
+
+/// Hands this start's share out: a restore needs the lock alone, this process's share included.
+pub fn take_start_share() -> Option<InstanceLock> {
+    START_SHARE.lock_or_recover("start_share").take()
+}
+
+/// Keeps this start's share until the process ends.
+pub fn keep_start_share(share: Option<InstanceLock>) {
+    *START_SHARE.lock_or_recover("start_share") = share;
+}
 
 /// `rcommander apply-update --journal <path>`.
 pub fn apply(journal: &Path) -> ExitCode {
@@ -55,9 +68,7 @@ pub fn recover_before_window() -> bool {
     };
     let mut instance = None;
     let recovered = recover_at_start(&data, &executable, env!("CARGO_PKG_VERSION"), &mut instance);
-    if let Some(lock) = instance {
-        let _ = UNPROVEN_START.set(lock);
-    }
+    keep_start_share(instance);
     match recovered {
         Ok(Recovery::Continue) => ends_without_database(&data),
         Ok(Recovery::Restart(program)) => {

@@ -4,7 +4,7 @@ A complete plugin of the kind `secrets` to read, run and take apart. rCommander 
 connection's password, private key or passphrase from an invented key cabinet when it connects, and
 gives it back when the session ends.
 
-The cabinet, its keys and its protocol are made up for this example. `examples/server.rs` is a toy
+The cabinet, its keys and its protocol are made up for this example. `examples/cabinet_server.rs` is a toy
 to run beside the plugin: it checks nobody, encrypts nothing and is no model for a real server.
 
 ## Try it
@@ -12,7 +12,7 @@ to run beside the plugin: it checks nobody, encrypts nothing and is no model for
 From the root of rCommander's repository, with the toy cabinet running in one terminal:
 
 ```bash
-cargo run -p rc-example-key-cabinet --example server
+cargo run -p rc-example-key-cabinet --example cabinet_server
 ```
 
 and the plugin built, packaged and checked in another:

@@ -370,3 +370,51 @@ async fn the_window_opens_on_the_bar_shown_and_closes_with_escape() {
     harness.send(wrap(BbMsg::Window(WinMsg::Close))).await;
     assert!(harness.app.button_bar.window.is_none());
 }
+
+/// RC-130-38: "Insert button" on a bar whose window has changes adds to them; on another bar it
+/// leaves them alone and says why.
+#[tokio::test]
+async fn inserting_a_button_keeps_the_open_windows_changes() {
+    let (_root, mut harness) = Harness::temp_with_db().await;
+    let first = saved(
+        &harness,
+        "First",
+        vec![rows("view_full"), rows("view_brief")],
+    )
+    .await;
+    let second = saved(&harness, "Second", vec![rows("view_full")]).await;
+    shown(&mut harness, first).await;
+    harness
+        .send(Message::Engine(EngineEvent::ButtonBarWindow))
+        .await;
+    let win = |message| wrap(BbMsg::Window(message));
+    harness.send(win(WinMsg::Name("Renamed".into()))).await;
+    // The first button goes behind the second.
+    harness.send(win(WinMsg::Shift(1))).await;
+
+    let _ = harness.app.insert_in_bar_window(first, 1);
+    let window = harness.app.button_bar.window.clone().expect("open");
+    assert_eq!(window.name, "Renamed");
+    assert_eq!(window.items.len(), 3);
+    assert_eq!(window.items[0], rows("view_brief"), "as moved");
+    assert_eq!(window.cursor, Some(1), "after the button it was asked on");
+    assert_eq!(window.items[2], rows("view_full"));
+
+    let _ = harness.app.insert_in_bar_window(second, 0);
+    let window = harness.app.button_bar.window.clone().expect("open");
+    assert_eq!((window.bar, window.items.len()), (Some(first), 3));
+    assert_eq!(
+        window.note,
+        Some((t!("button_bar.unsaved").to_owned(), true))
+    );
+
+    // Choosing it in the window asks about the changes first (RC-130-52).
+    harness.send(win(WinMsg::Bar(second))).await;
+    let window = harness.app.button_bar.window.as_ref().expect("open");
+    assert_eq!(window.bar, Some(first));
+    let discard = crate::app::unsaved::Answer::Discard;
+    harness.send(win(WinMsg::Unsaved(discard))).await;
+    let _ = harness.app.insert_in_bar_window(second, 0);
+    let window = harness.app.button_bar.window.as_ref().expect("open");
+    assert_eq!((window.bar, window.items.len()), (Some(second), 2));
+}

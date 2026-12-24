@@ -42,9 +42,9 @@ use async_trait::async_trait;
 use tokio::sync::mpsc::Sender;
 
 use crate::{
-    Capabilities, CopyWatch, Details, Entry, LinkKind, PropertyCapabilities, PropertyChange,
-    ReadStream, Result, SeekStream, SetAttributes, TreeFeatures, Vfs, VfsError, WriteMode,
-    WriteStream,
+    Capabilities, CopyWatch, Details, Entry, LinkKind, Listed, PropertyCapabilities,
+    PropertyChange, ReadStream, Result, SeekStream, SetAttributes, TreeFeatures, Vfs, VfsError,
+    WriteMode, WriteStream,
 };
 
 pub use cancel::IoCancel;
@@ -158,6 +158,10 @@ impl Vfs for TimeoutFs {
 
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>> {
         self.long(dir, self.inner.list(dir)).await
+    }
+
+    async fn list_counted(&self, dir: &Path) -> Result<Listed> {
+        self.long(dir, self.inner.list_counted(dir)).await
     }
 
     async fn list_batches(&self, dir: &Path, batches: Sender<Vec<Entry>>) -> Result<()> {

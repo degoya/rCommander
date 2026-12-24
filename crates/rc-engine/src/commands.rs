@@ -45,9 +45,10 @@ mod flat;
 mod forwards;
 mod hostkeys;
 mod import_group;
-mod io_cancel;
+pub(crate) mod io_cancel;
 #[cfg(test)]
 mod jump_test_support;
+mod last_copies;
 mod list_file;
 mod load_list;
 pub(crate) mod login_password;

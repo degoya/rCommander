@@ -3,7 +3,7 @@
 //! its server alone; MCP learns that an address is there and approves none. The accounts such a
 //! source lends are in `secret_sources_account_tests.rs`.
 
-use rc_plugin_host::testbed::secrets::LENT;
+use rc_plugin_host::{public_key_base64, test_support::signing_key, testbed::secrets::LENT};
 
 use super::{
     test_setup::{ADDRESS, ID, SOURCE, Setup, TOKEN, asking_bed, drain, vault},
@@ -108,6 +108,33 @@ async fn an_approval_belongs_to_the_signing_key() {
     assert_eq!(refused.code(), "secret_source_not_set_up");
 }
 
+/// What is saved is for the plugin the person saw: one signed by another key by now gets nothing
+/// (RC-130-30).
+#[tokio::test]
+async fn a_source_signed_by_another_key_than_shown_is_refused() {
+    let setup = Setup::new(&asking_bed(), "", ConnectionKind::Ssh, 22).await;
+    let shown = setup.access().await;
+    assert_eq!(shown.plugin_key, public_key_base64(&signing_key(9)));
+    let refused = setup
+        .engine
+        .dispatch(Command::SaveSourceAccess(SourceAccessRequest {
+            source: SOURCE.to_owned(),
+            plugin_key: public_key_base64(&signing_key(8)),
+            address: ADDRESS.to_owned(),
+            approved: true,
+            secrets: vec![InventorySecret {
+                slot: "token".to_owned(),
+                value: SecretParam::from(TOKEN),
+            }],
+        }))
+        .await;
+    assert_eq!(
+        refused.expect_err("another key").code(),
+        "secret_source_other_key"
+    );
+    assert_eq!(setup.access().await, shown);
+}
+
 /// Everything here is a person's: an agent sets nothing up, changes nothing and tests nothing.
 #[tokio::test]
 async fn an_agent_sets_up_no_source() {
@@ -122,6 +149,7 @@ async fn an_agent_sets_up_no_source() {
         },
         Command::SaveSourceAccess(SourceAccessRequest {
             source: source.clone(),
+            plugin_key: public_key_base64(&signing_key(9)),
             address: ADDRESS.to_owned(),
             approved: true,
             secrets: Vec::new(),
@@ -150,6 +178,7 @@ async fn a_refused_change_leaves_the_access_as_it_was() {
         .engine
         .dispatch(Command::SaveSourceAccess(SourceAccessRequest {
             source: SOURCE.to_owned(),
+            plugin_key: public_key_base64(&signing_key(9)),
             address: "https://vault.example.org/".to_owned(),
             approved: true,
             secrets: vec![InventorySecret {

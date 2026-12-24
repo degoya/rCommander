@@ -13,6 +13,10 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Covered("plugin_connections_list"),
     ),
     (
+        "plugin_connections.place",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
         "plugin_connections.save",
         Coverage::Omitted("GUI only: human decision"),
     ),

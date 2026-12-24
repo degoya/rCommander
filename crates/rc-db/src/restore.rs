@@ -15,7 +15,9 @@
 //! put a file beside the database, never a row into it: a file of that name someone else put
 //! there - an agent, another program - is set aside as `<database>.restore-rejected` and the
 //! current database stays. Then the old WAL files go and the staged file is renamed over the
-//! database; the migrations run as on every start. The digest is read through the handle of the
+//! database, which is kept until the last check passed (`restore/swap.rs`, RC-130-24); the
+//! migrations run as on every start. The caller makes sure that no other process has the
+//! database open. The digest is read through the handle of the
 //! file that is renamed, before and after the rename, and the name must still be that file's:
 //! a file swapped in under the name after its check is never the database (RC-080-68).
 
@@ -36,6 +38,9 @@ use crate::{
 
 mod held;
 mod schema;
+mod swap;
+
+pub use swap::restore_interrupted;
 
 /// The end of the safety backup's generated name: `rcommander-<stamp>-before-restore.db`.
 const SAFETY_SUFFIX: &str = "-before-restore";
@@ -79,6 +84,18 @@ pub struct RestoreReport {
 #[must_use]
 pub fn staged_restore_path(database: &Path) -> PathBuf {
     beside(database, ".restore")
+}
+
+/// Whether [`apply_pending_restore`] has something to do for the database at `database`: a staged
+/// file waits, or a swap was interrupted.
+#[must_use]
+pub fn restore_pending(database: &Path) -> bool {
+    is_file(&staged_restore_path(database)) || restore_interrupted(database)
+}
+
+/// Whether `path` names a regular file itself, not a link to one.
+fn is_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
 }
 
 /// Where a staged file that failed its check at the start is set aside:
@@ -155,7 +172,11 @@ impl Db {
 /// The old WAL files go before the swap: SQLite would otherwise replay them into the restored
 /// file. The state they held is in the safety backup. The digest is read through one handle,
 /// and the staged name - before the rename - and the database's - after it - must still be that
-/// handle's unchanged file (RC-080-68); a file swapped in after the rename is set aside too.
+/// handle's unchanged file (RC-080-68); a file swapped in after the rename is set aside too, and
+/// the old database put back (RC-130-24). A swap an earlier start did not finish is undone first.
+///
+/// No other process may have the database open: on Unix it would go on writing into the file
+/// this replaces.
 ///
 /// # Errors
 ///
@@ -163,12 +184,11 @@ impl Db {
 /// [`BackupError::RestoreSwap`] when a file cannot be removed or renamed - on Windows while
 /// another program has the database open. The staged file then waits for the next start.
 pub async fn apply_pending_restore(database: &Path) -> Result<bool, BackupError> {
+    swap::undo_interrupted(database).map_err(|source| BackupError::RestoreSwap { source })?;
     let staged = staged_restore_path(database);
-    match fs::symlink_metadata(&staged) {
-        Ok(meta) if meta.file_type().is_file() => {}
-        _ => return Ok(false),
+    if !is_file(&staged) {
+        return Ok(false);
     }
-    let swap = |source| BackupError::RestoreSwap { source };
     let expected = stored_digest(database).await;
     let (mut file, digest) = match confirm(&staged, expected).await {
         Ok(confirmed) => confirmed,
@@ -178,22 +198,14 @@ pub async fn apply_pending_restore(database: &Path) -> Result<bool, BackupError>
     if let Err(error) = held::still(&mut file, &staged, digest).await {
         return Err(set_aside(&staged, database, error.to_string()).await);
     }
-    remove_sidecars(database, &["-wal", "-shm"]).map_err(swap)?;
-    fs::rename(&staged, database).map_err(swap)?;
-    // A file put under the staged name between the last look and the rename is never kept as
-    // the database: the state before the restore is in its safety backup.
-    if let Err(error) = held::still(&mut file, database, digest).await {
-        let set_aside = rejected_restore_path(database);
-        fs::rename(database, &set_aside).map_err(swap)?;
-        return Err(BackupError::RestoreRejected {
-            set_aside,
-            reason: error.to_string(),
-        });
-    }
+    let swapped = swap::swap_in(&mut file, digest, &staged, database).await;
     drop(file);
-    // A backup taken while a restore waited holds that digest too: none outlives its swap.
-    clear_digest(database).await;
-    Ok(true)
+    // A backup taken while a restore waited holds that digest too: none outlives its swap. One
+    // that is tried again at the next start needs it.
+    if !matches!(swapped, Err(BackupError::RestoreSwap { .. })) {
+        clear_digest(database).await;
+    }
+    swapped.map(|()| true)
 }
 
 /// Sets the staged file at `staged` aside for `reason` and clears the digest: the database at

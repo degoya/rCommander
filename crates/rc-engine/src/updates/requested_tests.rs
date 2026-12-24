@@ -9,6 +9,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
+use rc_update::install::{Journal, Phase};
 use rc_update::{MemoryFetcher, Sources, fetch};
 use serde_json::json;
 use tempfile::TempDir;
@@ -47,7 +48,7 @@ impl rc_update::Fetcher for Gated {
 }
 
 struct Setup {
-    _root: TempDir,
+    root: TempDir,
     engine: Engine,
     launches: Arc<AtomicUsize>,
     gate: Arc<Semaphore>,
@@ -86,7 +87,7 @@ async fn offered(archive: bool, auto: Option<&str>, permits: usize) -> Setup {
     let status = status_of(engine.dispatch(Command::CheckForUpdates {}).await);
     assert_eq!(status.offer.expect("offered").version, VERSION);
     Setup {
-        _root: root,
+        root,
         engine,
         launches,
         gate,
@@ -347,4 +348,56 @@ async fn edits_begun_during_the_download_hold_the_requested_install_back() {
         "{status:?}"
     );
     assert_eq!(setup.launches.load(Ordering::SeqCst), 0);
+}
+
+/// Edits begun while the hand-over wrote its database copy hold it back before the updater
+/// starts; a window that is ending already is not held.
+#[tokio::test]
+async fn edits_begun_during_the_hand_over_start_no_updater() {
+    let setup = offered(true, None, 1).await;
+    downloaded(&setup).await;
+    setup.engine.note_unsaved(true);
+    let handed = setup.engine.hand_over_update(true).await;
+    assert!(matches!(handed, Ok(false)), "{handed:?}");
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 0);
+    let status = setup.engine.update_status().await;
+    assert!(!status.installing, "{status:?}");
+    assert!(status.last_update.is_none(), "no journal: {status:?}");
+
+    assert!(setup.engine.update_on_quit().await, "the window is ending");
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 1);
+}
+
+/// The window stayed open behind a question until the updater gave up: the window says so, and the
+/// update installs again without a restart.
+#[tokio::test]
+async fn an_updater_that_gave_up_lets_the_update_install_again() {
+    let setup = offered(true, None, 1).await;
+    downloaded(&setup).await;
+    let status = status_of(setup.engine.dispatch(Command::InstallUpdate {}).await);
+    assert!(status.installing, "{status:?}");
+    let mut journal = Journal::read(&setup.root.path().join("data"))
+        .expect("the journal reads")
+        .expect("a journal");
+    journal
+        .end(
+            Phase::Failed,
+            "update.app_did_not_end",
+            "a window still ran",
+        )
+        .expect("ended");
+    until(&setup.engine, "the end of the hand-over", |status| {
+        !status.installing
+    })
+    .await;
+    assert_eq!(
+        setup.engine.update_notice(),
+        Some(crate::UpdateNotice::Failed {
+            version: VERSION.to_owned(),
+            code: "update.app_did_not_end".to_owned(),
+        })
+    );
+    let status = status_of(setup.engine.dispatch(Command::InstallUpdate {}).await);
+    assert!(status.installing, "{status:?}");
+    assert_eq!(setup.launches.load(Ordering::SeqCst), 2);
 }

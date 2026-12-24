@@ -1,13 +1,24 @@
-//! The samples of the duplicate search and the disk-usage analysis (RC-100-98).
+//! The samples of the duplicate search and the disk-usage analysis (RC-100-98), and of the
+//! panel they are fed to.
 
 use crate::{
     Command, DuplicatesRequest, PanelId, SearchQuery,
     search::{DatePick, DuplicateQuery, DuplicateRule, DuplicateSelection, Keep},
 };
 
-/// One sample of each command of RC-100-98.
+/// One sample of each command of RC-100-98, and of `panel.feed_paths`.
 pub(super) fn duplicates() -> Vec<Command> {
     vec![
+        Command::FeedPaths {
+            panel: Some(PanelId::Right),
+            root: None,
+            paths: vec!["a.txt".into()],
+            groups: vec![0],
+            seen: vec![crate::SeenCopy {
+                size: 7,
+                modified: None,
+            }],
+        },
         Command::FindDuplicates(DuplicatesRequest {
             panel: Some(PanelId::Left),
             paths: vec!["photos".into()],

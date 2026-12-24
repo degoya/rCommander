@@ -159,3 +159,44 @@ async fn an_entry_too_long_for_the_hotlist_is_skipped() {
         "only the short entry"
     );
 }
+
+/// RC-130-44: a tab renamed in Total Commander has its name after the import, added or taking the
+/// panel's tabs' place; a name longer than a tab takes leaves the folder's.
+#[tokio::test]
+async fn an_imported_tab_keeps_its_name() {
+    for mode in [TcTabsMode::Append, TcTabsMode::Replace] {
+        let (root, engine) =
+            test_support::engine_with_db(&[("work/", ""), ("plain/", ""), ("long/", "")]).await;
+        let named = |position: usize, folder: &str, caption: Option<String>| {
+            let path = root.path().join(folder).display().to_string();
+            TcTab {
+                caption,
+                ..tab(position, &path)
+            }
+        };
+        let tabs = [
+            named(0, "work", Some("Customer A".to_owned())),
+            named(1, "plain", None),
+            named(2, "long", Some("x".repeat(65))),
+        ];
+        engine
+            .import_tc_tabs(&tabs, None, mode, false)
+            .await
+            .expect("imported");
+        let shown: Vec<(String, bool)> = engine
+            .tabs(PanelId::Left)
+            .into_iter()
+            .map(|open| (open.title, open.renamed))
+            .collect();
+        let imported = &shown[shown.len() - tabs.len()..];
+        assert_eq!(
+            imported,
+            [
+                ("Customer A".to_owned(), true),
+                ("plain".to_owned(), false),
+                ("long".to_owned(), false),
+            ],
+            "{mode:?}"
+        );
+    }
+}

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.1
+
+- Keys that are no path in rCommander are still not shown, but rCommander is told how many there are, so a
+  comparison of folders knows that something is missing.
+- A listing that names keys outside the folder asked for is refused as a wrong answer.
+
 ## 0.2.0
 
 - A file is told by its `ETag` (plugin contract 0.10.0): one replaced by another of the same size within

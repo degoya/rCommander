@@ -1,5 +1,5 @@
 //! The logic against the example's own server, over a real socket: what goes over the wire is what
-//! `examples/server.rs` reads, and nothing here is a stand-in for it.
+//! `examples/cabinet_server.rs` reads, and nothing here is a stand-in for it.
 
 use std::{
     io::{self, Read as _, Write as _},
@@ -15,7 +15,7 @@ use super::{
     status,
 };
 
-#[path = "../examples/server.rs"]
+#[path = "../examples/cabinet_server.rs"]
 #[allow(
     dead_code,
     reason = "the tests start the server themselves; its `main` is the example's"

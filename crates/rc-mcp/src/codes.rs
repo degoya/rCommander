@@ -23,6 +23,7 @@ pub const ALL_CODES: &[&str] = &[
     "headless_ask_denied",
     "too_many_questions",
     "workspace_changed",
+    "target_changed",
     "answer_unmaskable",
     // Code Mode (RC-120-10): switched off, a call a program may not make, and how a run ends.
     "code_mode_off",

@@ -2467,8 +2467,8 @@ x11rb 0.14.0 (MIT OR Apache-2.0): LICENSE-APACHE
 x11rb-protocol 0.13.2 (MIT OR Apache-2.0): LICENSE-APACHE
 x11rb-protocol 0.14.0 (MIT OR Apache-2.0): LICENSE-APACHE
 zeroize 1.9.2 (Apache-2.0 OR MIT): LICENSE-APACHE
-zune-core 0.5.5 (MIT OR Apache-2.0 OR Zlib): LICENSE-APACHE
-zune-jpeg 0.5.17 (MIT OR Apache-2.0 OR Zlib): LICENSE-APACHE
+zune-core 0.5.6 (MIT OR Apache-2.0 OR Zlib): LICENSE-APACHE
+zune-jpeg 0.5.19 (MIT OR Apache-2.0 OR Zlib): LICENSE-APACHE
 --- Text -----------------------------------------------------------------------
                                  Apache License
                            Version 2.0, January 2004
@@ -22510,8 +22510,8 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 === Licence ====================================================================
-zune-core 0.5.5 (MIT OR Apache-2.0 OR Zlib): LICENSE-MIT
-zune-jpeg 0.5.17 (MIT OR Apache-2.0 OR Zlib): LICENSE-MIT
+zune-core 0.5.6 (MIT OR Apache-2.0 OR Zlib): LICENSE-MIT
+zune-jpeg 0.5.19 (MIT OR Apache-2.0 OR Zlib): LICENSE-MIT
 --- Text -----------------------------------------------------------------------
 MIT License
 
@@ -22536,8 +22536,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 === Licence ====================================================================
-zune-core 0.5.5 (MIT OR Apache-2.0 OR Zlib): LICENSE-ZLIB
-zune-jpeg 0.5.17 (MIT OR Apache-2.0 OR Zlib): LICENSE-ZLIB
+zune-core 0.5.6 (MIT OR Apache-2.0 OR Zlib): LICENSE-ZLIB
+zune-jpeg 0.5.19 (MIT OR Apache-2.0 OR Zlib): LICENSE-ZLIB
 --- Text -----------------------------------------------------------------------
 zlib License
 

@@ -7,6 +7,7 @@
 #     stage <name> <command...>        # one stage, its output in $LOGS/<name>.log
 #     advise <name> <command...>       # likewise, but never a failure: a `warn` line
 #     rc_lane_start <lane> <command...>; ...; rc_lane_join <lane>
+#     rc_beside <command...>; ...; rc_beside_join   # stages side by side, read in call order
 #
 # A stage's summary line goes into $LOGS/summary.<LANE> (LANE, default `2-main`); the run's
 # `summary` is those files in their names' order (rc_summary), so a lane that ran beside another
@@ -15,6 +16,11 @@
 #
 # A lane is a command in the background: its output goes to $LOGS/lane-<lane>.out and is printed
 # when it is joined. A lane whose shell ends other than 0 is a failure of its own.
+#
+# Inside one phase, rc_beside runs `<command...>` (a `stage ...`) in the background, at most
+# rc_beside_limit at a time (RC-130-42); with the limit at 1, the default, it is the command
+# itself, one after the other. Each has a part of its own of the summary and of the failures,
+# `<LANE>.<nn>`, and its output is printed in the order of the calls, whichever ended first.
 #
 # check.sh --stage <name> (RC-120-37) sets `only_stage`: every other stage, skip and failure is
 # passed over without a line, the one stage's output goes to the console as well, and a skip of
@@ -27,7 +33,8 @@
 # Bash 3.2 as well (macOS's, where ci.yml runs `check.sh --stage`): no empty array under `set -u`.
 
 LANE="${LANE:-2-main}"
-: > "$LOGS/failures"
+FAILURES="$LOGS/failures"
+: > "$FAILURES"
 
 # Whether stage <name> runs: always, unless check.sh --stage names another one.
 rc_selected() {
@@ -53,7 +60,7 @@ stage() {
     else
         printf '  FAIL %-14s %4ss  exit %s  %s\n' "$name" "$took" "$status" "$LOGS/$name.log" \
             | tee -a "$LOGS/summary.$LANE"
-        echo "$name exit $status $LOGS/$name.log" >> "$LOGS/failures"
+        echo "$name exit $status $LOGS/$name.log" >> "$FAILURES"
         # Under --stage the whole output is on the console already.
         [[ -z "${only_stage:-}" ]] || return 0
         echo "     --- last 30 lines of $name.log ---"
@@ -90,7 +97,7 @@ skip() {
 fail_stage() {
     rc_selected "$1" || return 0
     printf '  FAIL %-14s       %s\n' "$1" "$2" | tee -a "$LOGS/summary.$LANE"
-    echo "$1 $2" >> "$LOGS/failures"
+    echo "$1 $2" >> "$FAILURES"
 }
 
 # A stage whose tool is missing or not at its pinned version: a skip under --preflight alone, a
@@ -173,17 +180,63 @@ rc_lane_join() {
     printf -v "$variable" '%s' ""
 }
 
-# On the way out, however it is taken: the sampler and the shell of any lane not joined yet are
-# ended (what that shell started finishes on its own).
+# Runs `<command...>`, a stage of the phase running now, beside the ones called before and after it.
+# A process group of its own (`set -m`) lets rc_stages_cleanup end it with all it started: a
+# background job of a script ignores Ctrl+C.
+rc_beside() {
+    local part
+    if [[ "$rc_beside_limit" -le 1 ]]; then
+        "$@"
+        return 0
+    fi
+    while [[ "$(jobs -rp | wc -l)" -ge "$rc_beside_limit" ]]; do sleep 0.1; done
+    printf -v part '%s.%02d' "$LANE" "${#rc_beside_pids[@]}"
+    set -m
+    (
+        set +m
+        LANE="$part"
+        FAILURES="$LOGS/failures.$part"
+        "$@"
+    ) > "$LOGS/beside-$part.out" 2>&1 < /dev/null &
+    rc_beside_pids+=("$!")
+    set +m
+}
+
+# Waits for every stage rc_beside started and prints each one's output, in the order of the calls.
+# One that ended without its own verdict (killed) is a failure.
+rc_beside_join() {
+    local part status i
+    for ((i = 0; i < ${#rc_beside_pids[@]}; i++)); do
+        printf -v part '%s.%02d' "$LANE" "$i"
+        status=0
+        wait "${rc_beside_pids[i]}" || status=$?
+        cat "$LOGS/beside-$part.out"
+        if [[ "$status" -ne 0 ]]; then
+            echo "beside-$part exit $status $LOGS/beside-$part.out" >> "$LOGS/failures.$part"
+            printf '  FAIL %-14s       exit %s  %s\n' "beside-$part" "$status" "$LOGS/beside-$part.out" \
+                | tee -a "$LOGS/summary.$part"
+        fi
+        [[ ! -s "$LOGS/failures.$part" ]] || cat "$LOGS/failures.$part" >> "$FAILURES"
+    done
+    rc_beside_pids=()
+}
+
+# On the way out, however it is taken: the sampler, the stages rc_beside started and the shell of
+# any lane not joined yet are ended (what a lane's shell started finishes on its own).
 rc_stages_cleanup() {
-    local lane variable
+    local lane variable pid
     rc_memory_watch_stop
+    for pid in ${rc_beside_pids[@]+"${rc_beside_pids[@]}"}; do
+        kill -- "-$pid" 2> /dev/null || true
+    done
     for lane in ${rc_lanes[@]+"${rc_lanes[@]}"}; do
         variable="rc_lane_pid_${lane//-/_}"
         [[ -z "${!variable:-}" ]] || kill "${!variable}" 2> /dev/null || true
     done
 }
 rc_lanes=()
+rc_beside_pids=()
+rc_beside_limit=1
 
 # Writes $LOGS/summary from the lanes' parts, in their names' order, with the wall time and the
 # lowest memory seen, and prints it.

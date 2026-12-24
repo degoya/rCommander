@@ -10,8 +10,8 @@ use std::{
 
 use crate::support::{Harness, mem, payload, write};
 use rc_ops::{
-    DEFAULT_LIST, JobChange, JobId, JobKind, JobOptions, JobSpec, JobState, Queue, QueueEntry,
-    QueueListId, Reorder,
+    DEFAULT_LIST, DeleteMode, JobChange, JobId, JobKind, JobOptions, JobSpec, JobState, Queue,
+    QueueEntry, QueueListId, Reorder,
 };
 
 const SIZE: usize = 64 * 1024;
@@ -276,4 +276,30 @@ async fn a_list_is_taken_out_and_loaded_again_waiting() {
         queue.cancel(id).expect("cancel");
         harness.finish(id).await;
     }
+}
+
+/// RC-130-50: jobs checked together say so when a later one cannot work, and none is queued.
+#[tokio::test]
+async fn jobs_checked_together_name_the_one_that_cannot_work() {
+    let harness = Harness::start();
+    harness.memory(1);
+    let spec = |kind| JobSpec {
+        kind,
+        options: JobOptions::default(),
+    };
+    let made = spec(JobKind::Mkdir {
+        path: mem(1, "/new"),
+    });
+    let deleted = spec(JobKind::Delete {
+        sources: vec![mem(1, "/a")],
+        mode: DeleteMode::Trash,
+    });
+    let alone = harness.queue.check_all(std::slice::from_ref(&made));
+    assert!(alone.is_ok(), "{alone:?}");
+    let refused = harness
+        .queue
+        .check_all(&[made, deleted])
+        .expect_err("no recycle bin");
+    assert_eq!(refused.code(), "trash_unavailable");
+    assert!(harness.queue.jobs().is_empty(), "checking queues nothing");
 }

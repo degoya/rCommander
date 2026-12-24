@@ -11,10 +11,10 @@ use crate::app::Message;
 /// What an answer is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Then {
-    /// An own command saved: the cursor goes to it.
-    OwnSaved,
+    /// An own command saved, by the save of this number (`unsaved.rs`): the cursor goes to it.
+    OwnSaved(u64),
     /// A row of the Start menu saved: the cursor goes to it; a new one moves to `place` then.
-    StartSaved { new: Option<Place> },
+    StartSaved { number: u64, new: Option<Place> },
     /// A delete or a move: the next list shows it.
     Changed,
 }

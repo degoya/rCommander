@@ -1,7 +1,8 @@
 //! The connections of connection plugins (RC-130-09): which there are and whether each can be
 //! opened. Setting one up, its address, its approval and its secrets are the person's
-//! (`plugin_connections.save`, `plugin_connections.delete`: `CommandClass::GuiOnly`, omitted in
-//! `coverage.rs`). The engine leaves what was entered out of an answer for MCP.
+//! (`plugin_connections.save`, `plugin_connections.place`, `plugin_connections.delete`:
+//! `CommandClass::GuiOnly`, omitted in `coverage.rs`). The engine leaves what was entered out of an
+//! answer for MCP.
 
 use rc_engine::Command;
 use rmcp::{tool, tool_router};

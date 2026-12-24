@@ -15,7 +15,7 @@ use rc_engine::{
 };
 
 use super::{
-    Page,
+    Page, Tab,
     plugins::{PluginsCall, PluginsMsg, PluginsPage, page_message},
     view::{hint, label},
 };
@@ -134,7 +134,7 @@ pub(super) fn update(
 ) -> Vec<Effect> {
     match message {
         OldMsg::Ask => {
-            if page.old.offered(page.busy) {
+            if page.old.offered(page.busy || page.removal.is_some()) {
                 page.old.asking = true;
             }
         }
@@ -166,11 +166,17 @@ pub(super) fn update(
 
 impl App {
     /// The page's keys while a question is open: Enter removes (or revokes, `plugins_revoke.rs`),
-    /// Escape cancels; `None` for every other key, and while no question is open.
+    /// Escape cancels; `None` for every other key, while no question is open, and while the page's
+    /// other tab or the search's hits stand in the question's place (RC-130-55).
     pub(super) fn plugins_key(&mut self, chord: &Chord) -> Option<Vec<Effect>> {
+        let installed = self.settings_tabs.chosen(Page::Plugins) == Some(Tab::Installed);
         let dialog = self.settings.as_mut()?;
-        if dialog.page != Page::Plugins || !chord.is_plain() {
+        let shown = dialog.page == Page::Plugins && installed && !dialog.find.searching();
+        if !shown || !chord.is_plain() {
             return None;
+        }
+        if dialog.plugins.removal.is_some() {
+            return super::plugins_remove::key(&mut dialog.plugins, &mut dialog.note, chord);
         }
         if dialog.plugins.revoke.is_some() {
             return super::plugins_revoke::key(&mut dialog.plugins, &mut dialog.note, chord);
@@ -193,7 +199,7 @@ pub fn button<'a>(page: &PluginsPage) -> Element<'a, Message> {
         Icon::Delete,
         t!("settings.plugins.remove_old"),
         page.old
-            .offered(page.busy)
+            .offered(page.busy || page.removal.is_some())
             .then(|| page_message(PluginsMsg::Old(OldMsg::Ask))),
     )
 }

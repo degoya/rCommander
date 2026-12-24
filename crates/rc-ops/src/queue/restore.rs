@@ -18,6 +18,7 @@ use super::{
     Backend, Hooks, JobShared, Queue,
     batch::Batch,
     lock,
+    submit::Carried,
     task::{take_turn, work},
 };
 use crate::{
@@ -211,7 +212,7 @@ impl Queue {
         let backends = self.check(&spec.kind)?;
         let now = JobServers::of(&backends.0.1, &backends.1);
         resume.servers.still(&now)?;
-        Ok(self.setup(job, spec.options, backends, None, resume))
+        Ok(self.setup(job, spec.options, backends, Carried::default(), resume))
     }
 
     /// Ends a restored job that is cancelled before it ran: the record goes, and the part of the

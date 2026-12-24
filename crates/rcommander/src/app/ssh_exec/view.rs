@@ -143,7 +143,7 @@ fn stream<'a>(
 ) -> Element<'a, Message> {
     let mut head = row![label_or_glyph(title).color(tokens.text_secondary)].spacing(8);
     if truncated {
-        head = head.push(label_or_glyph(t!("ssh_exec.truncated")).color(tokens.accent));
+        head = head.push(label_or_glyph(t!("ssh_exec.truncated")).color(tokens.accent_text));
     }
     let lines = text_editor(content)
         .on_action(move |action| Message::SshExec(ExecMsg::Scroll(which, action)))

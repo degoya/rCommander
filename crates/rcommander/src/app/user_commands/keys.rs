@@ -6,7 +6,7 @@
 //! Ctrl+Right into the submenu above it and Ctrl+Left out of its own. Tab and Shift+Tab walk the
 //! focus ring (`field_walk.rs`); after each step the ring says which stop has the keyboard and
 //! the keys follow it. Escape closes the window from every stop; the delete question takes it
-//! first.
+//! first, and the one before changes are dropped has every key while it is asked (`app/unsaved.rs`).
 
 use iced::widget::Id;
 use rc_engine::Chord;

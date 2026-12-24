@@ -342,7 +342,16 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         self.plugin_desk()?;
         let state = self.plugin_state().await?;
-        self.return_plugin_leases(id).await;
+        // Only the version that runs lent anything, and only one that can go gives it back.
+        let infos = self.plugin_infos(&state, Some(id)).await?;
+        let goes = infos.iter().any(|plugin| {
+            let mut versions = plugin.versions.iter();
+            plugin.version.as_deref() == Some(version)
+                && versions.any(|entry| entry.version == version && !entry.in_use)
+        });
+        if goes {
+            self.return_plugin_leases(id).await;
+        }
         if !self.remove_version_quietly(&state, id, version).await? {
             return Err(PluginAdminError::NotFound { id: id.to_owned() }.into());
         }

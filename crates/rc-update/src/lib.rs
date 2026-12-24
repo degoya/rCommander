@@ -50,4 +50,4 @@ pub use fetch::{Fetcher, HttpFetcher, MemoryFetcher, ProxyChoice};
 pub use install_kind::{InstallKind, Installation};
 pub use manifest::{Artifact, Channel, UpdateManifest};
 pub use offer::{Offer, Target, is_newer, newest_offer, parse_version};
-pub use state::{STATE_KEY, UpdateState};
+pub use state::{CheckedAt, STATE_KEY, UpdateState};

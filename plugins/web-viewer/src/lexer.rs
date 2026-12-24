@@ -9,7 +9,7 @@
 //! tags and children; `<?php` runs PHP over all of it until `?>`. The line index keeps that
 //! state at every checkpoint, so `tokens` starts at any of them without reading what lies
 //! before. Columns count the text written: UTF-8, U+FFFD for a byte that is not
-//! ([`crate::utf8`]).
+//! ([`rc_plugin_kit::lossy`]).
 //!
 //! An embedded language ends where the browser ends it, not where its own grammar would:
 //! `</script` closes a script inside a string or a comment, an attribute's quote closes the
@@ -20,9 +20,10 @@
 //! from a name and a regular expression from a division, and never fails - a file that is not
 //! well formed is coloured as far as it reads.
 
-use crate::reader::Reader;
+use rc_plugin_kit::lookahead::Reader;
+use rc_plugin_kit::lossy;
+
 use crate::types::{Failure, Source, TokenClass};
-use crate::utf8;
 
 mod css;
 mod html;
@@ -325,7 +326,7 @@ impl<'a, S: Source> Lexer<'a, S> {
         let Some(&first) = bytes.first() else {
             return Ok(None);
         };
-        let (raw, out) = utf8::unit(bytes);
+        let (raw, out) = lossy::unit(bytes);
         self.reader.bump(raw);
         self.col = self.col.saturating_add(out);
         Ok(Some(first))

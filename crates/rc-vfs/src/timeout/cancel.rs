@@ -1,8 +1,9 @@
 //! [`IoCancel`]: the calls of a [`crate::TimeoutFs`] that wait now, and the switch that stops
-//! them.
+//! them. A caller may put waits of its own under the same switch ([`IoCancel::stoppable`]).
 
 use std::{
     collections::BTreeMap,
+    future::Future,
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicU64, Ordering},
@@ -49,6 +50,17 @@ impl IoCancel {
         self.waiting()
             .values()
             .any(|started| started.elapsed() >= at_least)
+    }
+
+    /// `call` as one of the waiting calls: its answer, or `None` once [`IoCancel::cancel`] ended it.
+    /// `call` is dropped then, where it waits.
+    pub async fn stoppable<T>(&self, call: impl Future<Output = T>) -> Option<T> {
+        let (stop, _waiting) = self.enter();
+        tokio::select! {
+            biased;
+            () = stop => None,
+            answer = call => Some(answer),
+        }
     }
 
     /// A call starts waiting: its stop signal, armed at once, and the record of its wait, which

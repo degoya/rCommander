@@ -108,6 +108,7 @@ async fn pack_away(
         sources,
         target: VfsPath::local(target),
         settings,
+        there: Default::default(),
     };
     let options = JobOptions::default();
     let done = harness.run(JobSpec { kind, options }).await;
@@ -122,7 +123,7 @@ async fn assert_kept(done: &JobSnapshot, fs: &MemoryFs, bytes: &[u8]) {
         .iter()
         .map(|failure| (failure.code.as_str(), failure.path.path.as_path()))
         .collect();
-    assert_eq!(failed, [("verify_failed", Path::new("/src/a.txt"))]);
+    assert_eq!(failed, [("source_changed", Path::new("/src/a.txt"))]);
     assert_eq!(read(fs, "/src/a.txt").await, bytes);
     assert!(!exists(fs, "/src/b.txt").await, "as it was packed");
 }
@@ -282,7 +283,7 @@ async fn a_file_that_grew_after_the_new_listing_stays() {
     }];
     let done = pack_away(&harness, from, target, PackSettings::default()).await;
     assert_eq!(done.failures.len(), 1, "{done:?}");
-    assert_eq!(done.failures[0].code, "verify_failed");
+    assert_eq!(done.failures[0].code, "source_changed");
     assert_eq!(done.failures[0].path.path, Path::new("/src/b.txt"));
     assert_eq!(read(&fs, "/src/b.txt").await, b"alpha and more");
     assert!(!exists(&fs, "/src/a.txt").await, "as it was packed");

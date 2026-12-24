@@ -2,7 +2,7 @@
 //! [`rc_vfs::PluginPackers`] over a real plugin, here with every flaw a plugin can have.
 //!
 //! Its format `tst`: the line `TST1`, then per entry a line `<f|d> <plain|locked> <size> <name>`
-//! and the bytes.
+//! and the bytes. An entry named `*.link` is listed as a link, one named `*.raw` without its size.
 
 use std::{
     path::{Path, PathBuf},
@@ -223,10 +223,13 @@ impl PluginArchive for Opened {
                     name: name.to_owned(),
                     kind: if rec.dir {
                         PluginEntryKind::Dir
+                    } else if rec.name.ends_with(".link") {
+                        PluginEntryKind::Link
                     } else {
                         PluginEntryKind::File
                     },
-                    size: (!rec.dir).then_some(rec.bytes.len() as u64),
+                    size: (!rec.dir && !rec.name.ends_with(".raw"))
+                        .then_some(rec.bytes.len() as u64),
                     packed: None,
                     modified: None,
                     readonly: false,

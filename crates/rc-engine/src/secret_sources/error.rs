@@ -55,6 +55,9 @@ pub enum SecretSourceError {
     /// An address no secret source may have.
     #[error("the address is refused: {reason}")]
     AddressInvalid { reason: &'static str },
+    /// The source was installed again under another signing key since the form was filled.
+    #[error("the secret source {name} is signed by another key than the one shown")]
+    OtherKey { name: String },
     /// A value for the access to such a source that no header can carry.
     #[error("the value holds a line break or another control character")]
     AccessValueInvalid,
@@ -80,6 +83,7 @@ impl SecretSourceError {
         "secret_source_lease_ended",
         "secret_source_not_set_up",
         "secret_source_address_invalid",
+        "secret_source_other_key",
         "secret_source_value_invalid",
         "secret_source_search_gui_only",
     ];
@@ -108,6 +112,7 @@ impl SecretSourceError {
             Self::LeaseEnded { .. } => "secret_source_lease_ended",
             Self::NotSetUp { .. } => "secret_source_not_set_up",
             Self::AddressInvalid { .. } => "secret_source_address_invalid",
+            Self::OtherKey { .. } => "secret_source_other_key",
             Self::AccessValueInvalid => "secret_source_value_invalid",
             Self::SearchGuiOnly { .. } => "secret_source_search_gui_only",
         }

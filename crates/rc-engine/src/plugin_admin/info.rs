@@ -145,7 +145,8 @@ pub enum PluginsOutcome {
         installed_versions: Vec<String>,
         /// What it may do or reach beyond the version that runs: capabilities as
         /// [`Permissions`] names them, claimed files after [`super::ADDED_FILE`] or
-        /// [`super::ADDED_MAGIC`], [`rc_plugin_host::RIGHTS`], and another kind as
+        /// [`super::ADDED_MAGIC`], secrets it fills in itself after [`super::ADDED_SENT`],
+        /// [`rc_plugin_host::RIGHTS`], and another kind as
         /// [`super::ADDED_KIND`] with its name.
         added_permissions: Vec<String>,
         /// The tree of a file-system or connection plugin; `None` for every other kind.

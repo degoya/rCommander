@@ -6,7 +6,7 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
     (
         "panel.cancel_io",
         Coverage::Omitted(
-            "Escape in the window for a drive that does not answer; an MCP call ends at its time limit or when the client cancels it",
+            "Escape in the window for a drive or server that does not answer; an MCP call ends at its time limit or when the client cancels it",
         ),
     ),
     (
@@ -56,6 +56,12 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
     (
         "panel.refresh",
         Coverage::Omitted("navigate to the panel's own path reads it again"),
+    ),
+    (
+        "panel.reread",
+        Coverage::Omitted(
+            "the window's own reading after a file operation; navigate to the panel's own path reads it again",
+        ),
     ),
     ("panel.restore_selection", Coverage::Covered("panel_select")),
     (

@@ -193,7 +193,10 @@ impl Setup {
             let root = question.arguments.iter().find(|a| a.name == "root_files");
             if question.class == CommandClass::Read {
                 let shown = &root.expect("files as root are named").value;
-                assert!(shown.starts_with("sftp://box (127.0.0.1:"), "{shown}");
+                assert!(
+                    shown.starts_with("sftp://box (tester@127.0.0.1:"),
+                    "{shown}"
+                );
             }
         }
         asked.iter().map(|question| question.class).collect()
@@ -407,6 +410,7 @@ async fn an_archive_among_roots_files_is_roots_too() {
             )],
             target: rc_vfs::VfsPath::local(setup.built.root.path().join("a.zip")),
             settings: rc_ops::PackSettings::default(),
+            there: Default::default(),
         },
         options: JobOptions {
             on_conflict: Some(ConflictChoice::Overwrite),

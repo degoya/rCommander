@@ -325,6 +325,13 @@ impl App {
                 self.dialog_windows.menu_bar.open = None;
                 self.on_menu_bar(MenuBarMsg::Chosen(id))
             }
+            // Cmd+Q on macOS, also over a dialog: `app.quit`, as the main window's X.
+            MenuBarMsg::Chosen(id) if id == platform::APP_QUIT => {
+                vec![Effect::Dispatch(
+                    self.active,
+                    vec![rc_engine::Command::Quit {}],
+                )]
+            }
             // The menus are greyed out while a dialog is open; a late choice does nothing.
             MenuBarMsg::Chosen(_) if self.dialog_open() => Vec::new(),
             MenuBarMsg::Chosen(id) => match slot(&id) {

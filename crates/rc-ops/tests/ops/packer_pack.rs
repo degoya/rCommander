@@ -13,18 +13,19 @@ use std::{
 };
 
 use crate::support::{
-    Harness,
+    Harness, exists,
     flaky::wait_until,
+    jobs_on_tree::{codes, in_tree, serve, whole},
     packer::{Fake, Flaw, Rec, format, stored},
-    payload,
+    payload, read,
     slow::Slow,
     write,
 };
 use rc_ops::{
     Backend, ErrorPolicy, JobKind, JobOptions, JobSpec, JobState, PackFormat, PackSettings,
-    ReadGuard, ReadGuards,
+    ReadGuard, ReadGuards, Written,
 };
-use rc_vfs::{BackendId, MemoryFs, Vfs, VfsPath};
+use rc_vfs::{ArchiveFormat, BackendId, FILE_CHANGED, MemoryFs, Vfs, VfsPath};
 
 fn settings() -> PackSettings {
     PackSettings {
@@ -39,6 +40,7 @@ fn pack(sources: Vec<VfsPath>, target: &Path, settings: PackSettings) -> JobSpec
             sources,
             target: VfsPath::local(target),
             settings,
+            there: Default::default(),
         },
         options: JobOptions {
             on_error: ErrorPolicy::Cancel,
@@ -182,6 +184,39 @@ async fn a_move_removes_the_sources_of_a_sound_archive() {
     assert_eq!(names(root.path()), ["out.tst"]);
 }
 
+/// RC-130-28: an empty file goes by its version too: one that is written to right before it is
+/// removed stays.
+#[tokio::test]
+async fn an_empty_file_that_changed_stays() {
+    for late in [None, Some(b"late".to_vec())] {
+        let root = tempfile::tempdir().expect("tempdir");
+        let harness = Harness::start();
+        harness.local();
+        Fake::default().install(&harness);
+        let files = serve(&harness, whole());
+        write(&files.fs, "/empty.txt", b"").await;
+        if late.is_some() {
+            files.meanwhile("remove_version", "/empty.txt", late.clone());
+        }
+        let moved = PackSettings {
+            delete_sources: true,
+            ..settings()
+        };
+        let archive = root.path().join("out.tst");
+        let source = vec![in_tree("/empty.txt")];
+        let done = harness.run(pack(source, &archive, moved)).await;
+        assert_eq!(stored(&archive), [Rec::file("empty.txt", b"")]);
+        assert!(files.all_happened());
+        if late.is_some() {
+            assert_eq!(codes(&done), [FILE_CHANGED], "{done:?}");
+            assert_eq!(read(&files.fs, "/empty.txt").await, b"late");
+        } else {
+            assert!(done.failures.is_empty(), "{done:?}");
+            assert!(!exists(&files.fs, "/empty.txt").await, "moved");
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_cancel_stops_the_plugin_and_leaves_nothing() {
     let root = tempfile::tempdir().expect("tempdir");
@@ -252,6 +287,34 @@ async fn a_format_nobody_packs_is_refused() {
     assert_eq!(names(root.path()), ["src"]);
 }
 
+/// RC-130-28: files that the same plugin would have to unpack meanwhile are refused at once, also
+/// where an archive of another format lies between.
+#[tokio::test]
+async fn files_of_the_same_format_are_refused_at_once() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let harness = Harness::start();
+    harness.local();
+    Fake::default().install(&harness);
+    let own = ArchiveFormat::Plugin { format: format() };
+    let direct = VfsPath::archive(VfsPath::local("/from.tst"), own, "/a.txt");
+    let inner = VfsPath::archive(VfsPath::local("/from.tst"), own, "/in.zip");
+    let nested = VfsPath::archive(inner, ArchiveFormat::Zip, "/a.txt");
+    let other = VfsPath::archive(VfsPath::local("/from.zip"), ArchiveFormat::Zip, "/a.txt");
+    for source in [&direct, &nested, &other] {
+        let files = harness.memory_as(source.backend.clone());
+        write(&files, "/a.txt", b"alpha").await;
+    }
+    let archive = root.path().join("out.tst");
+    for source in [direct, nested] {
+        let spec = pack(vec![source], &archive, settings());
+        let refused = harness.queue.submit(spec).expect_err("refused");
+        assert_eq!(refused.code(), "packer_same_format");
+    }
+    assert!(names(root.path()).is_empty());
+    let done = harness.run(pack(vec![other], &archive, settings())).await;
+    assert_eq!(done.state, JobState::Completed, "{:?}", done.failures);
+}
+
 /// Each source in an archive of its own gets the ending the plugin's manifest names.
 #[tokio::test]
 async fn archives_of_their_own_get_the_plugins_ending() {
@@ -297,7 +360,7 @@ impl ReadGuards for Late {
         })
     }
 
-    fn write_guard(&self, _backend: &BackendId) -> Option<ReadGuard> {
+    fn write_guard(&self, _backend: &BackendId, _what: Written) -> Option<ReadGuard> {
         Some(Arc::new(|path: &Path| {
             let stem = path.file_stem()?;
             (stem == "kept").then_some("a protected place")

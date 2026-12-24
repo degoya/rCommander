@@ -2,8 +2,8 @@
 //! the preview of a package, the table of installed plugins - one stop of the focus ring -,
 //! "Remove old versions..." with its question (`plugins_old.rs`, RC-110-55) and
 //! the selected plugin's details with its buttons - "Revoke key..." and "Withdraw version..." with
-//! their question among them (`plugins_revoke.rs`, RC-120-25) -, versions, own settings and latest
-//! calls. The page's schema rows are its other tab, "Settings" (`tabs.rs`).
+//! their question among them (`plugins_revoke.rs`, RC-120-25) -, versions with "Remove version..."
+//! and its question (`plugins_remove.rs`, RC-130-55), own settings and latest calls. The page's schema rows are its other tab, "Settings" (`tabs.rs`).
 
 use iced::{
     Alignment, Element, Length,
@@ -388,15 +388,14 @@ fn details<'a>(
                 "settings.plugins.version_to_remove",
                 moves,
             )),
-            layout::secondary_icon_button(
-                Icon::Delete,
-                t!("settings.plugins.remove"),
-                on(PluginsMsg::Remove).filter(|_| page.version.is_some()),
-            ),
+            super::plugins_remove::button(page),
         ]
         .spacing(8)
         .align_y(Alignment::Center),
     );
+    if let Some(removal) = &page.removal {
+        column = column.push(super::plugins_remove::question(removal, tokens));
+    }
     if !plugin.settings.is_empty() {
         column = column.push(label(t!("settings.plugins.own_settings")));
         for setting in &plugin.settings {

@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 use rc_vfs::{BackendId, VfsPath, WslDistro};
 
-use super::favourites::Favourites;
+use super::{favourites::Favourites, io_cancel::is_cancelled};
 use crate::recover::LogPanic as _;
 use crate::{
     Connection, ConnectionId, ConnectionKind, DefaultView, Drive, DriveGroup, DriveKind,
@@ -41,8 +41,8 @@ impl Engine {
     /// drive and this one is not (Total Commander; `drives.follow_other_panel`, on by default),
     /// else - on a server with a session open - the folder either panel last showed there
     /// (RC-110-38), else the directory it last showed on the drive, else the drive's root - each
-    /// one that is gone is passed over. A drive letter is asked first, at most [`crate::DETAIL_TIMEOUT`]: one
-    /// that does not answer leaves the panel where it is, after a network drive that answered
+    /// one that is gone is passed over, until Escape stops the wait. A drive letter is asked
+    /// first, at most [`crate::DETAIL_TIMEOUT`]: one that does not answer leaves the panel where it is, after a network drive that answered
     /// "not ready" was connected again where Windows remembers it. A panel showing its tree
     /// shows its files on the new drive, as a click on a drive button does in Total Commander.
     pub(crate) async fn change_drive(
@@ -85,12 +85,12 @@ impl Engine {
         match root.backend {
             BackendId::Sftp { connection_id, .. } => {
                 root = self
-                    .sftp_start(ConnectionId(connection_id), announce)
+                    .server_wait(self.sftp_start(ConnectionId(connection_id), announce))
                     .await?;
             }
             BackendId::Ftp { connection_id } => {
                 root = self
-                    .ftp_start(ConnectionId(connection_id), announce)
+                    .server_wait(self.ftp_start(ConnectionId(connection_id), announce))
                     .await?;
             }
             _ => {}
@@ -124,10 +124,11 @@ impl Engine {
             if dir == root || tried.contains(&dir) {
                 continue;
             }
-            if let Ok(outcome) = self.go_to(id, dir.clone()).await {
-                return Ok(outcome);
+            match self.go_to(id, dir.clone()).await {
+                // Stopped by the person: the panel stays, no other folder is asked (RC-130-39).
+                Err(error) if !is_cancelled(&error) => tried.push(dir),
+                shown => return shown,
             }
-            tried.push(dir);
         }
         self.go_to(id, root).await
     }

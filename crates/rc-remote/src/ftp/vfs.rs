@@ -15,7 +15,8 @@ use std::{fmt, path::Path, sync::Arc, time::SystemTime};
 
 use async_trait::async_trait;
 use rc_vfs::{
-    Capabilities, Entry, ReadStream, Result, SetAttributes, Vfs, VfsError, WriteMode, WriteStream,
+    Capabilities, Entry, Listed, ReadStream, Result, SetAttributes, Vfs, VfsError, WriteMode,
+    WriteStream,
 };
 use tokio::sync::mpsc::Sender;
 
@@ -143,6 +144,10 @@ impl Vfs for FtpVfs {
     }
 
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>> {
+        Ok(self.list_dir(dir).await?.entries)
+    }
+
+    async fn list_counted(&self, dir: &Path) -> Result<Listed> {
         self.list_dir(dir).await
     }
 

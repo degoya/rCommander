@@ -217,6 +217,16 @@ impl Draft {
         }
     }
 
+    /// What a save stores of the form: neither the script's id nor its secrets, which are stored on
+    /// their own.
+    pub(super) fn content(&self) -> Self {
+        Self {
+            id: None,
+            secrets: Vec::new(),
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn from_template(template: &Template) -> Self {
         let script = template.script();
         Self {

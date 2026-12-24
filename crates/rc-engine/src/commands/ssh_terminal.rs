@@ -74,14 +74,10 @@ impl Engine {
             Some(script) => Some(self.prepare_login(LoginScriptId(script), record).await?),
             None => None,
         };
-        let SessionChannel { mut channel, lease } = self.ssh_channel(connection).await?;
-        start_pty_shell(
-            &mut channel,
-            SSH_TERM,
-            u32::from(size.cols),
-            u32::from(size.rows),
-        )
-        .await?;
+        // Escape stops this wait as a panel's (RC-130-39).
+        let SessionChannel { channel, lease } = self
+            .server_wait(self.shell_channel(connection, size))
+            .await?;
         let spawned = spawn_ssh(channel, lease);
         let (spawned, tapped) = match login {
             Some(_) => {
@@ -125,6 +121,23 @@ impl Engine {
             return Err(error);
         }
         Ok(self.adopt(session, panel, None, Some(remote)))
+    }
+
+    /// A channel to `connection`'s server with a shell in a PTY of `size` on it.
+    async fn shell_channel(
+        &self,
+        connection: ConnectionId,
+        size: TermSize,
+    ) -> Result<SessionChannel, EngineError> {
+        let mut opened = self.ssh_channel(connection).await?;
+        start_pty_shell(
+            &mut opened.channel,
+            SSH_TERM,
+            u32::from(size.cols),
+            u32::from(size.rows),
+        )
+        .await?;
+        Ok(opened)
     }
 }
 

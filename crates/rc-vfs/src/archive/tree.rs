@@ -16,7 +16,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use super::safety::{UnsafeName, clean_name_here};
+use super::safety::{ArchiveLimits, UnsafeName, clean_name_here, limit};
 pub(crate) use crate::file_time;
 use crate::{Attributes, Entry, EntryKind, Result, VfsError};
 
@@ -171,8 +171,10 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
-    /// Builds the tree from a scan, in the order the archive stores the entries.
-    pub(crate) fn build(raws: Vec<RawEntry>) -> Self {
+    /// Builds the tree from a scan of the archive at `path`, in the order the archive stores the
+    /// entries. A path of too many parts, or too many nodes once the made-up directories count
+    /// too, is an archive limit.
+    pub(crate) fn build(raws: Vec<RawEntry>, limits: &ArchiveLimits, path: &Path) -> Result<Self> {
         let mut tree = Self {
             nodes: vec![Node::implied_dir(String::new())],
         };
@@ -182,14 +184,21 @@ impl Tree {
                 // `./`, `/` or `..`: nothing to show.
                 continue;
             };
+            if clean.parts.len() as u64 > limits.max_depth {
+                return Err(limit(path, "path depth"));
+            }
             let Some(parent) = tree.parent_dir(parents) else {
                 // A file stands where a directory of this path would be.
                 continue;
             };
             let node = Node::from_raw(leaf.clone(), raw, clean.issue);
             tree.place(parent, node);
+            // Without the root; one entry adds at most `max_depth` nodes before this look.
+            if tree.nodes.len() as u64 - 1 > limits.max_entries {
+                return Err(limit(path, "entry count"));
+            }
         }
-        tree
+        Ok(tree)
     }
 
     /// The directory `parts` names, made up where missing; `None` when a file is in the way.

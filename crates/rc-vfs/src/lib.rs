@@ -64,8 +64,8 @@ pub use archive::{
 pub use copy_watch::CopyWatch;
 pub use device::{DeviceFs, DeviceHub, PortableDevice, system_hub};
 pub use entry::{
-    Attributes, Capabilities, Entry, EntryKind, Owner, SetAttributes, TargetKind, WindowsFlags,
-    unix_seconds, unix_time,
+    Attributes, Capabilities, Entry, EntryKind, Listed, Owner, SetAttributes, TargetKind,
+    WindowsFlags, unix_seconds, unix_time,
 };
 pub use error::{PluginWords, Result, VfsError};
 pub use listed_name::safe_listed_name;
@@ -76,7 +76,7 @@ pub use local::{LocalFs, umask};
 pub use memory::MemoryFs;
 pub use paths::{
     NetworkPath, WslPath, case_sensitive_at, drive_letter, long_path, network_path, parse_wsl_unc,
-    wsl_unc_path,
+    strip_verbatim, wsl_unc_path,
 };
 pub use props::{Details, FileId, LinkKind, LinkKinds, PropertyCapabilities, PropertyChange};
 pub use read::read_within;

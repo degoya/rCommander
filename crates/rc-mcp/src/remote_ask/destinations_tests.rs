@@ -9,7 +9,7 @@ use rc_engine::{
 };
 use serde_json::{Value, json};
 
-use super::destinations::{NOWHERE, PLACES, places};
+use super::destinations::{NOWHERE, PLACES, SAVED_LIST, places};
 use super::{remote, same_server, server_of};
 use crate::test_support::{Built, Fixture};
 use crate::tools::{HOST_TOOLS, IMPORT_TOOLS};
@@ -21,6 +21,7 @@ fn every_writing_tool_says_where_it_writes() {
         .iter()
         .map(|(tool, _)| *tool)
         .chain(NOWHERE.iter().flat_map(|(_, tools)| tools.iter().copied()))
+        .chain([SAVED_LIST])
         .chain(HOST_TOOLS.iter().copied())
         .chain(IMPORT_TOOLS.iter().copied())
         .collect();

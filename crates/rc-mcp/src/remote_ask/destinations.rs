@@ -100,6 +100,11 @@ pub(super) const PLACES: &[(&str, &[Place])] = &[
     ("ops_move", &[to("target", Side::Other)]),
 ];
 
+/// The tool that queues transfers saved before: it writes to the targets of the list it names.
+/// Its files are read when it runs, so what was asked about when they were first queued is not
+/// what goes now (RC-130-31).
+pub(super) const SAVED_LIST: &str = "queue_load";
+
 /// The places `tool` writes contents to; none for a tool that is not in [`PLACES`].
 pub(super) fn places(tool: &str) -> &'static [Place] {
     PLACES
@@ -149,7 +154,6 @@ pub(super) const NOWHERE: &[(&str, &[&str])] = &[
             "queue_delete",
             "queue_delete_saved",
             "queue_discard",
-            "queue_load",
             "queue_move",
             "queue_move_many",
             "queue_pause",

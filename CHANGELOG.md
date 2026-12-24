@@ -5,6 +5,121 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-24
+
+### Added
+
+- **An assistant's question names what it is about** (RC-130-31): beside the arguments of a call the
+  question shows the server with user, address and jump hosts, and the name behind a number: the hotlist
+  entry, the login script, the connection, the program a button starts. The answer holds for exactly that.
+- **New codes for MCP clients** (RC-130-26, RC-130-28, RC-130-31, RC-130-50, RC-130-51): `target_changed`
+  (what a question named was changed before the call ran; a confirmation code asks anew),
+  `changed_since_compared`, `names_left_out` and `sync_trash_unavailable` (synchronizing),
+  `packer_same_format`, `same_archive_name`, `source_changed` (until now `verify_failed`) and
+  `archive_unchecked` (packing). `dirs_compare` also answers `incomplete`, `unsure` and the state
+  `not_compared`.
+- **The handbook's keyboard page starts with the keys people use** (RC-130-49), then goes by task; the
+  commands without a key have a page of their own, and the settings page opens with an overview.
+
+### Changed
+
+- **Deleting out of a duplicate search checks first that an unchanged copy stays** (RC-130-53) and asks where
+  none does; the MCP tools refuse it with `last_copies` unless the call says `delete_last_copies`.
+- **`queue_load` asks when a job of the list writes to a server** (RC-130-31), and names every such server;
+  a list that only fetches from one does not ask. A call that writes to a panel's folder without a question
+  runs on the panels it was judged on, or ends with `panel_changed`.
+- **MCP's write protection has one rule for links, combined files and linked repositories** (RC-130-32): a
+  symbolic link or junction is judged by its name, a combined file by the name it gets, and `.git` as a file
+  and the repositories inside a repository are protected. A person copies worktrees and submodules; the
+  window is not affected.
+- **The queue keeps up to 100 000 unfinished jobs over a restart** (RC-130-35), where it kept 200; the limit
+  of `transfer_jobs` can be raised to 1 000 000, and a lower one stored earlier no longer counts.
+- **The settings ask before one plugin version is removed, a theme deleted or a file replaced by a theme's
+  export** (RC-130-55), and say what follows.
+- **Archives open within limits for names, depth and headers** (RC-130-33), RAR and plugin formats within
+  those for names and depth; beyond them the archive is refused with `archive_limit`. Ordinary archives open
+  as before.
+- **The approval of a plugin's connection holds for the use of the credentials it was given for**
+  (RC-130-30): a version that uses them otherwise needs the approval again, and the install preview names
+  them. Approvals given before stay. A connection can be renamed and moved without touching its address,
+  approval or credentials; a form or a secret source's page that is out of date is refused.
+- **Synchronizing without a recycle bin runs whole or not at all** (RC-130-50): when a side with entries to
+  delete has none, no job is queued. F8's question says beforehand where there is no recycle bin.
+- **Editor windows ask before they drop changes** (RC-130-52): own commands, button bars, workspaces,
+  internal associations and login scripts offer Save, Discard and Cancel on closing, before another entry
+  and before rCommander ends. A filter no longer changes the form while it has changes.
+
+- **Dependencies at their newest compatible versions**: zune-core 0.5.6, zune-jpeg 0.5.19.
+
+### Fixed
+
+- **A file on S3 whose name holds the access key ID keeps its name** (RC-130-54): it was shown, and looked
+  for, under another one. The secret key, the token and the signatures stay hidden in every answer.
+- **A restore waits until nobody has the database open** (RC-130-24): with another window or an
+  `rcommander mcp` still running, the start leaves the restore for later and says what to close. If the last
+  check fails, the old database is put back.
+- **Synchronizing acts only on what the comparison showed** (RC-130-26): a file changed since then is not
+  deleted, and replacing it asks, or fails for that file where nobody can be asked. Names a listing leaves
+  out and folders that cannot be read are counted and never lead to a delete; an unreadable folder no longer
+  ends the comparison. The mode chosen while comparing holds, and the form fits the smallest window. S3
+  storage 0.2.1 counts such names too.
+- **A move compares an older partial file whole before it continues it** (RC-130-25); where it differs, the
+  file starts over. A moved link to a folder stays when something below it was left out, and a multi-rename
+  whose connection broke during a step looks whether the step happened and goes on.
+- **Jobs that change the same archive run one after the other** (RC-130-28). Packing with "overwrite"
+  replaces only the archive that was there when it was submitted; one changed since stays
+  (`archive_changed`). Another try reads the sources anew, and an empty file written to while it is moved
+  into a plugin's archive stays. Files out of a plugin's archive are refused for another one of the same
+  format, and a changed plugin archive says how many entries could not be compared.
+- **Two entries of one name are refused an archive each** (RC-130-51) before anything is written.
+- **A source that grows while it is copied replaces nothing on a plugin's drive** (RC-130-27). A server that
+  used up a call's time counts as a lost connection, cancelling ends a running read at once, a folder that
+  is not empty is told as such, and S3 storage refuses a listing with keys of another folder.
+- **Escape ends the wait for a server** (RC-130-39): connecting, logging in, the first entries of a folder,
+  a terminal; the panel stays where it was and both panels take keys again. Calls over MCP are not affected.
+- **A server with several addresses is reached when the first does not answer** (RC-130-34): SFTP and FTP
+  try the next one beside it. The time a person or a secret source takes for a password, key or code no
+  longer counts towards the SSH login's 30 seconds. An FTP listing may take 300 seconds while data keeps
+  coming, and names that begin with a blank are kept.
+- **Find results and the branch view stay in the panel after a file operation** (RC-130-35), with the cursor
+  and the rest of the selection.
+- **A search with Everything misses nothing** (RC-130-36): when it finds more than the 100 000 results it
+  hands over, the folders are searched instead.
+- **An update check without a connection keeps the known offer** (RC-130-37) and its download; the page no
+  longer says at the same time that there is nothing newer.
+- **Windows keep what was typed** (RC-130-38): storing a login script's secret keeps its unsaved steps, a
+  locked vault asks for the master password and saves afterwards, and "Insert button" keeps the open bar's
+  changes. Deleting a login script or a hotlist folder with entries asks first, the arrow keys go through
+  all kinds of a new connection, closing the quick connection ends the attempt, and more than 10 000 files
+  dropped or pasted are said instead of passed over.
+- **Unsaved changes in the compare window are asked about in more places** (RC-130-46): on Cmd+Q on macOS
+  (with the menu bar on) and on the window's X while a line is typed. A line only opened is no change, and
+  leaving the edit mode keeps the line typed. An update looks again before the updater starts, and one the
+  updater gave up can be installed again without a restart. After a lost graphics device the message names
+  them.
+- **Values of content plugins no longer stay empty** (RC-130-29) after a cancelled call, a read error or a
+  slow first pass.
+- **After a rollback and an update the announced version of a plugin runs** (RC-130-30), and what a secret
+  source lent is given back before plugins are switched off, rolled back or removed.
+- **Checksum and `.crc` files in Windows-1252 find their files** (RC-130-40). A folder that takes no new
+  file is reported before the hashing, and where case counts, `README` and `readme` have file comments of
+  their own.
+- **An SSH terminal closes although its program reads nothing** (RC-130-44). Tabs imported from Total
+  Commander keep their names, both connection imports name the port forwards they could not add, and a
+  folder on a phone opens although a file goes away meanwhile.
+- **The accent colour is readable as text in every built-in theme** (RC-130-45), also with an accent of your
+  own; where it is too close to the background, text takes a darker or lighter shade of it.
+- **An export makes the suggested folder** (RC-130-51), and its note says that only the ticked parts go into
+  the file. Commands run as administrator get folders on mapped drives as UNC paths in their parameters too.
+- **Texts name pages and settings as shown** (RC-130-41, RC-130-50), the FTP messages advise what the form
+  offers, and the settings of the JSON, XML and SVG viewers have names.
+- **The SDK's two example servers have names of their own** (RC-130-17), `cabinet_server` and `list_server`: both
+  were `server`, and a build of the workspace could fail on it.
+- **Internals** (RC-130-42, RC-130-43, RC-130-48, RC-130-49): the preflight runs its stages side by side, a
+  stopped script keeps its build slot while the build runs, the job index is checked against its files and
+  the wiki export refuses links to missing headings; tests for three error codes, unused code removed, and
+  helpers the bundled viewers shared stand once in `rc-plugin-kit`.
+
 ## [0.48.0] - 2026-12-23
 
 ### Added

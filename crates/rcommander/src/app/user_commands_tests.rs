@@ -54,9 +54,9 @@ fn a_form_being_typed_survives_a_new_list() {
     window.refresh_commands(&[command(1, "em_a"), command(2, "em_b")]);
     let form = window.own.as_ref().expect("the new form");
     assert_eq!(form.id, None, "still the new one");
-    assert!(window.dirty());
+    assert!(window.savable());
     window.tab = Tab::Start;
-    assert!(!window.dirty(), "the Start menu's form is another");
+    assert!(!window.savable(), "the Start menu's form is another");
 }
 
 #[test]

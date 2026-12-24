@@ -2,7 +2,8 @@
 //! formats servers print, Unix `ls -l` and DOS/IIS.
 //!
 //! Pure functions over one decoded line, tested against fixtures of real server answers
-//! (`tests/fixtures/ftp_list/`). A line that is neither a fact list nor a recognised `LIST` line
+//! (`tests/fixtures/ftp_list/`); what takes the whole listing to tell - blanks in front of a name -
+//! is `name_column.rs`'. A line that is neither a fact list nor a recognised `LIST` line
 //! is skipped rather than guessed at; `.`, `..` and `ls`'s `total` line name no entry.
 //!
 //! `LIST` times carry no zone and are taken as UTC; `Mon DD HH:MM` has no year, which is the
@@ -16,7 +17,10 @@ use std::{
 
 use rc_vfs::{Attributes, Entry, EntryKind};
 
-use super::time::{Civil, month_number, parse_stamp};
+use super::{
+    name_column::{Line, NameStart},
+    time::{Civil, month_number, parse_stamp},
+};
 pub(crate) use crate::listed_name::safe_name;
 
 /// Which command produced a line.
@@ -28,27 +32,58 @@ pub(crate) enum Dialect {
     List,
 }
 
+/// The blanks IIS and `cmd.exe` print between `<DIR>` and the name.
+const AFTER_DIR: usize = 10;
+
 /// How far a `Mon DD HH:MM` stamp may lie ahead of `now` (zones, clock skew) before it is read
 /// as last year's.
 const FUTURE_SLACK: Duration = Duration::from_secs(2 * 86_400);
 
-/// One line of a listing, or `None` for a line that names no entry - or names one that is not
-/// a single name in this directory (`safe_name`).
-pub(crate) fn parse_line(line: &str, dialect: Dialect, now: SystemTime) -> Option<Entry> {
+/// One line of a listing, without an entry when it names none - or names one that is not a single
+/// name in this directory (`safe_name`).
+pub(crate) fn parse_line(line: &str, dialect: Dialect, now: SystemTime) -> Line {
     let line = line.trim_end_matches(['\r', '\n']);
-    if line.trim().is_empty() {
-        return None;
-    }
-    let entry = match dialect {
-        Dialect::Mlsd if has_facts(line) => parse_facts(line),
+    let read = match dialect {
+        Dialect::Mlsd if has_facts(line) => Some(Line {
+            entry: parse_facts(line),
+            start: NameStart::Given,
+        }),
         // Some servers answer MLSD with LIST lines; read them as such, never as a name.
         Dialect::Mlsd | Dialect::List => parse_list(line, now),
-    }?;
-    safe_name(&entry.name).then_some(entry)
+    };
+    let Line { entry, start } = read.unwrap_or(Line {
+        entry: None,
+        start: NameStart::Given,
+    });
+    Line {
+        entry: entry.filter(|entry| safe_name(&entry.name)),
+        start,
+    }
+}
+
+/// Whether a line without an entry ([`parse_line`]) may hide one: a name that is not one of this
+/// directory, or a line of no known format (RC-130-26). A blank line, `.`, `..` and `ls`'s sum of
+/// blocks, whose first word goes by the server's language, hide none.
+pub(crate) fn hides_entry(line: &str) -> bool {
+    let line = line.trim();
+    if let Some((facts, name)) = line.split_once("; ").filter(|_| has_facts(line)) {
+        let itself = facts
+            .to_ascii_lowercase()
+            .split(';')
+            .any(|fact| matches!(fact, "type=cdir" | "type=pdir"));
+        return !itself && !matches!(name, "." | "..");
+    }
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let sum_of_blocks = match words.as_slice() {
+        [_, blocks] => blocks.starts_with(|first: char| first.is_ascii_digit()),
+        ["total", ..] => true,
+        _ => false,
+    };
+    !(sum_of_blocks || matches!(words.last(), None | Some(&("." | ".."))))
 }
 
 /// A `LIST` line in Unix or DOS format.
-pub(crate) fn parse_list(line: &str, now: SystemTime) -> Option<Entry> {
+fn parse_list(line: &str, now: SystemTime) -> Option<Line> {
     if line.starts_with("total ") {
         return None;
     }
@@ -159,9 +194,15 @@ fn tokens(line: &str) -> Vec<(usize, &str)> {
     out
 }
 
+/// Where a token ends.
+fn end((start, text): (usize, &str)) -> usize {
+    start + text.len()
+}
+
 /// `drwxr-xr-x 2 owner group 4096 Jan 10 12:00 name`, with or without the group, a trailing
-/// ACL marker on the permissions and `name -> target` for links.
-pub(crate) fn parse_unix(line: &str, now: SystemTime) -> Option<Entry> {
+/// ACL marker on the permissions and `name -> target` for links. One blank separates the name
+/// from the time or the year.
+fn parse_unix(line: &str, now: SystemTime) -> Option<Line> {
     let tokens = tokens(line);
     let (_, permissions) = *tokens.first()?;
     let mode = unix_mode(permissions)?;
@@ -187,7 +228,13 @@ pub(crate) fn parse_unix(line: &str, now: SystemTime) -> Option<Entry> {
         tokens[date_at + 2].1,
         now,
     );
-    let rest = &line[tokens[date_at + 3].0..];
+    let name_at = tokens[date_at + 3].0;
+    let rest = &line[name_at..];
+    // Counted from the day on: a year stands right-aligned under the times, so the names of both
+    // begin in one column.
+    let time_end = end(tokens[date_at + 2]);
+    let column = time_end + 1 - end(tokens[date_at + 1]);
+    let start = NameStart::of(&line[time_end..name_at], 1, column);
     let (name, kind) = match kind_char {
         '-' => (rest, EntryKind::File),
         'd' => (rest, EntryKind::Dir),
@@ -201,14 +248,11 @@ pub(crate) fn parse_unix(line: &str, now: SystemTime) -> Option<Entry> {
         }
         _ => (rest, EntryKind::Other),
     };
-    named(
-        name,
-        kind,
-        size,
-        modified,
-        None,
-        Attributes::from_mode(mode),
-    )
+    let attributes = Attributes::from_mode(mode);
+    Some(Line {
+        entry: named(name, kind, size, modified, None, attributes),
+        start,
+    })
 }
 
 /// The permission bits of `-rwsr-xr-t`-style text; `None` when it is not such text.
@@ -276,8 +320,9 @@ fn unix_time(month: &str, day: &str, time_or_year: &str, now: SystemTime) -> Opt
 }
 
 /// `01-10-26  12:00PM  <DIR>  name` and `2026-01-10  12:00  1,234  name`, as IIS and other
-/// Windows servers print them.
-pub(crate) fn parse_dos(line: &str) -> Option<Entry> {
+/// Windows servers print them: the name one blank after the right-aligned size, or
+/// [`AFTER_DIR`] after `<DIR>`, which is the same column.
+fn parse_dos(line: &str) -> Option<Line> {
     let tokens = tokens(line);
     if tokens.len() < 4 {
         return None;
@@ -299,12 +344,17 @@ pub(crate) fn parse_dos(line: &str) -> Option<Entry> {
         _ => return None,
     }
     let (_, size_or_dir) = *tokens.get(next)?;
-    let name = &line[tokens.get(next + 1)?.0..];
-    let (kind, size) = if size_or_dir.eq_ignore_ascii_case("<DIR>") {
-        (EntryKind::Dir, 0)
+    let name_at = tokens.get(next + 1)?.0;
+    let name = &line[name_at..];
+    let (kind, size, usual) = if size_or_dir.eq_ignore_ascii_case("<DIR>") {
+        (EntryKind::Dir, 0, AFTER_DIR)
     } else {
-        (EntryKind::File, size_or_dir.replace(',', "").parse().ok()?)
+        let size: u64 = size_or_dir.replace(',', "").parse().ok()?;
+        (EntryKind::File, size, 1)
     };
+    let size_end = end(tokens[next]);
+    let column = size_end + usual - end(tokens[next - 1]);
+    let start = NameStart::of(&line[size_end..name_at], usual, column);
     let modified = Civil {
         year: date.0,
         month: date.1,
@@ -314,7 +364,10 @@ pub(crate) fn parse_dos(line: &str) -> Option<Entry> {
         second: 0,
     }
     .to_system_time();
-    named(name, kind, size, modified, None, Attributes::default())
+    Some(Line {
+        entry: named(name, kind, size, modified, None, Attributes::default()),
+        start,
+    })
 }
 
 /// `MM-DD-YY`, `MM-DD-YYYY` or `YYYY-MM-DD`; two-digit years below 70 are this century.

@@ -177,6 +177,7 @@ fn pack_spec(source: &Path, target: &Path, format: PackFormat, solid: bool) -> J
                 solid,
                 ..PackSettings::default()
             },
+            there: Default::default(),
         },
         options: JobOptions::default(),
     }

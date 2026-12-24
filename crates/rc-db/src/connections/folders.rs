@@ -51,7 +51,6 @@ impl Db {
     /// # Errors
     ///
     /// [`ConnectionError::FolderNotFound`], or the read fails.
-    #[cfg(test)]
     pub async fn connection_folder(&self, id: FolderId) -> TreeResult<ConnectionFolder> {
         let row = sqlx::query(select_folders!("WHERE id = ?"))
             .bind(id.0)

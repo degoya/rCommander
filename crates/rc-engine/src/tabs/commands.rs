@@ -157,10 +157,12 @@ impl Engine {
             let place = ground(&path);
             let opening: Pin<Box<dyn Future<Output = _> + Send + '_>> =
                 Box::pin(self.open_vfs(place, self.announces_locked_vault()));
-            opening.await?;
+            self.panel_wait(place, opening).await?;
         }
         let vfs = self.vfs(&path)?;
-        let entries = list_sorted(&vfs, &path, sort, show_hidden).await?;
+        let entries = self
+            .panel_wait(&path, list_sorted(&vfs, &path, sort, show_hidden))
+            .await?;
         let archive = self.archive_info(&path).await;
         let drive = drive_key(&path, &self.inner.drives.roots());
         let turned = {

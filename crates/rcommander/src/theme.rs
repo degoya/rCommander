@@ -75,7 +75,11 @@ pub struct Tokens {
     pub stroke: Color,
     pub text: Color,
     pub text_secondary: Color,
+    /// Fills, bars and borders; as text it is `accent_text`.
     pub accent: Color,
+    /// The accent as text and as a row's sign: moved until it reads on this look's backgrounds
+    /// and rows (RC-130-45, `status.rs`).
+    pub accent_text: Color,
     /// The cursor row of the active panel.
     pub cursor_fill: Color,
     /// The cursor row of the inactive panel.
@@ -447,7 +451,8 @@ pub fn rows_for(height: f32) -> usize {
     (height / ROW_HEIGHT).floor().max(1.0) as usize
 }
 
-/// An entry of a dialog's page list: the chosen one filled and in the accent colour.
+/// An entry of a dialog's page list: the chosen one filled and in the accent as text - in the
+/// cursor's text colour where the accent does not read on the fill.
 pub fn page_entry(tokens: &Tokens, chosen: bool, status: button::Status) -> button::Style {
     let fill = match (chosen, status) {
         (true, _) => Some(tokens.cursor_fill),
@@ -456,9 +461,17 @@ pub fn page_entry(tokens: &Tokens, chosen: bool, status: button::Status) -> butt
         }
         _ => None,
     };
+    let cursor = colours::over(tokens.cursor_fill, tokens.surface);
+    let text_color = if !chosen {
+        tokens.text
+    } else if colours::contrast(tokens.accent_text, cursor) >= colours::MIN_CONTRAST {
+        tokens.accent_text
+    } else {
+        tokens.cursor_text
+    };
     button::Style {
         background: fill.map(Background::Color),
-        text_color: if chosen { tokens.accent } else { tokens.text },
+        text_color,
         border: Border::default().rounded(4.0),
         ..button::Style::default()
     }

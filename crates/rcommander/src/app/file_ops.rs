@@ -18,6 +18,7 @@ mod dialog;
 mod fkey_bar;
 mod ignored;
 mod jobs;
+mod last_copies;
 mod pace;
 mod question;
 mod resync;
@@ -40,7 +41,6 @@ pub use self::submit::{Submit, Submitted};
 pub(in crate::app) use self::view::duration;
 pub(in crate::app) use self::window::dialog_window;
 use super::{App, Effect, Message};
-use crate::i18n::error_text;
 
 /// The id of the open dialog's text field.
 pub(in crate::app) const FIELD_ID: &str = "rcommander.file_ops.field";
@@ -208,7 +208,9 @@ impl App {
             });
         }
         if let Some(dialog) = &ops.dialog {
-            return Some(if key("Escape") {
+            // Cancel is the default of the question about the last copies (RC-130-53).
+            let cancels = dialog.last_copies.is_some() && key("Enter") && !captured;
+            return Some(if key("Escape") || cancels {
                 self.file_ops.dialog = None;
                 Vec::new()
             } else if key("F2") && dialog.queues() {
@@ -262,12 +264,12 @@ impl App {
         if let Some(dialog) = &mut self.file_ops.dialog {
             dialog.offer_lists(self.engine.ops().lists(), self.file_ops.queue_target);
             dialog.prefill(self.file_ops.mkdir_prefill, &state, on_parent);
+            dialog.no_bin =
+                kind == FileDialog::Delete && self.engine.lacks_recycle_bin(&state.path);
         }
         match &self.file_ops.dialog {
             Some(dialog) if dialog.has_field() => vec![focus(FIELD_ID, dialog.selection())],
-            Some(dialog) => ignored::counting(self.engine.clone(), dialog)
-                .into_iter()
-                .collect(),
+            Some(dialog) => Vec::from_iter(ignored::counting(self.engine.clone(), dialog)),
             None => Vec::new(),
         }
     }
@@ -381,73 +383,6 @@ impl App {
             FileOpsMsg::Ignored { names, count } => self.ignored_counted(&names, count),
         }
         Vec::new()
-    }
-
-    /// OK in the dialog: its command, or the reason it has none shown in the dialog. "Queue"
-    /// (F2) puts a copy or move into the chosen queue list and remembers it (RC-010-15).
-    fn start(&mut self, background: bool) -> Vec<Effect> {
-        let Some(dialog) = self.file_ops.dialog.as_mut() else {
-            return Vec::new();
-        };
-        if self.panes[dialog.panel.index()].state.path != dialog.folder {
-            dialog.error = Some("folder_changed");
-            return Vec::new();
-        }
-        let submitted = if background && dialog.queues() {
-            self.file_ops.queue_target = dialog.queue;
-            dialog.submit_queued()
-        } else {
-            dialog.submit()
-        };
-        let (command, follow) = match submitted {
-            Ok(submitted) => submitted,
-            Err(code) => {
-                dialog.error = Some(code);
-                return Vec::new();
-            }
-        };
-        let (panel, kind) = (dialog.panel, dialog.kind);
-        self.file_ops.dialog = None;
-        if kind == FileDialog::NewText {
-            // No job: the file is made and handed to the editor at once.
-            let mut commands = vec![command];
-            commands.extend(run::follow_commands(panel, &follow, true));
-            return vec![Effect::Dispatch(panel, commands)];
-        }
-        vec![Effect::Ops(Submit {
-            panel,
-            command,
-            follow,
-            background,
-        })]
-    }
-
-    /// Enter in the rename editor: the rename as a background job; a name that will not do
-    /// keeps the editor open with the reason in the panel's status line.
-    fn rename_submit(&mut self) -> Vec<Effect> {
-        let Some(rename) = self.file_ops.rename.take() else {
-            return Vec::new();
-        };
-        // The panel went to another folder under the editor (a click on `..`, the watcher, an
-        // MCP `cd`): its name would rename a namesake there, so the editor just closes.
-        if self.pane(rename.panel).state.path != rename.folder {
-            return Vec::new();
-        }
-        match rename.submit() {
-            Ok(None) => Vec::new(),
-            Ok(Some((command, follow))) => vec![Effect::Ops(Submit {
-                panel: rename.panel,
-                command,
-                follow,
-                background: true,
-            })],
-            Err(code) => {
-                let panel = rename.panel;
-                self.pane_mut(panel).error = Some(error_text(code));
-                self.file_ops.rename = Some(rename);
-                vec![focus(RENAME_ID, None)]
-            }
-        }
     }
 
     /// Runs `command` for job `job`.

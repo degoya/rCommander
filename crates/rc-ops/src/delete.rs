@@ -7,6 +7,9 @@
 //! between two directories of the plan go [`REMOVALS_AT_ONCE`] at a time (RC-120-27), each
 //! removal a round trip of its own; their outcomes are taken in the plan's order, so the
 //! failures and the counts are what one at a time gives. FTP and the disks go one at a time.
+//!
+//! A synchronization's delete looks at each source before it goes, and leaves one that is not what
+//! was compared (`seen.rs`, RC-130-26).
 
 use std::{
     path::{Path, PathBuf},
@@ -19,7 +22,7 @@ use rc_vfs::{BackendId, EntryKind, Vfs, VfsError, VfsPath};
 use crate::{
     DeleteMode, Failure, JobState, OpsError,
     runner::{Runner, Step, Stop, attempt},
-    walk::{Item, Subtrees},
+    walk::{Item, Subtrees, tally},
 };
 
 /// How many files of a server's folder a permanent delete has on their way at once.
@@ -43,7 +46,7 @@ impl Runner {
         sources: &[VfsPath],
         mode: DeleteMode,
     ) -> Result<(), Stop> {
-        let items = self.plan(sources).await?;
+        let mut items = self.plan(sources).await?;
         match (mode, self.trash.clone()) {
             (DeleteMode::Trash, Some(trash)) => {
                 let mut subtrees = Subtrees::new(&items);
@@ -55,11 +58,14 @@ impl Runner {
                     self.checkpoint().await?;
                     let path = self.src_path(&item.path);
                     self.progress.current = Some(path.clone());
-                    let _trashed = attempt!(
-                        self,
-                        &path,
-                        trash.trash(&item.path).await.map_err(Step::from)
-                    );
+                    // The bin takes the folder with all that is in it by now.
+                    if self.may_delete(&path).await? {
+                        let _trashed = attempt!(
+                            self,
+                            &path,
+                            trash.trash(&item.path).await.map_err(Step::from)
+                        );
+                    }
                     let (files, bytes) = subtrees.tally(at);
                     self.count_done(files, bytes);
                 }
@@ -73,7 +79,23 @@ impl Runner {
                     return Err(Stop::Failed(Box::new(Failure::new(source, &error))));
                 }
             }
-            (DeleteMode::Permanent, _) => self.delete_permanently(&items).await?,
+            (DeleteMode::Permanent, _) => {
+                let tops: Vec<VfsPath> = items
+                    .iter()
+                    .filter(|item| item.rel.components().count() == 1)
+                    .map(|item| self.src_path(&item.path))
+                    .collect();
+                let staying = self.staying(&tops).await?;
+                if !staying.is_empty() {
+                    let (gone, stay): (Vec<Item>, Vec<Item>) = items
+                        .into_iter()
+                        .partition(|item| !item.path.ancestors().any(|at| staying.contains(at)));
+                    let (count, bytes) = tally(stay.iter());
+                    self.count_done(count, bytes);
+                    items = gone;
+                }
+                self.delete_permanently(&items).await?;
+            }
         }
         Ok(())
     }

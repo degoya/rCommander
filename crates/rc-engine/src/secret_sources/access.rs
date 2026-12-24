@@ -38,6 +38,8 @@ pub struct SourceAccess {
     /// `plugin:<id>`.
     pub source: String,
     pub name: String,
+    /// The key the plugin is signed with, which goes along with what is saved for it.
+    pub plugin_key: String,
     pub address: Option<String>,
     pub approved: bool,
     /// The slots of the plugin's `secrets` grant; a value for each is asked in the form.
@@ -50,6 +52,8 @@ pub struct SourceAccess {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceAccessRequest {
     pub source: String,
+    /// The key the plugin was signed with as the person saw it: another one by now is refused.
+    pub plugin_key: String,
     pub address: String,
     /// The person allows the source to reach the address; without it nothing is reached.
     pub approved: bool,
@@ -290,6 +294,7 @@ impl Engine {
         Ok(answer(SecretSourcesOutcome::Access(SourceAccess {
             source: source.to_owned(),
             name: manifest.name.clone(),
+            plugin_key: manifest.public_key.clone(),
             address,
             approved,
             slots: secret_slots(manifest).unwrap_or_default(),
@@ -306,6 +311,13 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let package = self.source_with_address(&request.source).await?;
         let manifest = package.manifest;
+        if request.plugin_key != manifest.public_key {
+            // Installed since: what the person allows they allow for the plugin they saw.
+            return Err(SecretSourceError::OtherKey {
+                name: manifest.name,
+            }
+            .into());
+        }
         let address = checked_address(&request.address, &refused_ports())?;
         let slots = secret_slots(&manifest).unwrap_or_default();
         let mut given = Vec::new();

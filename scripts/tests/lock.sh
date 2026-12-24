@@ -12,6 +12,8 @@
 # cannot put sccache back in front of rustc (RC-120-36). With sccache installed (a stand-in), its
 # base directory is the git checkout the script lies in, with CARGO_MANIFEST_DIR kept verbatim;
 # outside a checkout there is none, and a caller's SCCACHE_BASEDIRS is theirs (RC-120-59).
+# A TERM or HUP to the shell that holds the slot leaves the slot taken while the script runs; the
+# same to the process group, or a Ctrl+C, ends both and frees it (RC-130-42).
 #
 # bash and flock (util-linux); some seconds, most of them the one-second waits. check.sh
 # --preflight runs it.
@@ -81,6 +83,7 @@ case "\${1:-}" in
     chain) "\$0" inner ;;
     fail) exit 7 ;;
     gave-up) exit 199 ;;
+    slow) echo "\$\$" > "$SCRATCH/child"; sleep "\$2"; echo end > "$SCRATCH/ended"; exit 5 ;;
 esac
 echo "done: \${1:-}"
 EOF
@@ -162,6 +165,48 @@ release_holder
 run_status "$LOCKED" gave-up
 expect_status "a script's own exit 199 comes back" 199
 expect "and the script ran once" 1 "$(wc -l < "$SCRATCH/runs" | tr -d ' ')"
+
+# A signal while the script runs. `set -m` gives the run a process group of its own, whose leader
+# is the shell that holds the slot; python3 gives it the signals' default back, which a run under
+# nohup (HUP) or in the background (INT) has lost for good.
+defaults='import os, signal, sys
+for one in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+    signal.signal(one, signal.SIG_DFL)
+os.execv(sys.argv[1], sys.argv[1:])'
+start_slow() {
+    rm -f "$SCRATCH/child" "$SCRATCH/ended"
+    set -m
+    python3 -c "$defaults" "$LOCKED" slow "$1" > /dev/null 2>&1 &
+    holder=$!
+    set +m
+    for _ in {1..50}; do [[ ! -s "$SCRATCH/child" ]] || break; sleep 0.1; done
+}
+# The run's exit status, once the shell that holds the slot has ended.
+end_slow() {
+    status=0
+    wait "$holder" 2> /dev/null || status=$?
+    holder=""
+}
+for signal in TERM HUP; do
+    start_slow 2
+    kill -"$signal" "$holder"
+    sleep 0.5
+    expect_true "a $signal to the shell alone: the script runs on" 'kill -0 "$(cat "$SCRATCH/child")"'
+    expect_true "and its slot stays taken" '! flock -n "$RC_LOCK_FILE" true'
+    end_slow
+    expect_true "the script ran to its end" '[[ -e "$SCRATCH/ended" ]]'
+    expect "with its own exit code" 5 "$status"
+    expect_true "the slot is free afterwards" 'flock -n "$RC_LOCK_FILE" true'
+done
+for signal in TERM HUP INT; do
+    start_slow 30
+    kill -"$signal" -- "-$holder"
+    end_slow
+    expect "a $signal to the process group ends the run" "$((128 + $(kill -l "$signal")))" "$status"
+    expect_true "the script with it" '! kill -0 "$(cat "$SCRATCH/child")" 2> /dev/null'
+    expect_true "and frees the slot" 'flock -n "$RC_LOCK_FILE" true'
+done
+
 RC_LOCK_FILE="$SCRATCH/plain" run_status "$LOCKED"
 expect_true "a lock file without .lock gets the slot number at its end" '[[ -e "$SCRATCH/plain" ]]'
 hold "$SCRATCH/plain"

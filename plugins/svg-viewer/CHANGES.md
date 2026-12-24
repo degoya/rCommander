@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.14
+
+Its settings `size` and `background` have names in the settings, "Longest side in pixels" and
+"Background", in every language rCommander speaks.
+
 ## 0.1.13
 
 Rebuilt against plugin contract 0.10.0; no other change.

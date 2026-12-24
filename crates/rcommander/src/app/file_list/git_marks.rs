@@ -42,7 +42,7 @@ pub(super) fn colour(mark: GitMark, tokens: &Tokens) -> Color {
         GitMark::Conflict => tokens.status.danger,
         GitMark::Modified => tokens.status.warning,
         GitMark::Added | GitMark::Untracked => tokens.status.success,
-        GitMark::Renamed => tokens.accent,
+        GitMark::Renamed => tokens.accent_text,
         GitMark::Ignored => tokens.list_text_secondary,
     }
 }

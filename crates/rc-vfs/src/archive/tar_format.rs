@@ -4,10 +4,14 @@
 //! entry - a reading session ([`serve`]) walks on from the entry before while the reads go
 //! forward, so a whole tar read in order is walked once. A plain tar is walked with seeks over the
 //! contents; a compressed one must be unpacked all the way, behind the guard ([`super::decode`])
-//! that stops a bomb.
+//! that stops a bomb. The headers of an entry are read into memory whole, so what they may take is
+//! counted beneath the reader ([`headers`]).
+
+mod headers;
 
 use std::{io::Read, path::Path};
 
+use headers::{HeaderRoom, Metered};
 use tar::{Archive, Entries};
 
 use super::{
@@ -34,6 +38,7 @@ pub(crate) fn scan(
     let mut entries = Vec::new();
     walk(source, compression, settings.limits, &mut |_, entry, _| {
         budget.admit(entry.size, entry.packed)?;
+        budget.admit_name(&entry)?;
         entries.push(entry);
         Ok(true)
     })?;
@@ -100,33 +105,50 @@ fn walk(
     visit: &mut Visit<'_>,
 ) -> Result<()> {
     let path = source.path();
+    let room = HeaderRoom::new(limits.max_header_bytes);
     match compression {
         None => {
-            let mut archive = Archive::new(source.seekable()?);
+            let mut archive = Archive::new(Metered::new(source.seekable()?, &room, path));
             let entries = archive
                 .entries_with_seek()
                 .map_err(|error| io_error(error, path))?;
-            visit_all(entries, visit, path)
+            visit_all(entries, visit, &room, path)
         }
         Some(compression) => {
             let guard = decode::guarded_stream(compression, source.stream()?, limits, path)
                 .map_err(|error| io_error(error, path))?;
-            let mut archive = Archive::new(guard);
+            let mut archive = Archive::new(Metered::new(guard, &room, path));
             let entries = archive.entries().map_err(|error| io_error(error, path))?;
-            visit_all(entries, visit, path)
+            visit_all(entries, visit, &room, path)
         }
     }
 }
 
-fn visit_all<R: Read>(entries: Entries<'_, R>, visit: &mut Visit<'_>, path: &Path) -> Result<()> {
+fn visit_all<R: Read>(
+    entries: Entries<'_, R>,
+    visit: &mut Visit<'_>,
+    room: &HeaderRoom,
+    path: &Path,
+) -> Result<()> {
     for (position, entry) in (0_u64..).zip(entries) {
         let mut entry = entry.map_err(|error| io_error(error, path))?;
+        room.passed(stored(&entry));
         let header = describe(&entry, position);
         if !visit(position, header, &mut entry)? {
             break;
         }
     }
     Ok(())
+}
+
+/// Bytes the contents of `entry` take in the tar: a sparse file's size counts its holes too.
+fn stored<R: Read>(entry: &tar::Entry<'_, R>) -> u64 {
+    let header = entry.header();
+    if header.entry_type().is_gnu_sparse() {
+        header.entry_size().unwrap_or(0)
+    } else {
+        entry.size()
+    }
 }
 
 fn describe<R: Read>(entry: &tar::Entry<'_, R>, position: u64) -> RawEntry {

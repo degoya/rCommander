@@ -74,7 +74,7 @@ rest stays plain.
   `src/lexer/code.rs` code, `src/lexer/marks.rs` `#`, `@` and `'`, `src/lexer/strings.rs`
   strings, fields and format specs, `src/lexer/words.rs` names, numbers and operators,
   `src/lexer/frames.rs` the open frames
-- `src/tokens.rs` - the tokens of the lines asked for, a line's text decoded
+- `src/tokens.rs` - the tokens of the lines asked for: `rc-plugin-kit`'s `tokens` over the lexer
 - `src/lines.rs` - the line index over the lexer's state; the windows read and the lines of
   each encoding are `rc-plugin-kit`'s reader
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the `encoding` setting;

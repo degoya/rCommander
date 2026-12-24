@@ -45,13 +45,15 @@ pub enum FieldVerdict {
 
 impl SyncRow {
     /// The action `mode` proposes for this row ([`proposed_action`]); none for files only a
-    /// plugin's field tells apart.
+    /// plugin's field tells apart, and none the row does not allow.
     #[must_use]
     pub fn proposed(&self, mode: SyncMode) -> SyncAction {
         if self.field == Some(FieldVerdict::OnlyDifference) {
             SyncAction::None
         } else {
-            proposed_action(self.state, mode)
+            Some(proposed_action(self.state, mode))
+                .filter(|action| self.allows(*action))
+                .unwrap_or_default()
         }
     }
 }

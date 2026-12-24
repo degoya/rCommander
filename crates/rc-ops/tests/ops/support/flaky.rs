@@ -34,6 +34,8 @@ pub struct Link {
     pub offsets: bool,
     /// What a break is instead of a broken link: a failure that is no lost connection.
     pub fault: Option<io::ErrorKind>,
+    /// Opening a file to write loses the link, this many times (RC-130-25).
+    pub open_breaks: u32,
     /// Opening a file to write is refused, as a read-only folder does (RC-060-06).
     pub refuse_writes: bool,
     /// A rename is refused, as a folder that takes files but no renames does.
@@ -174,6 +176,14 @@ impl rc_vfs::testing::Forward for Flaky {
     async fn open_write(&self, path: &Path, mode: WriteMode) -> rc_vfs::Result<WriteStream> {
         if self.link().refuse_writes {
             return Err(denied(path));
+        }
+        {
+            let mut link = self.link();
+            if link.open_breaks > 0 {
+                link.open_breaks -= 1;
+                let lost = broken(io::ErrorKind::ConnectionReset, None);
+                return Err(VfsError::from_io(lost, path));
+            }
         }
         Ok(Box::new(Writer {
             inner: self.fs.open_write(path, mode).await?,

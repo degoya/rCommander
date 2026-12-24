@@ -132,7 +132,8 @@ pub use plugins::{
 pub use rename_log::{LoggedStep, RenameRun};
 pub use restore::{
     BackupInfo, RESTORE_DIGEST_KEY, RestoreReport, apply_pending_restore, is_rcommander_database,
-    looks_like_rcommander_database, rejected_restore_path, staged_restore_path,
+    looks_like_rcommander_database, rejected_restore_path, restore_interrupted, restore_pending,
+    staged_restore_path,
 };
 pub use retention::{
     CheckedLimits, DURABLE_TABLES, PRUNE_BATCH, PruneReport, RETAINED_TABLES, RetainedTable,

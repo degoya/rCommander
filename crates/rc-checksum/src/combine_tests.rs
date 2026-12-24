@@ -247,3 +247,23 @@ fn only_parts_and_crc_files_have_a_stem() {
     assert_eq!(split_stem("disk.01"), None);
     assert_eq!(split_stem(".001"), None);
 }
+
+/// A `.crc` file in Windows-1252 names the combined file as it was called.
+#[tokio::test]
+async fn a_crc_file_in_windows_1252_gives_the_name() {
+    let (root, vfs) = test_support::local();
+    test_support::write(root.path(), "disk.001", b"abc");
+    test_support::write(
+        root.path(),
+        "disk.crc",
+        b"filename=gr\xfcn.iso\r\nsize=3\r\ncrc32=352441C2\r\n",
+    );
+    let back = root.path().join("back");
+    std::fs::create_dir(&back).expect("back");
+    let report = run(&vfs, &root.path().join("disk.001"), &back, None)
+        .await
+        .expect("combined");
+    assert_eq!(report.target, "gr\u{fc}n.iso");
+    assert!(report.crc_checked);
+    assert_eq!(names(&back), vec!["gr\u{fc}n.iso"]);
+}

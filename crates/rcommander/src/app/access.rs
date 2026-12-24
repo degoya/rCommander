@@ -27,7 +27,7 @@ impl App {
         let input = matches!(message, Message::Key(_) | Message::Press);
         let effects = self.apply(message);
         // An update asks about them before it is handed over (`update_ui.rs`).
-        self.engine.note_unsaved(self.compare_unsaved());
+        self.engine.note_unsaved(self.any_unsaved());
         let mut tasks: Vec<Task<Message>> = effects
             .into_iter()
             .map(|effect| self.perform(effect))

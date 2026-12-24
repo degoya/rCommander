@@ -186,6 +186,32 @@ fn only_a_further_secret_slot_is_new() {
     assert_eq!(Permissions::default().added_by(&two), ["secrets a, b"]);
 }
 
+/// RC-130-30: a slot kept for the host's signature that the plugin fills in itself from now on is
+/// named; one it gives up, and one signed as before, is not.
+#[test]
+fn a_slot_no_longer_kept_for_the_signature_is_named() {
+    let lines = |lines: &[&str]| Permissions {
+        capabilities: lines.iter().map(|line| (*line).to_owned()).collect(),
+        ..Permissions::default()
+    };
+    let signs = lines(&["secrets a, b", "sign aws-sigv4 s3: a, b"]);
+    assert_eq!(signs.added_by(&lines(&["secrets a, b"])), ["sends a, b"]);
+    assert_eq!(signs.added_by(&lines(&["secrets b"])), ["sends b"]);
+    let less = lines(&["secrets a, b", "sign aws-sigv4 s3: a"]);
+    assert_eq!(
+        signs.added_by(&less),
+        ["sign aws-sigv4 s3: a", "sends b"],
+        "the grant is another one as well"
+    );
+    assert!(signs.added_by(&signs).is_empty());
+    assert!(signs.added_by(&lines(&[])).is_empty());
+    assert!(
+        lines(&["secrets a, b"])
+            .added_by(&lines(&["secrets a, b"]))
+            .is_empty()
+    );
+}
+
 /// A secret source's loopback port is part of what the person confirms, so an update that moves
 /// it asks again (RC-100-33).
 #[test]

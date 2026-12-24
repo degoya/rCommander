@@ -143,6 +143,7 @@ fn host(alias: &str, key: &str, status: ImportStatus) -> SshConfigHost {
         status,
         jump_id: None,
         local_forwards: Vec::new(),
+        forwards_missing: Vec::new(),
         forwards_gui_only: false,
     }
 }

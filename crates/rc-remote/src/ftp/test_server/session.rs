@@ -14,7 +14,7 @@ use tokio::{
 };
 use tokio_rustls::TlsAcceptor;
 
-use super::{Io, Options, PASSWORD, ServerTls, listing_line, stamp};
+use super::{Io, Options, PASSWORD, ServerTls, listing_line, send_listing, stamp};
 
 /// The acceptor of one control connection. With `require_reuse` it keeps the TLS sessions of
 /// this control connection only, so a data connection resumes nothing but its own control
@@ -466,7 +466,7 @@ impl Session {
             body.extend(b"\r\n");
         }
         let mut data = self.data().await?;
-        data.write_all(&body).await?;
+        send_listing(&mut *data, &body, self.shared.options.drip).await?;
         data.shutdown().await?;
         drop(data);
         self.reply("226 Directory send OK.").await

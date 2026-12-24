@@ -7,8 +7,11 @@
 # stages' order, with the wall time and the lowest memory seen; the Windows lane runs beside the
 # tests by default (RC_CHECK_WINDOWS=parallel), unless RC_MIN_FREE_MB is not available then, and
 # after them with RC_CHECK_WINDOWS=serial; a failure in either lane fails the run and is named while every other stage
-# still runs; the fuzz stage is `fuzz.sh --check`; an RC_CHECK_WINDOWS other than serial or
-# parallel is refused; --preflight alone compiles nothing. --stage <name> runs that one stage,
+# still runs; the fuzz stage is `fuzz.sh --check`, the Windows lane's last with its jobs
+# (RC-130-42); an RC_CHECK_WINDOWS other than serial or
+# parallel is refused; --preflight alone compiles nothing and runs its stages side by side, with
+# the summary, the output and the failures in the stages' order, a killed stage red and nothing
+# left running when it is ended itself (RC-130-42). --stage <name> runs that one stage,
 # its output on the console, the lock only for a compiling one; a skip of it fails, an unknown
 # name is exit 2; every `--stage` of ci.yml is a stage check.sh has (RC-120-37).
 #
@@ -42,15 +45,21 @@ stand_in() {
     printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1"
     chmod +x "$1"
 }
-for script in migration-pin.sh set-version.sh check-sdk-templates.sh archive-jobs.sh; do
+for script in migration-pin.sh set-version.sh check-sdk-templates.sh; do
     stand_in "$REPO/scripts/$script" 'exit 0'
 done
+# With FAKE_KILL it kills the shell that runs its stage.
+stand_in "$REPO/scripts/archive-jobs.sh" '[[ -z "${FAKE_KILL:-}" ]] || kill -9 "$PPID"'
 for row in "${RC_GENERATORS[@]}"; do
     rc_generator_fields "$row"
     stand_in "$REPO/$gen_script" 'exit 0'
 done
-stand_in "$REPO/scripts/tests/passes.sh" 'exit 0'
-stand_in "$REPO/scripts/fuzz.sh" "echo \"\$(date +%s.%N) start fuzz \$*\" >> \"$CALLS\""
+# Two script tests: they record their start, FAKE_TEST_EXIT fails one, FAKE_HANG holds the other.
+stand_in "$REPO/scripts/tests/passes.sh" "echo \"\$(date +%s.%N) start passes\" >> \"$CALLS\"
+exit \"\${FAKE_TEST_EXIT:-0}\""
+stand_in "$REPO/scripts/tests/release-pipeline.sh" "echo \"\$(date +%s.%N) start longest\" >> \"$CALLS\"
+[[ -z \"\${FAKE_HANG:-}\" ]] || { echo \"\$\$\" > \"$SCRATCH/hanging\"; sleep 30; }"
+stand_in "$REPO/scripts/fuzz.sh" "echo \"\$(date +%s.%N) start fuzz \$* jobs \$RC_JOBS\" >> \"$CALLS\""
 
 # cargo: each compiling stage is a line `<time> start|end <stage>` around a pause, so two stages
 # overlap in the calls when they ran side by side. FAKE_FMT_EXIT and FAKE_XWIN_EXIT fail the
@@ -68,7 +77,7 @@ case "\$*" in
     "xwin clippy"*) label=windows-lib pause=0.4 ;;
     clippy*--workspace*) label=clippy pause=0.6 ;;
     clippy*wasm32*) label=wasm32 ;;
-    "nextest run"*) label=tests pause=1 ;;
+    "nextest run"*) label=tests pause=2 ;;
     *) echo "unexpected: cargo \$*" >&2; exit 99 ;;
 esac
 echo "\$(date +%s.%N) start \$label" >> "$CALLS"
@@ -92,7 +101,7 @@ git -C "$REPO" add -A
 git -C "$REPO" -c user.name=test -c user.email=test@example.invalid commit -q -m fixture
 
 export PATH="$SCRATCH/bin:$PATH" HOME="$SCRATCH/home" RC_CHECK_LOGS="$SCRATCH/logs" \
-    RC_LOCK_FILE="$SCRATCH/build.lock" RC_BUILD_SLOTS=1 RC_LOCK_WAIT=30 RC_MIN_FREE_MB=1 RC_NO_SCCACHE=1 RC_JOBS=2 \
+    RC_LOCK_FILE="$SCRATCH/build.lock" RC_BUILD_SLOTS=1 RC_LOCK_WAIT=30 RC_MIN_FREE_MB=1 RC_NO_SCCACHE=1 RC_JOBS=2 RC_CLIPPY_JOBS=1 \
     GITLEAKS="$SCRATCH/bin/gitleaks"
 unset RC_LOCK_HELD RC_CHECK_WINDOWS RC_MEMINFO RC_FUZZ_TOOLCHAIN NEXTEST_PROFILE
 CHECK="$REPO/scripts/check.sh"
@@ -118,7 +127,10 @@ expect_true "the preflight ran as a lane beside clippy" 'before "$(at start clip
 expect_output "by default the Windows lane runs beside the tests" "the windows lane runs beside the tests"
 expect_true "the Windows lane ran beside the tests" \
     'before "$(at start windows-clippy)" "$(at end tests)" && before "$(at start tests)" "$(at end windows-lib)"'
-expect_true "the fuzz stage only type-checks the targets" 'grep -q "start fuzz --check$" "$CALLS"'
+expect_true "the fuzz stage only type-checks the targets" 'grep -q "start fuzz --check jobs" "$CALLS"'
+expect_true "it ends the Windows lane, still beside the tests" \
+    'before "$(at end windows-lib)" "$(at start fuzz)" && before "$(at start fuzz)" "$(at end tests)"'
+expect_true "with that lane's jobs" 'grep -q "start fuzz --check jobs 1$" "$CALLS"'
 expect_true "one summary: the preflight's stages first, then the compiling ones in their order" \
     '[[ "$(stages)" == "fmt syntax shellcheck actionlint script-tests gitleaks "* && "$(stages)" == *" sdk-templates "*"$compiled" ]]'
 expect_output "with the wall time" "  wall time "
@@ -129,6 +141,8 @@ rm -f "$CALLS"
 RC_CHECK_WINDOWS=serial run_status "$CHECK" --full
 expect_status "with RC_CHECK_WINDOWS=serial it passes too" 0
 expect_true "the Windows lane ran after the tests" '! before "$(at start windows-clippy)" "$(at end tests)"'
+expect_true "the fuzz stage after it, with the build jobs" \
+    'before "$(at end windows-lib)" "$(at start fuzz)" && grep -q "start fuzz --check jobs 2$" "$CALLS"'
 expect_true "and the summary keeps the stages' order" '[[ "$(stages)" == *"$compiled" ]]'
 
 rm -f "$CALLS"
@@ -145,6 +159,7 @@ rm -f "$CALLS"
 RC_CHECK_WINDOWS=parallel RC_MEMINFO="$SCRATCH/meminfo-low" run_status "$CHECK" --full
 expect_status "without RC_MIN_FREE_MB available the run still passes" 0
 expect_output "it says why the Windows lane waits" "the windows lane runs after the tests: 0 MiB available"
+expect_true "the fuzz stage still runs, with the build jobs" 'grep -q "start fuzz --check jobs 2$" "$CALLS"'
 expect_true "and runs it after the tests" '! before "$(at start windows-clippy)" "$(at end tests)"'
 
 RC_CHECK_WINDOWS=both run_status "$CHECK" --full
@@ -156,6 +171,35 @@ run_status "$CHECK" --preflight
 expect_status "--preflight alone passes" 0
 expect_true "and compiles nothing" '! grep -qE "start (clippy|tests|windows|fuzz)" "$CALLS"'
 expect_true "its summary holds the preflight's stages" '[[ "$(stages)" == "fmt syntax "* && "$(stages)" != *clippy* ]]'
+
+expect_true "its stages run side by side" 'before "$(at start longest)" "$(at end fmt)"'
+
+rm -f "$CALLS"
+RC_JOBS=1 run_status "$CHECK" --preflight
+expect_true "the longest script test starts first" 'before "$(at start longest)" "$(at start passes)"'
+
+# fmt fails last of the two and is the first of them all the same.
+FAKE_FMT_EXIT=1 FAKE_TEST_EXIT=3 run_status "$CHECK" --preflight
+expect_status "a failing stage fails --preflight" 1
+expect "the failures are listed in the stages' order" "fmt script-tests " \
+    "$(sed -n 's/^   \([a-z-]*\) exit .*/\1/p' <<< "$output" | tr '\n' ' ')"
+expect_output "with the failing script test's name" "!! scripts/tests/passes.sh failed (exit 3)"
+expect "every stage ran, its output in the stages' order as well" "$(stages)" \
+    "$(sed -n 's/^--> //p' <<< "$output" | tr '\n' ' ')"
+expect_output "the last one among them" "ok   symbol-font"
+
+FAKE_KILL=1 run_status "$CHECK" --preflight
+expect_status "a stage that is killed fails the run" 1
+expect_output "and is named with its exit" "exit 137"
+
+FAKE_HANG=1 "$CHECK" --preflight > /dev/null 2>&1 &
+running=$!
+for _ in {1..100}; do [[ ! -s "$SCRATCH/hanging" ]] || break; sleep 0.1; done
+kill "$running"
+wait "$running" 2> /dev/null || true
+for _ in {1..20}; do kill -0 "$(cat "$SCRATCH/hanging")" 2> /dev/null || break; sleep 0.1; done
+expect_true "a --preflight that is ended leaves no stage running" \
+    '! kill -0 "$(cat "$SCRATCH/hanging")" 2> /dev/null'
 
 # --stage <name>: one stage, on the console as well as in its log.
 rm -f "$CALLS"

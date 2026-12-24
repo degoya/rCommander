@@ -1,6 +1,6 @@
 [
   { "command": "agent.list_identities", "omitted": "a read-out for MCP: the connection form offers the agent as a way to log in and needs no list of its keys" },
-  { "command": "archive.list", "shown": "a panel lists an archive's entries (Enter or Ctrl+PageDown on the archive)" },
+  { "command": "archive.list", "shown": "a panel lists an archive's entries (Enter or Ctrl+PgDn on the archive)" },
   { "command": "archive.password", "asked": "the password question of an encrypted archive while unpacking" },
   { "command": "archive.add", "via": "ops.dialog", "how": "F5 or F6 with the inside of an archive in the target panel opens the pack dialog adding to it" },
   { "command": "archive.delete", "via": "ops.dialog", "how": "the question of F8, Delete, Shift+F8 or Shift+Delete inside an archive" },
@@ -83,6 +83,7 @@
   { "command": "panel.list_dir", "shown": "a panel lists a folder" },
   { "command": "panel.open_terminal_here", "palette": true },
   { "command": "panel.set_cursor", "via": "panel.move_cursor", "how": "the arrow keys and the quick search (Ctrl+Alt+letters) put the cursor" },
+  { "command": "panel.reread", "omitted": "the window reads the panels again by itself after a file operation; Ctrl+R is panel.refresh" },
   { "command": "panel.show_files", "via": "panel.toggle_terminal", "how": "Ctrl+Ö in the terminal shows the files again" },
   { "command": "panel.toggle_hidden", "palette": true },
   { "command": "panel.toggle_selection", "via": "panel.toggle_cursor_selection", "how": "Insert and Space select by the cursor; MCP names the entries" },
@@ -98,6 +99,7 @@
   { "command": "inventory.source_save", "via": "connections.manager", "how": "Inventories under the tree: Save a source's name, plugin, address and token" },
   { "command": "plugin_connections.delete", "via": "connections.manager", "how": "Delete on a plugin's connection in the tree, or in its form" },
   { "command": "plugin_connections.list", "via": "connections.manager", "how": "the connections of plugins in the tree, and the plugins a new connection offers" },
+  { "command": "plugin_connections.place", "via": "connections.manager", "how": "F2, Ctrl+X and Ctrl+V or dragging a plugin's connection in the tree" },
   { "command": "plugin_connections.save", "via": "connections.manager", "how": "the form of a plugin's connection: Save" },
   { "command": "inventory.sources", "shown": "the connection manager's Inventories page" },
   { "command": "secrets.provide_password", "shown": "the question for the password a login script needs, when a connection opens without it" },
@@ -187,7 +189,7 @@
   { "command": "queue.resume_all", "via": "queue.window", "how": "Resume all in the queue window (Ctrl+Shift+Q)" },
   { "command": "queue.assign", "omitted": "one job for MCP: the queue window puts its selection into a list with queue.assign_many" },
   { "command": "queue.assign_many", "via": "queue.window", "how": "Move to list on the selected jobs in the queue window (Ctrl+Shift+Q), or its context menu" },
-  { "command": "queue.move_many", "via": "queue.window", "how": "Ctrl+ArrowUp, Ctrl+ArrowDown, Ctrl+Home and Ctrl+End on the selected jobs in the queue window (Ctrl+Shift+Q)" },
+  { "command": "queue.move_many", "via": "queue.window", "how": "Ctrl+Up, Ctrl+Down, Ctrl+Home and Ctrl+End on the selected jobs in the queue window (Ctrl+Shift+Q)" },
   { "command": "queue.discard", "via": "queue.window", "how": "Delete on the selected jobs in the queue window (Ctrl+Shift+Q), after a question when one has started" },
   { "command": "queue.clear", "via": "queue.window", "how": "Clear list or Clear all lists in the queue window's context menu (Shift+F10), after a question" },
   { "command": "queue.create", "via": "queue.window", "how": "New list in the queue window (Ctrl+Shift+Q)" },
@@ -215,7 +217,7 @@
   { "command": "workspaces.move", "via": "workspaces.manager", "how": "Ctrl+Up and Ctrl+Down, or the arrow buttons, move the workspace at the cursor" },
   { "command": "workspaces.rename", "via": "workspaces.manager", "how": "F2 or Rename on the workspace at the cursor, the new name typed in the list" },
   { "command": "workspaces.update", "via": "workspaces.manager", "how": "Save, or Apply with changes, stores the form: name, themes, active panel, split, tabs and terminals" },
-  { "command": "app.make_portable", "via": "window:database", "how": "the database dialog's Backup tab: Make this copy portable..., asked first (RC-100-95)" },
+  { "command": "app.make_portable", "via": "window:database", "how": "the database dialog's Backup tab: Make this copy portable..., asked first" },
   { "command": "multi_rename.next_step", "via": "multi_rename.open_dialog", "how": "Next step (F5, or the More... button) in the multi-rename dialog (Ctrl+M) after a run" },
   { "command": "forwards.delete", "via": "connections.manager", "how": "Delete on a port forward under the form of an SSH connection" },
   { "command": "forwards.list", "shown": "the port forwards under the form of an SSH connection, and the status bar's count of the running ones" },
@@ -281,6 +283,6 @@
   { "command": "button_bar.manager", "palette": true },
   { "command": "view.toggle_bar", "listed": "a row per bar of the window, such as Show/hide the button bar - also the View menu" },
   { "command": "panel.thumbnail_zoom", "via": "panel.set_view", "how": "Ctrl and the mouse wheel over the thumbnails view (Ctrl+Shift+F1) zoom its tiles" },
-  { "command": "view.toggle_button_bar", "listed": "the row Show/hide the button bar - also the View menu's Button bar, the bar's context menu, and Total Commander's cm_VisButtonBar in an own command or a button, which a key of the Shortcuts tab can run; Total Commander has no key for it either" },
-  { "command": "view.toggle_vertical_button_bar", "listed": "the row Show/hide the vertical button bar - also the View menu's Vertical button bar, the bar's context menu, and Total Commander's cm_VisButtonBar2 in an own command or a button; Total Commander has no key for it either" }
+  { "command": "view.toggle_button_bar", "listed": "the row Show/hide the button bar - also the View menu's Button bar, the bar's context menu, and cm_VisButtonBar in an own command or a button, which a key of the Shortcuts tab can run" },
+  { "command": "view.toggle_vertical_button_bar", "listed": "the row Show/hide the vertical button bar - also the View menu's Vertical button bar, the bar's context menu, and cm_VisButtonBar2 in an own command or a button" }
 ]

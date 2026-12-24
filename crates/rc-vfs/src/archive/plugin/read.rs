@@ -341,6 +341,7 @@ async fn listing(
         for entry in batch {
             let raw = raw_entry(entry, raws.len() as u64);
             budget.admit(raw.size, raw.packed)?;
+            budget.admit_name(&raw)?;
             raws.push(raw);
         }
     }

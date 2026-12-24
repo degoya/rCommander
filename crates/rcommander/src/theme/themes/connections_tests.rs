@@ -181,3 +181,18 @@ fn a_distribution_s_panel_and_terminal_take_its_look_per_mode() {
     }
     set_assigned(Assigned::default());
 }
+
+/// A theme counts once per connection, whichever mode it is for, also with the switch off.
+#[test]
+fn the_connections_with_a_theme_are_counted() {
+    let rows = vec![
+        row(1, Some("own"), Some("own")),
+        row(2, None, Some("own")),
+        row(3, Some("other"), None),
+    ];
+    for on in [true, false] {
+        let assigned = Assigned::of(on, rows.clone());
+        assert_eq!(assigned.connections_with("own"), 2);
+        assert_eq!(assigned.connections_with("none"), 0);
+    }
+}

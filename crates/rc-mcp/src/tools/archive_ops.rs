@@ -307,7 +307,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Pack files and folders into a new archive, as a background job of the operations queue; answers at once with the queued job, follow it with ops_list. format zip (default, deflate), 7z (LZMA2, solid by default), tar, tar_gz, tar_xz, tar_bz2 or tar_zst; level 0 (store) to 9. Or the format of an installed packer plugin (plugins_list: packer.format, with the feature pack): the plugin writes it, the new archive is listed again before it appears (else verify_failed); without the feature packer_feature_missing, and so is a level without the feature level. The archive is written under a temporary name and appears only when complete; it is named after the source in the other panel's directory unless target is given. each_own_archive makes one archive per source. An existing archive fails with already_exists unless overwrite is set; overwrite and delete_sources (remove the packed files once the archive is complete) need a confirmation code. The archive must be on a local drive. Sources that are or hold keys, credentials or rCommander's own data anywhere below them are refused with sensitive_path; an archive in rCommander's data folder, an SSH folder or an autostart folder, or under one of rCommander's own file names, with protected_target."
+        description = "Pack files and folders into a new archive, as a background job; answers at once with the queued job, follow it with ops_list. format zip (default), 7z (LZMA2, solid by default), tar, tar_gz, tar_xz, tar_bz2 or tar_zst; level 0 (store) to 9. Or the format of an installed packer plugin (plugins_list: packer.format, with the feature pack): the new archive is listed again before it appears (else verify_failed); without the feature packer_feature_missing, and so is a level without the feature level; files inside an archive of the same plugin format are refused with packer_same_format (unpack them first). The archive appears only when complete; it is named after the source in the other panel's directory unless target is given. each_own_archive makes one archive per source; two of one name are refused with same_archive_name, nothing is packed. An existing archive fails with already_exists unless overwrite is set, and with archive_changed when it changed or appeared since the job was submitted; overwrite and delete_sources (remove the packed files afterwards) need a confirmation code; a file that changed since it was packed stays and is listed in failures as source_changed. The archive must be on a local drive. Sources that are or hold keys, credentials or rCommander's own data anywhere below them are refused with sensitive_path; an archive in rCommander's data folder, an SSH folder or an autostart folder, or under one of rCommander's own file names, with protected_target."
     )]
     pub(crate) async fn archives_pack(
         &self,
@@ -326,7 +326,13 @@ impl RcMcpServer {
                     return Ok(refusal);
                 }
                 let target = other_panel_target(engine, panel, params.target.as_deref());
-                if let Some(refusal) = self.write_guard().refuse(&target).await {
+                let guard = self.write_guard();
+                let refusal = if params.each_own_archive {
+                    guard.refuse(&target).await
+                } else {
+                    guard.refuse_file(&target).await
+                };
+                if let Some(refusal) = refusal {
                     return Ok(refusal);
                 }
                 let mut command = params.command(sources);

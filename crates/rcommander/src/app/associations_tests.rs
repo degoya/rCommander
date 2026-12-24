@@ -5,7 +5,11 @@ use rc_engine::{
 };
 
 use super::{AssocMsg, concerns, form::RuleMsg, refusal};
-use crate::app::{Message, harness::Harness};
+use crate::app::{
+    Message,
+    harness::Harness,
+    unsaved::{Answer, Editing as _},
+};
 
 #[test]
 fn only_the_three_settings_concern_the_menu() {
@@ -49,7 +53,7 @@ async fn the_window_opens_and_refuses_a_rule_without_a_file_parameter() {
     let window = harness.app.associations.as_ref().expect("still open");
     let (note, error) = window.note.clone().expect("a note");
     assert!(error, "{note}");
-    assert!(window.dirty && !window.busy);
+    assert!(window.changed() && !window.saving());
     assert_eq!(
         window.rules,
         [FileAssociation {
@@ -59,8 +63,9 @@ async fn the_window_opens_and_refuses_a_rule_without_a_file_parameter() {
         }]
     );
     harness.send(Message::Associations(AssocMsg::Close)).await;
-    assert!(
-        harness.app.associations.is_none(),
-        "Close drops what was not saved"
-    );
+    assert!(harness.app.associations.is_some(), "Close asks first");
+    harness
+        .send(Message::Associations(AssocMsg::Unsaved(Answer::Discard)))
+        .await;
+    assert!(harness.app.associations.is_none());
 }

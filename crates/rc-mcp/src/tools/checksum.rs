@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use rc_engine::{Algorithm, Command, MAX_CRC_FILE, PanelId, VfsPath};
+use rc_engine::{Algorithm, Command, MAX_CRC_FILE, PanelId, VfsPath, decode_checksum_text};
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::Deserialize;
 use tokio::io::AsyncReadExt as _;
@@ -34,14 +34,16 @@ async fn combined_names(first: &VfsPath) -> Vec<String> {
     if first.backend != VfsPath::local(&crc).backend {
         return names;
     }
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     if let Ok(file) = tokio::fs::File::open(&crc).await
         && file
             .take(MAX_CRC_FILE)
-            .read_to_string(&mut text)
+            .read_to_end(&mut bytes)
             .await
             .is_ok()
     {
+        // The text the combine itself reads, whatever encoding the file has.
+        let text = decode_checksum_text(&bytes);
         let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
         names.extend(text.lines().filter_map(|line| {
             let (key, value) = line.split_once('=')?;

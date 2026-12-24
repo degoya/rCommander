@@ -1,7 +1,8 @@
 //! The text is UTF-8: a sequence that is not becomes U+FFFD, one for each maximal invalid part,
-//! as `String::from_utf8_lossy` replaces it. [`write_lossy`] writes that text in windows; the
-//! lexer reads each line through `String::from_utf8_lossy` too, so its columns count the text
-//! written. The shell viewer's module, without its per-character `unit`.
+//! as `String::from_utf8_lossy` replaces it. [`unit`] tells the lexer what one character takes
+//! in the source and in the text, so its columns count the text written; [`write_lossy`] writes
+//! that text in windows. For a lexer that walks the source's bytes; one that lexes a line and moves
+//! its spans onto the text uses [`crate::utf8`].
 
 use crate::types::{Failure, FailureKind, Sink, Source};
 
@@ -10,9 +11,37 @@ const REPLACEMENT: &[u8] = "\u{FFFD}".as_bytes();
 /// The most one `write-at` moves.
 const WRITE_CHUNK: usize = 1 << 20;
 
+/// The bytes the character at the start of `bytes` takes in the source and in the text: an
+/// ASCII byte or a valid character keeps its bytes, an invalid sequence becomes U+FFFD's three.
+/// `bytes`: the next four bytes, fewer only at the end.
+pub fn unit(bytes: &[u8]) -> (usize, u32) {
+    let Some(&first) = bytes.first() else {
+        return (0, 0);
+    };
+    if first < 0x80 {
+        return (1, 1);
+    }
+    let valid = match std::str::from_utf8(bytes) {
+        Ok(_) => true,
+        Err(error) => error.valid_up_to() > 0,
+    };
+    if valid {
+        return match first {
+            0xF0.. => (4, 4),
+            0xE0.. => (3, 3),
+            _ => (2, 2),
+        };
+    }
+    let invalid = std::str::from_utf8(bytes)
+        .err()
+        .and_then(|error| error.error_len())
+        .unwrap_or(bytes.len());
+    (invalid, 3)
+}
+
 /// Writes the source from `start` into `out` as UTF-8, in windows of `chunk` bytes; the bytes
 /// written.
-pub(crate) fn write_lossy<S: Source>(
+pub fn write_lossy<S: Source>(
     src: &mut S,
     start: u64,
     chunk: u32,
@@ -106,5 +135,5 @@ impl<O: Sink> Writer<'_, O> {
 }
 
 #[cfg(test)]
-#[path = "utf8_tests.rs"]
+#[path = "lossy_tests.rs"]
 mod tests;

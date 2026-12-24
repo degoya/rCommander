@@ -4,7 +4,9 @@
 //! The contract tells a plugin the size first. Where it is known ([`TreeWriter::sized`]) the bytes
 //! stream; where it is not ([`Spool`]) they are kept in a temporary file first and handed over as
 //! the stream is shut down. A stream shut down is a file that is whole: one that is only dropped
-//! fails its source, so the plugin's write fails and a tree of whole writes shows nothing.
+//! fails its source, so the plugin's write fails and a tree of whole writes shows nothing. The
+//! plugin gets a file's last bytes only then, and is not called for an empty file before: until
+//! the end nobody knows whether the source has grown since it was measured.
 
 use std::{
     io::{self, SeekFrom},
@@ -98,7 +100,9 @@ impl SourceReader for Stream {
             return Err(failed("a file is written front to back"));
         }
         let end = offset.saturating_add(length as u64).min(self.info.size);
-        while pipe.start + (pipe.kept.len() as u64) < end && !pipe.ended {
+        // With the last bytes a plugin can finish the file, so they wait until it is whole.
+        let last = end == self.info.size;
+        while (last || pipe.start + (pipe.kept.len() as u64) < end) && !pipe.ended {
             // What lies before the bytes that may be read again is let go.
             let floor = offset
                 .saturating_sub(KEPT)
@@ -118,7 +122,7 @@ impl SourceReader for Stream {
             pipe.ended = true;
         }
         let have = pipe.start + pipe.kept.len() as u64;
-        if have < end && !self.progress.whole.load(Ordering::SeqCst) {
+        if (last || have < end) && !self.progress.whole.load(Ordering::SeqCst) {
             // The writer let the file go before it was whole.
             return Err(io::Error::from(io::ErrorKind::BrokenPipe));
         }
@@ -134,11 +138,16 @@ impl SourceReader for Stream {
     }
 }
 
+/// Starts the plugin's write.
+type Start = Box<dyn FnOnce() -> Call<()> + Send>;
+
 /// The write stream of a file whose size is known.
 pub(super) struct TreeWriter {
     /// `None` once it is shut down.
     pipe: Option<DuplexStream>,
-    /// `None` once the plugin answered.
+    /// The call of an empty file, which starts as the stream is shut down: no byte would hold it up.
+    start: Option<Start>,
+    /// `None` before it started and once the plugin answered.
     call: Option<Call<()>>,
     progress: Arc<Progress>,
     path: PathBuf,
@@ -149,7 +158,8 @@ pub(super) struct TreeWriter {
 }
 
 impl TreeWriter {
-    /// Starts the plugin's write of `size` bytes to `path`, `wire` to the plugin.
+    /// The plugin's write of `size` bytes to `path`, `wire` to the plugin; started at once unless
+    /// there are none.
     pub(super) fn sized(vfs: &TreeVfs, path: &Path, wire: String, onto: Onto, size: u64) -> Self {
         let (writer, reader) = tokio::io::duplex(PIPE);
         let progress = Arc::new(Progress::default());
@@ -165,10 +175,17 @@ impl TreeWriter {
             progress: Arc::clone(&progress),
             may_end_early: vfs.tree.features.continues_parts(),
         });
+        let vfs = vfs.clone();
+        // The source fails by itself once its writer is gone.
+        let start: Start = Box::new(move || start_write(&vfs, wire, onto, source, Arc::default()));
+        let (start, call) = match size {
+            0 => (Some(start), None),
+            _ => (None, Some(start())),
+        };
         Self {
             pipe: Some(writer),
-            // The source fails by itself once its writer is gone.
-            call: Some(start_write(vfs, wire, onto, source, Arc::default())),
+            start,
+            call,
             progress,
             path: path.to_path_buf(),
             size,
@@ -240,6 +257,9 @@ impl AsyncWrite for TreeWriter {
             this.progress.whole.store(true, Ordering::SeqCst);
             // Dropped, the reader sees the end.
             this.pipe = None;
+            if let Some(start) = this.start.take() {
+                this.call = Some(start());
+            }
         }
         ready!(this.poll_answer(context))?;
         if this.written < this.size {

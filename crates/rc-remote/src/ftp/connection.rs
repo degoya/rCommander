@@ -35,6 +35,7 @@ use super::{
     passive,
     tls::{TlsSession, TlsSetup, connect_data},
 };
+use crate::dial;
 
 mod transfer;
 
@@ -148,15 +149,19 @@ impl Connection {
         tls: Option<&TlsSetup>,
         known: Option<ServerInfo>,
     ) -> Result<(Self, ServerInfo), FtpError> {
-        let address = (config.host.as_str(), config.port);
+        let socket = dial::connect(&config.host, config.port)
+            .await
+            .map_err(FtpError::Connect)?;
         let mut connection = match (config.encryption, tls) {
             (Encryption::None, _) => Self::Plain(Box::new(
-                AsyncFtpStream::connect(address).await.map_err(early)?,
+                AsyncFtpStream::connect_with_stream(socket)
+                    .await
+                    .map_err(early)?,
             )),
             (Encryption::Explicit, Some(tls)) => {
                 let session = tls.session();
                 // Typed as the TLS stream from the start: `into_secure` upgrades in place.
-                let plain = AsyncRustlsFtpStream::connect(address)
+                let plain = AsyncRustlsFtpStream::connect_with_stream(socket)
                     .await
                     .map_err(early)?;
                 let secure = plain
@@ -173,8 +178,8 @@ impl Connection {
             }
             (Encryption::Implicit, Some(tls)) => {
                 let session = tls.session();
-                let mut secure = AsyncRustlsFtpStream::connect_secure_implicit(
-                    address,
+                let mut secure = AsyncRustlsFtpStream::connect_secure_implicit_with_stream(
+                    socket,
                     session.control(),
                     &config.host,
                 )
@@ -183,7 +188,7 @@ impl Connection {
                     suppaftp::FtpError::SecureError(message) => session.handshake_error(message),
                     other => early(other),
                 })?;
-                // `connect_secure_implicit` leaves the data channel to the caller.
+                // suppaftp leaves the data channel to the caller.
                 for command in ["PBSZ 0", "PROT P"] {
                     secure
                         .custom_command(command, &[Status::CommandOk])

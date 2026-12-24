@@ -253,7 +253,7 @@ pub(super) fn background_bar<'a>(
     };
     let header = mouse_area(
         row![
-            fit::line(marker).color(tokens.accent),
+            fit::line(marker).color(tokens.accent_text),
             fit::line(t!("ops.background", count = jobs.len())).color(tokens.text_secondary),
         ]
         .spacing(6),

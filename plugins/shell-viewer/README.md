@@ -72,8 +72,8 @@ not), a heredoc marker up to 1 KiB long.
   redirections), `quoted.rs` (quotes, expansions, arithmetic), `heredoc.rs`, `words.rs` (the
   word lists and the shapes looked ahead for), `state.rs` (the state a line starts in)
 - `src/tokens.rs` - the tokens of the lines asked for
-- `src/lines.rs` - the line index (`rc-plugin-kit`'s, over the lexer's state)
-- `src/reader.rs`, `src/utf8.rs` - the windows read, and the UTF-8 the text is written in
+- `src/lines.rs` - the line index (`rc-plugin-kit`'s, over the lexer's state); the windows read
+  (`lookahead`) and the UTF-8 the text is written in (`lossy`) are `rc-plugin-kit`'s
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits; the fields every bundled
   plugin shares are in `../metadata.toml`
 - `locales/en.json` - the plugin's name and description

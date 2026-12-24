@@ -29,6 +29,12 @@ pub enum CompareError {
     /// A synchronization would delete and the deletes were not confirmed; nothing was done.
     #[error("the synchronization deletes {count} entries; confirm the deletes to run it")]
     SyncDeletesUnconfirmed { count: usize },
+    /// A synchronization would delete into a recycle bin a side does not have; nothing was done.
+    #[error(
+        "{path} has no recycle bin, so the synchronization did nothing: delete permanently, or \
+         leave the deletes out"
+    )]
+    SyncTrashUnavailable { path: String },
     /// A synchronization row does not exist or cannot take the action.
     #[error("row {row} of the synchronization cannot take the action {action:?}")]
     SyncActionInvalid {

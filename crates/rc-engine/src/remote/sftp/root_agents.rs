@@ -229,8 +229,8 @@ impl Engine {
             .map_err(|_| EngineError::Session(SessionError::RootFilesAsk))
     }
 
-    /// Submits `spec` into the queue list `list`; every job of the engine goes through here or
-    /// [`Engine::submit_jobs`], as the queue keeps backends of its own.
+    /// Submits `spec` into the queue list `list`; every job of the engine goes through here,
+    /// [`Engine::submit_jobs`] or [`Engine::submit_seen`], as the queue keeps backends of its own.
     pub(crate) fn submit_job(
         &self,
         spec: JobSpec,
@@ -249,6 +249,17 @@ impl Engine {
     ) -> Result<Vec<JobSnapshot>, EngineError> {
         self.root_specs_for_call(&specs)?;
         Ok(self.inner.ops.submit_batch(specs, list)?)
+    }
+
+    /// [`Engine::submit_jobs`] for the jobs of a comparison and the files it saw.
+    pub(crate) fn submit_seen(
+        &self,
+        specs: Vec<JobSpec>,
+        seen: Arc<rc_ops::SeenFiles>,
+        list: QueueListId,
+    ) -> Result<Vec<JobSnapshot>, EngineError> {
+        self.root_specs_for_call(&specs)?;
+        Ok(self.inner.ops.submit_seen(specs, seen, list)?)
     }
 
     /// Whether the running MCP call may submit `specs`; checked whole before the first one runs.

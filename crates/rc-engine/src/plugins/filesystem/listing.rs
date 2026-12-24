@@ -11,7 +11,7 @@ use std::{collections::HashSet, path::Path, time::Duration, time::SystemTime};
 use rc_plugin_api::filesystem::{self, EntryKind as PluginKind};
 use rc_plugin_types::{Failure, FailureKind};
 use rc_vfs::{Attributes, Entry, EntryKind, VfsError, WindowsFlags, safe_listed_name};
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{self, Sender};
 
 use super::{
     super::PLUGIN_LISTING_TOO_LARGE,
@@ -82,7 +82,7 @@ pub(super) struct Names {
     case_sensitive: bool,
     counted: usize,
     limit: usize,
-    dropped: usize,
+    dropped: u64,
 }
 
 impl Names {
@@ -127,12 +127,12 @@ impl Names {
 
 impl TreeVfs {
     /// The folder `dir`, its batches handed to `batches` as they come; early, without an error,
-    /// once the receiver is gone.
+    /// once the receiver is gone. How many names were dropped.
     pub(super) async fn list_into(
         &self,
         dir: &Path,
         batches: &Sender<Vec<Entry>>,
-    ) -> Result<(), VfsError> {
+    ) -> Result<u64, VfsError> {
         match tokio::time::timeout(LISTING_TIMEOUT, self.batches_into(dir, batches)).await {
             Ok(listed) => listed,
             Err(_) => Err(VfsError::TimedOut {
@@ -142,7 +142,23 @@ impl TreeVfs {
         }
     }
 
-    async fn batches_into(&self, dir: &Path, batches: &Sender<Vec<Entry>>) -> Result<(), VfsError> {
+    /// Whether a listing of `dir` shows anything; it ends with its first entries.
+    pub(super) async fn shows_entries(&self, dir: &Path) -> bool {
+        let (batches, mut shown) = mpsc::channel(1);
+        tokio::select! {
+            biased;
+            first = shown.recv() => return first.is_some(),
+            // Failed or at its end; its only batch may have come with that.
+            _ = self.list_into(dir, &batches) => {}
+        }
+        shown.try_recv().is_ok()
+    }
+
+    async fn batches_into(
+        &self,
+        dir: &Path,
+        batches: &Sender<Vec<Entry>>,
+    ) -> Result<u64, VfsError> {
         let wire = wire_path(dir)?;
         let refused = |refusal: &Refusal| told_error(refusal, dir);
         let mut names = Names::new(self.tree.case_sensitive, MAX_ENTRIES);
@@ -177,7 +193,7 @@ impl TreeVfs {
                 "a plugin's folder listed names that are no entries of it"
             );
         }
-        Ok(())
+        Ok(names.dropped)
     }
 }
 

@@ -205,7 +205,7 @@ impl Worker {
                             values.set(&file.name, field, value);
                             new = true;
                         }
-                        Found::Known(None) => {}
+                        Found::Known(None) | Found::Unread => {}
                         Found::Delayed => delayed.push(field),
                     }
                 }

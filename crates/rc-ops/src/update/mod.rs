@@ -3,10 +3,10 @@
 //!
 //! Never in place. The new archive is written under a temporary name beside the old one
 //! (`temp_name::pack_path`), checked with the program's own reader when `verify` is on, and only
-//! then renamed onto the old one - after the archive file was found unchanged since the update
-//! began (`archive_changed`) and its reading sessions were let go ([`ArchiveRelease`]); a file
-//! still open elsewhere is `archive_in_use`. A failure, a cancel or a crash leaves the old archive
-//! byte for byte, and at most the temporary file.
+//! then renamed onto the old one - after its reading sessions were let go ([`ArchiveRelease`]) and
+//! the archive file was found unchanged since the update began (`archive_changed`), one job at a
+//! time per archive (`place.rs`); a file still open elsewhere is `archive_in_use`. A failure, a
+//! cancel or a crash leaves the old archive byte for byte, and at most the temporary file.
 //!
 //! What is kept is copied as it is stored: a zip's entries raw (no inflate, the CRC and sizes
 //! stay), a tar's entries with their extension headers byte for byte (long names, PAX times), a
@@ -23,6 +23,7 @@
 //! plugin, within the same frame (`plugin.rs`). Entries are removed by the format's index, never by a shown
 //! name, and only while the archive file is as it was when that index was listed (RC-130-19).
 
+pub(crate) mod place;
 mod plugin;
 mod run;
 mod sevenz;

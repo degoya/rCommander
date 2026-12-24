@@ -203,6 +203,7 @@ async fn changes_inside_an_archive_are_refused_and_f5_copies_out() {
             mode: rc_ops::DeleteMode::Permanent,
             on_error: rc_ops::ErrorPolicy::Skip,
             queue: None,
+            delete_last_copies: false,
         }),
         Command::OpsMkdir {
             panel: None,

@@ -108,7 +108,7 @@ pub fn settings(tokens: &Tokens, viewer: AreaFont) -> Settings {
         inline_code_color: tokens.text,
         inline_code_font: code_font(viewer),
         code_block_font: code_font(viewer),
-        link_color: tokens.accent,
+        link_color: tokens.accent_text,
     };
     let mut settings = Settings::with_text_size(viewer.size, style);
     settings.code_size = viewer.size.into();

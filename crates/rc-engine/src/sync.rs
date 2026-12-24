@@ -15,6 +15,7 @@ mod mask;
 mod naming;
 mod plan;
 mod run;
+mod unread;
 
 use std::{path::PathBuf, time::SystemTime};
 
@@ -129,6 +130,9 @@ pub enum PairState {
     Different,
     /// A file on one side, a directory on the other.
     KindMismatch,
+    /// Not known: a directory that could not be listed, or two files whose contents could not be
+    /// read (RC-130-26). Both sides stay as they are.
+    NotCompared,
 }
 
 /// What a row asks for.
@@ -157,10 +161,15 @@ pub struct SyncRow {
     pub right: Option<SyncItem>,
     pub state: PairState,
     pub action: SyncAction,
-    /// A directory row with something left out below it (by the masks, a link, a device, or
-    /// no subdirectories): it is never copied or deleted as a whole.
+    /// A directory row with something left out below it (by the masks, a link, a device, a
+    /// directory that could not be read, or no subdirectories): it is never copied or deleted as a
+    /// whole.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+    /// Only one side has it as far as known: the other side's folder left names out of its listing
+    /// (RC-130-26). It may have a counterpart, so nothing deletes it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsure: bool,
     /// What the comparison by a plugin's field said; `None` without one ([`SyncOptions::by_field`])
     /// and for anything but two files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,16 +188,20 @@ impl SyncRow {
     }
 
     /// Whether `action` makes sense here: a copy needs its source, a delete its target, and
-    /// neither goes between a file and a directory.
+    /// neither goes between a file and a directory. An entry that may have a counterpart
+    /// ([`SyncRow::unsure`]) is not deleted, and what was not compared is left alone.
     #[must_use]
     pub fn allows(&self, action: SyncAction) -> bool {
+        if self.state == PairState::NotCompared {
+            return action == SyncAction::None;
+        }
         let mismatch = self.state == PairState::KindMismatch;
         match action {
             SyncAction::None => true,
             SyncAction::CopyToRight => self.left.is_some() && !mismatch,
             SyncAction::CopyToLeft => self.right.is_some() && !mismatch,
-            SyncAction::DeleteRight => self.right.is_some(),
-            SyncAction::DeleteLeft => self.left.is_some(),
+            SyncAction::DeleteRight => self.right.is_some() && !self.unsure,
+            SyncAction::DeleteLeft => self.left.is_some() && !self.unsure,
         }
     }
 }
@@ -200,7 +213,7 @@ pub fn proposed_action(state: PairState, mode: SyncMode) -> SyncAction {
     use PairState as S;
     use SyncAction as A;
     match (mode, state) {
-        (_, S::Equal | S::KindMismatch) => A::None,
+        (_, S::Equal | S::KindMismatch | S::NotCompared) => A::None,
         (SyncMode::Both | SyncMode::LeftToRight, S::LeftOnly | S::LeftNewer)
         | (SyncMode::MirrorToRight, S::LeftOnly | S::LeftNewer | S::RightNewer | S::Different) => {
             A::CopyToRight
@@ -259,6 +272,9 @@ pub struct SyncSummary {
     pub right_newer: u64,
     pub different: u64,
     pub kind_mismatch: u64,
+    /// Directories and files that could not be read.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub not_compared: u64,
     pub copy_to_right: Volume,
     pub copy_to_left: Volume,
     /// Rows to delete on the right, directories included.
@@ -270,6 +286,9 @@ pub struct SyncSummary {
     /// Pairs only the field's values tell apart; nothing is proposed for them.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub only_by_field: u64,
+    /// Entries of one side whose counterpart may be among the names left out: never deleted.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unsure: u64,
 }
 
 fn is_zero(count: &u64) -> bool {
@@ -284,7 +303,8 @@ pub struct SyncPlan {
     pub right: VfsPath,
     pub options: SyncOptions,
     pub rows: Vec<SyncRow>,
-    /// Entries not compared: links to directories, dangling links, devices and the like.
+    /// Entries not compared: links to directories, dangling links, devices and the like, and the
+    /// names a listing left out ([`rc_vfs::Listed::left_out`]).
     pub skipped: u64,
 }
 
@@ -302,8 +322,10 @@ impl SyncPlan {
                 PairState::RightNewer => &mut summary.right_newer,
                 PairState::Different => &mut summary.different,
                 PairState::KindMismatch => &mut summary.kind_mismatch,
+                PairState::NotCompared => &mut summary.not_compared,
             };
             *count += 1;
+            summary.unsure += u64::from(row.unsure);
             match row.field {
                 Some(FieldVerdict::NotComparable) => summary.not_by_field += 1,
                 Some(FieldVerdict::OnlyDifference) => summary.only_by_field += 1,
@@ -424,6 +446,14 @@ pub struct DirComparison {
     pub rows: Vec<ShownRow>,
     /// More rows passed the filter than the limit let through.
     pub truncated: bool,
+}
+
+impl DirComparison {
+    /// Whether something in either tree was not compared: the rows are not all there is.
+    #[must_use]
+    pub fn incomplete(&self) -> bool {
+        self.skipped > 0 || self.summary.not_compared > 0
+    }
 }
 
 #[cfg(test)]

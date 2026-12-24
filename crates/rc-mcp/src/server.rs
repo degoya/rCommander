@@ -334,18 +334,23 @@ impl RcMcpServer {
                 rule = Rule::Ask;
             }
             // A new host, or a copy onto a server, asks where the policy would let it run
-            // (RC-110-59); the question names the server.
-            let remote = match rule {
-                Rule::Deny => None,
+            // (RC-110-59); the question names the server. A call that runs unasked is held to the
+            // panels that was judged on (RC-130-31).
+            let (remote, held) = match rule {
+                Rule::Deny => (None, None),
                 Rule::Allowed | Rule::Ask => {
-                    crate::remote_ask::remote(&self.context, &tool, audit.arguments.as_ref()).await
+                    let arguments = audit.arguments.as_ref();
+                    crate::about::judged(&self.context, &tool, arguments, &judged).await
                 }
             };
             if remote.is_some() && rule == Rule::Allowed {
                 rule = Rule::Ask;
             }
             match rule {
-                Rule::Allowed => audit.decision = Decision::Allowed,
+                Rule::Allowed => {
+                    audit.decision = Decision::Allowed;
+                    frozen = held;
+                }
                 Rule::Deny => {
                     audit.decision = Decision::Denied;
                     return Ok(error_result(

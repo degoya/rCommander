@@ -19,6 +19,7 @@ use crate::{
         App, Effect, Message,
         settings::{CommandKeyMsg, SettingsMessage, ShortcutsMsg, Tab as SettingsTab},
         symbol_picker::{self, Outcome as Picked, PickerMsg},
+        unsaved::{Editing as _, Next},
     },
     i18n::{error_text, t},
     theme::layout,
@@ -43,12 +44,25 @@ impl App {
                 return Vec::new();
             }
             UcMsg::Answer(then, answer) => return self.user_commands_answer(then, *answer),
+            UcMsg::Ask(message) => return self.on_ask(message),
+            UcMsg::Unsaved(answer) => return self.unsaved_answer::<CommandsWindow>(answer),
+            _ => {}
+        }
+        // What would drop changes asks first; while it is asked nothing else is taken.
+        let message = match self.unsaved_gate::<CommandsWindow>(message) {
+            Ok(message) => message,
+            Err(asked) => return asked,
+        };
+        match message {
             UcMsg::Close => {
                 self.user_commands.window = None;
                 return Vec::new();
             }
-            UcMsg::AddKey => return self.user_command_key(),
-            UcMsg::Ask(message) => return self.on_ask(message),
+            UcMsg::AddKey => {
+                let tab = self.user_commands.window.as_ref().map(|window| window.tab);
+                return tab.map_or_else(Vec::new, |tab| self.on_user_commands(UcMsg::KeyFor(tab)));
+            }
+            UcMsg::KeyFor(tab) => return self.user_command_key(tab),
             UcMsg::Save => return self.save_user_command(),
             UcMsg::ChooseSymbol => return self.open_own_symbol_picker(),
             UcMsg::Picker(message) => return self.on_own_symbol_picker(message),
@@ -69,12 +83,17 @@ impl App {
                 window.filter = filter;
                 let shown = list::shown_commands(&commands, &window.filter);
                 let cursor = list::keep(&shown, window.cursor);
-                if cursor != window.cursor {
+                // The filter never takes a changed form away: its row may be hidden meanwhile.
+                let changed = window.own.as_ref().is_some_and(OwnForm::changed);
+                if cursor != window.cursor && !changed {
                     window.select_command(cursor, &commands);
                 }
             }
             UcMsg::Select(id) => {
-                select(window, Some(id), &commands, &items);
+                // A click on the row of a form with changes leaves them.
+                if window.form_id() != Some(id) || !window.changed() {
+                    select(window, Some(id), &commands, &items);
+                }
                 window.focus = Focus::List;
             }
             UcMsg::Step(by) => {
@@ -86,7 +105,13 @@ impl App {
                     Tab::Start => (list::shown_items(&items), window.start_cursor),
                 };
                 let next = list::step(&shown, cursor, by);
-                if next != cursor {
+                // Nothing to go to leaves a form with changes as it is.
+                if next != cursor && (next.is_some() || !window.changed()) {
+                    if let Some(step) = next.map(UcMsg::Select)
+                        && window.loses(Some(&step))
+                    {
+                        return self.ask_unsaved::<CommandsWindow>(Next::Step(step));
+                    }
                     select(window, next, &commands, &items);
                 }
             }
@@ -147,6 +172,8 @@ impl App {
             | UcMsg::Answer(..)
             | UcMsg::Close
             | UcMsg::AddKey
+            | UcMsg::KeyFor(_)
+            | UcMsg::Unsaved(_)
             | UcMsg::Ask(_)
             | UcMsg::Save
             | UcMsg::ChooseSymbol
@@ -218,45 +245,49 @@ impl App {
     }
 
     /// Save, or Enter in the list: the form of the tab shown stored (`usercmd.save`,
-    /// `start_menu.save`), when it has changes.
-    fn save_user_command(&mut self) -> Vec<Effect> {
+    /// `start_menu.save`), when it is new or has changes.
+    pub(super) fn save_user_command(&mut self) -> Vec<Effect> {
         let Some(window) = self.user_commands.window.as_mut() else {
             return Vec::new();
         };
-        if window.busy || !window.dirty() {
+        if window.saving() || !window.savable() {
             return Vec::new();
         }
         let (then, command) = match window.tab {
             Tab::Own => {
-                let Some(form) = window.own.as_ref() else {
+                let Some(form) = window.own.as_mut() else {
                     return Vec::new();
                 };
+                let draft = form.draft();
+                let number = form.stored.send(draft.clone());
                 let command = Command::SaveUserCommand {
                     id: form.id,
-                    command: form.draft(),
+                    command: draft,
                 };
-                (Then::OwnSaved, command)
+                (Then::OwnSaved(number), command)
             }
             Tab::Start => {
-                let Some(form) = window.start.as_ref() else {
+                let Some(form) = window.start.as_mut() else {
                     return Vec::new();
                 };
+                let draft = form.draft();
+                let number = form.stored.send(draft.clone());
                 let command = Command::SaveStartItem {
                     id: form.id,
                     parent: form.place.parent,
-                    item: form.draft(),
+                    item: draft,
                 };
                 let new = form.id.is_none().then_some(form.place);
-                (Then::StartSaved { new }, command)
+                (Then::StartSaved { number, new }, command)
             }
         };
-        window.busy = true;
         vec![Effect::Task(calls::run(self.engine.clone(), then, command))]
     }
 
-    /// The answer to a command of the window: a refusal in the note; a saved form clean, the
+    /// The answer to a command of the window: a refusal in the note; a saved form as stored, the
     /// cursor on what was saved - a new row of the Start menu moved to its place then -; the
-    /// lists read again.
+    /// lists read again. The answer to a save touches only the form that sent it. What waited for
+    /// the save follows.
     fn user_commands_answer(
         &mut self,
         then: Then,
@@ -265,27 +296,49 @@ impl App {
         let Some(window) = self.user_commands.window.as_mut() else {
             return Vec::new();
         };
-        let Some(outcome) = layout::editor_answer(&mut window.busy, &mut window.note, answer)
-        else {
-            return Vec::new();
+        let stored = answer.is_ok();
+        // The form the save was of, and whether its tab is the one shown.
+        let (its_own, shown) = match then {
+            Then::OwnSaved(number) => (
+                window
+                    .own
+                    .as_mut()
+                    .is_some_and(|form| form.stored.answered(number, stored)),
+                window.tab == Tab::Own,
+            ),
+            Then::StartSaved { number, .. } => (
+                window
+                    .start
+                    .as_mut()
+                    .is_some_and(|form| form.stored.answered(number, stored)),
+                window.tab == Tab::Start,
+            ),
+            Then::Changed => (true, false),
+        };
+        if !its_own {
+            return vec![Effect::Task(self.user_commands_task())];
+        }
+        let Some(outcome) = layout::editor_answer(&mut window.note, answer) else {
+            return shown
+                .then(|| self.unsaved_saved::<CommandsWindow>(false))
+                .flatten()
+                .unwrap_or_default();
         };
         let id = calls::saved_id(&outcome);
         let mut effects = Vec::new();
         match then {
-            Then::OwnSaved => {
+            Then::OwnSaved(_) => {
                 if let Some(form) = window.own.as_mut() {
                     if form.id.is_none() {
                         window.filter.clear();
                     }
-                    form.dirty = false;
                     form.id = id.or(form.id);
                 }
                 window.cursor = id.or(window.cursor);
                 window.note = Some((t!("user_commands.saved").to_owned(), false));
             }
-            Then::StartSaved { new } => {
+            Then::StartSaved { new, .. } => {
                 if let Some(form) = window.start.as_mut() {
-                    form.dirty = false;
                     form.id = id.or(form.id);
                 }
                 window.start_cursor = id.or(window.start_cursor);
@@ -306,13 +359,17 @@ impl App {
         }
         // The engine announces the change as well; this read comes after the answer for sure.
         effects.push(Effect::Task(self.user_commands_task()));
+        if shown && let Some(next) = self.unsaved_saved::<CommandsWindow>(true) {
+            effects.extend(next);
+        }
         effects
     }
 
     /// "Add key...": the window closes and the Shortcuts tab opens with the command or the
-    /// entry at the cursor chosen for its key - the settings draw over every dialog.
-    fn user_command_key(&mut self) -> Vec<Effect> {
-        let Some(name) = self.user_commands.window.as_ref().and_then(view::key_name) else {
+    /// entry of the form of `tab` chosen for its key - the settings draw over every dialog.
+    fn user_command_key(&mut self, tab: Tab) -> Vec<Effect> {
+        let window = self.user_commands.window.as_ref();
+        let Some(name) = window.and_then(|window| view::key_name_of(window, tab)) else {
             return Vec::new();
         };
         self.user_commands.window = None;

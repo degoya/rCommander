@@ -52,6 +52,7 @@ use crate::{
     runner::{Runner, Step, Stop, attempt},
     staging,
     walk::Item,
+    write_guard::Written,
 };
 
 /// How an extraction runs; the defaults are Total Commander's unpack dialog.
@@ -385,10 +386,15 @@ impl Runner {
             backend: target.backend.clone(),
             path: dest.clone(),
         };
+        let what = if item.is_file() {
+            Written::File
+        } else {
+            Written::Folder
+        };
         if attempt!(
             self,
             &at,
-            self.admit_write_on(&target.backend, &dest)
+            self.admit_write_on(&target.backend, &dest, what)
                 .await
                 .map_err(Step::from)
         )

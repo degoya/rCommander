@@ -11,11 +11,12 @@
     reason = "shared by the unit tests and, by path, the integration tests; each file uses a part"
 )]
 
-use std::{fs, path::Path, sync::Arc, time::Duration};
+use std::{fs, future::Future, path::Path, sync::Arc, time::Duration};
 
 use rc_db::{Db, SECRET_COLUMNS};
 use rc_engine::{
-    AgentSource, Command, Engine, SecretParam, VfsPath, settings::MCP_HEADLESS_CODE_KEY,
+    AgentSource, Command, Engine, EngineEvent, McpAnswer, McpQuestion, SecretParam, VfsPath,
+    settings::MCP_HEADLESS_CODE_KEY,
 };
 use rc_vault::{KdfParams, ManualClock, Vault, VaultOptions};
 use rmcp::{RoleClient, ServiceExt as _, model::CallToolRequestParams, service::RunningService};
@@ -228,6 +229,33 @@ pub(crate) async fn call_confirmed(
     }
     arguments["confirmation"] = asked["confirmation"].clone();
     call(client, tool, arguments).await
+}
+
+/// The person in the window: once `meanwhile` is done, answers the next question with `answer`
+/// and tells what it showed.
+pub(crate) fn person(
+    engine: &Engine,
+    answer: McpAnswer,
+    meanwhile: impl Future<Output = ()> + Send + 'static,
+) -> tokio::task::JoinHandle<McpQuestion> {
+    let mut events = engine.subscribe();
+    let engine = engine.clone();
+    tokio::spawn(async move {
+        let question = loop {
+            if let EngineEvent::McpQuestion { question } = events.recv().await.expect("event") {
+                break question;
+            }
+        };
+        meanwhile.await;
+        engine
+            .dispatch(Command::AnswerMcpQuestion {
+                question: question.id,
+                answer,
+            })
+            .await
+            .expect("the window answers");
+        *question
+    })
 }
 
 /// Every write tool aimed at the protected `folder` or `file` (a path below a folder): the list

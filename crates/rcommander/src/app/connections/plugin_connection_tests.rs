@@ -3,8 +3,9 @@
 
 use rc_engine::{
     AddressAsk, Command, ConnectionField, ConnectionFieldKind, ConnectionPluginInfo,
-    ConnectionSlot, Outcome, PluginConnectionForm, PluginConnectionId, PluginConnectionInfo,
-    PluginConnectionRequest, PluginConnectionsOutcome, VaultStateKind,
+    ConnectionSlot, FolderId, Outcome, PluginConnectionForm, PluginConnectionId,
+    PluginConnectionInfo, PluginConnectionPlace, PluginConnectionRequest, PluginConnectionsOutcome,
+    VaultStateKind,
 };
 use rc_vault::SecretString;
 
@@ -12,10 +13,16 @@ use super::{Part, PluginConnMsg, PluginForm, kept, state_text};
 use crate::{
     app::{
         Effect,
-        connections::{ConnectionManager, Pending, TreeItem, jobs::ConnJob, jobs::Then},
+        connections::{
+            ConnectionManager, NameFor, Pending, TreeItem, arrange::moved, jobs::ConnJob,
+            jobs::Then,
+        },
     },
     i18n::t,
 };
+
+#[path = "plugin_connection_kind_tests.rs"]
+mod kinds;
 
 const PLUGIN: &str = "019d0000-0000-7000-8000-0000000000e1";
 const ADDRESS: &str = "https://storage.example.net/";
@@ -271,8 +278,57 @@ fn an_approval_taken_back_meanwhile_leaves_an_edited_form() {
     );
 }
 
-/// The key goes along with what is saved: the one the form was shown with, or for a rename or a move
-/// the one the connection was stored with. A form that learns of another one asks anew.
+/// Another name or folder says nothing of the address or the approval, so an old list brings back
+/// neither (RC-130-30).
+#[test]
+fn a_rename_and_a_move_send_the_place_alone() {
+    let mut manager = manager(vec![stored(4, "Photos")]);
+    let id = PluginConnectionId(4);
+    manager.pending = Some(Pending::Name {
+        target: NameFor::Rename(TreeItem::Plugin(id)),
+        text: "Pictures".into(),
+    });
+    let place = |name: &str, folder| {
+        Command::PlacePluginConnection(PluginConnectionPlace {
+            connection: id,
+            name: name.into(),
+            folder,
+        })
+    };
+    let effects = manager.submit_name();
+    let Some(Effect::Connections(ConnJob::Run(Then::Select, command))) = effects.first() else {
+        panic!("a rename");
+    };
+    assert_eq!(**command, place("Pictures", None));
+    let into = Some(FolderId(7));
+    let moved = moved(&manager.tree, TreeItem::Plugin(id), into, None);
+    assert_eq!(moved, Some(place("Photos", into)));
+}
+
+/// A save names the stored form it was filled from, and one refused since that is another by now
+/// has the list read again: the edits stay, an approval of the address there was does not.
+#[test]
+fn a_save_names_what_was_seen_and_a_refused_one_reads_anew() {
+    let mut manager = manager(vec![stored(4, "Photos")]);
+    say(&mut manager, PluginConnMsg::Name("Pictures".into()));
+    let (number, request) = save(&mut manager).expect("a save");
+    assert_eq!(request.seen, stored(4, "Photos").form);
+    let effects = manager.plugin_connection_saved(number, Err("plugin_connection_changed"));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Connections(ConnJob::Run(Then::PluginConnections, _))
+    )));
+    let mut elsewhere = stored(4, "Photos");
+    let entered = elsewhere.form.as_mut().expect("a form");
+    entered.address = "https://other.example.net/".into();
+    manager.plugin_connections_listed(listed(vec![elsewhere.clone()]));
+    assert_eq!(form(&manager).name, "Pictures");
+    assert!(form(&manager).address_changed() && !form(&manager).approved);
+    let (_, request) = save(&mut manager).expect("a save");
+    assert_eq!(request.seen, elsewhere.form);
+}
+
+/// The key goes along with what is saved: the one the form was shown with. A form that learns of another one asks anew.
 #[test]
 fn a_save_names_the_key_that_was_shown() {
     let mut other = plugin();
@@ -285,9 +341,6 @@ fn a_save_names_the_key_that_was_shown() {
             },
         )))
     };
-    let request = kept(&stored(4, "Photos")).expect("a rename");
-    assert_eq!(request.plugin_key, KEY);
-
     let mut manager = manager(Vec::new());
     say(&mut manager, PluginConnMsg::Kind(Some(PLUGIN.into())));
     say(&mut manager, PluginConnMsg::Name("Photos".into()));

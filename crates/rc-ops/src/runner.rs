@@ -13,7 +13,6 @@ use rc_vfs::{ArchivePassword, ArchiveSettings, BackendId, Vfs, VfsError, VfsPath
 use crate::{
     Answer, ConflictChoice, ErrorChoice, ErrorPolicy, Failure, JobChange, JobKind, JobOptions,
     OpsError, Progress, Question,
-    conflict::{Decision, EntryInfo, decide},
     control::Cancelled,
     journal::StepJournal,
     persist::{FileMark, TransferStore},
@@ -104,6 +103,7 @@ pub(crate) struct Setup {
     pub(crate) trash: Option<Arc<dyn Trash>>,
     pub(crate) dst: Arc<dyn Vfs>,
     pub(crate) journal: Option<Arc<dyn StepJournal>>,
+    pub(crate) seen: Option<Arc<crate::SeenFiles>>,
     pub(crate) archive: ArchiveSettings,
     pub(crate) resume: Resumption,
     /// The read guard of a job an MCP call submitted (`read_guard.rs`); `None` otherwise.
@@ -144,6 +144,9 @@ pub(crate) struct Runner {
     pub(crate) dst: Arc<dyn Vfs>,
     /// Where a rename job records its steps.
     pub(crate) journal: Option<Arc<dyn StepJournal>>,
+    /// The files a person saw before the job, and the folders last listed again (`seen.rs`).
+    pub(crate) seen: Option<Arc<crate::SeenFiles>>,
+    pub(crate) relisted: Vec<crate::seen::Relisted>,
     /// What the job may not read (`read_guard.rs`).
     pub(crate) read_guard: Option<crate::read_guard::JobGuard>,
     pub(crate) progress: Progress,
@@ -181,6 +184,8 @@ pub(crate) struct Runner {
     pub(crate) live: LiveJobs,
     /// What a copy's or a move's walk leaves out (`ignore.rs`); `None` for every other job.
     pub(crate) ignore: Option<Arc<dyn crate::IgnoreRule>>,
+    /// The walk lists the names a folder's listing left out (`walk.rs`, RC-130-26).
+    pub(crate) tells_left_out: bool,
     /// The Mark-of-the-Web the files written carry on (`zone_keep.rs`, RC-110-56).
     pub(crate) zone: crate::zone_keep::ZoneState,
     /// A time or rights the target did not take was listed (`staging.rs`, RC-120-26).
@@ -198,7 +203,7 @@ pub(crate) struct Runner {
     /// The progress moved since the snapshot last took it (RC-080-45).
     unpublished: bool,
     /// A conflict answer given "for all".
-    remembered: Option<ConflictChoice>,
+    pub(crate) remembered: Option<ConflictChoice>,
 }
 
 impl Runner {
@@ -213,6 +218,8 @@ impl Runner {
             trash: setup.trash,
             dst: setup.dst,
             journal: setup.journal,
+            seen: setup.seen,
+            relisted: Vec::new(),
             read_guard: setup.read_guard,
             progress: Progress::default(),
             rename_ok: true,
@@ -233,6 +240,7 @@ impl Runner {
             archive_release: setup.archive_release,
             live: setup.live,
             ignore: setup.ignore,
+            tells_left_out: true,
             zone: crate::zone_keep::ZoneState::default(),
             attributes_listed: false,
             sources: crate::versions::SourceVersions::default(),
@@ -259,6 +267,7 @@ impl Runner {
         if !transfer {
             self.ignore = None;
         }
+        self.tells_left_out = !matches!(kind, JobKind::Delete { .. });
         match kind {
             JobKind::Copy { sources, target } => self.transfer(sources, target, false).await,
             JobKind::Move { sources, target } => self.transfer(sources, target, true).await,
@@ -285,7 +294,8 @@ impl Runner {
                 sources,
                 target,
                 settings,
-            } => self.pack(sources, target, settings).await,
+                there,
+            } => self.pack(sources, target, settings, there).await,
             JobKind::ArchiveUpdate {
                 archive,
                 add,
@@ -404,7 +414,7 @@ impl Runner {
     }
 
     /// Asks the caller and waits; a cancel while waiting stops the job.
-    async fn ask(&mut self, question: Question) -> Result<Answer, Stop> {
+    pub(crate) async fn ask(&mut self, question: Question) -> Result<Answer, Stop> {
         self.publish();
         let answer = self.job.ask(question.clone());
         self.job.emit(JobChange::Question { question });
@@ -444,47 +454,5 @@ impl Runner {
         self.job.emit(JobChange::Answered);
         self.meter.reset();
         answer.ok_or(Stop::Cancelled)
-    }
-
-    /// What to do with a file whose target exists: the preset, the answer "for all" - this
-    /// job's or a sibling's of its batch -, or the caller's answer. `resumable`: the target is a
-    /// part file that can be continued, and "resume" does that. `Cancel` stops the batch.
-    pub(crate) async fn conflict(
-        &mut self,
-        source: (&VfsPath, &rc_vfs::Entry),
-        target: (&VfsPath, &rc_vfs::Entry),
-        resumable: bool,
-    ) -> Result<Decision, Stop> {
-        let remembered = self.remembered.or_else(|| self.job.remembered());
-        let choice = match self.options.on_conflict.or(remembered) {
-            Some(choice) => choice,
-            None => {
-                let question = Question::Conflict {
-                    source: EntryInfo::new(source.0, source.1),
-                    target: EntryInfo::new(target.0, target.1),
-                    resumable,
-                };
-                match self.ask(question).await? {
-                    Answer::Conflict { choice, for_all } => {
-                        if for_all {
-                            self.remembered = Some(choice);
-                            self.job.remember(choice);
-                        }
-                        choice
-                    }
-                    // Checked by `Queue::answer` (`crate::name::check_name`).
-                    Answer::RenameTo { name } => return Ok(Decision::RenameTo(name)),
-                    // `Compare` keeps the question open and never reaches the job.
-                    Answer::Compare | Answer::Error { .. } => ConflictChoice::Cancel,
-                }
-            }
-        };
-        if choice == ConflictChoice::Cancel {
-            self.job.cancel_siblings();
-        }
-        if choice == ConflictChoice::Resume && resumable {
-            return Ok(Decision::Resume);
-        }
-        Ok(decide(choice, source.1, target.1))
     }
 }

@@ -23,8 +23,8 @@
 #     refused, because one of them could never be linked.
 #   * An image or other file link becomes relative to the wiki root: `../images/a.png` and
 #     `images/a.png` both become `images/a.png`, which GitHub serves for every page.
-#   * A link to a page or file that does not exist is refused rather than exported dead, and so
-#     is a link to the source repository at a path scripts/public-exclude.txt leaves out - all of
+#   * A link to a page, a heading (`page#heading`, `#heading`) or a file that does not exist is
+#     refused rather than exported dead, and so is a link to the source repository at a path scripts/public-exclude.txt leaves out - all of
 #     docs/ among them.
 #   * The GitLab-only `.gitlab/` folder is left out.
 #
@@ -152,8 +152,9 @@ def stem_of(path):
 
 
 def anchor(heading):
-    # GitHub's heading id: lower case, punctuation dropped, spaces become hyphens.
-    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+    # GitHub's heading id: the text a link shows, lower case, punctuation dropped, spaces hyphens.
+    shown = LINK.sub(lambda m: m.group(1).lstrip("!")[1:-1], heading)
+    return re.sub(r"[^\w\- ]", "", shown.strip().lower()).replace(" ", "-")
 
 
 # Private pages go first, so nothing below can see them as pages.
@@ -176,12 +177,13 @@ def private_page(target):
 
 # Then the private sections, remembering the heading ids that went with them.
 removed_anchors = {}  # lower-case base name -> ids no longer on the page
+anchors = {}  # lower-case base name -> ids on the page, a repeated heading's `-1`, `-2` among them
 sections = 0
 for relative, full in markdown_files():
     with open(full, encoding="utf-8") as handle:
         lines = handle.read().split("\n")
     key = stem_of(relative)
-    out, opened, joined, fenced, kept, gone = [], 0, False, False, set(), set()
+    out, opened, joined, fenced, kept, gone = [], 0, False, False, {}, set()
     for number, line in enumerate(lines, 1):
         text = line.strip()
         if text == PAGE_MARK:
@@ -207,7 +209,8 @@ for relative, full in markdown_files():
                 gone.add(anchor(heading.group(1)))
             continue
         if heading:
-            kept.add(anchor(heading.group(1)))
+            name = anchor(heading.group(1))
+            kept[name] = kept.get(name, 0) + 1
         if MARKER_TEXT.search(line):
             # The markers never reach the public wiki, not even quoted in a sentence.
             problems.append(f"{relative}:{number}: marker text outside a marker line would be published")
@@ -226,7 +229,8 @@ for relative, full in markdown_files():
         while out and not out[-1].strip():
             out.pop()
         out.append("")
-    removed_anchors[key] = gone - kept
+    removed_anchors[key] = gone - kept.keys()
+    anchors[key] = {f"{name}-{at}" if at else name for name, times in kept.items() for at in range(times)}
     with open(full, "w", encoding="utf-8") as handle:
         handle.write("\n".join(out))
 
@@ -238,9 +242,11 @@ for relative, _ in markdown_files():
     pages[key] = relative
 
 
-def refuse_private_anchor(page, key, fragment, target):
+def refuse_anchor(page, key, fragment, target):
     if fragment and fragment.lower() in removed_anchors.get(key, ()):
         problems.append(f"{page}: link into a private section: {target}")
+    elif fragment and fragment not in anchors.get(key, ()):
+        problems.append(f"{page}: link to a heading that does not exist: {target}")
 
 
 def convert(page, target):
@@ -248,7 +254,7 @@ def convert(page, target):
         return target
     path, _, fragment = target.partition("#")
     if not path:
-        refuse_private_anchor(page, stem_of(page), fragment, target)
+        refuse_anchor(page, stem_of(page), fragment, target)
         return target
     hidden = private_page(target)
     if hidden:
@@ -261,7 +267,7 @@ def convert(page, target):
         if found is None:
             problems.append(f"{page}: link to a page that does not exist: {target}")
             return target
-        refuse_private_anchor(page, stem.lower(), fragment, target)
+        refuse_anchor(page, stem.lower(), fragment, target)
         return posixpath.basename(found)[:-3] + ("#" + fragment if fragment else "")
     resolved = posixpath.normpath(posixpath.join(posixpath.dirname(page), path))
     if resolved.startswith("../") or not os.path.isfile(os.path.join(root, resolved)):

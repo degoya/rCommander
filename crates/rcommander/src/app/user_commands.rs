@@ -20,6 +20,7 @@ mod form;
 mod keys;
 pub mod known;
 mod list;
+mod unsaved;
 mod update;
 mod view;
 
@@ -45,6 +46,7 @@ use super::{
     App, Effect, Message,
     dialog_windows::DialogWindow,
     symbol_picker::{self, PickerMsg, SymbolPicker},
+    unsaved::{Answer, Editing as _, Question, intercept as question_keys},
 };
 
 /// The window's two tabs.
@@ -77,8 +79,8 @@ pub struct CommandsWindow {
     pub pending: Option<Pending>,
     /// The last outcome: a text, and whether it is an error.
     pub note: Option<(String, bool)>,
-    /// A save runs.
-    pub busy: bool,
+    /// The question before changes are dropped, while it is asked (RC-130-52).
+    pub unsaved: Option<Question<UcMsg>>,
     /// "Choose symbol..." open over the own command's form (RC-110-10).
     pub picker: Option<SymbolPicker>,
 }
@@ -118,6 +120,11 @@ pub enum UcMsg {
     Save,
     /// "Add key...": the Shortcuts tab with the command or the entry at the cursor chosen.
     AddKey,
+    /// The same for the form of this tab: the question before changes are dropped may have turned
+    /// the tabs meanwhile.
+    KeyFor(Tab),
+    /// The answer to the question before changes are dropped.
+    Unsaved(Answer),
     /// After Tab: the id of the stop of the focus ring that has the keyboard.
     Focused(Option<Id>),
     /// The question for a program's parameters (`?`).
@@ -129,14 +136,19 @@ pub enum UcMsg {
 
 impl CommandsWindow {
     /// A new list of own commands: the cursor stays on its command (else the first shown), the
-    /// form shows it - a form with changes stays as typed.
+    /// form shows it - a new form and one with changes stay as typed, also while the filter hides
+    /// their row.
     pub fn refresh_commands(&mut self, list: &[UserCommand]) {
+        if let Some(form) = &self.own
+            && let Some(id) = form.id
+            && form.changed()
+            && list.iter().any(|command| command.id == id)
+        {
+            self.cursor = Some(id);
+            return;
+        }
         self.cursor = list::keep(&list::shown_commands(list, &self.filter), self.cursor);
-        let keep = self
-            .own
-            .as_ref()
-            .is_some_and(|form| form.dirty && (form.id.is_none() || form.id == self.cursor));
-        if !keep {
+        if self.own.as_ref().is_none_or(|form| form.id.is_some()) {
             self.select_command(self.cursor, list);
         }
     }
@@ -144,10 +156,9 @@ impl CommandsWindow {
     /// A new Start menu, as [`Self::refresh_commands`].
     pub fn refresh_start(&mut self, list: &[StartItem]) {
         self.start_cursor = list::keep(&list::shown_items(list), self.start_cursor);
-        let keep = self
-            .start
-            .as_ref()
-            .is_some_and(|form| form.dirty && (form.id.is_none() || form.id == self.start_cursor));
+        let keep = self.start.as_ref().is_some_and(|form| {
+            form.id.is_none() || (form.changed() && form.id == self.start_cursor)
+        });
         if !keep {
             self.select_item(self.start_cursor, list);
         }
@@ -169,11 +180,16 @@ impl CommandsWindow {
             .map(StartForm::of);
     }
 
-    /// Whether the form of the tab shown has changes to save.
-    pub fn dirty(&self) -> bool {
+    /// Whether the form of the tab shown can be saved: a new one, or one with changes.
+    pub fn savable(&self) -> bool {
+        self.new_form() || self.changed()
+    }
+
+    /// Whether the form of the tab shown is a new one, not stored yet.
+    fn new_form(&self) -> bool {
         match self.tab {
-            Tab::Own => self.own.as_ref().is_some_and(|form| form.dirty),
-            Tab::Start => self.start.as_ref().is_some_and(|form| form.dirty),
+            Tab::Own => self.own.as_ref().is_some_and(|form| form.id.is_none()),
+            Tab::Start => self.start.as_ref().is_some_and(|form| form.id.is_none()),
         }
     }
 }
@@ -220,6 +236,10 @@ impl App {
     pub(in crate::app) fn open_user_commands(&mut self, start_menu: bool) -> Vec<Effect> {
         let tab = if start_menu { Tab::Start } else { Tab::Own };
         if let Some(window) = self.user_commands.window.as_mut() {
+            // Its question first: it is about the tab shown.
+            if window.unsaved.is_some() {
+                return self.dialog_window_front(DialogWindow::Commands);
+            }
             window.tab = tab;
             window.focus = Focus::first(tab);
             window.pending = None;
@@ -257,6 +277,11 @@ impl App {
         message: &Message,
     ) -> Option<Vec<Effect>> {
         let window = self.user_commands.window.as_ref()?;
+        if window.unsaved.is_some() {
+            return question_keys(message, |answer| {
+                self.unsaved_answer::<CommandsWindow>(answer)
+            });
+        }
         if let Some(picker) = &window.picker {
             let focus = picker.focus;
             let action = symbol_picker::KeyAction::of(message, |chord, captured| {

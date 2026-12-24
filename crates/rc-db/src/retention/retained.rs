@@ -48,22 +48,24 @@ pub const RETAINED_TABLES: &[RetainedTable] = &[
     },
     // The transfer jobs to and from servers that have not ended (RC-060-07): a row per job while it
     // runs, gone when it ends; what stays is a job the app left in the middle, which the next
-    // start puts back to resume. One nobody resumes is dropped after a month.
+    // start puts back to resume. One nobody resumes is dropped after a month. Every row is a job
+    // still to be done, and an operation may be a job per selected entry (RC-010-14), so the
+    // floor holds a large selection too (RC-130-35): a lower limit stored earlier is raised to it.
     RetainedTable {
         table: "transfer_jobs",
         time_column: "recorded_at",
         rows_key: "retention.transfer_jobs.max_rows",
         age_key: "retention.transfer_jobs.max_age_days",
         defaults: RetentionLimits {
-            max_rows: 200,
+            max_rows: 100_000,
             max_age_days: 30,
         },
         floor: RetentionLimits {
-            max_rows: 10,
+            max_rows: 100_000,
             max_age_days: 1,
         },
         ceiling: RetentionLimits {
-            max_rows: 5_000,
+            max_rows: 1_000_000,
             max_age_days: 365,
         },
     },

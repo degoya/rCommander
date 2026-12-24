@@ -205,7 +205,7 @@ pub(crate) fn valid_distro(name: &str) -> bool {
 /// reserved name like `COM1` - is shortened all the same: every call puts the prefix back
 /// through [`long_path`] (RC-080-31).
 #[must_use]
-pub(crate) fn strip_verbatim(path: &Path) -> PathBuf {
+pub fn strip_verbatim(path: &Path) -> PathBuf {
     if cfg!(windows) {
         unverbatim(path).unwrap_or_else(|| path.to_path_buf())
     } else {

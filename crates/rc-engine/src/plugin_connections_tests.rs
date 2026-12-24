@@ -24,13 +24,16 @@ use tokio::{
 use tracing_subscriber::layer::SubscriberExt as _;
 
 use super::{
-    PluginConnectionId, PluginConnectionInfo, PluginConnectionRequest, PluginConnectionsOutcome,
+    PluginConnectionId, PluginConnectionInfo, PluginConnectionPlace, PluginConnectionRequest,
+    PluginConnectionsOutcome,
 };
 use crate::{
     Command, Engine, EngineError, EngineEvent, Outcome, PanelId, SecretParam,
     inventory::InventorySecret, test_support,
 };
 
+#[path = "plugin_connections_approval_tests.rs"]
+mod approval;
 #[path = "plugin_connections_elsewhere_tests.rs"]
 mod elsewhere;
 #[path = "plugin_connections_live_tests.rs"]
@@ -137,6 +140,7 @@ fn backups(address: &str) -> PluginConnectionRequest {
         name: "Backups".to_owned(),
         address: address.to_owned(),
         fields: [("region".to_owned(), "eu-1".to_owned())].into(),
+        seen: None,
         approve: true,
         secrets: vec![secret("access_key", ACCESS), secret("secret_key", SECRET)],
         clear: Vec::new(),
@@ -328,6 +332,7 @@ async fn a_request_goes_out_signed_and_the_secret_stays() {
         address: stored.address,
         fields: stored.fields,
         approved: true,
+        signed_slots: stored.signed_slots,
     };
     db.update_plugin_connection(id, &other_key)
         .await
@@ -390,6 +395,11 @@ async fn mcp_reads_no_form_and_saves_nothing() {
     assert!(listed(outcome)[0].form.is_none());
     for command in [
         Command::SavePluginConnection(backups("https://evil.example.net/")),
+        Command::PlacePluginConnection(PluginConnectionPlace {
+            connection: id,
+            name: "Archive".to_owned(),
+            folder: None,
+        }),
         Command::DeletePluginConnection { connection: id },
     ] {
         let refused = engine.dispatch_mcp(command).await.expect_err("gui only");

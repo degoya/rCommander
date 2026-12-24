@@ -42,7 +42,8 @@ pub(super) fn of_version(failure: Failure) -> Failure {
 
 /// `refusal` as the panels, the jobs and MCP know failures: the kind decides what is done about it,
 /// the host's codes keep their texts, and the plugin's own words go along where it has some. A
-/// request that got no answer counts as a lost connection, which a job waits for.
+/// request that got no answer counts as a lost connection, which a job waits for, and so does a call
+/// whose requests used up their time: the repetition after a silent one ends that way.
 ///
 /// What the engine itself refused a connection for keeps its code: the vault is locked, a
 /// certificate is the person's to judge.
@@ -65,10 +66,12 @@ pub(super) fn tree_error(refusal: &Refusal, path: &Path) -> VfsError {
         (FailureKind::Cancelled, _) | (_, Some(codes::PLUGIN_CANCELLED)) => {
             VfsError::Cancelled { path }
         }
-        (_, Some(codes::PLUGIN_HTTP_FAILED)) => VfsError::Io {
-            path,
-            source: io::Error::new(io::ErrorKind::NotConnected, codes::PLUGIN_HTTP_FAILED),
-        },
+        (_, Some(code @ (codes::PLUGIN_HTTP_FAILED | codes::PLUGIN_HTTP_TIME_BUDGET))) => {
+            VfsError::Io {
+                path,
+                source: io::Error::new(io::ErrorKind::NotConnected, code),
+            }
+        }
         (FailureKind::NotSupported, None | Some(codes::PLUGIN_FEATURE_MISSING)) => {
             VfsError::Unsupported {
                 path,

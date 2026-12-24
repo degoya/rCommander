@@ -5,7 +5,8 @@
 //! archive, a network share and a WSL distribution have none. Without one F8 and Delete end in
 //! `trash_unavailable`: at once on a server, per entry on a share. With the setting
 //! `delete.permanent_without_trash` on, `ops.dialog` hands the window the permanent delete's
-//! dialog instead of F8's - its question says the entries go for good, as Shift+Delete's does.
+//! dialog instead of F8's - its question says the entries go for good, as Shift+Delete's does. Off,
+//! F8's question itself says that there is no bin and names Shift+Delete (RC-130-50).
 //! Nothing deletes without that question, and `ops.delete` itself (an agent's `ops_delete`
 //! too) still answers `trash_unavailable` for the recycle bin there.
 
@@ -36,6 +37,14 @@ impl Engine {
         }
     }
 
+    /// Whether F8 at `path` finds no recycle bin and deletes nothing: its question says so before
+    /// it is answered (RC-130-50). Not inside an archive, whose delete asks a question of its own
+    /// or is refused either way.
+    #[must_use]
+    pub fn lacks_recycle_bin(&self, path: &VfsPath) -> bool {
+        !matches!(path.backend, BackendId::Archive { .. }) && !self.has_recycle_bin(path)
+    }
+
     /// The dialog `ops.dialog` opens for `panel`: F8's as the permanent delete's where the
     /// panel's folder has no recycle bin and the setting asks for it; every other one as it is.
     /// An archive keeps F8's: it is read-only, so its delete is refused either way.
@@ -44,10 +53,7 @@ impl Engine {
             return dialog;
         }
         let path = self.state().panel(panel).path.clone();
-        if matches!(path.backend, BackendId::Archive { .. })
-            || self.has_recycle_bin(&path)
-            || !self.setting_on(PERMANENT_WITHOUT_TRASH_KEY).await
-        {
+        if !self.lacks_recycle_bin(&path) || !self.setting_on(PERMANENT_WITHOUT_TRASH_KEY).await {
             return dialog;
         }
         FileDialog::DeletePermanent

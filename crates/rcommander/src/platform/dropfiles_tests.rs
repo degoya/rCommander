@@ -84,11 +84,15 @@ fn what_follows_the_list_is_ignored() {
 }
 
 #[test]
-fn an_overlong_path_or_list_is_not_read() {
+fn an_overlong_path_is_not_read_and_a_long_list_only_past_the_limit() {
     let long = vec![u16::from(b'x'); MAX_PATH_UNITS + 1];
     assert_eq!(decode(&encode(&[long])), None);
-    let many = vec![utf16("C:\\f"); MAX_PATHS + 1];
-    assert_eq!(decode(&encode(&many)), None);
+    // RC-130-38: one path more than is taken says that the list is too long.
+    let many = vec![utf16("C:\\f"); MAX_PATHS + 5];
+    assert_eq!(
+        decode(&encode(&many)).map(|paths| paths.len()),
+        Some(MAX_PATHS + 1)
+    );
     let most = vec![utf16("C:\\f"); MAX_PATHS];
     assert_eq!(
         decode(&encode(&most)).map(|paths| paths.len()),

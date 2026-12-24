@@ -390,6 +390,18 @@ async fn without_everything_the_folders_are_walked() {
     assert_eq!(streamed(&engine, &query("*.txt"), broken).await.len(), 30);
 }
 
+/// Everything found more than it handed over: the folders are walked, and no hit is missing.
+#[tokio::test]
+async fn a_part_of_everythings_results_is_not_searched_alone() {
+    let root = tree();
+    let engine = test_support::headless(root.path()).await;
+    let one = root.path().join("f00.txt").to_string_lossy().into_owned();
+    let mut answer = reply(&[&one]);
+    answer[..4].copy_from_slice(&30_u32.to_le_bytes());
+    let names = streamed(&engine, &query("*.txt"), StandIn::new(Ok(answer))).await;
+    assert_eq!(names.len(), 30);
+}
+
 /// A stop while Everything is asked drops its answer and ends the search.
 #[tokio::test]
 async fn a_stop_while_everything_is_asked_ends_the_search() {

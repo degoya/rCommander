@@ -262,6 +262,20 @@ async fn more_entries_than_the_limit_refuse_the_listing() {
 }
 
 #[tokio::test]
+async fn a_path_deeper_than_the_limit_refuses_the_listing() {
+    for (max_depth, expected) in [(3, None), (2, Some("path depth"))] {
+        let bed = Bed::new(vec![file("a/b", "c.txt", b"x")]);
+        let limits = ArchiveLimits {
+            max_depth,
+            ..ArchiveLimits::default()
+        };
+        let listed = bed.fs_within(limits).list(Path::new("/")).await;
+        assert_eq!(listed.as_ref().err().and_then(limit_of), expected);
+        assert_eq!(listed.is_ok(), expected.is_none());
+    }
+}
+
+#[tokio::test]
 async fn sizes_that_add_up_past_the_limit_refuse_the_listing() {
     let mut huge = file("", "huge.bin", b"");
     huge.0.size = Some(1 << 40);

@@ -48,6 +48,7 @@ const PINNED_GUI_ONLY: &[&str] = &[
     "mcp.answer",
     "mcp.revoke",
     "plugin_connections.delete",
+    "plugin_connections.place",
     "plugin_connections.save",
     "plugins.answer",
     "plugins.revoke_digest",

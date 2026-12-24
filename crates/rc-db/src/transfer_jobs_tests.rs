@@ -51,6 +51,29 @@ async fn the_migration_refuses_what_is_not_json() {
     assert_eq!(db.transfers().await.expect("read")[0].file, None);
 }
 
+/// Every job of a large selection waits in a row of its own: the sweep takes none of them, also
+/// with the limit of 200 rows an earlier version could store (RC-130-35).
+#[tokio::test]
+async fn the_sweep_keeps_every_waiting_job_of_a_large_selection() {
+    let db = db().await;
+    for at in 0..1_000 {
+        let spec = format!("{{\"at\":{at}}}");
+        db.save_transfer(&spec).await.expect("save");
+    }
+    let defaults = db.retention_settings().await.expect("limits");
+    db.prune(&defaults).await.expect("sweep");
+    assert_eq!(db.transfers().await.expect("read").len(), 1_000);
+
+    db.set("retention.transfer_jobs.max_rows", &200_u64)
+        .await
+        .expect("set");
+    let stored = db.retention_settings().await.expect("limits");
+    db.prune(&stored).await.expect("sweep");
+    let kept = db.transfers().await.expect("read");
+    assert_eq!(kept.len(), 1_000);
+    assert_eq!(kept[0].spec, "{\"at\":0}", "the first to start is there");
+}
+
 #[test]
 fn the_jobs_are_retained() {
     let table = RETAINED_TABLES
@@ -61,7 +84,7 @@ fn the_jobs_are_retained() {
     assert_eq!(
         table.defaults,
         RetentionLimits {
-            max_rows: 200,
+            max_rows: 100_000,
             max_age_days: 30
         }
     );

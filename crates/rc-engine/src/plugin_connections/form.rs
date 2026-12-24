@@ -32,13 +32,42 @@ pub(crate) fn unready(
     if package.manifest.public_key != connection.plugin_key {
         return Some(PLUGIN_KEY_CHANGED);
     }
-    if !connection.approved {
+    if !approval_stands(connection, &package.manifest) {
         return Some(PLUGIN_NOT_APPROVED);
     }
     let missing = needed_slots(&package.manifest)
         .iter()
         .any(|slot| !connection.slots.contains(slot));
     missing.then_some(PLUGIN_SECRET_MISSING)
+}
+
+/// Whether the person's approval of `connection` holds for the plugin of `manifest`: it was given to
+/// the same key, and every slot that was kept for the host's signature then is so still, or is not
+/// asked for any more (RC-130-30).
+pub(super) fn approval_stands(connection: &PluginConnection, manifest: &PluginManifest) -> bool {
+    let Some(approved) = connection
+        .signed_slots
+        .as_ref()
+        .filter(|_| connection.approved && connection.plugin_key == manifest.public_key)
+    else {
+        return false;
+    };
+    let (signed, asked) = (
+        signed_slots(manifest),
+        secret_slots(manifest).unwrap_or_default(),
+    );
+    approved
+        .iter()
+        .all(|slot| signed.contains(slot) || !asked.contains(slot))
+}
+
+/// The slots `manifest` keeps for the host's signature.
+pub(crate) fn signed_slots(manifest: &PluginManifest) -> Vec<String> {
+    let sign = sign(manifest).ok().flatten();
+    sign.iter()
+        .flat_map(|sign| sign.slots())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The slots no request is signed without. Whether a plugin can do without one of its others is

@@ -53,6 +53,7 @@ async fn stored_connection(db: &Db) -> i64 {
         address: "https://backups.example.org".to_owned(),
         fields: std::collections::BTreeMap::new(),
         approved: true,
+        signed_slots: None,
     };
     db.create_plugin_connection(&draft).await.expect("stored").0
 }

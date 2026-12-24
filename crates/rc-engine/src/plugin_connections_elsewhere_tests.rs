@@ -5,7 +5,7 @@ use std::path::Path;
 
 use super::*;
 
-async fn second_window(root: &Path) -> Engine {
+pub(super) async fn second_window(root: &Path) -> Engine {
     let engine = test_support::engine_in(root).await;
     assert!(engine.attach_plugins(root.join("data"), None));
     let password = SecretParam::from("correct horse battery");

@@ -229,7 +229,9 @@ impl Runner {
     /// A restored job meeting the part of a file it was writing before the restart: continued
     /// while the source is unchanged ([`crate::FileMark`]), else started over - in both cases
     /// without asking, as the job had decided. An unmarked part (a small file) has no mark to
-    /// hold the source to, so it starts over. `None` for every other file.
+    /// hold the source to, so it starts over. `None` for every other file, and for one that would
+    /// replace a target of a synchronization: what was seen of that is not known any more
+    /// (`seen.rs`), so it is met like any other.
     pub(crate) async fn restored_placement(
         &self,
         item: &Item,
@@ -254,7 +256,15 @@ impl Runner {
                 Err(error) => Err(error.into()),
             };
         }
-        let replace = mark.is_some_and(|mark| mark.replace);
+        let mut replace = mark.is_some_and(|mark| mark.replace);
+        if replace && self.options.as_seen {
+            match self.dst.stat(dest).await {
+                // Gone since: nothing is replaced, so the part goes on.
+                Err(VfsError::NotFound { .. }) => replace = false,
+                Ok(_) => return Ok(None),
+                Err(error) => return Err(error.into()),
+            }
+        }
         Ok(Some(Placement {
             dest: dest.to_path_buf(),
             mode: if replace {

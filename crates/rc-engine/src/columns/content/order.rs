@@ -168,6 +168,8 @@ impl Sorting {
                         continue;
                     }
                     Some(Found::Known(value)) => order.set(entry, value),
+                    // Last, as a file without a value; the next run asks it again.
+                    Some(Found::Unread) => {}
                     None => order.set(entry, None),
                 }
                 done += 1;

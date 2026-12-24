@@ -45,6 +45,7 @@ pub(super) async fn pack(dir: &Path, files: usize) -> Result<(), Box<dyn Error>>
                 overwrite: true,
                 ..PackSettings::default()
             },
+            there: Default::default(),
         };
         timed(&format!("pack_{name}"), run_job(&engine, pack)).await?;
     }

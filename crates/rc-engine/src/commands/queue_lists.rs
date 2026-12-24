@@ -373,6 +373,8 @@ impl Engine {
             .saved_queue(saved)
             .await?
             .ok_or(EngineError::SavedQueueNotFound { saved })?;
+        // The places of the list the call was judged on, not of one saved since (RC-130-31).
+        crate::mcp_questions::check_judged_queue(saved, &texts)?;
         Ok(texts
             .iter()
             .filter_map(|text| serde_json::from_str::<JobSpec>(text).ok())

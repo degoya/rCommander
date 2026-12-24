@@ -193,7 +193,7 @@ fn form_rows<'a>(form: &'a OwnForm, shown: &Shown, tokens: &'static Tokens) -> C
             symbol_row(form, shown),
         ))
         .push(command::help(t!("user_commands.help.icon"), tokens));
-    if let Some(key) = command::key_row(form.id.is_some() && !form.dirty, shown.key.clone()) {
+    if let Some(key) = command::key_row(form.id.is_some() && !form.changed(), shown.key.clone()) {
         rows = rows.push(key);
     }
     rows

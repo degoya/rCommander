@@ -446,3 +446,42 @@ async fn two_fetches_before_the_session_folder_start_one_job() {
     assert_eq!(fs::read(first.join("1/a.txt")).expect("fetched"), b"a");
     assert!(harness.app.drag.running.is_none());
 }
+
+/// RC-130-38: what one drop brings beyond the limit is counted as not accepted, once.
+#[tokio::test]
+async fn the_files_beyond_the_limit_of_a_drop_are_counted() {
+    let (root, mut harness) = setup().await;
+    // They lie in the folder they land in: counted, and no job starts.
+    for at in 0..dropped::MAX_PATHS + 3 {
+        let _ = harness
+            .app
+            .on_drag(DragMsg::FileDropped(root.path().join(format!("f{at}"))));
+    }
+    let left = Pointer {
+        down: 0.5,
+        across: 0.2,
+        shift: false,
+    };
+    drag(&mut harness, DragMsg::Settled(Some(left))).await;
+    assert_eq!(harness.app.info, Some(t!("drop.refused", count = 3)));
+    harness.app.info = None;
+    let one = DragMsg::FileDropped(root.path().join("a.txt"));
+    drag(&mut harness, one).await;
+    drag(&mut harness, DragMsg::Settled(Some(left))).await;
+    assert_eq!(harness.app.info, None, "the next drop starts anew");
+}
+
+/// RC-130-38: too many files on the clipboard are said to be too many, not none, and none is
+/// taken.
+#[tokio::test]
+async fn too_many_files_on_the_clipboard_are_named_as_such() {
+    let (root, mut harness) = setup().await;
+    let paths = vec![root.path().join("a.txt"); dropped::MAX_PATHS + 1];
+    let files = ClipboardFiles { paths, cut: true };
+    drag(&mut harness, DragMsg::Pasted(Some(files))).await;
+    assert_eq!(
+        harness.app.info,
+        Some(t!("clipboard.too_many", limit = dropped::MAX_PATHS))
+    );
+    assert!(harness.app.engine().ops().jobs().is_empty());
+}

@@ -32,8 +32,7 @@ fn the_view_serializes_without_its_plan() {
         skipped: 2,
         plan: Arc::new(FlatPlan {
             walk: vec!["/secret/place".into()],
-            stat: Vec::new(),
-            groups: Vec::new(),
+            ..FlatPlan::default()
         }),
         run: 7,
     };

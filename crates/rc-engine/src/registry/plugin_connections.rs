@@ -15,6 +15,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "The connections of connection plugins: name, plugin, location and whether each can be opened; never what was entered",
     },
     CommandSpec {
+        id: "plugin_connections.place",
+        class: CommandClass::GuiOnly,
+        summary: "Give a plugin's connection another name or folder; its address, approval and secrets stay as they are",
+    },
+    CommandSpec {
         id: "plugin_connections.save",
         class: CommandClass::GuiOnly,
         summary: "Set up or change a plugin's connection: name, folder, address, fields and the secrets it uses",
@@ -30,6 +35,7 @@ macro_rules! commands {
                 connection: PluginConnectionId,
             },
             "plugin_connections.list" => ListPluginConnections {},
+            "plugin_connections.place" => PlacePluginConnection(PluginConnectionPlace),
             "plugin_connections.save" => SavePluginConnection(PluginConnectionRequest),
         } }
     };

@@ -13,10 +13,12 @@
 //! The archive is written under a temporary name beside the target and renamed onto it only when
 //! complete, so a cancelled or failed pack leaves nothing under the target's name - and an
 //! overwritten archive stays whole until the new one replaces it. Without "overwrite" that rename
-//! never replaces (`rename_no_replace`): an archive that took the name while the pack ran stays. With `delete_sources` the
-//! packed files are removed only after their archive is in place (Total Commander's "move to
-//! archive"), each only if it is still what was packed (`still.rs`); the dialog and the MCP
-//! confirmation code ask before.
+//! never replaces (`rename_no_replace`): an archive that took the name while the pack ran stays. With
+//! it only the archive that was there as the job was submitted ([`PackTargets`]) is replaced: one
+//! changed or made since, which may hold files moved into it, stays (`archive_changed`,
+//! RC-130-28). With `delete_sources` the packed files are removed only after their archive is in
+//! place (Total Commander's "move to archive"), each only if it is still what was packed
+//! (`still.rs`); the dialog and the MCP confirmation code ask before.
 //!
 //! Formats: zip (deflate, levels 0 to 9, zip64 where a file needs it, UTF-8 names), 7z (LZMA2 with
 //! the level as its preset, 0 stores; solid or one block per file), tar plain or compressed with
@@ -28,6 +30,7 @@
 //! the target's name.
 
 mod members;
+mod place;
 // The writers and the feed are shared with the archive update (`update/`, RC-110-05).
 pub(crate) mod follow;
 pub(crate) mod plugin;
@@ -44,10 +47,12 @@ use std::{
     sync::Arc,
 };
 
-use rc_vfs::{BackendId, EntryKind, LocalFs, PluginFormat, Vfs, VfsError, VfsPath, long_path};
+use rc_vfs::{ArchiveStamp, BackendId, EntryKind, PluginFormat, VfsError, VfsPath, long_path};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
+pub use self::place::PackTargets;
+pub(crate) use self::place::check_own_archives;
 use self::{
     follow::remove_temp,
     write::{Feed, Member, Spec},
@@ -55,7 +60,8 @@ use self::{
 use crate::{
     Failure, JobState, OpsError,
     runner::{Runner, Step, Stop, attempt},
-    walk::Item,
+    walk::{Item, tally},
+    write_guard::Written,
 };
 
 /// The archive format a pack writes.
@@ -183,7 +189,14 @@ impl Runner {
         sources: &[VfsPath],
         target: &VfsPath,
         settings: &PackSettings,
+        there: &PackTargets,
     ) -> Result<(), Stop> {
+        // What "overwrite" was said of: known before the sources are counted.
+        let only = if settings.each_own_archive {
+            None
+        } else {
+            Some(there.at(&target.path).await)
+        };
         let dir = if settings.each_own_archive {
             Some(target.path.as_path())
         } else {
@@ -252,23 +265,37 @@ impl Runner {
             }]
         };
         let mut packed: Vec<Item> = Vec::new();
-        for group in groups {
+        let mut begun = Vec::with_capacity(groups.len());
+        for group in &groups {
+            begun.push(match only {
+                Some(begun) => begun,
+                None => there.at(&group.dest).await,
+            });
+        }
+        for (mut group, begun) in groups.into_iter().zip(begun) {
             self.checkpoint().await?;
             let at = VfsPath {
                 backend: target.backend.clone(),
                 path: group.dest.clone(),
             };
-            let files: Vec<&Item> = group.items.iter().filter(|item| item.is_file()).collect();
-            let (count, bytes) = (
-                files.len() as u64,
-                files.iter().map(|item| item.entry.size).sum::<u64>(),
-            );
             let start = self.progress.bytes_done;
+            let mut again = false;
             let written = attempt!(self, &at, {
+                if std::mem::replace(&mut again, true) {
+                    self.look_again(&mut group.items).await?;
+                }
                 self.progress.restart_file(start);
-                self.write_group(&group, settings).await
+                match self.write_group(&group, settings, begun).await {
+                    // Nobody agreed to replace what is there now: no further try is offered.
+                    Err(Step::Fail(error @ OpsError::ArchiveChanged { .. })) => {
+                        let failure = Failure::new(&at, &error);
+                        Err(Step::Stop(Stop::Failed(Box::new(failure))))
+                    }
+                    done => done,
+                }
             });
             self.progress.bytes_done = start;
+            let (count, bytes) = tally(group.items.iter());
             self.count_done(count, bytes);
             if let Some(members) = written {
                 packed.extend(members);
@@ -313,14 +340,16 @@ impl Runner {
     }
 
     /// Writes one archive under a temporary name and renames it onto `group.dest`; the items
-    /// packed.
+    /// packed. `begun` is the archive it may replace ([`PackTargets`]).
     async fn write_group(
         &mut self,
         group: &Group,
         settings: &PackSettings,
+        begun: Option<ArchiveStamp>,
     ) -> Result<Vec<Item>, Step> {
         // An MCP job writes no archive where MCP never writes (`write_guard.rs`).
-        self.admit_write_on(&BackendId::Local, &group.dest).await?;
+        self.admit_write_on(&BackendId::Local, &group.dest, Written::File)
+            .await?;
         let dest = long_path(&group.dest);
         match tokio::fs::symlink_metadata(&dest).await {
             Ok(meta) if meta.is_dir() => {
@@ -342,7 +371,7 @@ impl Runner {
         let temp = crate::temp_name::pack_path(&dest, self.job.id);
         if let PackFormat::Plugin { format } = settings.format {
             let grown = self
-                .pack_with_plugin(format, &group.dest, &temp, members, settings)
+                .pack_with_plugin(format, &group.dest, &temp, members, settings, begun)
                 .await?;
             return Ok(self.without_grown(items, &grown));
         }
@@ -368,7 +397,10 @@ impl Runner {
             Err(_) => Err(write::panicked()),
         };
         let failed = match written {
-            Ok(()) => place(&temp, &group.dest, settings.overwrite).await.err(),
+            Ok(()) => self
+                .take_name(&temp, &group.dest, settings.overwrite, begun)
+                .await
+                .err(),
             // A panic in an archive crate fails this archive; the app goes on.
             Err(error) if write::is_panic(&error) => Some(OpsError::PackFailed {
                 path: group.dest.clone(),
@@ -394,7 +426,7 @@ impl Runner {
             let at = self.src_path(&item.path);
             let removed = attempt!(self, &at, self.remove_packed(item, &mut listing).await);
             if removed == Some(false) {
-                let error = OpsError::VerifyFailed {
+                let error = OpsError::SourceChanged {
                     path: item.path.clone(),
                 };
                 let failure = Failure::new(&at, &error);
@@ -414,22 +446,6 @@ impl Runner {
             }
         }
         Ok(())
-    }
-}
-
-/// The complete archive `temp` under its target's name `dest`: replacing what is there with
-/// `overwrite`, else never - an archive that took the name since the look before the packing
-/// stays, and the pack fails with `already_exists` (RC-080-70).
-async fn place(temp: &Path, dest: &Path, overwrite: bool) -> Result<(), OpsError> {
-    if overwrite {
-        tokio::fs::rename(long_path(temp), long_path(dest))
-            .await
-            .map_err(|error| OpsError::from_io(error, dest))
-    } else {
-        LocalFs::new()
-            .rename_no_replace(temp, dest)
-            .await
-            .map_err(OpsError::from)
     }
 }
 

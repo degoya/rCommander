@@ -44,7 +44,8 @@ pub fn rows_for(height: f32) -> usize {
 
 /// The window over everything else.
 pub fn overlay<'a>(window: &'a DiffWindow, tokens: &'static Tokens) -> Element<'a, Message> {
-    let head = Message::titled_head(t!("compare.title"));
+    let title = layout::dialog_title(t!("compare.title"));
+    let head = layout::Head::new(title, edit_view::close_message(window));
     theme::large_dialog(head, body(window, tokens), tokens)
 }
 
@@ -139,7 +140,7 @@ fn status<'a>(window: &DiffWindow, tokens: &'static Tokens) -> Element<'a, Messa
         text.push_str("   ");
         text.push_str(&edit);
     }
-    line(text).color(tokens.accent).into()
+    line(text).color(tokens.accent_text).into()
 }
 
 /// The byte comparison: both sizes, and identical or where they part.

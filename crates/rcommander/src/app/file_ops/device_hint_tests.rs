@@ -52,7 +52,7 @@ fn refreshed(effects: &[Effect]) -> Vec<PanelId> {
             continue;
         };
         for command in commands {
-            if let Command::Refresh { panel: Some(panel) } = command {
+            if let Command::Reread { panel: Some(panel) } = command {
                 panels.push(*panel);
             }
         }

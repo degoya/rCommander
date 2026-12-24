@@ -19,7 +19,7 @@ fn base() -> SystemTime {
 }
 
 /// A file at `root/path` with `content`, modified `offset` seconds after [`base`].
-fn file(root: &Path, path: &str, content: &str, offset: u64) {
+pub(super) fn file(root: &Path, path: &str, content: &str, offset: u64) {
     let path = root.join(path);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("mkdir");
@@ -33,7 +33,7 @@ fn file(root: &Path, path: &str, content: &str, offset: u64) {
         .expect("set mtime");
 }
 
-fn trees() -> (TempDir, TempDir) {
+pub(super) fn trees() -> (TempDir, TempDir) {
     (
         tempfile::tempdir().expect("temp dir"),
         tempfile::tempdir().expect("temp dir"),
@@ -60,7 +60,7 @@ async fn run(left: &TempDir, right: &TempDir, options: &SyncOptions) -> SyncPlan
 }
 
 /// Every row as `path state action`, `/` between path parts.
-fn lines(plan: &SyncPlan) -> Vec<String> {
+pub(super) fn lines(plan: &SyncPlan) -> Vec<String> {
     plan.rows
         .iter()
         .map(|row| {

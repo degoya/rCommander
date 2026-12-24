@@ -6,10 +6,11 @@
 use std::{collections::HashMap, fmt};
 
 use rc_engine::{
-    AddHotlistFolderRequest, AddHotlistRequest, Command, HotlistEntry, MoveHotlistRequest, PanelId,
-    UpdateHotlistRequest,
+    AddHotlistFolderRequest, AddHotlistRequest, Chord, Command, HotlistEntry, MoveHotlistRequest,
+    PanelId, UpdateHotlistRequest,
 };
 
+use super::TabsMessage;
 use crate::i18n::t;
 
 /// The open dialog.
@@ -26,6 +27,8 @@ pub struct HotlistEditor {
     pub path: String,
     /// The other panel's folder; empty for none.
     pub target: String,
+    /// "Delete the folder with everything in it?" is asked (RC-130-38).
+    pub asking: bool,
 }
 
 /// A place a row can move to: the top or a hotlist folder.
@@ -72,6 +75,7 @@ impl HotlistEditor {
         self.items = items;
         if self.chosen_item().is_none() {
             self.chosen = None;
+            self.asking = false;
         }
     }
 
@@ -87,6 +91,7 @@ impl HotlistEditor {
             return;
         };
         self.chosen = Some(item.id);
+        self.asking = false;
         self.name.clone_from(&item.name);
         self.path = display(item.path.as_ref());
         self.target = display(item.target.as_ref());
@@ -157,11 +162,37 @@ impl HotlistEditor {
         }))
     }
 
-    /// Deletes the chosen row, a hotlist folder with what it holds.
-    pub fn delete(&self) -> Option<Command> {
-        Some(Command::DeleteHotlist {
-            id: self.chosen_item()?.id,
-        })
+    /// Deletes the chosen row; a hotlist folder that holds something asks first.
+    pub fn delete(&mut self) -> Option<Command> {
+        let id = self.chosen_item()?.id;
+        self.asking = self.items.iter().any(|item| item.parent_id == Some(id));
+        (!self.asking).then_some(Command::DeleteHotlist { id })
+    }
+
+    /// The answer to the question: Delete takes the folder with what it holds.
+    pub fn confirm(&mut self, yes: bool) -> Option<Command> {
+        let asked = std::mem::take(&mut self.asking);
+        let id = self.chosen_item().filter(|_| asked && yes)?.id;
+        Some(Command::DeleteHotlist { id })
+    }
+
+    /// The question's text while it is asked.
+    pub fn question(&self) -> Option<String> {
+        let item = self.chosen_item().filter(|_| self.asking)?;
+        Some(t!("hotlist.delete_question", name = item.name))
+    }
+
+    /// What a key does: Enter or y deletes and Escape or n keeps while the question is asked,
+    /// else Escape closes the dialog.
+    pub fn key(&self, chord: &Chord) -> Option<TabsMessage> {
+        match chord.key.as_str() {
+            "Enter" | "y" if self.asking && chord.is_plain() => {
+                Some(TabsMessage::ConfirmDelete(true))
+            }
+            "Escape" | "n" if self.asking => Some(TabsMessage::ConfirmDelete(false)),
+            "Escape" => Some(TabsMessage::CloseEditor),
+            _ => None,
+        }
     }
 
     /// Where the chosen row can move: the top and every hotlist folder outside it.

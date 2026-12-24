@@ -15,6 +15,7 @@ use super::{AssocMsg, AssocWindow, form::RuleMsg, keys::Focus};
 use crate::{
     app::{
         Message,
+        unsaved::{self, Editing as _},
         user_commands::{Labeled, choice, field, fields, help, labeled},
     },
     i18n::t,
@@ -43,23 +44,27 @@ fn command(message: crate::app::user_commands::CmdMsg) -> Message {
 /// The list, the form and the one row of buttons: the whole of the window.
 pub fn body<'a>(window: &'a AssocWindow, tokens: &'static Tokens) -> Element<'a, Message> {
     let main = layout::list_and_form(list_side(window, tokens), form_side(window, tokens));
-    let buttons = layout::editor_buttons(
-        None,
-        window.note.as_ref(),
-        [
-            layout::primary_icon_button(
-                Icon::Save,
-                t!("associations.save"),
-                (window.dirty && !window.busy).then_some(wrap(AssocMsg::Save)),
-            ),
-            layout::secondary_icon_button(
-                Icon::Close,
-                t!("associations.close"),
-                Some(wrap(AssocMsg::Close)),
-            ),
-        ],
-        tokens,
-    );
+    let buttons = match &window.unsaved {
+        // The question before changes are dropped takes the buttons' place (RC-130-52).
+        Some(question) => unsaved::view(question, |answer| wrap(AssocMsg::Unsaved(answer)), tokens),
+        None => layout::editor_buttons(
+            None,
+            window.note.as_ref(),
+            [
+                layout::primary_icon_button(
+                    Icon::Save,
+                    t!("associations.save"),
+                    (window.changed() && !window.saving()).then_some(wrap(AssocMsg::Save)),
+                ),
+                layout::secondary_icon_button(
+                    Icon::Close,
+                    t!("associations.close"),
+                    Some(wrap(AssocMsg::Close)),
+                ),
+            ],
+            tokens,
+        ),
+    };
     layout::editor_frame(None, main, buttons)
 }
 

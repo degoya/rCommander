@@ -27,6 +27,7 @@ mod connection;
 mod encoding;
 mod error;
 mod listing;
+mod name_column;
 mod passive;
 mod pool;
 mod stream;
@@ -76,10 +77,16 @@ pub fn parse_listing(
     } else {
         listing::Dialect::List
     };
-    bytes
-        .split(|&byte| byte == b'\n')
-        .filter_map(|line| listing::parse_line(&wire.decode(line), dialect, now))
-        .collect()
+    let mut names = name_column::Names::default();
+    let mut entries = Vec::new();
+    for line in bytes.split(|&byte| byte == b'\n') {
+        names.take(
+            listing::parse_line(&wire.decode(line), dialect, now),
+            &mut entries,
+        );
+    }
+    entries.extend(names.rest());
+    entries
 }
 
 #[cfg(test)]

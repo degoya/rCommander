@@ -160,6 +160,9 @@ pub enum WarningKind {
     InvalidForward,
     /// A `LocalForward` on an address other than loopback, taken on `127.0.0.1` (RC-110-03).
     ForwardBindLowered,
+    /// More than [`MAX_FORWARDS`](rc_db::connections::MAX_FORWARDS) `LocalForward` lines of one
+    /// host; this one is not taken for it (RC-130-44).
+    TooManyForwards,
 }
 
 impl WarningKind {
@@ -183,6 +186,7 @@ impl WarningKind {
         "too_many_hosts",
         "invalid_forward",
         "forward_bind_lowered",
+        "too_many_forwards",
     ];
 
     /// The stable code, for the GUI's i18n key and the MCP answer.
@@ -207,6 +211,7 @@ impl WarningKind {
             Self::TooManyHosts => "too_many_hosts",
             Self::InvalidForward => "invalid_forward",
             Self::ForwardBindLowered => "forward_bind_lowered",
+            Self::TooManyForwards => "too_many_forwards",
         }
     }
 }

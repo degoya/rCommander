@@ -161,7 +161,7 @@ pub struct CheckReport {
     /// The floors after it, to store before anything acts on [`Self::manifests`].
     pub floors: Floors,
     /// What went wrong worth reporting: any refusal of a manifest's integrity, otherwise the
-    /// first failure when nothing verified at all.
+    /// first failure. That a channel publishes no manifest counts only when nothing verified.
     pub problem: Option<UpdateError>,
 }
 
@@ -206,8 +206,9 @@ pub async fn check(
     let integrity = failures.iter().position(UpdateError::is_integrity);
     report.problem = match integrity {
         Some(index) => Some(failures.swap_remove(index)),
-        None if report.manifests.is_empty() => failures.into_iter().next(),
-        None => None,
+        None => failures.into_iter().find(|failure| {
+            report.manifests.is_empty() || !matches!(failure, UpdateError::NotPublished)
+        }),
     };
     report
 }

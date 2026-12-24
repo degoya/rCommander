@@ -110,7 +110,7 @@ pub fn flat_badge<'a>(flat: &FlatView, tokens: &'static Tokens) -> Element<'a, M
     if flat.skipped > 0 {
         parts.push(t!("flat.skipped", count = format::count(flat.skipped)));
     }
-    line(parts.join(" - ")).color(tokens.accent).into()
+    line(parts.join(" - ")).color(tokens.accent_text).into()
 }
 
 fn general<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -377,7 +377,7 @@ fn status<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a, 
                     limit = format::count(MAX_FLAT_ENTRIES as u64)
                 ));
             }
-            (done.join(" "), tokens.accent)
+            (done.join(" "), tokens.accent_text)
         }
         (None, Run::Failed(error)) => (error.clone(), danger),
     };

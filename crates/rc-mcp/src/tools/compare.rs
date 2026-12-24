@@ -186,6 +186,9 @@ struct DirsView {
     left: VfsPath,
     right: VfsPath,
     summary: SyncSummary,
+    /// Something in either tree was not compared.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    incomplete: bool,
     #[serde(skip_serializing_if = "is_zero")]
     skipped: u64,
     rows: Vec<RowView>,
@@ -205,6 +208,8 @@ struct RowView {
     right: Option<ItemView>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     partial: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unsure: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     by_field: Option<FieldVerdict>,
 }
@@ -242,6 +247,7 @@ impl From<ShownRow> for RowView {
             left: row.left.map(ItemView::from),
             right: row.right.map(ItemView::from),
             partial: row.partial,
+            unsure: row.unsure,
             by_field: row.field,
         }
     }
@@ -249,9 +255,11 @@ impl From<ShownRow> for RowView {
 
 impl From<DirComparison> for DirsView {
     fn from(comparison: DirComparison) -> Self {
+        let incomplete = comparison.incomplete();
         Self {
             left: comparison.left,
             right: comparison.right,
+            incomplete,
             summary: comparison.summary,
             skipped: comparison.skipped,
             rows: comparison.rows.into_iter().map(RowView::from).collect(),
@@ -315,7 +323,7 @@ impl RcMcpServer {
                     DirectionArg::RightToLeft => (PanelId::Left, params.left.as_str()),
                 };
                 let target = self.context.engine.resolve_target(Some(panel), target);
-                if let Some(refusal) = self.write_guard().refuse(&target).await {
+                if let Some(refusal) = self.write_guard().refuse_file(&target).await {
                     return Ok(refusal);
                 }
                 self.dispatch_mcp(Command::ApplyBlocks(params.request()))
@@ -325,7 +333,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Compare two directory trees (Synchronize directories) and propose a synchronization; changes nothing. Each row has the path below both roots, left and right (kind, size, modified_unix; absent where that side has none), state (equal, left_only, right_only, left_newer, right_newer, different = same time but other size or content, kind_mismatch) and the action the mode proposes (none, copy_to_right, copy_to_left, delete_right, delete_left; only the mirror modes delete or overwrite a newer file). index is the row's place in the whole plan; summary counts every row and the files and bytes to copy each way. A directory row is partial when masks or links left something below it out. by_content never reads keys and credential files: their pairs are judged by size and time. With by_field each pair of files has by_field: equal (same value, state equal), different, only_difference (the values differ but size, time and by_content do not: state different, and no mode proposes an action) or not_comparable (no value on a side, the plugin failed, a server's, a cloud-only or a protected file: state and action as without by_field, never equal because of it); summary counts not_by_field and only_by_field. The field never adds an action to what the comparison without it proposes. Errors: plugin_field_unknown (names the fields there are), not_found, not_a_directory, permission_denied."
+        description = "Compare two directory trees (Synchronize directories) and propose a synchronization; changes nothing. Each row has the path below both roots, left and right (kind, size, modified_unix; absent where that side has none), state (equal, left_only, right_only, left_newer, right_newer, different = same time but other size or content, kind_mismatch, not_compared = it could not be read: no action is proposed or taken, what lies in such a folder is not listed) and the action the mode proposes (none, copy_to_right, copy_to_left, delete_right, delete_left; only the mirror modes delete or overwrite a newer file). index is the row's place in the plan; summary counts rows, files and bytes. A directory row is partial when something below it was left out. incomplete: true says that something was not compared: skipped counts entries without a row (links, devices, names a listing left out), summary.not_compared rows that could not be read. Where names were left out, what only the other side seems to have is unsure and never deleted. by_content judges keys and credential files by size and time. With by_field each pair of files has by_field: equal, different, only_difference (only the values differ: state different, no action proposed) or not_comparable (no value, or a server's, cloud-only or protected file: judged as without by_field). The field never adds an action. Errors: plugin_field_unknown (names the fields there are), not_found, not_a_directory, permission_denied."
     )]
     pub(crate) async fn dirs_compare(
         &self,
@@ -396,7 +404,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Carry out a synchronization of two directory trees (Synchronize directories): compares them again with the dirs_compare options, starts from the proposed actions (proposed=false: from none), sets the given actions by row path, and queues copy and delete jobs of the operations queue; answers the jobs, follow them with ops_list. Only what is there now is copied or deleted. Files that exist on the target side are skipped unless overwrite=true; a plan that deletes runs nothing unless allow_deletes=true (recycle bin, or permanent=true). Either flag needs a confirmation code. Keys and credential files are never copied: sensitive_path, and no job runs. A tree that is or would put an entry into rCommander's data folder, an SSH folder or an autostart folder, or onto a shell's start-up file, is refused with protected_target. by_field compares as dirs_compare does; a file whose value differs only by the field is copied only when actions names it. Errors: plugin_field_unknown, sync_deletes_unconfirmed, sync_row_not_found, sync_action_invalid, sensitive_path, protected_target, archive_read_only, not_found, not_a_directory, permission_denied."
+        description = "Carry out a synchronization of two directory trees (Synchronize directories): compares them again with the dirs_compare options, starts from the proposed actions (proposed=false: from none), sets the given actions by row path, and queues copy and delete jobs of the operations queue; answers the jobs, follow them with ops_list. What was not compared is left as it is, and nothing is deleted whose counterpart may be among names left out: ask dirs_compare first whether the comparison is incomplete. What changes between the comparison and its job is not deleted or replaced: the job lists it as changed_since_compared. Files that exist on the target side are skipped unless overwrite=true; a plan that deletes runs nothing unless allow_deletes=true (recycle bin, or permanent=true; a side without one: sync_trash_unavailable). Either flag needs a confirmation code. Keys and credential files are never copied: sensitive_path, and no job runs. A tree that is or would put an entry into rCommander's data folder, an SSH folder or an autostart folder, or onto a shell's start-up file, is refused with protected_target. by_field compares as dirs_compare does; a file whose value differs only by the field is copied only when actions names it. Errors: plugin_field_unknown, sync_deletes_unconfirmed, sync_trash_unavailable, sync_row_not_found, sync_action_invalid, sensitive_path, protected_target, archive_read_only, not_found, not_a_directory, permission_denied."
     )]
     pub(crate) async fn dirs_sync_apply(
         &self,

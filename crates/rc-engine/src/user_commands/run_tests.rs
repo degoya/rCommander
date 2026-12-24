@@ -413,3 +413,71 @@ async fn the_placeholders_read_only_the_folders_the_call_pinned() {
         "no pins, no check"
     );
 }
+
+/// RC-130-51: on Windows a start as administrator hands on no letter of a mapped drive: not in
+/// `%P`, `%T` and `%L`, not in a dropped file, not as its folder. The same command without
+/// elevation keeps them.
+#[cfg(windows)]
+#[tokio::test]
+async fn an_elevated_command_gets_no_mapped_letters() {
+    let root = test_support::tree(&[("a.txt", "")]);
+    let here = root.path().to_string_lossy().into_owned();
+    let (letter, rest) = here.split_at(2);
+    let drives = crate::drives::fake::FakeDrives::default().network(
+        letter,
+        format!("{letter}\\"),
+        "\\\\server\\share",
+    );
+    let panel = rc_vfs::VfsPath::local(root.path());
+    let engine = Engine::open_with(
+        panel.clone(),
+        panel,
+        std::sync::Arc::new(drives),
+        std::time::Duration::from_secs(5),
+    )
+    .await
+    .expect("engine");
+    mark(&engine, &[], "a.txt");
+    // A program that is there: a start as administrator is recorded only then.
+    let exe = std::env::current_exe().expect("this test");
+    let exe = exe.to_string_lossy().into_owned();
+    for elevated in [true, false] {
+        let action = CommandRef {
+            elevated,
+            ..program(&exe, "%P|%T|%UL")
+        };
+        let source = AskSource::Own {
+            name: "em_unc".into(),
+        };
+        engine
+            .run_command_ref(
+                &action,
+                "unc".into(),
+                source,
+                Some(PanelId::Left),
+                None,
+                vec![format!("{here}\\dropped.txt")],
+            )
+            .await
+            .expect("started");
+        let launch = started(&exe).pop().expect("recorded");
+        let dir = if elevated {
+            format!("\\\\server\\share{rest}")
+        } else {
+            here.clone()
+        };
+        let args = launch.args.join(" ");
+        assert!(args.starts_with(&format!("{dir}\\|{dir}\\|")), "{args}");
+        assert!(
+            args.ends_with(&format!(" \"{dir}\\dropped.txt\"")),
+            "{args}"
+        );
+        assert_eq!(launch.folder, Some(std::path::PathBuf::from(&dir)));
+        let list = launch
+            .values
+            .iter()
+            .find(|value| value.ends_with("list-utf8.txt"));
+        let list = std::fs::read_to_string(list.expect("a list")).expect("read");
+        assert_eq!(list, format!("{dir}\\a.txt\r\n"));
+    }
+}

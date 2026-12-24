@@ -10,6 +10,7 @@ use super::{
     form::{Field, Form, secret_field},
     jobs::Then,
     run,
+    source_access::SourceAccessMsg,
     vault::{AfterVault, Ask, VaultPrompt},
 };
 use crate::{
@@ -240,6 +241,7 @@ impl ConnectionManager {
                 self.prompt = None;
                 match after {
                     AfterVault::Save => self.save(),
+                    AfterVault::SourceAccess => self.on_source_access(SourceAccessMsg::Save),
                     AfterVault::TakeKeys(keys) => {
                         vec![Effect::Connections(ConnJob::TakeKeys(keys))]
                     }

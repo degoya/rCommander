@@ -44,7 +44,9 @@ use super::{
     com::{Com, create, failed, ids, keys, take, values},
     objects::{DEVICE, OBJECT_KEYS, STORAGE_KEYS, child_ids, object, storage},
 };
-use crate::device::{Abilities, DeviceError, DeviceResult, Object, Session, Sink, worker::Worker};
+use crate::device::{
+    Abilities, DeviceError, DeviceResult, Object, Session, Sink, codes::still_there, worker::Worker,
+};
 
 /// The bytes moved per call of a transfer: the device's own choice, within these bounds.
 const MIN_BUFFER: usize = 64 * 1024;
@@ -217,10 +219,11 @@ impl Wpd {
     }
 
     fn children(&self, folder: &str) -> DeviceResult<Vec<Object>> {
-        child_ids(&self.content, folder)?
-            .into_iter()
-            .map(|id| object(&self.properties, &self.object_keys, id))
-            .collect()
+        let ids = child_ids(&self.content, folder)?;
+        still_there(
+            ids.into_iter()
+                .map(|id| object(&self.properties, &self.object_keys, id)),
+        )
     }
 
     fn free_space(&self, storage: &str) -> DeviceResult<Option<u64>> {

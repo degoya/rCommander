@@ -13,7 +13,8 @@
 //!   `<scheme>:///` of a plugin's tree, RC-120-41, `<scheme>://<connection>/` of a plugin's
 //!   connection, RC-130-09), or a path below a panel's folder while that
 //!   panel shows a server or such a tree. A path with a drive is this
-//!   machine's, and so is a copy or move into `file:///<path>` (RC-120-51).
+//!   machine's, and so is a copy or move into `file:///<path>` (RC-120-51);
+//! - `queue_load`, for the servers the copies and moves of the saved list write to (RC-130-31).
 //!
 //! A copy from a server to this machine and one between two local folders run as before, and so
 //! does splitting, combining or merging a file into the server it lies on: nothing leaves this
@@ -26,7 +27,8 @@
 
 use rc_db::Db;
 use rc_engine::{
-    BackendId, ConnectionId, Engine, McpArgument, PanelId, PluginConnectionId, VfsPath,
+    BackendId, Connection, ConnectionId, Engine, EngineError, MAX_JUMPS, McpArgument, PanelId,
+    PluginConnectionId, VfsPath,
 };
 use serde_json::{Map, Value};
 
@@ -80,6 +82,16 @@ impl Remote {
     }
 }
 
+/// Whether `tool` writes into a place an argument or a panel's folder names.
+pub(crate) fn writes_to_a_place(tool: &str) -> bool {
+    !destinations::places(tool).is_empty()
+}
+
+/// Whether `tool` is asked about for the new host it saves, not for a server it writes to.
+pub(crate) fn saves_a_host(tool: &str) -> bool {
+    crate::tools::HOST_TOOLS.contains(&tool) || crate::tools::IMPORT_TOOLS.contains(&tool)
+}
+
 /// The argument whose entries a copy of `tool` sends.
 fn names_argument(tool: &str) -> Option<&'static str> {
     match tool {
@@ -108,6 +120,10 @@ pub(crate) async fn remote(
     if crate::tools::IMPORT_TOOLS.contains(&tool) {
         let host = crate::tools::imported_hosts(engine, &context.db, tool, arguments).await?;
         return Some(Remote::of(host));
+    }
+    if tool == destinations::SAVED_LIST {
+        let saved = arguments?.get("saved")?.as_i64()?;
+        return saved_targets(engine, &context.db, saved).await;
     }
     let places = destinations::places(tool);
     if places.is_empty() {
@@ -151,6 +167,29 @@ pub(crate) async fn remote(
     None
 }
 
+/// The servers the jobs of the saved list `saved` write to, all of them in one question; `None`
+/// for a list that writes on this machine only, or that is not there. A list that cannot be read,
+/// or is not the one the call was judged on any more, is asked about as such.
+async fn saved_targets(engine: &Engine, db: &Db, saved: i64) -> Option<Remote> {
+    let places = match engine.saved_queue_places(saved).await {
+        Ok(places) => places,
+        Err(EngineError::SavedQueueNotFound { .. }) => return None,
+        Err(_) => return Some(Remote::of(format!("saved transfer list {saved}"))),
+    };
+    let mut backends: Vec<&BackendId> = Vec::new();
+    for (_, target) in &places {
+        let backend = outermost(&target.backend);
+        if !backends.contains(&backend) {
+            backends.push(backend);
+        }
+    }
+    let mut servers = Vec::new();
+    for backend in backends {
+        servers.extend(backend_server(engine, db, backend).await);
+    }
+    together(servers)
+}
+
 /// The server a destination `written` (none: the panel's folder) lies on, read against `panel`;
 /// `None` also where its contents come from `source` on that very server.
 async fn server_of(
@@ -180,6 +219,72 @@ async fn server_of(
         return None;
     }
     backend_server(engine, db, &at.backend).await
+}
+
+/// The servers the entries `sources` of a call of `tool` on `panel` lie on, each once, those
+/// written out first; none for an entry on this machine.
+pub(crate) async fn servers_of(
+    engine: &Engine,
+    db: &Db,
+    tool: &str,
+    panel: PanelId,
+    sources: &[&str],
+) -> Vec<Remote> {
+    let mut written = Vec::new();
+    let mut backends = Vec::new();
+    for source in sources {
+        if crate::written::locates(tool, "sources") && crate::written::url_place(source).is_some() {
+            continue;
+        }
+        if let Some(named) = scheme_of(source) {
+            if !written.contains(&named) {
+                written.push(named);
+            }
+            continue;
+        }
+        let tree = match source.contains("://") {
+            true => engine.locate_tree(source).await,
+            false => None,
+        };
+        let at = tree.unwrap_or_else(|| engine.resolve_target(Some(panel), source));
+        let backend = outermost(&at.backend).clone();
+        if !backends.contains(&backend) {
+            backends.push(backend);
+        }
+    }
+    let mut servers = Vec::new();
+    for (scheme, name) in written {
+        servers.push(Remote::of(named_server(db, scheme, name).await));
+    }
+    for backend in &backends {
+        servers.extend(backend_server(engine, db, backend).await);
+    }
+    servers
+}
+
+/// Several servers as one question names them: how many and all of them; `None` for none.
+pub(crate) fn together(servers: Vec<Remote>) -> Option<Remote> {
+    let list = |name: fn(&Remote) -> String| {
+        let mut names: Vec<String> = Vec::new();
+        for server in &servers {
+            let name = name(server);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        match names.as_slice() {
+            [one] => one.clone(),
+            // The number first: a long list is clipped where it is shown.
+            many => format!("{} servers: {}", many.len(), many.join(", ")),
+        }
+    };
+    if servers.is_empty() {
+        return None;
+    }
+    Some(Remote {
+        named: Some(list(|server| server.told().host)),
+        ..Remote::of(list(|server| server.host.clone()))
+    })
 }
 
 /// The backend a folder's files lie on: an archive's inside where its file lies.
@@ -234,13 +339,17 @@ async fn named_server(db: &Db, scheme: &str, name: &str) -> String {
         .filter(|connection| connection.kind.is_ftp() != sftp)
         .collect();
     match found.as_slice() {
-        [connection] => format!("{shown} ({})", address(&connection.host, connection.port)),
+        [connection] => format!("{shown} ({})", route(db, connection).await),
         _ => shown,
     }
 }
 
 /// The server a folder's backend lies on ([`outermost`]).
-async fn backend_server(engine: &Engine, db: &Db, backend: &BackendId) -> Option<Remote> {
+pub(crate) async fn backend_server(
+    engine: &Engine,
+    db: &Db,
+    backend: &BackendId,
+) -> Option<Remote> {
     let host = match outermost(backend) {
         BackendId::Local => return None,
         BackendId::Sftp { connection_id, .. } | BackendId::Ftp { connection_id } => {
@@ -275,10 +384,45 @@ pub(crate) async fn stored_server(db: &Db, id: i64) -> String {
             format!(
                 "{scheme}{} ({})",
                 connection.name,
-                address(&connection.host, connection.port)
+                route(db, &connection).await
             )
         }
         Err(_) => format!("connection {id}"),
+    }
+}
+
+/// Where a stored connection leads: user, host and port, and the same of each jump host on the
+/// way (RC-130-31).
+async fn route(db: &Db, connection: &Connection) -> String {
+    let mut route = login(db, connection).await;
+    let mut next = connection.jump_id;
+    for _ in 0..MAX_JUMPS {
+        let Some(id) = next else { break };
+        let Ok(jump) = db.connection(id).await else {
+            route.push_str(&format!(", via connection {}", id.0));
+            break;
+        };
+        route.push_str(", via ");
+        route.push_str(&login(db, &jump).await);
+        next = jump.jump_id;
+    }
+    route
+}
+
+/// `user@host:port`; the user of its shared credential where the connection names none, no user
+/// where neither does.
+async fn login(db: &Db, connection: &Connection) -> String {
+    let at = address(&connection.host, connection.port);
+    let user = match &connection.username {
+        Some(user) => Some(user.clone()),
+        None => match db.credential_of(connection.id).await {
+            Ok(credential) => credential.and_then(|credential| credential.username),
+            Err(_) => None,
+        },
+    };
+    match user {
+        Some(user) => format!("{user}@{at}"),
+        None => at,
     }
 }
 
@@ -347,3 +491,7 @@ mod tests;
 #[cfg(test)]
 #[path = "remote_ask/destinations_tests.rs"]
 mod destinations_tests;
+
+#[cfg(test)]
+#[path = "remote_ask/saved_list_tests.rs"]
+mod saved_list_tests;

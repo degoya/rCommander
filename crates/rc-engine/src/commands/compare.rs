@@ -8,9 +8,9 @@
 //! [`Engine::plan_sync`] with a cancellation token of its own, and hands the plan a person edited
 //! to [`Engine::sync_jobs`], which `sync.apply` uses too.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
-use rc_ops::{AT_ONCE, DEFAULT_LIST, JobKind, JobSnapshot};
+use rc_ops::{AT_ONCE, DEFAULT_LIST, DeleteMode, JobKind, JobSnapshot};
 use rc_vfs::{Entry, VfsPath};
 use tokio_util::sync::CancellationToken;
 
@@ -137,7 +137,8 @@ impl Engine {
             match row.state {
                 PairState::LeftOnly | PairState::LeftNewer => on_left.push(name),
                 PairState::RightOnly | PairState::RightNewer => on_right.push(name),
-                PairState::Different => {
+                // Contents that could not be read: nobody knows them to be the same.
+                PairState::Different | PairState::NotCompared => {
                     on_left.push(name.clone());
                     on_right.push(name);
                 }
@@ -290,13 +291,15 @@ impl Engine {
 
     /// Submits the jobs that carry out `plan`'s actions ([`SyncPlan::jobs`]) and answers them,
     /// in the order submitted: at once as one batch, else queued one by one
-    /// ([`Engine::tool_list`]). Every job is checked before the first is submitted: nothing is
-    /// written into an archive, and under MCP no copy carries a file the read guard keeps.
+    /// ([`Engine::tool_list`]). Every job is checked before the first is submitted, so all are or
+    /// none is: nothing is written into an archive, nothing goes to a recycle bin that is not
+    /// there, and under MCP no copy carries a file the read guard keeps. The jobs replace and
+    /// delete only what `plan` has, as it was compared ([`SyncPlan::seen`]).
     ///
     /// # Errors
     ///
-    /// `sync_deletes_unconfirmed`, `archive_read_only`, `sensitive_path`, or the queue refused
-    /// a job (at once none runs; queued, the jobs before it run).
+    /// `sync_deletes_unconfirmed`, `sync_trash_unavailable`, `archive_read_only`,
+    /// `sensitive_path`, or the queue refuses a job; none is submitted then.
     pub async fn sync_jobs(
         &self,
         plan: &SyncPlan,
@@ -311,22 +314,42 @@ impl Engine {
                     self.refuse_guarded(sources).await?;
                 }
                 JobKind::Mkdir { path } => refuse_archive_change(path)?,
-                JobKind::Delete { sources, .. } => {
+                JobKind::Delete { sources, mode } => {
                     sources.iter().try_for_each(refuse_archive_change)?;
+                    if *mode == DeleteMode::Trash {
+                        sources.iter().try_for_each(|path| self.needs_bin(path))?;
+                    }
                 }
                 _ => {}
             }
         }
+        let vfs = (
+            self.attended_vfs(&plan.left)?,
+            self.attended_vfs(&plan.right)?,
+        );
+        let seen = Arc::new(plan.seen(&vfs.0, &vfs.1));
         if self.tool_list().await == AT_ONCE {
             // At once as one batch, one job after the other, so the plan's order holds: an empty
             // folder before the deletes, the deletes after the copies (RC-010-28).
-            return self.submit_jobs(specs, AT_ONCE);
+            return self.submit_seen(specs, seen, AT_ONCE);
         }
         self.root_specs_for_call(&specs)?;
-        specs
-            .into_iter()
-            .map(|spec| self.submit_job(spec, None, DEFAULT_LIST))
-            .collect()
+        self.ops().check_all(&specs)?;
+        let mut jobs = Vec::with_capacity(specs.len());
+        for spec in specs {
+            jobs.extend(self.submit_seen(vec![spec], Arc::clone(&seen), DEFAULT_LIST)?);
+        }
+        Ok(jobs)
+    }
+
+    /// Refuses a delete at `path` into a recycle bin that is not there.
+    fn needs_bin(&self, path: &VfsPath) -> Result<(), EngineError> {
+        if self.has_recycle_bin(path) {
+            return Ok(());
+        }
+        Err(EngineError::Compare(CompareError::SyncTrashUnavailable {
+            path: path.path.display().to_string(),
+        }))
     }
 
     /// `target` against `panel`'s directory; the directory itself when `None`.

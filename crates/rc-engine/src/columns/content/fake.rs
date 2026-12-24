@@ -1,7 +1,8 @@
 //! A content plugin without a component, for the tests of the lane, the cache and the sort. It
 //! claims `*.val` and reads its one field, `size` with the units `px` and `cm`, from the file's
 //! text: `7` is the value 7, `slow 7` the same but only in the slow pass, `none` no value,
-//! `broken` a failed answer,
+//! `broken` a failed answer, `locked` one for a file that could not be read, `late 7` the value 7
+//! after more time than the first pass has, `endless` a cancelled answer once it is stopped,
 //! `text ../x` the text behind the word and `crash` a failure of the plugin itself.
 
 use std::{
@@ -148,10 +149,21 @@ impl ContentReader for Reader {
         if text == "crash" {
             return Err(ReadError::Failed("plugin_crashed"));
         }
+        if text.starts_with("late ") && !slow {
+            return Err(ReadError::Failed("plugin_timed_out"));
+        }
+        if text == "endless" {
+            while !stop.load(Ordering::Relaxed) {
+                tokio::time::sleep(TICK).await;
+            }
+        }
         let answer = match text.strip_prefix("slow ") {
             Some(_) if !slow => Answer::Delayed,
             Some(number) => value(number),
             None if text.starts_with("text ") => Answer::Value(Value::Text(text[5..].to_owned())),
+            None if text.starts_with("late ") => value(&text[5..]),
+            None if text == "endless" => Answer::Failed(Failure::new(FailureKind::Cancelled)),
+            None if text == "locked" => Answer::Failed(Failure::new(FailureKind::Io)),
             None if text == "none" => Answer::Empty,
             None if text == "broken" => Answer::Failed(Failure::new(FailureKind::BadData)),
             None => value(&text),

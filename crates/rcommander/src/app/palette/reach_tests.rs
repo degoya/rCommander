@@ -131,6 +131,8 @@ const WITHOUT_A_WAY_IN: &[&str] = &[
     "connections.set_session_prefs",
     "diagnostics.clear_error_log",
     "diagnostics.error_log",
+    // RC-130-35: the window's own after a job; Ctrl+R is `panel.refresh`.
+    "panel.reread",
     "queue.assign",
     "queue.move",
     "queue.remove",

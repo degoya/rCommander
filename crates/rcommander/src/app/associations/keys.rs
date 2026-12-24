@@ -4,7 +4,8 @@
 //! order the rules are tried in, as dragging does in Total Commander -, Insert makes a new rule
 //! after it, Delete (in the list) or F8 removes it, Enter saves. Tab and Shift+Tab walk the focus
 //! ring (`field_walk.rs`); after each step the ring says which stop has the keyboard. Escape
-//! closes the window from every stop.
+//! closes the window from every stop; the question before changes are dropped has every key while it
+//! is asked (`app/unsaved.rs`).
 
 use iced::widget::Id;
 use rc_engine::Chord;

@@ -49,7 +49,9 @@ use crate::inventory::{InventorySourceId, InventorySourceRequest};
 // A secret source's address and access (RC-130-11).
 use crate::secret_sources::SourceAccessRequest;
 // The connections of connection plugins (RC-130-09).
-use crate::plugin_connections::{PluginConnectionId, PluginConnectionRequest};
+use crate::plugin_connections::{
+    PluginConnectionId, PluginConnectionPlace, PluginConnectionRequest,
+};
 // The port forwards (RC-110-03).
 use super::SaveForwardRequest;
 // The column sets (RC-100-90).

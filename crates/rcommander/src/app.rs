@@ -79,6 +79,7 @@ mod thumbnails;
 mod tools;
 mod tree;
 mod trust;
+mod unsaved;
 mod update_ui;
 mod user_commands;
 mod vault_ask;
@@ -96,7 +97,7 @@ use rc_db::Db;
 use rc_engine::{Command, Engine, EngineEvent, Keymap, PanelId};
 use tokio::sync::mpsc;
 
-pub use effects::{run_in_order, run_job};
+pub use effects::run_job;
 pub use message::{Effect, Job, Message};
 pub use startup::run;
 pub(crate) use startup::screenshots;

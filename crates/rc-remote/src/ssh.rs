@@ -22,6 +22,7 @@ mod config;
 mod error;
 mod exec;
 mod handler;
+mod login_clock;
 mod session;
 
 use async_trait::async_trait;
@@ -50,7 +51,8 @@ pub type SshChannel = russh::Channel<russh::client::Msg>;
 /// A channel with a terminal and a shell as a byte stream (`AsyncRead` + `AsyncWrite`).
 pub type PtyStream = russh::ChannelStream<russh::client::Msg>;
 
-/// The decision about the key a server presented, made outside the session.
+/// The decision about the key a server presented, made outside the session. It is made at once,
+/// without waiting for a person: the handshake's time runs on.
 #[async_trait]
 pub trait HostKeyGate: Send + Sync {
     /// `Ok` lets the session go on with `offered` for `host` on `port`.
@@ -68,7 +70,9 @@ pub trait HostKeyGate: Send + Sync {
     }
 }
 
-/// The secrets of one connection, asked for one at a time and only when needed.
+/// The secrets of one connection, asked for one at a time and only when needed. How long an
+/// answer takes does not count towards [`SessionOptions::auth_timeout`]: a source may have to ask
+/// a person first (RC-130-34).
 #[async_trait]
 pub trait Credentials: Send + Sync {
     /// The stored password; `None` when none is stored.

@@ -1,7 +1,7 @@
 //! What a panel keeps of its column view (RC-100-90): how its mode was chosen - by hand or by a
 //! column set's folder mask - and the folder's comments while the mode shows them.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 
 use super::{
     ColumnSetId,
@@ -10,22 +10,47 @@ use super::{
 use crate::{ListMode, PanelState, SortKey, comments::Descriptions, sort::names_for};
 
 /// A folder's comments by name, as the comments view and a `comment` column show them. Names
-/// compare without regard to case, as `descript.ion` compares them.
+/// compare as the folder compares them, as [`Descriptions::get`] does.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FolderComments {
     by_name: BTreeMap<String, String>,
+    /// Whether names that differ only in case are two files; `by_name` has them in lower case
+    /// when not.
+    case_sensitive: bool,
 }
 
 impl FolderComments {
     /// The comments of a folder's `descript.ion`.
     pub(crate) fn of(descriptions: &Descriptions) -> Self {
-        descriptions.entries().collect()
+        Self::new(descriptions.entries(), descriptions.case_sensitive())
+    }
+
+    /// The first comment of a name counts, as [`Descriptions::get`] reads it.
+    fn new(pairs: impl IntoIterator<Item = (String, String)>, case_sensitive: bool) -> Self {
+        let mut comments = Self {
+            by_name: BTreeMap::new(),
+            case_sensitive,
+        };
+        for (name, comment) in pairs {
+            let key = comments.key(&name).into_owned();
+            comments.by_name.entry(key).or_insert(comment);
+        }
+        comments
+    }
+
+    /// What `name` is kept under.
+    fn key<'a>(&self, name: &'a str) -> Cow<'a, str> {
+        if self.case_sensitive {
+            Cow::Borrowed(name)
+        } else {
+            Cow::Owned(name.to_lowercase())
+        }
     }
 
     /// The comment of the entry `name`.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.by_name.get(&name.to_lowercase()).map(String::as_str)
+        self.by_name.get(&*self.key(name)).map(String::as_str)
     }
 
     /// How many entries have a comment.
@@ -41,14 +66,10 @@ impl FolderComments {
     }
 }
 
-/// The first comment of a name counts, as [`Descriptions::get`] reads it.
+/// Comments by names that compare without regard to case.
 impl FromIterator<(String, String)> for FolderComments {
     fn from_iter<T: IntoIterator<Item = (String, String)>>(pairs: T) -> Self {
-        let mut by_name = BTreeMap::new();
-        for (name, comment) in pairs {
-            by_name.entry(name.to_lowercase()).or_insert(comment);
-        }
-        Self { by_name }
+        Self::new(pairs, false)
     }
 }
 

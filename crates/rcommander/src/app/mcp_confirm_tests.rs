@@ -10,7 +10,7 @@ use rc_engine::{
 use tempfile::TempDir;
 use tokio::task::JoinHandle;
 
-use super::McpConfirmMsg;
+use super::{McpConfirmMsg, view};
 use crate::app::{Message, harness::Harness};
 
 async fn harness() -> (TempDir, Harness) {
@@ -263,4 +263,38 @@ async fn an_exec_grant_shows_in_the_status_bar_until_revoked() {
     harness.settle().await;
     assert!(harness.app.mcp_grants.is_empty());
     assert!(harness.app.engine().mcp_grants().is_empty());
+}
+
+/// RC-130-53: a delete that takes the last copies along says so in the question, in words.
+#[tokio::test]
+async fn a_delete_of_the_last_copies_is_said_in_the_question() {
+    let (_root, mut harness) = harness().await;
+    let engine = harness.app.engine().clone();
+    for flag in ["true", "false"] {
+        let ask = McpAsk {
+            tool: "ops_delete".to_owned(),
+            class: CommandClass::Destructive,
+            arguments: vec![McpArgument {
+                name: "delete_last_copies".to_owned(),
+                value: flag.to_owned(),
+            }],
+            panel: None,
+            cursor: false,
+            session: None,
+        };
+        let asking = engine.clone();
+        let call = tokio::spawn(async move { asking.ask_mcp(ask, Duration::from_secs(30)).await });
+        while engine.mcp_questions().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        harness.settle().await;
+        let question = harness.app.mcp_questions.first().expect("a question");
+        assert_eq!(view::deletes_last_copies(question), flag == "true");
+        assert_ne!(
+            view::argument_label("ops_delete", "delete_last_copies"),
+            "delete_last_copies"
+        );
+        harness.press("Escape").await;
+        assert_eq!(call.await.expect("joins"), McpVerdict::Denied);
+    }
 }

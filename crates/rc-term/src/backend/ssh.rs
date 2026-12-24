@@ -5,8 +5,10 @@
 //! (and stderr, which a PTY merges anyway) as output, the exit status kept for the end, the
 //! channel's close - or the connection's end - as [`BackendEvent::Exited`]. The writer sends
 //! what [`TermBackend`] queued - at most [`INPUT_QUEUE`] writes, a write past them is refused
-//! (RC-080-65) -: input as data, a size as `window-change`, the end as EOF and close. A server that never answers the close is given [`CLOSE_GRACE`]; the reader then ends
-//! by itself. Whatever keeps the connection counted as in use (the engine's channel lease) is
+//! (RC-080-65) -: input as data, a size as `window-change`, the end as EOF and close. What is
+//! queued when the terminal asks for the end has [`CLOSE_GRACE`] to go out, for a program that
+//! reads nothing leaves the channel no window to send in (RC-130-44). A server that never answers
+//! the close is given [`CLOSE_GRACE`] too; the reader then ends by itself. Whatever keeps the connection counted as in use (the engine's channel lease) is
 //! held by the reader and dropped when the channel is done.
 
 use std::{
@@ -31,7 +33,8 @@ pub type SshTermChannel = Channel<Msg>;
 /// Output chunks in flight between the reader and the session before the reader waits.
 const OUTPUT_QUEUE: usize = 64;
 
-/// How long the reader waits for the server's close after the terminal asked for the end.
+/// How long the writer sends what is still queued once the terminal asked for the end, and how
+/// long the reader then waits for the server's close.
 const CLOSE_GRACE: Duration = Duration::from_secs(3);
 
 /// What the writer sends.
@@ -113,6 +116,13 @@ async fn write_loop(
     mut close: watch::Receiver<bool>,
     closing: watch::Sender<bool>,
 ) {
+    let mut asked = close.clone();
+    let give_up = async move {
+        // An error is a back end that is gone, which is the same.
+        let _ = asked.wait_for(|close| *close).await;
+        tokio::time::sleep(CLOSE_GRACE).await;
+    };
+    tokio::pin!(give_up);
     loop {
         let input = tokio::select! {
             // What was queued before the end goes first.
@@ -124,12 +134,21 @@ async fn write_loop(
         let Some(input) = input else {
             break;
         };
-        let sent = match input {
-            Input::Bytes(bytes) => writer.data_bytes(bytes).await,
-            Input::Resize(size) => {
-                writer
-                    .window_change(u32::from(size.cols), u32::from(size.rows), 0, 0)
-                    .await
+        let sending = async {
+            match input {
+                Input::Bytes(bytes) => writer.data_bytes(bytes).await,
+                Input::Resize(size) => {
+                    writer
+                        .window_change(u32::from(size.cols), u32::from(size.rows), 0, 0)
+                        .await
+                }
+            }
+        };
+        let sent = tokio::select! {
+            sent = sending => sent,
+            () = &mut give_up => {
+                tracing::debug!("the SSH terminal ends before its last input was taken");
+                break;
             }
         };
         if let Err(error) = sent {
@@ -138,10 +157,11 @@ async fn write_loop(
         }
     }
     // Asked to end, every handle dropped, or the channel failed: the end in each case. Both
-    // fail harmlessly on a channel the server closed already.
+    // fail harmlessly on a channel the server closed already. The reader's grace runs from here,
+    // also while a connection that is stuck takes neither.
+    closing.send_replace(true);
     let _ = writer.eof().await;
     let _ = writer.close().await;
-    closing.send_replace(true);
 }
 
 async fn read_loop<K>(

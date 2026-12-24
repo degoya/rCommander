@@ -2,7 +2,9 @@
 //! package has, and apart from them the ones that are new against the installed version
 //! (RC-130-16).
 
-use rc_engine::{ADDED_FILE, ADDED_KIND, ADDED_MAGIC, KeyStatus, PackagePreview, Permissions};
+use rc_engine::{
+    ADDED_FILE, ADDED_KIND, ADDED_MAGIC, ADDED_SENT, KeyStatus, PackagePreview, Permissions,
+};
 
 use super::plugins::Preview;
 use crate::i18n::t;
@@ -91,6 +93,9 @@ pub fn added(shown: &Preview) -> Option<String> {
 fn in_words(permission: &str) -> String {
     if let Some(kind) = permission.strip_prefix(ADDED_KIND) {
         return t!("settings.plugins.other_kind", kind = kind);
+    }
+    if let Some(slots) = permission.strip_prefix(ADDED_SENT) {
+        return t!("settings.plugins.sends_secrets", slots = slots);
     }
     match permission {
         "tree_write" => t!("settings.plugins.tree_writes"),

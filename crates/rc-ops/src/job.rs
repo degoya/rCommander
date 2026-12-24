@@ -8,8 +8,8 @@ use rc_vfs::{ArchiveStamp, PluginWords, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ConflictChoice, ExtractSettings, JobReport, OpsError, PackSettings, Progress, Question,
-    UpdateSettings, staging::is_remote,
+    ConflictChoice, ExtractSettings, JobReport, OpsError, PackSettings, PackTargets, Progress,
+    Question, UpdateSettings, staging::is_remote,
 };
 
 /// A job's number, unique for the life of one queue.
@@ -79,6 +79,11 @@ pub enum JobKind {
         target: VfsPath,
         #[serde(default)]
         settings: PackSettings,
+        /// With "overwrite", the archives there when the job was submitted: only these are
+        /// replaced (`archive_changed`, RC-130-28). Out of the serde form, like `stamp` below: a
+        /// job read from elsewhere replaces what is there when it begins.
+        #[serde(skip)]
+        there: PackTargets,
     },
     /// Writes checksum files for the entries `names` of the directory `dir` - files, and the
     /// files inside folders - one beside each file or one for all (RC-020-05, `rc-checksum`).
@@ -236,6 +241,11 @@ pub struct JobOptions {
     /// `CopyLinks` and `IgnoreLinks`, RC-080-63): the engine sets it from `ops.copy_links`.
     #[serde(skip_serializing_if = "crate::CopyLinks::is_default")]
     pub copy_links: crate::CopyLinks,
+    /// The job stands for a comparison a person saw: it deletes and replaces only the files given
+    /// to it with [`crate::Queue::submit_seen`], as they were then (`seen.rs`, RC-130-26). Kept
+    /// across a restart, which forgets the files: every file to replace is asked about then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub as_seen: bool,
 }
 
 impl Default for JobOptions {
@@ -247,6 +257,7 @@ impl Default for JobOptions {
             keep_attributes: true,
             read_guarded: false,
             copy_links: crate::CopyLinks::default(),
+            as_seen: false,
         }
     }
 }

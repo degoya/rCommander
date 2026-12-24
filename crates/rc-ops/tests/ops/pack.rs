@@ -47,6 +47,7 @@ fn pack(sources: &[PathBuf], target: &Path, settings: PackSettings) -> JobSpec {
             sources: sources.iter().map(VfsPath::local).collect(),
             target: VfsPath::local(target),
             settings,
+            there: Default::default(),
         },
         options: JobOptions::default(),
     }
@@ -158,6 +159,34 @@ async fn each_source_into_its_own_archive() {
     let deep = read_inside(&out.join("deep.zip"), "deep/b.bin").await;
     assert_eq!(deep, payload(200_000, 7));
     assert_eq!(fs::read_dir(&out).expect("out").count(), 2);
+}
+
+/// RC-130-51: two sources of one name would need one archive; refused before the first is written,
+/// next to each other or not, and nothing is removed.
+#[tokio::test]
+async fn sources_of_one_name_are_refused_an_archive_of_their_own() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let sources = ["x/a.txt", "x/b.txt", "y/a.txt"].map(|name| root.path().join(name));
+    for source in &sources {
+        fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
+        fs::write(source, b"kept").expect("write");
+    }
+    let harness = Harness::start();
+    harness.local();
+    let out = root.path().join("out");
+    let settings = PackSettings {
+        each_own_archive: true,
+        overwrite: true,
+        delete_sources: true,
+        ..PackSettings::default()
+    };
+    let beside = [sources[0].clone(), sources[2].clone()];
+    for chosen in [&sources[..], &beside] {
+        let refused = harness.queue.submit(pack(chosen, &out, settings));
+        assert_eq!(refused.expect_err("refused").code(), "same_archive_name");
+    }
+    assert!(!out.exists(), "nothing written");
+    assert!(sources.iter().all(|source| source.exists()), "all kept");
 }
 
 /// Acceptance: a cancel leaves no file under the target's name, and no temporary file either.
@@ -313,6 +342,7 @@ async fn a_file_that_grew_is_a_failure_and_stays() {
                     delete_sources: true,
                     ..PackSettings::default()
                 },
+                there: Default::default(),
             },
             options: JobOptions {
                 on_error: rc_ops::ErrorPolicy::Skip,
@@ -321,7 +351,7 @@ async fn a_file_that_grew_is_a_failure_and_stays() {
         };
         let done = harness.run(spec).await;
         let codes: Vec<&str> = done.failures.iter().map(|f| f.code.as_str()).collect();
-        assert_eq!(codes, ["verify_failed"], "{format:?}");
+        assert_eq!(codes, ["source_changed"], "{format:?}");
         assert!(
             support::exists(&memory, "/log.txt").await,
             "{format:?}: kept"
@@ -434,6 +464,7 @@ async fn a_panicking_writer_fails_the_archive_not_the_app() {
                     format,
                     ..PackSettings::default()
                 },
+                there: Default::default(),
             },
             options: JobOptions {
                 on_error: rc_ops::ErrorPolicy::Skip,

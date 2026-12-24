@@ -1,11 +1,12 @@
 //! A buffered reader over a [`Source`]: windows of `chunk` bytes through `read-at`, so a call
 //! never holds more of the file than one window and the few bytes the lexer looks ahead, and
 //! `should-stop` is asked before each. Every byte is read once; looking ahead keeps the bytes
-//! not yet taken in front of the next window.
+//! not yet taken in front of the next window. A lexer that takes whole lines uses [`crate::reader`].
 
 use crate::types::{Failure, FailureKind, Source};
 
-pub(crate) struct Reader<'a, S: Source> {
+/// Reads one source byte by byte from an offset, looking ahead.
+pub struct Reader<'a, S: Source> {
     src: &'a mut S,
     size: u64,
     chunk: u32,
@@ -16,7 +17,8 @@ pub(crate) struct Reader<'a, S: Source> {
 }
 
 impl<'a, S: Source> Reader<'a, S> {
-    pub(crate) fn new(src: &'a mut S, offset: u64, chunk: u32) -> Self {
+    /// A reader from `offset`, through windows of `chunk` bytes.
+    pub fn new(src: &'a mut S, offset: u64, chunk: u32) -> Self {
         let size = src.size();
         Self {
             src,
@@ -29,12 +31,12 @@ impl<'a, S: Source> Reader<'a, S> {
     }
 
     /// The offset of the next byte.
-    pub(crate) fn offset(&self) -> u64 {
+    pub fn offset(&self) -> u64 {
         self.buf_start + self.pos as u64
     }
 
     /// The next byte, without taking it; `None` at the end.
-    pub(crate) fn peek(&mut self) -> Result<Option<u8>, Failure> {
+    pub fn peek(&mut self) -> Result<Option<u8>, Failure> {
         if let Some(byte) = self.buf.get(self.pos) {
             return Ok(Some(*byte));
         }
@@ -42,7 +44,7 @@ impl<'a, S: Source> Reader<'a, S> {
     }
 
     /// The byte `ahead` bytes after the next one, without taking anything.
-    pub(crate) fn peek_at(&mut self, ahead: usize) -> Result<Option<u8>, Failure> {
+    pub fn peek_at(&mut self, ahead: usize) -> Result<Option<u8>, Failure> {
         if let Some(byte) = self.buf.get(self.pos + ahead) {
             return Ok(Some(*byte));
         }
@@ -50,19 +52,19 @@ impl<'a, S: Source> Reader<'a, S> {
     }
 
     /// The next `n` bytes, without taking them; fewer only at the end of the source.
-    pub(crate) fn look(&mut self, n: usize) -> Result<&[u8], Failure> {
+    pub fn look(&mut self, n: usize) -> Result<&[u8], Failure> {
         while self.buf.len() - self.pos < n && self.refill()? {}
         let end = self.buf.len().min(self.pos + n);
         Ok(self.buf.get(self.pos..end).unwrap_or_default())
     }
 
     /// Takes `n` bytes a `look` or `peek` returned.
-    pub(crate) fn bump(&mut self, n: usize) {
+    pub fn bump(&mut self, n: usize) {
         self.pos = (self.pos + n).min(self.buf.len());
     }
 
     /// Moves to `offset`; keeps the window when `offset` is inside it.
-    pub(crate) fn seek(&mut self, offset: u64) {
+    pub fn seek(&mut self, offset: u64) {
         let end = self.buf_start + self.buf.len() as u64;
         if (self.buf_start..=end).contains(&offset) {
             self.pos = usize::try_from(offset - self.buf_start).unwrap_or(self.buf.len());
@@ -99,3 +101,7 @@ impl<'a, S: Source> Reader<'a, S> {
         Ok(true)
     }
 }
+
+#[cfg(test)]
+#[path = "lookahead_tests.rs"]
+mod tests;

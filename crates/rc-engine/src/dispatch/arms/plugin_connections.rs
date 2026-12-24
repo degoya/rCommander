@@ -9,6 +9,9 @@ macro_rules! arms {
                 on_heap(|| $self.delete_plugin_connection(connection)).await
             }
             Command::ListPluginConnections {} => on_heap(|| $self.list_plugin_connections()).await,
+            Command::PlacePluginConnection(place) => {
+                on_heap(|| $self.place_plugin_connection(place)).await
+            }
             Command::SavePluginConnection(request) => {
                 on_heap(|| $self.save_plugin_connection(request)).await
             }

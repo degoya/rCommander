@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.9
+
+Its setting `format` has a name in the settings, "Text layout", in every language rCommander
+speaks.
+
 ## 0.3.8
 
 Rebuilt against plugin contract 0.10.0; no other change.

@@ -10,7 +10,7 @@ use std::{
 use super::types::{Failure, FailureKind, Host, HttpResponse, InventoryHost, Protocol};
 use super::{AUTHORIZATION, BAD_ANSWER, MAX_HOSTS, MAX_PAGES, TOKEN_REFUSED, TOO_MANY, list};
 
-#[path = "../examples/server.rs"]
+#[path = "../examples/list_server.rs"]
 #[allow(
     dead_code,
     reason = "the tests start the server themselves; its `main` is the example's"

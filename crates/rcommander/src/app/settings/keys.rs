@@ -1,11 +1,21 @@
 //! The settings window's keys (split from `settings.rs` to keep it under 500 lines).
 
-use super::Page;
+use super::{Page, SettingsDialog};
 use crate::app::{
     App, Effect, Message,
     escape::{enter, escape},
     field_walk,
 };
+
+impl SettingsDialog {
+    /// Another page or tab is shown: the search ends, the Themes tab's menu and the questions
+    /// asked on the page left close (RC-130-55).
+    pub(super) fn turned(&mut self) {
+        self.themes.turned();
+        self.plugins.removal = None;
+        self.find.clear();
+    }
+}
 
 impl App {
     /// While the dialog is open, keys and clicks belong to it: Escape closes it, Enter is OK (as
@@ -23,7 +33,8 @@ impl App {
             return None;
         }
         // The Host keys page's own keys: its rows and the question before a removal; the Themes
-        // tab's context menu (RC-110-09); the Plugins page's questions (RC-110-55, RC-120-25).
+        // tab's context menu and questions (RC-110-09, RC-130-55); the Plugins page's questions
+        // (RC-110-55, RC-120-25, RC-130-55).
         if let Message::Key(chord) = message
             && let Some(effects) = self
                 .host_keys_key(chord)
@@ -55,7 +66,7 @@ impl App {
                     dialog.about.turn(chord.shift);
                 } else {
                     let page = dialog.page;
-                    dialog.find.clear();
+                    dialog.turned();
                     self.settings_tabs.turn(page, chord.shift);
                 }
                 Some(self.store_settings_tabs())

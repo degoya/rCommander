@@ -29,12 +29,13 @@ use rc_vfs::BackendId;
 use super::{
     AT_ONCE, JobShared, Queue, QueueListId,
     lanes::{Lanes, Limits},
+    submit::Carried,
     task,
 };
 use crate::recover::LockOrRecover as _;
 use crate::{
     Answer, ConflictChoice, JobId, JobKind, JobSnapshot, JobSpec, OpsError, Question, SavedJob,
-    runner::Resumption,
+    SeenFiles, runner::Resumption,
 };
 
 /// The number of a batch, unique for the life of the process.
@@ -102,14 +103,19 @@ impl JobShared {
     }
 
     /// `choice` was answered "for all": it holds for the siblings' later conflicts, and answers
-    /// the conflict one of them asks now.
+    /// the conflict one of them asks now - but a choice that may replace a file answers none of a
+    /// synchronization's: it may be asked about a file that is not the one compared (`seen.rs`).
     pub(crate) fn remember(&self, choice: ConflictChoice) {
         let Some(batch) = &self.batch else {
             return;
         };
         batch.lock().remembered = Some(choice);
         for sibling in batch.others(self.id) {
-            if matches!(sibling.snapshot().question, Some(Question::Conflict { .. })) {
+            let asks = sibling.snapshot();
+            if asks.options.as_seen && choice.may_replace() {
+                continue;
+            }
+            if matches!(asks.question, Some(Question::Conflict { .. })) {
                 // A sibling that was answered meanwhile has no question left: nothing to do.
                 let _ = sibling.answer(Answer::Conflict {
                     choice,
@@ -189,11 +195,25 @@ impl Queue {
         specs: Vec<JobSpec>,
         list: QueueListId,
     ) -> Result<Vec<JobSnapshot>, OpsError> {
+        self.submit_all(specs, None, list)
+    }
+
+    /// [`Queue::submit_batch`], each job with the files a person saw before.
+    pub(super) fn submit_all(
+        &self,
+        specs: Vec<JobSpec>,
+        seen: Option<Arc<SeenFiles>>,
+        list: QueueListId,
+    ) -> Result<Vec<JobSnapshot>, OpsError> {
+        let carried = Carried {
+            seen,
+            ..Carried::default()
+        };
         let specs: Vec<JobSpec> = specs.into_iter().map(|spec| self.marked(spec)).collect();
         if specs.len() < 2 {
             return specs
                 .into_iter()
-                .map(|spec| self.submit_into(spec, None, list))
+                .map(|spec| self.submit_with(spec, carried.clone(), list))
                 .collect();
         }
         let backends = specs
@@ -218,7 +238,7 @@ impl Queue {
                 store: store.clone(),
                 ..Resumption::default()
             };
-            let setup = self.setup(&job, spec.options, backends, None, resume);
+            let setup = self.setup(&job, spec.options, backends, carried.clone(), resume);
             tasks.push((job, spec.kind, lane, setup));
         }
         self.forget_finished();

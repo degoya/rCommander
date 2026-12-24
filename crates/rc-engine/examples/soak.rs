@@ -194,6 +194,7 @@ async fn round(engine: &Engine, dir: &Path, batches: bool) -> Result<u64, Failur
         mode: DeleteMode::Permanent,
         on_error: ErrorPolicy::Cancel,
         queue: None,
+        delete_last_copies: false,
     });
     jobs += run(engine, delete).await?;
     Ok(jobs)

@@ -27,6 +27,7 @@ use rc_engine::{
 
 use super::{
     ThemesMsg, ThemesPage, page_message,
+    question::reply_of,
     usage::{self, Environment},
     wsl,
 };
@@ -276,12 +277,15 @@ impl App {
     }
 
     /// The Themes tab's keys: while the menu is open every key is the menu's; else Shift+F10 and
-    /// the context-menu key ask which stop has the keyboard. `None` for a key the dialog takes.
+    /// the context-menu key ask which stop has the keyboard, and Enter and Escape answer an open
+    /// question (RC-130-55), not under the search's hits. `None` for a key the dialog takes.
     pub(in crate::app::settings) fn themes_key(&mut self, chord: &Chord) -> Option<Vec<Effect>> {
         if !self.themes_shown() {
             return None;
         }
-        let page = &mut self.settings.as_mut()?.themes;
+        let dialog = self.settings.as_mut()?;
+        let searching = dialog.find.searching();
+        let page = &mut dialog.themes;
         if page.editor.is_some() {
             return None;
         }
@@ -296,6 +300,10 @@ impl App {
             None if is_menu_key(chord) => {
                 let wanted = |id| page_message(ThemesMsg::Menu(MenuMsg::Wanted(id)));
                 Some(vec![Effect::FollowRing(wanted)])
+            }
+            None if page.question.is_some() && !searching => {
+                let reply = reply_of(chord)?;
+                Some(self.themes_action(ThemesMsg::Question(reply)))
             }
             None => None,
         }
@@ -349,6 +357,7 @@ impl App {
         if let Some(id) = id {
             page.selected = Some(id);
             page.renaming = None;
+            page.question = None;
         }
         let (Some(draft), Some(state), Some(theme)) =
             (dialog.draft.as_ref(), page.state.as_ref(), page.marked())

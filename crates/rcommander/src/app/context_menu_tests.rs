@@ -298,7 +298,7 @@ async fn after_a_shell_entry_ran_the_panel_is_read_again() {
             shell_menu(),
             ShellOutcome::Invoked,
         )));
-    let refresh = vec![Command::Refresh {
+    let refresh = vec![Command::Reread {
         panel: Some(PanelId::Left),
     }];
     assert!(matches!(

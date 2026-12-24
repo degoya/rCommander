@@ -164,6 +164,7 @@ async fn the_bundled_plugin_keeps_files_on_a_real_server() {
         mode: DeleteMode::Permanent,
         on_error: ErrorPolicy::Skip,
         queue: None,
+        delete_last_copies: false,
     };
     run(&engine, Command::OpsDelete(delete)).await;
     let left = names(&engine, &at("")).await;

@@ -389,3 +389,17 @@ async fn the_look_leaves_alt_letters_to_a_terminal() {
     harness.press("Ctrl+[Semicolon]").await;
     assert_eq!(letters(&mut harness), Some(false), "the terminal");
 }
+
+/// Cmd+Q on macOS runs `app.quit`, also over a dialog: the questions before quitting follow, and
+/// the tabs and places are stored.
+#[tokio::test]
+async fn the_application_menus_quit_asks_as_the_windows_x_does() {
+    let (_root, mut harness) = Harness::temp_with_db().await;
+    harness.press("F7").await;
+    assert!(harness.app.dialog_open());
+    let chosen = MenuBarMsg::Chosen(platform::APP_QUIT.to_owned());
+    harness
+        .send(Message::Palette(PaletteMsg::MenuBar(chosen)))
+        .await;
+    assert!(harness.app.quit.leaving, "app.quit ran");
+}

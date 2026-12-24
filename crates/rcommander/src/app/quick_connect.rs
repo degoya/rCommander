@@ -11,7 +11,9 @@
 mod view;
 
 use iced::Task;
-use rc_engine::{Chord, Command, PanelId, QuickConnectRequest, SecretParam, VaultStateKind};
+use rc_engine::{
+    CancellationToken, Chord, Command, PanelId, QuickConnectRequest, SecretParam, VaultStateKind,
+};
 use rc_vault::{ExposeSecret as _, SecretString};
 
 pub(super) use self::view::{HOST_FIELD, body, overlay};
@@ -27,6 +29,17 @@ pub enum QuickPhase {
     Editing,
     Connecting,
     Failed(String),
+}
+
+/// The attempt under way. The dialog holds it, and with the dialog it goes: closed by Escape, the
+/// X or another way, the engine gives the attempt up (RC-130-38).
+#[derive(Debug)]
+pub struct Attempt(CancellationToken);
+
+impl Drop for Attempt {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
 }
 
 /// The open dialog.
@@ -48,6 +61,8 @@ pub struct QuickDialog {
     /// The new master password again, while the vault is created (RC-080-39).
     pub master_repeat: SecretString,
     pub phase: QuickPhase,
+    /// The attempt to connect while it runs.
+    attempt: Option<Attempt>,
 }
 
 impl QuickDialog {
@@ -66,6 +81,7 @@ impl QuickDialog {
             master: SecretString::default(),
             master_repeat: SecretString::default(),
             phase: QuickPhase::Editing,
+            attempt: None,
         }
     }
 
@@ -98,8 +114,8 @@ pub enum QuickMsg {
     MasterRepeat(SecretString),
     Confirm,
     Close,
-    /// The engine's answer: done, or the code of the first failure.
-    Finished(Result<(), &'static str>),
+    /// The engine's answer to the attempt of this token: done, or the code of the first failure.
+    Finished(CancellationToken, Result<(), &'static str>),
 }
 
 impl App {
@@ -113,8 +129,10 @@ impl App {
         match message {
             QuickMsg::Confirm => return self.confirm_quick(),
             QuickMsg::Close => self.quick = None,
-            QuickMsg::Finished(Ok(())) => self.quick = None,
-            QuickMsg::Finished(Err(code)) => {
+            // The answer to an attempt given up is not for the dialog open now.
+            QuickMsg::Finished(token, _) if token.is_cancelled() => {}
+            QuickMsg::Finished(_, Ok(())) => self.quick = None,
+            QuickMsg::Finished(_, Err(code)) => {
                 if let Some(dialog) = self.quick.as_mut() {
                     dialog.phase = QuickPhase::Failed(error_text(code));
                 }
@@ -146,7 +164,7 @@ impl App {
         Vec::new()
     }
 
-    /// A key while the dialog is open: Enter connects, Escape closes, Tab and Shift+Tab walk the
+    /// A key while the dialog is open: Enter connects, Escape closes and ends an attempt, Tab and Shift+Tab walk the
     /// fields; the fields take the rest.
     pub(super) fn quick_connect_key(&mut self, chord: &Chord) -> Vec<Effect> {
         if let Some(effects) = super::field_walk::walk_key(chord) {
@@ -188,7 +206,7 @@ impl App {
                 }
             },
         };
-        let mut commands = Vec::with_capacity(2);
+        let mut vault = None;
         if dialog.stores_secret()
             && let Some(ask) = Ask::for_state(vault_state)
         {
@@ -199,7 +217,7 @@ impl App {
                 return Vec::new();
             }
             match vault_command(ask, &dialog.master, &dialog.master_repeat) {
-                Ok(command) => commands.push(command),
+                Ok(command) => vault = Some(command),
                 // Nothing typed was asked again above: only the repetition can differ.
                 Err(Unsent::Empty | Unsent::Mismatch) => {
                     dialog.phase = QuickPhase::Failed(t!("connections.vault.mismatch").to_owned());
@@ -207,7 +225,7 @@ impl App {
                 }
             }
         }
-        commands.push(Command::QuickConnect(QuickConnectRequest {
+        let connect = Command::QuickConnect(QuickConnectRequest {
             panel: Some(dialog.panel),
             host: dialog.host.clone(),
             port,
@@ -216,15 +234,26 @@ impl App {
             key_path: Some(dialog.key_path.clone()).filter(|path| !path.trim().is_empty()),
             passphrase: param(&dialog.passphrase),
             save_as: dialog.save.then(|| dialog.name.clone()),
-        }));
+        });
         dialog.master = SecretString::default();
         dialog.master_repeat = SecretString::default();
         dialog.phase = QuickPhase::Connecting;
+        let token = CancellationToken::new();
+        dialog.attempt = Some(Attempt(token.clone()));
         let engine = self.engine.clone();
-        let job = Task::perform(
-            async move { super::run_in_order(&engine, commands).await },
-            |result| Message::QuickConnect(QuickMsg::Finished(result)),
-        );
+        let cancel = token.clone();
+        let attempt = async move {
+            if let Some(vault) = vault {
+                engine.dispatch(vault).await?;
+            }
+            engine.dispatch_cancellable(connect, cancel).await
+        };
+        let job = Task::perform(attempt, move |result| {
+            let result = result
+                .map(|_| ())
+                .map_err(|error| crate::i18n::said::shown(&error));
+            Message::QuickConnect(QuickMsg::Finished(token.clone(), result))
+        });
         vec![Effect::Task(job)]
     }
 }

@@ -5,7 +5,8 @@ use std::{sync::atomic::Ordering, time::Duration};
 use super::*;
 use crate::{
     PanelId,
-    columns::content::fake::{self, field},
+    columns::content::fake::{self, field, until},
+    recover::LockOrRecover as _,
     test_support,
 };
 
@@ -70,6 +71,74 @@ async fn a_raised_stop_ends_the_reading() {
     let (folder, entry) = listed(&engine, "b.val");
     let read = reader.read(&folder, &entry, &[field()]).await;
     assert_eq!(read, Err(ReadStopped));
+}
+
+/// How many values the cache holds.
+fn cached(engine: &Engine) -> usize {
+    let cache = &engine.inner.content.cache;
+    cache.lock_or_recover("content.cache").len()
+}
+
+/// A plugin told to stop may answer "cancelled" for each value: that is no file without a value.
+#[tokio::test]
+async fn an_answer_after_the_stop_is_not_kept() {
+    let (_root, engine) = test_support::engine(&[("a.val", "endless")]).await;
+    let seen = fake::attach(&engine, Duration::ZERO);
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut reader = FieldReader::new(&engine, Arc::clone(&stop)).await;
+    let (folder, entry) = listed(&engine, "a.val");
+    let fields = [field()];
+    let stopping = async {
+        until("the call", || !seen.calls().is_empty()).await;
+        stop.store(true, Ordering::Relaxed);
+    };
+    let (read, ()) = tokio::join!(reader.read(&folder, &entry, &fields), stopping);
+    assert_eq!(read, Err(ReadStopped));
+    assert_eq!(cached(&engine), 0);
+}
+
+/// Running out of the first pass's time makes a value slow, not the plugin a broken one.
+#[tokio::test]
+async fn a_value_the_first_pass_has_no_time_for_is_slow() {
+    let files = [
+        ("a.val", "late 1"),
+        ("b.val", "late 2"),
+        ("c.val", "late 3"),
+        ("d.val", "late 4"),
+    ];
+    let (_root, engine) = test_support::engine(&files).await;
+    let seen = fake::attach(&engine, Duration::ZERO);
+    let mut reader = FieldReader::new(&engine, Arc::default()).await;
+    for (name, _) in files {
+        let (folder, entry) = listed(&engine, name);
+        let read = reader.quick(&folder, &entry, &[field()]).await;
+        assert_eq!(read, Ok(vec![Err(Slow)]), "{name}");
+    }
+    assert_eq!(cached(&engine), 0);
+    let quick = seen.calls().len();
+    assert_eq!(quick, 2, "the other files are left to the slow pass");
+    for (value, (name, _)) in (1..).zip(files) {
+        let (folder, entry) = listed(&engine, name);
+        let read = reader.read(&folder, &entry, &[field()]).await;
+        assert_eq!(read, Ok(vec![Some(Value::Integer(value))]), "{name}");
+    }
+}
+
+/// A file that could not be read has no value for now: asked once by a reader, by the next again.
+#[tokio::test]
+async fn a_file_that_could_not_be_read_is_asked_again_by_the_next_reader() {
+    let (_root, engine) = test_support::engine(&[("a.val", "locked")]).await;
+    let seen = fake::attach(&engine, Duration::ZERO);
+    let (folder, entry) = listed(&engine, "a.val");
+    for readers in 1..=2 {
+        let mut reader = FieldReader::new(&engine, Arc::default()).await;
+        for _ in 0..2 {
+            let read = reader.read(&folder, &entry, &[field()]).await;
+            assert_eq!(read, Ok(vec![None]));
+        }
+        assert_eq!(seen.calls().len(), readers);
+        assert_eq!(cached(&engine), 0);
+    }
 }
 
 #[tokio::test]

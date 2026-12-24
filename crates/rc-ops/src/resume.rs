@@ -8,10 +8,13 @@
 //! - the source still has the size and modification time the job saw (a [`FileMark`] across a
 //!   restart, the plan within one run);
 //! - the part is no longer than the source, and its last [`TAIL_CHECK`] bytes are the source's
-//!   bytes at the same place;
+//!   bytes at the same place - of a move, whose source goes afterwards, all of a part this run
+//!   did not begin (`part_origin.rs`, RC-130-25);
+//! - this run began the part, or the job was told to continue the one it found;
 //! - of a source with versions, the one this run began with (`versions.rs`, RC-130-13), and a part
-//!   goes as soon as the source is seen to be another one. A part an earlier job left has its length
-//!   and tail to go by alone: a source changed since in its first part only is not told apart;
+//!   goes as soon as the source is seen to be another one. A copy that continues a part an earlier
+//!   job left goes by its length and tail alone: a source changed since in its first part only is
+//!   not told apart;
 //! - the source reads from the offset (`open_read_at`: a seek, SFTP's offset reads, FTP's `REST`)
 //!   and the part takes more at its end (`WriteMode::Append`: SFTP's append, FTP's `APPE`) - a
 //!   server that refuses either starts the file over.
@@ -32,6 +35,7 @@ use tokio::io::AsyncReadExt;
 use crate::{
     Failure, JobChange, OpsError,
     copy::Moved,
+    part_origin::PartOrigin,
     persist::{FileMark, MARK_MIN_BYTES},
     runner::{Runner, Step, Stop},
     servers::reopened,
@@ -39,6 +43,7 @@ use crate::{
     stream_pair::Streams,
     temp_name::part_path,
     walk::Item,
+    write_guard::Written,
 };
 
 /// The bytes before the offset compared between source and part before a file continues.
@@ -103,10 +108,16 @@ pub trait Reconnect: Send + Sync {
 /// A share that stopped answering is one too (`drive_timed_out`, RC-080-04).
 #[must_use]
 pub fn is_connection_lost(error: &OpsError) -> bool {
-    if matches!(error, OpsError::Vfs(VfsError::TimedOut { .. })) {
+    matches!(error, OpsError::Vfs(error) if is_backend_lost(error))
+}
+
+/// [`is_connection_lost`] for a backend's own error.
+#[must_use]
+pub fn is_backend_lost(error: &VfsError) -> bool {
+    if matches!(error, VfsError::TimedOut { .. }) {
         return true;
     }
-    let OpsError::Vfs(VfsError::Io { source, .. }) = error else {
+    let VfsError::Io { source, .. } = error else {
         return false;
     };
     matches!(
@@ -154,15 +165,15 @@ impl Runner {
         if self.rename_ok {
             return self.copy_one(item, &placement.dest, placement.mode).await;
         }
-        self.admit_write(&placement.dest).await?;
+        // An MCP job writes no file where MCP never writes (`write_guard.rs`).
+        self.admit_write(&placement.dest, Written::File).await?;
         let part = part_path(&placement.dest);
-        self.keep_mark(item, placement).await;
         // Disk to disk, the system's own copy where it can (`system_copy.rs`, RC-110-65).
         if let Some(moved) = self.copy_by_system(item, placement).await? {
             return Ok(moved);
         }
         let start = self.progress.bytes_done;
-        let mut resume = placement.resume;
+        let mut origin = PartOrigin::of(placement);
         let mut retries = 0_u32;
         // The old target is gone and the part is the only copy on the server: it stays.
         let mut keep_part = false;
@@ -177,7 +188,7 @@ impl Runner {
                 return Ok(Moved::Copied);
             }
             self.progress.restart_file(start);
-            let attempt = match self.write_part(item, &part, resume).await {
+            let attempt = match self.write_part(item, placement, &part, &mut origin).await {
                 Ok(()) => match self.settle(&part, &placement.dest, placement.mode).await {
                     Ok(()) => Ok(()),
                     Err(unsettled) if unsettled.taken => {
@@ -208,7 +219,6 @@ impl Runner {
                         }
                         return Err(stop);
                     }
-                    resume = true;
                 }
                 Err(step) => {
                     // A complete part whose rename was refused is no start of anything.
@@ -231,19 +241,29 @@ impl Runner {
     }
 
     /// Writes the part file whole: from the start, or from where it ends when that is safe.
-    async fn write_part(&mut self, item: &Item, part: &Path, resume: bool) -> Result<(), Step> {
+    async fn write_part(
+        &mut self,
+        item: &Item,
+        placement: &Placement,
+        part: &Path,
+        origin: &mut PartOrigin,
+    ) -> Result<(), Step> {
         self.failed_on = None;
         // Where the source has versions, a part of this run is of the one read then (RC-130-13).
         let same = self.same_source(item).await?;
         if !same {
             // What it holds is of another version, whatever ends this try.
+            *origin = PartOrigin::Unknown;
             remove_leftover(self.dst.as_ref(), part).await;
         }
-        let mut offset = if resume && same {
-            self.resume_offset(item, part).await?
-        } else {
+        let mut offset = if *origin == PartOrigin::Unknown {
             0
+        } else {
+            self.resume_offset(item, part).await?
         };
+        if offset > 0 && !self.trusted(item, part, offset, origin).await? {
+            offset = 0;
+        }
         let mut hasher = blake3::Hasher::new();
         if offset > 0 && self.options.verify {
             // The check after the copy covers the whole file: the part's bytes too.
@@ -261,6 +281,8 @@ impl Runner {
         let streams = match streams {
             Some(streams) => streams,
             None => {
+                // Until it is made anew, what has the part's name is not of this try.
+                *origin = PartOrigin::Unknown;
                 let reader = self.open_source(&item.path, 0).await?;
                 let settled = Settled {
                     mode: self.settled_mode(item),
@@ -270,6 +292,7 @@ impl Runner {
                 let writer = open_part(self.dst.as_ref(), part, settled)
                     .await
                     .map_err(|error| self.target_refused(error, part))?;
+                *origin = PartOrigin::ThisRun;
                 Streams {
                     reader,
                     writer,
@@ -277,6 +300,8 @@ impl Runner {
                 }
             }
         };
+        // Only now: the mark lets a restart continue the part without asking (RC-130-25).
+        self.keep_mark(item, placement).await;
         self.progress.count(offset);
         self.tick(false);
         self.land(item, streams, pair, part, hasher, offset).await
@@ -357,21 +382,6 @@ impl Runner {
         Ok(theirs == ours)
     }
 
-    /// Feeds the source's first `len` bytes to `hasher`, for the check after a continued copy.
-    async fn hash_prefix(
-        &mut self,
-        source: &Path,
-        len: u64,
-        hasher: &mut blake3::Hasher,
-    ) -> Result<(), Step> {
-        let reader = self.open_source(source, 0).await?.take(len);
-        let mut buffer = vec![0_u8; self.buffer_size];
-        self.read_all(reader, source, &mut buffer, |_, chunk| {
-            hasher.update(chunk);
-        })
-        .await
-    }
-
     /// After a lost connection (`why`): a growing wait and a new backend, or - the retries
     /// spent - a pause until the job is resumed, with `why` among its failures while it waits.
     /// A cancel meanwhile stops the job.
@@ -404,7 +414,7 @@ impl Runner {
 
     /// The job's server backends as the [`Reconnect`] hook has them now; one that cannot be had
     /// stays, and the next attempt fails and counts. One on another server ends the job.
-    async fn reconnect(&mut self) -> Result<(), Stop> {
+    pub(crate) async fn reconnect(&mut self) -> Result<(), Stop> {
         let Some(hook) = self.reconnect.clone() else {
             return Ok(());
         };

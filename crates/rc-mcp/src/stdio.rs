@@ -7,10 +7,16 @@
 //! reaches the Windows app: stdio crosses the interop, where WSL2's NAT would hide Windows'
 //! localhost.
 
-use std::{future::Future, path::PathBuf, pin::Pin, time::Duration};
+use std::{
+    future::Future,
+    path::{Path, PathBuf},
+    pin::Pin,
+    time::Duration,
+};
 
 use rc_db::Db;
 use rc_engine::{Engine, VfsPath};
+use rc_update::install::{DatabaseLock, SHARE_WAIT_SECS};
 use rc_vault::Vault;
 use rmcp::{
     RoleServer, ServiceExt as _,
@@ -45,15 +51,11 @@ pub async fn run_stdio() -> anyhow::Result<()> {
     {
         return proxy_io(&running, read, write).await;
     }
-    let db = Db::open(Db::default_path()?).await?;
+    // A named binding, so the lock lives until the function returns.
+    let (db, _database) =
+        open_shared(&Db::default_path()?, Duration::from_secs(SHARE_WAIT_SECS)).await?;
     // Warn and error lines into the error log, the console on stderr (stdout is MCP's).
     rc_db::install_diagnostics(&db);
-    // Held shared while this server runs: an update's roll-back then leaves the database alone
-    // (RC-080-69). A named binding, so the lock lives until the function returns.
-    let _database = db
-        .path()
-        .and_then(std::path::Path::parent)
-        .and_then(|data| rc_update::install::DatabaseLock::share(data).ok().flatten());
     if !crate::config::enabled(&db).await {
         anyhow::bail!(crate::config::DISABLED_MESSAGE);
     }
@@ -64,6 +66,39 @@ pub async fn run_stdio() -> anyhow::Result<()> {
     engine.attach_vault(Vault::open(db.clone()).await?);
     serve_io(McpContext::new(engine, db), read, write).await
 }
+
+/// Opens the database at `path` under this server's share of its lock, held while it runs: an
+/// update's roll-back (RC-080-69) and a restore (RC-130-24) then leave the database alone. The
+/// share comes first, waited for up to `wait` while a window's start puts a restored database in
+/// place, so the server never writes into a file that is being replaced.
+///
+/// # Errors
+///
+/// The restore is not done after `wait`, or the database cannot be opened.
+async fn open_shared(path: &Path, wait: Duration) -> anyhow::Result<(Db, Option<DatabaseLock>)> {
+    let data = path.parent();
+    let mut share = None;
+    // A data folder that is not there yet is `Db::open`'s to make, for its user alone.
+    if let Some(data) = data.filter(|data| data.is_dir()) {
+        match DatabaseLock::share_within(data, wait) {
+            Ok(Some(lock)) => share = Some(lock),
+            Ok(None) => anyhow::bail!(RESTORING_MESSAGE),
+            Err(error) => tracing::warn!(%error, "the database lock is not held"),
+        }
+    }
+    if rc_db::restore_interrupted(path) {
+        anyhow::bail!(RESTORING_MESSAGE);
+    }
+    let db = Db::open(path).await?;
+    if share.is_none() {
+        share = data.and_then(|data| DatabaseLock::share(data).ok().flatten());
+    }
+    Ok((db, share))
+}
+
+/// Why the server ends instead of opening the database during a restore.
+const RESTORING_MESSAGE: &str = "the database is being restored from a backup and the restore is \
+     not finished; start rCommander once, then start this server again";
 
 /// Where a headless engine starts when the current directory is unknown.
 fn fallback_start() -> PathBuf {
@@ -198,3 +233,7 @@ where
     let _ = client.close().await;
     result
 }
+
+#[cfg(test)]
+#[path = "stdio_tests.rs"]
+mod tests;

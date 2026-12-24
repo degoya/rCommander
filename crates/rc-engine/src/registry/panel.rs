@@ -30,7 +30,7 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "panel.cancel_io",
         class: CommandClass::Read,
-        summary: "Stop the calls that wait on a drive or share that does not answer; they end with cancelled",
+        summary: "Stop the calls that wait on a drive, share or server that does not answer; they end with cancelled",
     },
     CommandSpec {
         id: "panel.change_drive",
@@ -106,6 +106,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         id: "panel.refresh",
         class: CommandClass::Read,
         summary: "Read a panel's directory again, keeping cursor and selection where they can stay; a flat view (branch view, find results) returns to its folder",
+    },
+    CommandSpec {
+        id: "panel.reread",
+        class: CommandClass::Read,
+        summary: "Read a panel again as it is, as the window does after a file operation: a flat view (branch view, find results) stays with its cursor and selection",
     },
     CommandSpec {
         id: "panel.restore_selection",
@@ -272,6 +277,11 @@ macro_rules! commands {
                 panel: Option<PanelId>,
             },
             "panel.refresh" => Refresh {
+                #[serde(default)]
+                panel: Option<PanelId>,
+            },
+            /// After a job of the window (RC-130-35): `panel.refresh`, but a flat view stays.
+            "panel.reread" => Reread {
                 #[serde(default)]
                 panel: Option<PanelId>,
             },

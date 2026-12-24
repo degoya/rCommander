@@ -1,7 +1,9 @@
 use std::{
-    sync::{Arc, Mutex},
-    thread,
-    time::{Duration, Instant},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Receiver},
+    },
+    time::Duration,
 };
 
 use rc_vfs::{BackendId, DeviceHub, PortableDevice, Vfs, VfsPath};
@@ -24,15 +26,15 @@ fn phone(id: &str, name: &str) -> PortableDevice {
     }
 }
 
-/// A hub whose list takes `delay`.
-struct SlowHub {
-    delay: Duration,
+/// A hub whose list comes only once the sender of `until` is dropped.
+struct HeldHub {
+    until: Mutex<Receiver<()>>,
     devices: Mutex<Vec<PortableDevice>>,
 }
 
-impl DeviceHub for SlowHub {
+impl DeviceHub for HeldHub {
     fn devices(&self) -> Vec<PortableDevice> {
-        thread::sleep(self.delay);
+        let _ = self.until.lock().expect("lock").recv();
         self.devices.lock().expect("lock").clone()
     }
 
@@ -63,16 +65,20 @@ async fn the_list_names_the_devices_by_their_drive_ids() {
 
 #[tokio::test]
 async fn a_device_list_that_hangs_leaves_the_last_one_and_announces_the_late_one() {
-    let hub = Arc::new(SlowHub {
-        delay: Duration::from_millis(300),
+    let (release, until) = mpsc::channel();
+    let hub = Arc::new(HeldHub {
+        until: Mutex::new(until),
         devices: Mutex::new(vec![phone("a", "Phone")]),
     });
     let (events, mut received) = broadcast::channel(4);
     let list = DeviceList::new(hub, Duration::from_millis(20), events);
-    let started = Instant::now();
-    assert!(list.list().await.is_empty(), "nothing known yet");
-    assert!(started.elapsed() < Duration::from_millis(250), "not held");
-    let announced = tokio::time::timeout(Duration::from_secs(2), received.recv()).await;
+    // The hub hangs until the test drops `release`: a list before that did not wait for it.
+    let first = tokio::time::timeout(Duration::from_secs(30), list.list())
+        .await
+        .expect("not held by the hub");
+    assert!(first.is_empty(), "nothing known yet");
+    drop(release);
+    let announced = tokio::time::timeout(Duration::from_secs(30), received.recv()).await;
     assert!(
         matches!(announced, Ok(Ok(EngineEvent::Drives))),
         "{announced:?}"

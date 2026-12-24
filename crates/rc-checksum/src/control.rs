@@ -113,8 +113,8 @@ impl Control {
         self
     }
 
-    /// The run writes no combined file where `guard` names a reason: its name can come from the
-    /// `.crc` file, read when the run starts.
+    /// The run writes no combined file and no checksum file where `guard` names a reason: a
+    /// combined one's name can come from the `.crc` file, read when the run starts.
     #[must_use]
     pub fn with_write_guard(mut self, guard: ReadGuard) -> Self {
         self.write_guard = Guard(Some(guard));

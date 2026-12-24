@@ -6,8 +6,8 @@
 //! - `contents` (the default, TC's `CopyLinks=0`): the plan walks into the folder the link leads
 //!   to, and the link arrives as a plain folder with that folder's contents. A move copies them
 //!   and then removes only the link at the source, never the folder it leads to or anything in
-//!   it - and the link only when everything below it arrived. A link that leads back into its
-//!   own way (a folder above it, or one the walk came through by another link) is not followed:
+//!   it - and the link only when everything below it arrived and the plan left nothing out. A
+//!   link that leads back into its own way (a folder above it, or one the walk came through by another link) is not followed:
 //!   `link_loop`, so a copy never runs without end; the real paths are worked out from the
 //!   links' stored targets, and no more than [`MAX_LINK_DEPTH`] links are followed one inside
 //!   another.
@@ -86,6 +86,9 @@ pub(crate) struct Mark {
     pub(crate) link: bool,
     /// Below such a link: copied only, never renamed or removed at the source.
     pub(crate) below: bool,
+    /// Of a link: the plan left out something below it - a folder it could not read, a name it
+    /// refused, an entry of the ignore list - so not everything arrives (RC-130-25).
+    pub(crate) gap: bool,
 }
 
 /// `path` with every `.` dropped and every `..` taken back, without asking the file system.
@@ -194,7 +197,12 @@ impl Runner {
         to: &Path,
         moving: bool,
     ) -> Result<LinkDone, Step> {
-        if moving && self.rename_ok {
+        let renaming = moving && self.rename_ok;
+        // An MCP job puts no link where MCP makes none (`write_guard.rs`).
+        if renaming || self.options.copy_links == CopyLinks::Link {
+            self.admit_link(&item.path, to).await?;
+        }
+        if renaming {
             match self.src.rename_no_replace(&item.path, to).await {
                 Ok(()) => return Ok(LinkDone::Moved),
                 Err(error) if falls_back(&error) => self.rename_ok = false,

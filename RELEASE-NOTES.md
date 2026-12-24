@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.49.0
+
+- Synchronizing folders acts only on what the comparison showed: files changed since then are not deleted, and folders that could not be read are left alone. Updating is recommended.
+- Restoring a database backup waits until every other rCommander window is closed. If the restore fails its last check, your old database is put back.
+- Deleting duplicates asks first when no unchanged copy would stay. A move checks an older partial file in full, and packing no longer overwrites an archive that changed while the job waited.
+- Security: an AI assistant may write to fewer places and its questions name the server. A plugin that uses your credentials in a new way needs your approval again. Updating is recommended.
+- Escape ends the wait for a server that does not answer, a server is reached even when its first address is silent, and an SSH terminal closes even when its program hangs.
+- Find results stay in the panel after you copy, move or delete some of them, and a very large queue is complete again after a restart.
+- The windows for commands, button bars, workspaces, associations and login scripts ask before they drop unsaved changes. Deleting a theme or one version of a plugin asks first as well.
+- The accent colour is easy to read in every built-in theme, files on S3 whose name holds the access key ID open again, and archives with extreme names or depth are refused.
+
 ## 0.48.0
 
 - Deleting in an archive that something else changed before the deletion ran now stops and removes nothing. It could remove other entries before. Updating is recommended.

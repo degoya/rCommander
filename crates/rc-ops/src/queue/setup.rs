@@ -5,17 +5,17 @@ use std::sync::{Arc, Weak};
 
 use rc_vfs::{BackendId, Vfs};
 
-use super::{Backend, Hooks, Inner, JobShared, Queue, lock};
+use super::{Backend, Hooks, Inner, JobShared, Queue, lock, submit::Carried};
 use crate::{
     JobId, JobOptions, JobSpec,
-    journal::StepJournal,
     read_guard::{JobGuard, marked},
     runner::{Resumption, Setup},
     servers::JobServers,
+    update::place::ArchiveTurns,
 };
 
-/// Which jobs of the queue are not over, for one of them; held weakly, a running job keeps no
-/// queue alive.
+/// The other jobs of the queue, for one of them: which are not over, and which archives they are at
+/// work on. Held weakly, a running job keeps no queue alive.
 pub(crate) struct LiveJobs(Weak<Inner>);
 
 impl LiveJobs {
@@ -26,6 +26,14 @@ impl LiveJobs {
         };
         let job = lock(&inner.jobs).get(&id).cloned();
         job.is_some_and(|job| !job.is_finished())
+    }
+
+    /// The archives the queue's jobs are at work on.
+    pub(crate) fn archive_turns(&self) -> ArchiveTurns {
+        self.0
+            .upgrade()
+            .map(|inner| inner.turns.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -42,14 +50,14 @@ impl Queue {
         marked(spec, self.hooks().read_guards.as_ref())
     }
 
-    /// What the job's runner is given: its backends, the settings, its journal, how it resumes
+    /// What the job's runner is given: its backends, the settings, what it carries, how it resumes
     /// and, when it is guarded, the read guard of its source.
     pub(super) fn setup(
         &self,
         job: &Arc<JobShared>,
         options: JobOptions,
         (source, target): ((BackendId, Backend), Backend),
-        journal: Option<Arc<dyn StepJournal>>,
+        carried: Carried,
         mut resume: Resumption,
     ) -> Setup {
         resume.servers = JobServers::of(&source.1, &target);
@@ -73,7 +81,8 @@ impl Queue {
             src: seen(source.1.vfs),
             trash: source.1.trash,
             dst: seen(target.vfs),
-            journal,
+            journal: carried.journal,
+            seen: carried.seen,
             archive: config.archive,
             resume,
             read_guard,

@@ -8,13 +8,13 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Row, Space, button, container, pick_list, row, text},
+    widget::{Column, Row, Space, button, column, container, pick_list, row, text},
 };
 
-use super::{keyed, marked_icon_button};
+use super::{keyed, marked_icon_button, secondary_button};
 use crate::{
-    i18n::error_text,
-    theme::{TEXT_SIZE, Tokens, fit, focus, icon::Icon},
+    i18n::{error_text, t},
+    theme::{self, TEXT_SIZE, Tokens, fit, focus, icon::Icon},
 };
 
 /// The space between the list and the form of an editor window.
@@ -82,14 +82,12 @@ pub fn editor_buttons<'a, Message: 'a>(
         .into()
 }
 
-/// The answer to an editor window's command: the window no longer `busy`; a refusal - the error
-/// code - in its `note`, `None` then; else the note cleared and the outcome.
+/// The answer to an editor window's command: a refusal - the error code - in its `note`, `None`
+/// then; else the note cleared and the outcome.
 pub fn editor_answer<T>(
-    busy: &mut bool,
     note: &mut Option<(String, bool)>,
     answer: Result<T, &'static str>,
 ) -> Option<T> {
-    *busy = false;
     match answer {
         Ok(outcome) => {
             *note = None;
@@ -172,6 +170,30 @@ where
         .text_size(TEXT_SIZE)
         .width(width);
     focus::Stop::pick(list, label, moves)
+}
+
+/// A question about a deletion inside an editor window: `question`, Delete and Keep, which send
+/// `answer` with `true` and `false`.
+pub fn delete_question<'a, Message: Clone + 'a>(
+    question: String,
+    answer: impl Fn(bool) -> Message,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
+    container(
+        column![
+            fit::prose(question),
+            row![
+                Space::new().width(Length::Fill),
+                secondary_button(t!("connections.yes"), Some(answer(true))),
+                secondary_button(t!("connections.no"), Some(answer(false))),
+            ]
+            .spacing(LABEL_SPACING),
+        ]
+        .spacing(LABEL_SPACING),
+    )
+    .padding(LABEL_SPACING)
+    .style(move |_| theme::panel(tokens, true))
+    .into()
 }
 
 /// A small button of a list with its icon - or its title alone -, a stop of the focus ring with

@@ -436,8 +436,6 @@ pub enum TerminalChange {
     Opened,
     /// Its program set a new title.
     Title,
-    /// It has a new size.
-    Resized,
     /// Its program ended; the session stays listed until it is closed.
     Exited,
     /// It was closed and is gone.

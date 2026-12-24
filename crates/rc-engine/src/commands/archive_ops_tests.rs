@@ -206,6 +206,7 @@ async fn files_go_into_an_archive_and_entries_out_of_it() {
             panel: Some(PanelId::Right),
             entries: vec!["docs".into()],
             options: JobOptions::default(),
+            delete_last_copies: false,
         },
     )
     .await;
@@ -263,6 +264,7 @@ async fn a_second_deletion_in_the_same_listing_removes_nothing() {
         panel: Some(PanelId::Left),
         entries: vec![name.into()],
         options: JobOptions::default(),
+        delete_last_copies: false,
     };
     let names = async || {
         use rc_vfs::Vfs as _;
@@ -295,6 +297,75 @@ async fn a_second_deletion_in_the_same_listing_removes_nothing() {
     assert_eq!(names().await, ["notes.txt"]);
 }
 
+/// RC-130-28: a pack over an archive waits behind a job that moves a file into it. The pack was
+/// submitted for the archive as it was before: it fails, and the moved file is still there.
+#[tokio::test]
+async fn a_waiting_pack_keeps_the_file_moved_into_its_archive_before() {
+    use crate::{DEFAULT_LIST, settings::TOOLS_AT_ONCE_KEY};
+    use rc_vfs::Vfs as _;
+    let root = test_support::tree(&[
+        ("docs/a.txt", "alpha"),
+        ("keep.txt", "keep"),
+        ("notes.txt", "notes"),
+    ]);
+    let engine = test_support::headless_with_db(root.path()).await;
+    engine
+        .dispatch(Command::SetSetting {
+            key: TOOLS_AT_ONCE_KEY.into(),
+            value: serde_json::json!(false),
+        })
+        .await
+        .expect("set");
+    let at = |name: &str| root.path().join(name).to_string_lossy().into_owned();
+    let pack = |source: &str, overwrite: bool| Command::ArchivePack {
+        panel: Some(PanelId::Left),
+        sources: vec![at(source)],
+        target: Some(at("box.zip")),
+        settings: PackSettings {
+            overwrite,
+            ..PackSettings::default()
+        },
+        options: JobOptions::default(),
+    };
+    let packed = run(&engine, pack("docs", false)).await;
+    assert_eq!(packed.state, JobState::Completed, "{packed:?}");
+
+    engine.ops().pause_list(DEFAULT_LIST).expect("stopped");
+    let moving = Command::ArchiveAdd {
+        panel: Some(PanelId::Left),
+        sources: vec![at("notes.txt")],
+        target: Some(at("box.zip")),
+        settings: rc_ops::UpdateSettings {
+            delete_sources: true,
+            ..rc_ops::UpdateSettings::default()
+        },
+        options: JobOptions::default(),
+    };
+    let moving = expect_job(engine.dispatch(moving).await.expect("queued"));
+    let packing = engine.dispatch(pack("keep.txt", true)).await;
+    let packing = expect_job(packing.expect("queued"));
+    engine.ops().start_list(DEFAULT_LIST).expect("started");
+    let over = async |id: rc_ops::JobId| {
+        tokio::time::timeout(Duration::from_secs(20), engine.ops().wait(id))
+            .await
+            .expect("in time")
+            .expect("known")
+    };
+    let moving = over(moving.id).await;
+    assert_eq!(moving.state, JobState::Completed, "{moving:?}");
+    assert!(!root.path().join("notes.txt").exists(), "moved");
+    let packing = over(packing.id).await;
+    assert_eq!(packing.state, JobState::Failed, "{packing:?}");
+    assert_eq!(packing.failures[0].code, "archive_changed");
+    let fs = archive_fs(&root.path().join("box.zip")).await;
+    let moved = fs.stat(std::path::Path::new("/notes.txt")).await;
+    assert_eq!(moved.expect("the only copy").size, 5);
+
+    // Asked for again, for the archive as it is now, it is replaced.
+    let again = run(&engine, pack("keep.txt", true)).await;
+    assert_eq!(again.state, JobState::Completed, "{again:?}");
+}
+
 /// Adding that deletes the sources or overwrites is gated as destructive; deleting always is.
 /// A compressed tar is refused before a job is queued.
 #[tokio::test]
@@ -324,6 +395,7 @@ async fn changing_an_archive_is_classed_and_a_tar_gz_refused() {
         panel: None,
         entries: Vec::new(),
         options: JobOptions::default(),
+        delete_last_copies: false,
     };
     assert_eq!(delete.effective_class(), CommandClass::Destructive);
 

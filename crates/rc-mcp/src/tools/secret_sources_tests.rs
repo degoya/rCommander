@@ -154,6 +154,7 @@ async fn an_address_is_told_as_present_and_approved_only() {
     engine
         .dispatch(Command::SaveSourceAccess(SourceAccessRequest {
             source: SOURCE.to_owned(),
+            plugin_key: rc_plugin_host::public_key_base64(&key),
             address: "https://vault.example.net/".to_owned(),
             approved: true,
             secrets: vec![InventorySecret {

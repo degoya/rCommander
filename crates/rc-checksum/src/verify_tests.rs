@@ -242,3 +242,37 @@ async fn a_check_names_the_file_at_work_and_its_bytes() {
         "half way: {done}"
     );
 }
+
+/// The names of an older tool's file, in Windows-1252: the files are found and checked.
+#[tokio::test]
+async fn names_in_windows_1252_are_found() {
+    let (root, vfs) = test_support::local();
+    test_support::write(root.path(), "gr\u{fc}n.txt", b"abc");
+    let mut md5 = b"900150983cd24fb0d6963f7d28e17f72 *".to_vec();
+    md5.extend_from_slice(b"gr\xfcn.txt\r\n");
+    let files: [(&str, &[u8]); 2] = [
+        ("old.md5", md5.as_slice()),
+        ("old.sfv", b"; M\xfcller\r\ngr\xfcn.txt 352441C2\r\n"),
+    ];
+    for (name, bytes) in files {
+        test_support::write(root.path(), name, bytes);
+        let file = root.path().join(name);
+        let report = verify(&vfs, &file, &Control::new())
+            .await
+            .expect("verified");
+        assert_eq!(
+            statuses(&report),
+            vec![("gr\u{fc}n.txt".to_owned(), VerifyStatus::Ok, None)],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn valid_utf8_stays_utf8_and_anything_else_is_windows_1252() {
+    assert_eq!(
+        decode_text("gr\u{fc}n \u{416}".as_bytes()),
+        "gr\u{fc}n \u{416}"
+    );
+    assert_eq!(decode_text(b"gr\xfcn \x80"), "gr\u{fc}n \u{20ac}");
+}

@@ -16,8 +16,8 @@ use crate::support::{
 };
 use async_trait::async_trait;
 use rc_ops::{
-    Backend, ConflictChoice, DeleteMode, FileMark, JobKind, JobOptions, JobServers, JobSpec,
-    JobState, OpsError, Reconnect, RetryPolicy, SavedJob, TransferStore,
+    Backend, ConflictChoice, DeleteMode, ErrorPolicy, FileMark, JobKind, JobOptions, JobServers,
+    JobSpec, JobState, OpsError, Reconnect, RetryPolicy, SavedJob, TransferStore,
 };
 use rc_vfs::{BackendId, MemoryFs, Vfs, VfsPath};
 
@@ -406,4 +406,62 @@ async fn only_a_transfer_is_restored() {
         refused.map(|job| job.id).map_err(|error| error.code()),
         Err("unsupported")
     );
+}
+
+/// RC-130-25: the mark lets a restart continue the part without asking, so it is made only once
+/// the part is this job's: not while an older one still has its name.
+#[tokio::test]
+async fn a_file_is_marked_only_once_its_part_is_begun() {
+    let (harness, store, _local, server, _data) = start().await;
+    server.link().refuse_writes = true;
+    let mut spec = upload(&["/home/big.bin"]);
+    spec.options.on_error = ErrorPolicy::Skip;
+    let job = harness.run(spec).await;
+    assert_eq!(job.failures.len(), 1, "{:?}", job.failures);
+    assert!(store.marks.lock().expect("marks").is_empty());
+}
+
+/// RC-130-26: a synchronization's job was replacing a file when the process died. What it saw of
+/// the target is not known any more, so the target is not replaced without a question - here nobody
+/// can be asked, and it stays; a target that is gone is made from the part.
+#[tokio::test]
+async fn a_restored_synchronization_asks_before_it_replaces_the_file_it_was_writing() {
+    for there in [true, false] {
+        let (harness, _store, _local, server, data) = start().await;
+        write(&server.fs, "/up/big.bin.rcpart", &data[..HALF]).await;
+        if there {
+            write(&server.fs, "/up/big.bin", b"somebody's").await;
+        }
+        let mut spec = upload(&["/home/big.bin"]);
+        spec.options = JobOptions {
+            as_seen: true,
+            on_conflict: Some(ConflictChoice::Overwrite),
+            on_error: ErrorPolicy::Skip,
+            ..spec.options
+        };
+        let restored = harness
+            .queue
+            .restore(SavedJob {
+                servers: JobServers::default(),
+                record: 9,
+                spec,
+                mark: Some(FileMark {
+                    replace: true,
+                    ..mark(SIZE as u64)
+                }),
+            })
+            .expect("restored");
+        harness.queue.resume(restored.id).expect("resume");
+        let job = harness.finish(restored.id).await;
+        assert_eq!(job.state, JobState::Completed, "{:?}", job.failures);
+        let codes: Vec<&str> = job.failures.iter().map(|one| one.code.as_str()).collect();
+        let now = read(&server.fs, "/up/big.bin").await;
+        if there {
+            assert_eq!(codes, ["changed_since_compared"]);
+            assert_eq!(now, b"somebody's");
+        } else {
+            assert!(codes.is_empty(), "{codes:?}");
+            assert_eq!(now, data);
+        }
+    }
 }

@@ -93,6 +93,7 @@ pub(super) async fn run(dir: &Path, files: usize, server: &Server) -> Result<(),
             mode: DeleteMode::Permanent,
             on_error: ErrorPolicy::Cancel,
             queue: None,
+            delete_last_copies: false,
         }))
         .await)?;
     finished(&engine, delete).await?;

@@ -74,7 +74,7 @@ pub(super) fn note<'a>(
 /// The plugin's changes: what it found, its notices, the filter, the table.
 pub(super) fn pane<'a>(pane: &'a StructurePane, tokens: &'static Tokens) -> Element<'a, Message> {
     let mut parts = Column::new().spacing(6).height(Length::Fill);
-    parts = parts.push(line(summary(pane)).color(tokens.accent));
+    parts = parts.push(line(summary(pane)).color(tokens.accent_text));
     for notice in &pane.notices {
         parts = parts.push(fit::prose(notice.as_str()).color(tokens.status.danger));
     }
@@ -136,7 +136,7 @@ fn kind_color(kind: ChangeKind, tokens: &'static Tokens) -> Color {
         ChangeKind::Added => palette.success,
         ChangeKind::Removed => palette.danger,
         ChangeKind::Changed => palette.warning,
-        ChangeKind::Moved => tokens.accent,
+        ChangeKind::Moved => tokens.accent_text,
     }
 }
 

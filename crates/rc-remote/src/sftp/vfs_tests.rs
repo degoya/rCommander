@@ -157,14 +157,14 @@ async fn names_outside_the_directory_are_dropped_from_a_listing() {
     .await;
     std::fs::write(fixture.local("real.txt"), b"x").expect("file");
     let (vfs, _session) = fixture.vfs().await;
-    let names: Vec<String> = vfs
-        .list(Path::new("/"))
-        .await
-        .expect("list")
-        .into_iter()
-        .map(|entry| entry.name)
+    // RC-130-26: what is dropped is counted; `.` and `..` are no names of their own.
+    let listed = vfs.list_counted(Path::new("/")).await.expect("list");
+    let names: Vec<_> = listed
+        .entries
+        .iter()
+        .map(|entry| entry.name.as_str())
         .collect();
-    assert_eq!(names, ["real.txt"]);
+    assert_eq!((names, listed.left_out), (vec!["real.txt"], 6));
 }
 
 #[tokio::test]

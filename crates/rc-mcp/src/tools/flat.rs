@@ -3,7 +3,9 @@
 //! person sees and answer the panel's state; the files themselves an agent lists with
 //! `files_search`. A flat view lists names only, as `list_dir` does, never contents.
 
-use rc_engine::Command;
+use std::time::{Duration, UNIX_EPOCH};
+
+use rc_engine::{Command, SeenCopy};
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::Deserialize;
 
@@ -46,6 +48,32 @@ pub(crate) struct FeedPathsParams {
     /// panel_select_duplicates selects in. Omitted for plain paths.
     #[serde(default)]
     pub groups: Vec<u32>,
+    /// With groups: each file as files_find_duplicates answered it, in the order of paths.
+    /// ops_delete holds the copies that stay against it. Omitted: as the files are when fed.
+    #[serde(default)]
+    pub seen: Vec<SeenArg>,
+}
+
+/// A file as the duplicate search compared it.
+#[derive(Clone, Copy, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SeenArg {
+    /// Its size in bytes.
+    pub size: u64,
+    /// Its modified_unix; omitted when it had none.
+    #[serde(default)]
+    pub modified_unix: Option<u64>,
+}
+
+impl From<SeenArg> for SeenCopy {
+    fn from(seen: SeenArg) -> Self {
+        Self {
+            size: seen.size,
+            modified: seen
+                .modified_unix
+                .and_then(|seconds| UNIX_EPOCH.checked_add(Duration::from_secs(seconds))),
+        }
+    }
 }
 
 #[tool_router(router = flat_router, vis = "pub(crate)")]
@@ -66,7 +94,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Show given files and folders flat in a panel, as the find-files dialog's Feed to listbox does: the panel shows root (its own folder when omitted) and lists each path once, named relative to root (absolute when outside it); paths missing are left out and counted in flat.skipped. At most 100000 paths (invalid_search beyond). With groups, one per path, the panel shows a duplicate result (flat.source duplicates) for panel_select_duplicates. Errors: not_found, not_a_directory for root. Answers the panel's state."
+        description = "Show given files and folders flat in a panel, as the find-files dialog's Feed to listbox does: the panel shows root (its own folder when omitted) and lists each path once, named relative to root (absolute when outside it); paths missing are left out and counted in flat.skipped. At most 100000 paths (invalid_search beyond). With groups, one per path, the panel shows a duplicate result (flat.source duplicates) for panel_select_duplicates; seen (size and modified_unix of each file, from files_find_duplicates) lets ops_delete notice a copy that changed since the search. Errors: not_found, not_a_directory for root. Answers the panel's state."
     )]
     pub(crate) async fn panel_feed_paths(
         &self,
@@ -77,6 +105,7 @@ impl RcMcpServer {
             root: params.root,
             paths: params.paths,
             groups: params.groups,
+            seen: params.seen.into_iter().map(Into::into).collect(),
         })
         .await
     }

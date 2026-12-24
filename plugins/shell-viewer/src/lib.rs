@@ -26,17 +26,16 @@
 mod guest;
 mod lexer;
 pub mod lines;
-mod reader;
 pub mod tokens;
 pub mod types;
-mod utf8;
 
 #[cfg(test)]
 mod test_support;
 
 use lexer::{Lexer, QuoteOpen};
 use lines::LineIndex;
-use reader::Reader;
+use rc_plugin_kit::lookahead::Reader;
+use rc_plugin_kit::lossy;
 use types::{Document, Failure, Output, Sink, Source, Token};
 
 /// The window `open` and `text` read through: the most one `read-at` serves.
@@ -157,7 +156,7 @@ impl<S: Source> Viewer<S> {
     /// `text`: writes the file from after its byte-order mark into `out` as UTF-8, a byte that
     /// is not UTF-8 as U+FFFD.
     pub fn text(&mut self, out: &mut impl Sink) -> Result<String, Failure> {
-        utf8::write_lossy(&mut self.src, self.start, OPEN_CHUNK, out)?;
+        lossy::write_lossy(&mut self.src, self.start, OPEN_CHUNK, out)?;
         Ok("utf-8".to_owned())
     }
 

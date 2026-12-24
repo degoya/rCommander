@@ -30,7 +30,7 @@ fn list_buckets(host: &mut dyn Host, cursor: Option<&str>) -> Result<Listing, Fa
     let answer = call(host, &Request::new("GET", &url))?;
     let answer = answers::buckets(&answer.body)?;
     report(host, answer.skipped);
-    let mut entries = Vec::with_capacity(answer.buckets.len());
+    let mut entries = nameless(answer.skipped);
     for (name, created) in answer.buckets {
         entries.push(Entry {
             modified: from_listing(&created),
@@ -54,10 +54,7 @@ fn list_folder(
     let mut marked = false;
     let mut entries = Vec::with_capacity(page.objects.len() + page.folders.len());
     for object in page.objects {
-        let Some(name) = object.key.strip_prefix(&prefix) else {
-            skipped += 1;
-            continue;
-        };
+        let name = below(&object.key, &prefix)?;
         // The object that marks this very folder. One with contents is a file nobody could reach
         // by its name, and counts as such.
         if name.is_empty() && object.size == Some(0) {
@@ -76,9 +73,8 @@ fn list_folder(
     // After the files: where a file and a folder share a name, rCommander keeps the first, and
     // `stat` answers the file as well.
     for key in page.folders {
-        let name = key
-            .strip_prefix(&prefix)
-            .and_then(|rest| rest.strip_suffix('/'))
+        let name = below(&key, &prefix)?
+            .strip_suffix('/')
             .filter(|name| valid_name(name));
         match name {
             Some(name) => entries.push(folder(name.to_owned())),
@@ -86,7 +82,8 @@ fn list_folder(
         }
     }
     report(host, skipped);
-    let nothing = entries.is_empty() && !marked && skipped == 0 && !page.truncated;
+    entries.extend(nameless(skipped));
+    let nothing = entries.is_empty() && !marked && !page.truncated;
     if nothing && cursor.is_none() && !prefix.is_empty() {
         return Err(Failure::of(FailureKind::NotFound));
     }
@@ -95,6 +92,12 @@ fn list_folder(
         entries,
         next: moved_on(cursor, next)?,
     })
+}
+
+/// `key` after the folder's `prefix`. The request asked for keys that start with it alone, so an
+/// answer with any other is not one to that request: left out, a folder would look empty.
+fn below<'a>(key: &'a str, prefix: &str) -> Result<&'a str, Failure> {
+    key.strip_prefix(prefix).ok_or_else(bad_answer)
 }
 
 /// One page of the keys starting with `prefix`; with `folders`, those below a further `/` are
@@ -134,6 +137,19 @@ pub(crate) fn folder(name: String) -> Entry {
         size: None,
         modified: None,
     }
+}
+
+/// An entry without a name for each of `skipped` keys: rCommander shows none of them, but knows how
+/// many the folder has beside those shown, and that it is not all there (RC-130-26).
+fn nameless(skipped: u64) -> Vec<Entry> {
+    (0..skipped.min(u64::from(PAGE)))
+        .map(|_| Entry {
+            name: String::new(),
+            kind: EntryKind::File,
+            size: None,
+            modified: None,
+        })
+        .collect()
 }
 
 /// A token that repeats itself would list the same page for ever.

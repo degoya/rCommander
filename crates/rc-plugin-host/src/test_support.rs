@@ -2,7 +2,11 @@
 //! signed or unsigned `.rcplug` packages of them - for this crate's tests and, through the
 //! `test-support` feature, those of `rc-engine` and `rcommander`. Never in a shipped build.
 
+mod repack;
+
 use ed25519_dalek::SigningKey;
+
+pub use repack::repackaged;
 
 use crate::{package_plugin, public_key_base64, testbed};
 

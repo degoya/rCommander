@@ -13,7 +13,8 @@
 //!
 //! The same freeze holds where no window asks (RC-080-55): a headless confirmation code holds the
 //! frozen call and runs it when redeemed ([`as_frozen`] binds the redeeming call to it), and a
-//! call allowed for the session freezes and runs pinned as well.
+//! call allowed for the session freezes and runs pinned as well. A call that writes where a panel
+//! shows and needs no question is held to the panels it was judged on ([`hold`], RC-130-31).
 
 use rc_engine::{Engine, McpPanelContext, McpPin, PanelId};
 use rmcp::model::CallToolResult;
@@ -157,7 +158,7 @@ pub(crate) fn freeze(
     if takes.other {
         let other = frozen.panel.other();
         shown.insert(
-            format!("{}_panel", side(other)),
+            panel_argument(other),
             Value::from(frozen.other.path.display().to_string()),
         );
         pins.push(McpPin {
@@ -171,6 +172,45 @@ pub(crate) fn freeze(
         context: frozen.context,
         pins,
     }))
+}
+
+/// The call `arguments` of a tool that writes into a place a panel's folder decides
+/// (`remote_ask/destinations.rs`), with both panels pinned as they stand now and the panel it
+/// acts on written out (RC-130-31): whether it writes to a server is judged on these folders, and
+/// it runs on the same ones, or fails with `panel_changed`. The names it takes stay the panel's.
+/// `None` for every other tool, and for a panel that is none, which the tool refuses itself.
+pub(crate) fn hold(
+    engine: &Engine,
+    tool: &str,
+    arguments: Option<&Map<String, Value>>,
+) -> Option<Frozen> {
+    let takes = takes(tool).filter(|_| crate::remote_ask::writes_to_a_place(tool))?;
+    let mut run = arguments.cloned().unwrap_or_default();
+    let named = match run.get("panel").filter(|_| takes.panel) {
+        None | Some(Value::Null) => None,
+        Some(panel) => Some(serde_json::from_value::<PanelId>(panel.clone()).ok()?),
+    };
+    // The cursor's entry only: a selection is not copied for nothing.
+    let frozen = engine.freeze_mcp_panel(named, true);
+    if takes.panel {
+        run.insert("panel".to_owned(), Value::from(side(frozen.panel)));
+    }
+    let pins = vec![
+        McpPin {
+            panel: frozen.panel,
+            path: frozen.path,
+        },
+        McpPin {
+            panel: frozen.panel.other(),
+            path: frozen.other,
+        },
+    ];
+    Some(Frozen {
+        arguments: run,
+        shown: Map::new(),
+        context: frozen.context,
+        pins,
+    })
 }
 
 /// The call `arguments` of a redeemed code with what `frozen` wrote out where the call leaves it
@@ -210,6 +250,11 @@ fn leaves_it_to_the_panel(value: &Value) -> bool {
         Value::Array(items) => items.is_empty(),
         _ => false,
     }
+}
+
+/// The argument a question shows the folder of the other `panel` under.
+pub(crate) fn panel_argument(panel: PanelId) -> String {
+    format!("{}_panel", side(panel))
 }
 
 /// A panel as the tools name it.

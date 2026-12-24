@@ -9,7 +9,8 @@
 //!   work.
 //! - Kept as a link, it is judged by its name ([`leads_into_a_chain`]): a `.git` that leads
 //!   elsewhere would be a second way to write what Git runs. A link that has such a name at its
-//!   source already gains nothing by it, but by what lies behind it now.
+//!   source already gains nothing by it, but by what lies behind it now. What it leads to does not
+//!   matter: a link to a file is judged as one to a folder is.
 //!
 //! What cannot be judged - a link to another machine, which is never opened, or more behind the
 //! links than [`MOST`] entries - is refused, not guessed.
@@ -24,6 +25,7 @@ use rmcp::model::CallToolResult;
 
 use super::{
     WriteGuard, is_local,
+    linked::names_a_repository,
     places::{in_a_chain, judge_holding, leads_into_a_chain},
     trees::real_path,
 };
@@ -56,8 +58,10 @@ pub(super) struct Tree {
     pub(super) own: Vec<PathBuf>,
     /// The entries behind links.
     pub(super) behind: Vec<PathBuf>,
-    /// The links that stay links and do not lead to a file; the empty path is the folder itself.
+    /// The links that stay links; the empty path is the folder itself.
     pub(super) kept: Vec<PathBuf>,
+    /// The files named `.git`; the empty path when the source is no folder but a file.
+    pub(super) git_files: Vec<PathBuf>,
     /// The first link whose contents cannot be judged.
     pub(super) unjudged: Option<PathBuf>,
 }
@@ -69,6 +73,19 @@ enum Behind {
     /// Nowhere yet.
     Nothing,
     AnotherMachine,
+}
+
+/// Whether the entry at `at` is a file, itself or behind a link; nothing on another machine is
+/// opened to see.
+pub(super) async fn is_a_file(at: &Path) -> bool {
+    if on_another_machine(at) {
+        return false;
+    }
+    match tokio::fs::symlink_metadata(at).await {
+        Ok(found) if found.is_symlink() => matches!(behind(at).await, Behind::File),
+        Ok(found) => !found.is_dir(),
+        Err(_) => false,
+    }
 }
 
 async fn behind(link: &Path) -> Behind {
@@ -162,10 +179,12 @@ impl<'a> Walk<'a> {
             && tokio::fs::symlink_metadata(source)
                 .await
                 .is_ok_and(|found| found.is_symlink())
-            && !matches!(behind(source).await, Behind::File)
             && self.keeps(source).await
         {
             tree.kept.push(PathBuf::new());
+        }
+        if is_a_file(source).await {
+            tree.git_files.push(PathBuf::new());
         }
         let mut read: HashSet<PathBuf> = own.iter().cloned().collect();
         let mut stack = vec![Step {
@@ -196,6 +215,9 @@ impl<'a> Walk<'a> {
                         .link(&entry.path(), &rel, &step, &mut read, &mut tree)
                         .await;
                     stack.extend(next);
+                }
+                if names_a_repository(&rel) && is_a_file(&entry.path()).await {
+                    tree.git_files.push(rel.clone());
                 }
                 if step.way.is_empty() {
                     tree.own.push(rel);
@@ -234,7 +256,7 @@ impl<'a> Walk<'a> {
     ) -> Option<Step> {
         let leads = behind(at).await;
         let kept = self.keeps(at).await;
-        if kept && !matches!(leads, Behind::File) {
+        if kept {
             tree.kept.push(rel.to_path_buf());
         }
         let folder = match leads {
@@ -310,12 +332,12 @@ pub(super) fn refusal_unjudged(source: &VfsPath, rel: &Path) -> CallToolResult {
     )
 }
 
-/// The refusal of a link to a folder at `at`.
+/// The refusal of a link at `at`.
 fn refusal_link(at: &VfsPath, reason: &str) -> CallToolResult {
     error_result(
         "protected_target",
         &format!(
-            "a link to a folder at {} would be a way into {reason}: MCP never makes one. A \
+            "a link at {} would be a way into {reason}: MCP never makes one. A \
              person can do it in rCommander.",
             shown_path(at).display()
         ),
@@ -323,7 +345,7 @@ fn refusal_link(at: &VfsPath, reason: &str) -> CallToolResult {
 }
 
 impl WriteGuard {
-    /// Why no link to a folder may be at `at`, as written or as its folder really is.
+    /// Why no link may be at `at`, as written or as its folder really is.
     async fn leads_in(&self, at: &VfsPath) -> Option<&'static str> {
         // The link's own place: what it leads to is not asked, also when it is there already.
         let real = match (at.path.parent(), at.path.file_name()) {
@@ -338,26 +360,38 @@ impl WriteGuard {
         };
         std::iter::once(&at.path)
             .chain(real.as_ref())
-            .find_map(|path| {
-                leads_into_a_chain(path)
-                    .or_else(|| judge_holding(path, &self.data_dirs, &self.program_dirs))
-            })
+            .find_map(|path| self.leads(path))
     }
 
-    /// The refusal of a new link at `link` leading to `target`. A link to a local file leads
-    /// into no folder; what a target elsewhere is, is not asked.
+    /// Why no link may be at `path`, by its name.
+    pub(super) fn leads(&self, path: &Path) -> Option<&'static str> {
+        leads_into_a_chain(path)
+            .or_else(|| judge_holding(path, &self.data_dirs, &self.program_dirs))
+    }
+
+    /// The refusal of a new link at `link` leading to `target`, whatever that is now. A `hard`
+    /// link to a local file is that file under one more name and leads nowhere; a repository's
+    /// `.git` file gets no further name (`linked.rs`).
     pub(crate) async fn refuse_link(
         &self,
         link: &VfsPath,
         target: &VfsPath,
+        hard: bool,
     ) -> Option<CallToolResult> {
         if is_local(target)
-            && !on_another_machine(&target.path)
-            && tokio::fs::metadata(&target.path)
-                .await
-                .is_ok_and(|found| !found.is_dir())
+            && is_a_file(&target.path).await
+            && let Some(refusal) = self.refuse_file(target).await
         {
-            return None;
+            return Some(refusal);
+        }
+        if hard
+            && is_local(target)
+            && !on_another_machine(&target.path)
+            && tokio::fs::symlink_metadata(&target.path)
+                .await
+                .is_ok_and(|found| found.is_file())
+        {
+            return self.refuse_file(link).await;
         }
         let reason = self.leads_in(link).await?;
         Some(refusal_link(link, reason))

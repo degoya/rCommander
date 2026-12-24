@@ -4,7 +4,7 @@ A complete plugin of the kind `inventory` to read, run and take apart. It keeps 
 connections in step with the machines of an invented list: their addresses, ports, folders, tags
 and notes.
 
-The list, its machines and its protocol are made up for this example. `examples/server.rs` is a toy
+The list, its machines and its protocol are made up for this example. `examples/list_server.rs` is a toy
 to run beside the plugin: its token is printed in its source, it encrypts nothing and is no model
 for a real server.
 
@@ -13,7 +13,7 @@ for a real server.
 From the root of rCommander's repository, with the toy list running in one terminal:
 
 ```bash
-cargo run -p rc-example-machine-list --example server
+cargo run -p rc-example-machine-list --example list_server
 ```
 
 and the plugin built, packaged and checked in another:
@@ -32,7 +32,7 @@ Then, in rCommander:
 3. Choose Sync. The preview shows five machines in their folders. With the plugin's setting
    "Machines to take over" on `all`, a retired sixth comes along.
 
-Change a name or an address in `examples/server.rs`, start it again and sync: the connection
+Change a name or an address in `examples/list_server.rs`, start it again and sync: the connection
 follows. Remove a machine and its connection is marked as gone, not deleted.
 
 ## Read it

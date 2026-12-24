@@ -67,6 +67,9 @@ macro_rules! commands {
                 entries: Vec<String>,
                 #[serde(default)]
                 options: JobOptions,
+                /// As for `ops.delete` (RC-130-53).
+                #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+                delete_last_copies: bool,
             },
             /// Alt+F9 (RC-030-03). From a key without `target` the window first opens its dialog.
             "archive.extract" => ArchiveExtract {

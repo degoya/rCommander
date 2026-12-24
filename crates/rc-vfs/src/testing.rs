@@ -23,14 +23,15 @@ use tokio::{
 };
 
 use crate::{
-    Capabilities, CopyWatch, Entry, FileVersions, LocalFs, ReadStream, Result, SetAttributes,
-    TreeFeatures, Vfs, VfsError, WriteMode, WriteStream,
+    Capabilities, CopyWatch, Entry, FileVersions, Listed, LocalFs, ReadStream, Result,
+    SetAttributes, TreeFeatures, Vfs, VfsError, WriteMode, WriteStream,
 };
 
 /// A backend that forwards to [`Forward::inner`]: a test overrides only the calls it changes
 /// and is a [`Vfs`] through the blanket implementation.
 ///
 /// Only the calls a backend must implement forward, with [`Vfs::list_batches`],
+/// [`Vfs::list_counted`],
 /// [`Vfs::open_read_at`], [`Vfs::open_write_sized`], [`Vfs::rename_replacing`] and
 /// [`Vfs::copy_file`] overridable on top; each defaults to what
 /// [`Vfs`]'s default does, over this backend's own `list`, `open_read` and `open_write`. Every other provided call keeps [`Vfs`]'s default
@@ -59,6 +60,10 @@ pub trait Forward: Send + Sync {
     }
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>> {
         self.inner().list(dir).await
+    }
+    /// Over the wrapper's own [`Forward::list`], with nothing left out.
+    async fn list_counted(&self, dir: &Path) -> Result<Listed> {
+        Ok(Forward::list(self, dir).await?.into())
     }
     async fn list_batches(&self, dir: &Path, batches: Sender<Vec<Entry>>) -> Result<()> {
         let entries = Forward::list(self, dir).await?;
@@ -142,6 +147,9 @@ impl<T: Forward> Vfs for T {
     }
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>> {
         Forward::list(self, dir).await
+    }
+    async fn list_counted(&self, dir: &Path) -> Result<Listed> {
+        Forward::list_counted(self, dir).await
     }
     async fn list_batches(&self, dir: &Path, batches: Sender<Vec<Entry>>) -> Result<()> {
         Forward::list_batches(self, dir, batches).await

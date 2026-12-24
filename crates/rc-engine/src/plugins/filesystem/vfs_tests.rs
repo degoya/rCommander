@@ -4,13 +4,14 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
+use rc_plugin_api::filesystem::{EntryKind as PluginKind, Listing};
 use rc_plugin_types::{Failure, FailureKind};
 use rc_vfs::{EntryKind, PropertyChange, TreeFeatures, Vfs, WriteMode};
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _, AsyncWriteExt as _};
 
 use super::super::{
     read::MAX_WINDOW,
-    test_support::{FULL, FakeTree, backend},
+    test_support::{FULL, FakeTree, backend, entry},
 };
 
 fn long() -> Vec<u8> {
@@ -200,6 +201,51 @@ async fn a_file_let_go_or_cut_short_is_no_file_in_a_tree_of_whole_writes() {
     assert!(!fake.has("/a"));
 }
 
+/// A source that grew since it was measured, an empty one too: the file it was to replace stays.
+#[tokio::test]
+async fn a_source_that_grew_replaces_nothing() {
+    let whole = TreeFeatures {
+        append: false,
+        whole_writes: true,
+        ..FULL
+    };
+    let (path, top) = (Path::new("/a"), Path::new("/"));
+    for measured in [&b"grow"[..], b""] {
+        let fake = FakeTree::new();
+        fake.file("/a", b"the old file");
+        let vfs = backend(&fake, whole, 1);
+        let mut out = vfs
+            .open_write_sized(path, WriteMode::Truncate, measured.len() as u64)
+            .await
+            .expect("open");
+        out.write_all(measured).await.expect("what was measured");
+        if measured.is_empty() {
+            // On the one store: behind a write that would have started already.
+            vfs.stat(top).await.expect("the top");
+        } else {
+            while count(&fake, "write") == 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        }
+        out.write_all(b"n").await.expect_err("longer than it was");
+        drop(out);
+        // The one store is free again: the write ended.
+        vfs.stat(top).await.expect("the top");
+        assert_eq!(fake.bytes("/a").as_deref(), Some(&b"the old file"[..]));
+    }
+
+    let fake = FakeTree::new();
+    fake.file("/a", b"the old file");
+    let vfs = backend(&fake, whole, 1);
+    let mut out = vfs
+        .open_write_sized(path, WriteMode::Truncate, 0)
+        .await
+        .expect("open");
+    out.shutdown().await.expect("the plugin's yes");
+    assert_eq!(fake.bytes("/a").as_deref(), Some(&b""[..]));
+    assert_eq!(count(&fake, "write"), 1);
+}
+
 #[tokio::test]
 async fn a_call_nobody_waits_for_is_stopped_and_the_next_one_gets_a_store() {
     let fake = FakeTree::new();
@@ -238,11 +284,26 @@ async fn folders_are_made_and_deleted_level_by_level() {
     assert!(fake.has("/a/b/c"));
     fake.file("/a/b/f", b"").file("/a/g", b"");
     let full = vfs.remove_dir(Path::new("/a"), false).await;
-    assert_eq!(full.expect_err("not empty").code(), "plugin_failed");
+    assert_eq!(full.expect_err("not empty").code(), "directory_not_empty");
     vfs.remove_dir(Path::new("/a"), true).await.expect("rm");
     assert!(!fake.has("/a") && !fake.has("/a/b/f"));
     let top = vfs.remove_dir(Path::new("/"), true).await;
     assert_eq!(top.expect_err("the top stays").code(), "invalid_path");
+}
+
+/// Only what a listing shows makes a folder "not empty": a refusal over what nobody sees stays one.
+#[tokio::test]
+async fn a_folder_refused_for_what_is_not_listed_stays_an_error() {
+    let fake = FakeTree::new();
+    fake.dir("/a").file("/a/f", b"");
+    let vfs = backend(&fake, FULL, 1);
+    fake.script(Listing {
+        entries: vec![entry("no/name", PluginKind::File)],
+        next: None,
+    });
+    let refused = vfs.remove_dir(Path::new("/a"), false).await;
+    assert_eq!(refused.expect_err("not empty").code(), "plugin_failed");
+    assert_eq!(count(&fake, "list"), 1);
 }
 
 #[tokio::test]

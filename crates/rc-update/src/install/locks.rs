@@ -15,6 +15,9 @@
 //!   program files; a roll-back puts the database copy back only once neither a window nor such
 //!   a server holds a share ([`database_free`]) - else the server's writes would go to a file
 //!   moved aside (Unix), or the move would fail (Windows).
+//! * [`DatabaseAlone`]: the instance and the database lock, both held alone while a start puts a
+//!   restored database in place (RC-130-24). Windows and headless servers take their share
+//!   before they open the database, and wait for it while that goes on.
 
 use std::fs;
 use std::path::Path;
@@ -68,9 +71,9 @@ pub fn updater_running(data: &Path) -> bool {
     matches!(UpdaterLock::acquire(data), Ok(None))
 }
 
-/// A start's turn at the journal, let go when it is dropped.
+/// A start's turn at the journal and at a staged restore, let go when it is dropped.
 #[derive(Debug)]
-pub(crate) struct RecoveryLock {
+pub struct RecoveryLock {
     _file: fs::File,
 }
 
@@ -81,7 +84,7 @@ impl RecoveryLock {
     /// # Errors
     ///
     /// When the lock file cannot be opened or locked.
-    pub(crate) fn wait(data: &Path) -> Result<Self> {
+    pub fn wait(data: &Path) -> Result<Self> {
         let file = open(data, RECOVERY_LOCK_FILE)?;
         file.lock().context("lock the recovery")?;
         Ok(Self { _file: file })
@@ -102,7 +105,17 @@ impl InstanceLock {
     ///
     /// When the lock file cannot be opened or locked.
     pub fn share(data: &Path) -> Result<Option<Self>> {
-        Ok(share(data, INSTANCE_LOCK_FILE)?.map(|file| Self { _file: file }))
+        Self::share_within(data, Duration::ZERO)
+    }
+
+    /// [`InstanceLock::share`], waiting up to `wait` while another process holds the lock alone.
+    ///
+    /// # Errors
+    ///
+    /// When the lock file cannot be opened or locked.
+    pub fn share_within(data: &Path, wait: Duration) -> Result<Option<Self>> {
+        let file = lock_within(data, INSTANCE_LOCK_FILE, wait, fs::File::try_lock_shared)?;
+        Ok(file.map(|file| Self { _file: file }))
     }
 
     /// Waits up to `wait` until no window holds a share; whether none does. The lock is let go
@@ -130,7 +143,48 @@ impl DatabaseLock {
     ///
     /// When the lock file cannot be opened or locked.
     pub fn share(data: &Path) -> Result<Option<Self>> {
-        Ok(share(data, DATABASE_LOCK_FILE)?.map(|file| Self { _file: file }))
+        Self::share_within(data, Duration::ZERO)
+    }
+
+    /// [`DatabaseLock::share`], waiting up to `wait` while another process holds the lock alone.
+    ///
+    /// # Errors
+    ///
+    /// When the lock file cannot be opened or locked.
+    pub fn share_within(data: &Path, wait: Duration) -> Result<Option<Self>> {
+        let file = lock_within(data, DATABASE_LOCK_FILE, wait, fs::File::try_lock_shared)?;
+        Ok(file.map(|file| Self { _file: file }))
+    }
+}
+
+/// The database for this process alone: no window and no headless server has it open, and none
+/// opens it before this is dropped (RC-130-24). A share this process holds itself counts like
+/// any other and must be let go first.
+#[derive(Debug)]
+pub struct DatabaseAlone {
+    _instance: fs::File,
+    _database: fs::File,
+}
+
+impl DatabaseAlone {
+    /// Waits up to `wait` until no window and no headless server holds a share, and keeps both
+    /// locks; `None` while one still does.
+    ///
+    /// # Errors
+    ///
+    /// When a lock file cannot be opened or locked.
+    pub fn acquire(data: &Path, wait: Duration) -> Result<Option<Self>> {
+        let started = Instant::now();
+        let alone = fs::File::try_lock;
+        let Some(instance) = lock_within(data, INSTANCE_LOCK_FILE, wait, alone)? else {
+            return Ok(None);
+        };
+        let left = wait.saturating_sub(started.elapsed());
+        let database = lock_within(data, DATABASE_LOCK_FILE, left, alone)?;
+        Ok(database.map(|database| Self {
+            _instance: instance,
+            _database: database,
+        }))
     }
 }
 
@@ -152,29 +206,32 @@ pub fn database_free(data: &Path, wait: Duration) -> Result<bool> {
     )
 }
 
-fn share(data: &Path, name: &str) -> Result<Option<fs::File>> {
-    let file = open(data, name)?;
-    match file.try_lock_shared() {
-        Ok(()) => Ok(Some(file)),
-        Err(fs::TryLockError::WouldBlock) => Ok(None),
-        Err(fs::TryLockError::Error(error)) => Err(error).with_context(|| format!("lock {name}")),
-    }
-}
-
 /// Waits up to `wait` until the lock `name` can be taken alone, and lets it go at once.
 fn wait_alone(data: &Path, name: &str, wait: Duration) -> Result<bool> {
+    let Some(file) = lock_within(data, name, wait, fs::File::try_lock)? else {
+        return Ok(false);
+    };
+    file.unlock().with_context(|| format!("unlock {name}"))?;
+    Ok(true)
+}
+
+/// Takes the lock `name` with `lock` - shared or alone - trying for up to `wait`; `None` while
+/// others hold it against that.
+fn lock_within(
+    data: &Path,
+    name: &str,
+    wait: Duration,
+    lock: fn(&fs::File) -> Result<(), fs::TryLockError>,
+) -> Result<Option<fs::File>> {
     let file = open(data, name)?;
     let started = Instant::now();
     loop {
-        match file.try_lock() {
-            Ok(()) => {
-                file.unlock().with_context(|| format!("unlock {name}"))?;
-                return Ok(true);
-            }
+        match lock(&file) {
+            Ok(()) => return Ok(Some(file)),
             Err(fs::TryLockError::WouldBlock) if started.elapsed() < wait => {
                 std::thread::sleep(Duration::from_millis(200));
             }
-            Err(fs::TryLockError::WouldBlock) => return Ok(false),
+            Err(fs::TryLockError::WouldBlock) => return Ok(None),
             Err(fs::TryLockError::Error(error)) => {
                 return Err(error).with_context(|| format!("lock {name}"));
             }

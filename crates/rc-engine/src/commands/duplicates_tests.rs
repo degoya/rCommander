@@ -176,6 +176,7 @@ async fn fed(engine: &Engine) -> PanelState {
             root: None,
             paths,
             groups: numbers,
+            seen: Vec::new(),
         })
         .await
         .expect("feed");
@@ -249,6 +250,7 @@ async fn groups_must_match_the_paths() {
             root: None,
             paths: vec!["two.txt".into(), "a/two.txt".into()],
             groups: vec![0],
+            seen: Vec::new(),
         })
         .await
         .expect_err("refused");

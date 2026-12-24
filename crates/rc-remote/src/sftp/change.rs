@@ -249,7 +249,7 @@ impl SftpVfs {
                 path: path.to_path_buf(),
             },
             Ok(Some(_)) => match self.list_dir(path, false).await {
-                Ok(entries) if !entries.is_empty() => VfsError::DirectoryNotEmpty {
+                Ok(listed) if !listed.entries.is_empty() => VfsError::DirectoryNotEmpty {
                     path: path.to_path_buf(),
                 },
                 _ => self.fail(error, path),
@@ -388,7 +388,7 @@ impl TreeOps for SftpVfs {
     }
 
     async fn dir_listing(&self, dir: &Path) -> Result<Vec<Entry>> {
-        self.list_dir(dir, false).await
+        Ok(self.list_dir(dir, false).await?.entries)
     }
 
     async fn remove_one(&self, path: &Path) -> Result<()> {

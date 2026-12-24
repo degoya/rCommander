@@ -251,3 +251,63 @@ fn complete_lines_keep_a_split_line_whole() {
     );
     assert_eq!(partial, b"fo");
 }
+
+/// RC-130-26: a file whose name cannot be an entry here is missing from the listing, and counted.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_entry_that_is_not_shown_is_counted() {
+    for mlst in [true, false] {
+        let server = server_with_files(mlst, 2).await;
+        std::fs::write(server.local("big").join("back\\slash"), b"x").expect("file");
+        let vfs = FtpVfs::connect(config(&server, Encryption::None))
+            .await
+            .expect("connect");
+        let listed = Vfs::list_counted(&vfs, Path::new("/big"))
+            .await
+            .expect("list");
+        assert_eq!(
+            (listed.entries.len(), listed.left_out),
+            (2, 1),
+            "mlst {mlst}"
+        );
+    }
+}
+
+/// Two names that differ in a blank in front are two entries over `LIST` too, and each is the
+/// file it names (RC-130-34).
+#[tokio::test]
+async fn a_name_with_a_blank_in_front_is_its_own_file() {
+    let server = TestServer::start(Options {
+        mlst: false,
+        ..Options::default()
+    })
+    .await;
+    std::fs::write(server.local(" x"), b"blank").expect("file");
+    std::fs::write(server.local("x"), b"plain").expect("file");
+    let vfs = FtpVfs::connect(config(&server, Encryption::None))
+        .await
+        .expect("connect");
+    let mut names: Vec<String> = Vfs::list(&vfs, Path::new("/"))
+        .await
+        .expect("list")
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    names.sort();
+    assert_eq!(names, [" x", "x"]);
+
+    let (sender, mut receiver) = mpsc::channel(8);
+    vfs.list_batches(Path::new("/"), sender)
+        .await
+        .expect("batches");
+    let mut batched = Vec::new();
+    while let Some(batch) = receiver.recv().await {
+        batched.extend(batch.into_iter().map(|entry| entry.name));
+    }
+    batched.sort();
+    assert_eq!(batched, names);
+
+    vfs.remove_file(Path::new("/ x")).await.expect("remove");
+    assert!(!server.local(" x").exists());
+    assert!(server.local("x").exists(), "the other file stays");
+}

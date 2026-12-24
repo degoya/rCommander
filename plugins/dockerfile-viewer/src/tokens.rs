@@ -5,9 +5,10 @@
 //! its text as written (`String::from_utf8_lossy`), so every span sits on its character
 //! boundaries whatever the line holds.
 
+use rc_plugin_kit::lookahead::Reader;
+
 use crate::lexer::{LineState, lex_line};
 use crate::lines::LineIndex;
-use crate::reader::Reader;
 use crate::scan::Scanner;
 use crate::types::{Failure, Source, Token};
 

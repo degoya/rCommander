@@ -65,6 +65,7 @@ async fn listing_reaches_mcp_and_setting_up_does_not() {
         name: "Backups".to_owned(),
         address: "https://storage.example.net/".to_owned(),
         fields: [("region".to_owned(), "canary-region".to_owned())].into(),
+        seen: None,
         approve: true,
         secrets: vec![InventorySecret {
             slot: "access_key".to_owned(),

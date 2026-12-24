@@ -296,6 +296,52 @@ async fn what_a_server_repeats_is_masked() {
     assert_clean(&grant.mask(&whole), &signature);
 }
 
+/// A name that holds the letters of the key id stays what it is in an answer that succeeded, and
+/// everything that is a secret is masked there as well; an error sent after a `200` is one.
+#[tokio::test]
+async fn the_key_id_is_masked_only_where_a_request_was_refused() {
+    let server = FakeS3::start(|seen| {
+        let signature = seen.authorization("Signature").expect("a signature");
+        let told = format!("<Key>{KEY_ID}-2026.tar</Key><X>{SECRET} {TOKEN} {signature}</X>");
+        let body = match seen.target.as_str() {
+            "/bucket/list" => format!("<?xml version=\"1.0\"?>\n<ListBucketResult>{told}"),
+            "/bucket/copy" => format!("  <?xml version=\"1.0\"?>\n<Error>{told}</Error>"),
+            _ => format!("<Error/>{told}"),
+        };
+        let headers = format!("X-Name: {KEY_ID}.tar\r\nX-Echo: {SECRET}\r\n");
+        reply("200 OK", &headers, body.as_bytes())
+    })
+    .await;
+    let grant = grant(server.port, true);
+    for (path, name) in [
+        ("/bucket/list", KEY_ID),
+        ("/bucket/copy", "[redacted]"),
+        ("/bucket/other", "[redacted]"),
+    ] {
+        let answer = grant
+            .request("GET", path, &[], vec![])
+            .await
+            .expect("an answer");
+        let body = String::from_utf8(answer.body).expect("text");
+        assert!(
+            body.contains(&format!("<Key>{name}-2026.tar</Key>")),
+            "{body}"
+        );
+        assert!(
+            body.contains("<X>[redacted] [redacted] [redacted]</X>"),
+            "{body}"
+        );
+        assert!(
+            answer
+                .headers
+                .contains(&header("x-name", &format!("{name}.tar")))
+        );
+        assert!(answer.headers.contains(&header("x-echo", "[redacted]")));
+    }
+    // What a plugin says itself is masked as before.
+    assert_eq!(grant.mask(KEY_ID), "[redacted]");
+}
+
 /// A connection without `sign` masks its slots in the answers too.
 #[tokio::test]
 async fn an_unsigned_connection_masks_its_slots() {

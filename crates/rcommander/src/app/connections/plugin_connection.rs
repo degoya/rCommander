@@ -17,16 +17,19 @@ use std::{
 };
 
 use rc_engine::{
-    ConnectionField, ConnectionFieldKind, ConnectionPluginInfo, FolderId, PluginConnectionId,
-    PluginConnectionInfo, PluginConnectionRequest, SecretParam, inventory::InventorySecret,
+    ConnectionField, ConnectionFieldKind, ConnectionPluginInfo, FolderId, PluginConnectionForm,
+    PluginConnectionId, PluginConnectionInfo, PluginConnectionPlace, PluginConnectionRequest,
+    SecretParam, inventory::InventorySecret,
 };
 use rc_vault::{ExposeSecret as _, SecretString};
 
 pub use self::manage::{PluginKinds, list_plugin_connections};
 use crate::i18n::{error_text, t};
 
-/// The form's name field, which takes the keyboard for a new connection.
+/// The form's name field.
 pub const PLUGIN_NAME_FIELD: &str = "rcommander.connections.plugin.name";
+/// The choice of what a new connection is.
+pub const KIND_STOP: &str = "rcommander.connections.plugin.kind";
 
 /// A part of the form an error can stand at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +125,9 @@ struct Stored {
     address: String,
     approved: bool,
     slots: Vec<String>,
+    /// The whole of it as listed, sent along with a save; `None` for a new connection, and between
+    /// a save and the list that follows it.
+    seen: Option<PluginConnectionForm>,
 }
 
 impl Stored {
@@ -130,6 +136,7 @@ impl Stored {
             address: form.address.clone(),
             approved: form.approved,
             slots: form.stored.clone(),
+            seen: Some(form.clone()),
         })
     }
 }
@@ -188,10 +195,11 @@ impl PluginForm {
     }
 
     /// An edited form measured against what is stored now; the edits stay, but an approval of an
-    /// address whose stored one was taken back meanwhile does not.
+    /// address whose stored one was taken back or replaced meanwhile does not.
     pub fn rebase(&mut self, info: &PluginConnectionInfo, asks: Option<ConnectionPluginInfo>) {
         let was = std::mem::replace(&mut self.stored, Stored::of(info));
-        if was.approved && !self.stored.approved {
+        let moved = written(&was.address) != written(&self.stored.address);
+        if moved || (was.approved && !self.stored.approved) {
             self.approved = false;
         }
         self.ask_anew(asks);
@@ -333,6 +341,7 @@ impl PluginForm {
             name: self.name.trim().to_owned(),
             address: self.address.trim().to_owned(),
             fields,
+            seen: self.stored.seen.clone(),
             approve: self.approved,
             secrets: self
                 .typed
@@ -361,6 +370,7 @@ impl PluginForm {
         self.clear.clear();
         self.stored.address = self.address.trim().to_owned();
         self.stored.approved = self.approved;
+        self.stored.seen = None;
         self.id = Some(id);
         self.dirty = false;
         self.errors.clear();
@@ -447,28 +457,19 @@ fn written(address: &str) -> String {
     )
 }
 
-/// `info` as stored, to be saved under another name or in another folder; `None` while its plugin
-/// cannot be asked. One signed by another key than when the address was entered is another plugin:
-/// only the form, where the person sees the address, hands the connection to it.
-pub fn kept(info: &PluginConnectionInfo) -> Option<PluginConnectionRequest> {
+/// Where `info` stands, for another name or folder; `None` while its plugin cannot be asked, or is
+/// signed by another key than when the address was entered: only the form is of use then.
+pub fn kept(info: &PluginConnectionInfo) -> Option<PluginConnectionPlace> {
     if matches!(
         info.reason.as_deref(),
         Some("plugin_missing" | "plugin_disabled" | "plugin_key_changed")
     ) {
         return None;
     }
-    let form = info.form.as_ref()?;
-    Some(PluginConnectionRequest {
-        id: Some(info.id),
-        folder: info.folder,
-        plugin: info.plugin.clone(),
-        plugin_key: form.plugin_key.clone(),
+    Some(PluginConnectionPlace {
+        connection: info.id,
         name: info.name.clone(),
-        address: form.address.clone(),
-        fields: form.fields.clone(),
-        approve: form.approved,
-        secrets: Vec::new(),
-        clear: Vec::new(),
+        folder: info.folder,
     })
 }
 

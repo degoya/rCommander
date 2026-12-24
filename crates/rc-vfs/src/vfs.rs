@@ -9,7 +9,7 @@ use tokio::{
 };
 
 use crate::{
-    Capabilities, CopyWatch, Details, Entry, FileVersions, LinkKind, PropertyCapabilities,
+    Capabilities, CopyWatch, Details, Entry, FileVersions, LinkKind, Listed, PropertyCapabilities,
     PropertyChange, Result, SetAttributes, TreeFeatures, VfsError,
 };
 
@@ -99,6 +99,13 @@ pub trait Vfs: Send + Sync {
 
     /// The entries of `dir`, without `.` and `..`, in no particular order.
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>>;
+
+    /// The entries of `dir` as [`Vfs::list`] has them, with how many names were left out: what a
+    /// caller asks that takes a missing name for a missing file (RC-130-26). By default nothing
+    /// is; a server's or a plugin's listing counts what it drops.
+    async fn list_counted(&self, dir: &Path) -> Result<Listed> {
+        Ok(self.list(dir).await?.into())
+    }
 
     /// The entries of `dir` as [`Vfs::list`] has them, sent to `batches` as they arrive, so a
     /// panel shows the first ones of a long listing before its end (RC-060-02). Once the receiver

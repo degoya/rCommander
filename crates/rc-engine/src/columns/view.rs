@@ -105,7 +105,7 @@ impl Engine {
             return;
         }
         let comments = match self.vfs(&path) {
-            Ok(vfs) => match read_descriptions(&vfs, &path).await {
+            Ok(vfs) => match self.panel_wait(&path, read_descriptions(&vfs, &path)).await {
                 Ok(descriptions) => FolderComments::of(&descriptions),
                 Err(error) => {
                     tracing::debug!(code = error.code(), "the folder's comments were not read");

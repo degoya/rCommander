@@ -30,8 +30,8 @@ use super::{
 
 pub use access::{caption, captioned, captioned_beside, check, keyed, marked_icon_button};
 pub use form::{
-    Labeled, choice, editor_answer, editor_buttons, editor_frame, indented, label_row,
-    list_and_form, small_icon_button,
+    Labeled, choice, delete_question, editor_answer, editor_buttons, editor_frame, indented,
+    label_row, list_and_form, small_icon_button,
 };
 
 /// A question or a prompt: a few lines and its buttons.

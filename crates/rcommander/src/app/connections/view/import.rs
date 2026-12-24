@@ -179,6 +179,16 @@ fn report_view<'a>(
                 cell(status, 3, true, tokens),
             ],
         ));
+        if !host.forwards_missing.is_empty() {
+            rows = rows.push(fit::help_line(
+                t!(
+                    "connections.import.forwards_missing",
+                    host = host.alias.as_str(),
+                    forwards = host.forwards_missing.join(", ")
+                ),
+                tokens,
+            ));
+        }
         if let Some(row) = dialog.key_row(at) {
             rows = rows.push(key_line(at, row, tokens));
         }

@@ -79,6 +79,7 @@ pub(crate) fn scan(source: &Source, settings: &ArchiveSettings) -> Result<Vec<Ra
         }
         let entry = raw(listed, entries.len() as u64);
         budget.admit(entry.size, entry.packed)?;
+        budget.admit_name(&entry)?;
         entries.push(entry);
         Ok(())
     };

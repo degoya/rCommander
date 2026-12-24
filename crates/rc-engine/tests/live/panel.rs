@@ -106,6 +106,7 @@ async fn the_panel_shows_the_home_navigates_makes_deletes_and_reads() {
             mode: DeleteMode::Permanent,
             on_error: ErrorPolicy::Cancel,
             queue: None,
+            delete_last_copies: false,
         }))
         .await);
     completed(&finished(&engine, delete, std::time::Duration::from_secs(30)).await);

@@ -306,6 +306,26 @@ async fn cancel_ends_the_calls_waiting_now_and_no_later_one() {
     assert_eq!(cancel.cancel(), 0);
 }
 
+/// A caller's own wait stands under the same switch.
+#[tokio::test(start_paused = true)]
+async fn cancel_ends_a_callers_own_wait_too() {
+    let cancel = IoCancel::new();
+    assert_eq!(cancel.stoppable(async { 7 }).await, Some(7));
+    let waiting = {
+        let cancel = cancel.clone();
+        tokio::spawn(async move { cancel.stoppable(std::future::pending::<()>()).await })
+    };
+    for _ in 0..100 {
+        if cancel.stalled(Duration::ZERO) {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(cancel.cancel(), 1);
+    assert_eq!(waiting.await.expect("the task ends"), None);
+    assert!(!cancel.stalled(Duration::ZERO), "nothing waits any more");
+}
+
 /// A backend whose `stat` blocks a thread until the test lets it go, as a system call on a
 /// share that went away does.
 struct Blocking {

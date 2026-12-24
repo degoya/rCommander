@@ -14,8 +14,8 @@ use super::{
     commands::{split, tab_state},
 };
 use crate::{
-    ArchiveInfo, Engine, EngineError, Outcome, PanelId, SortOrder, remote::asleep::ground,
-    state::list_sorted,
+    ArchiveInfo, Engine, EngineError, Outcome, PanelId, SortOrder,
+    commands::io_cancel::is_cancelled, remote::asleep::ground, state::list_sorted,
 };
 
 /// A folder read for a tab: where it is, its entries in the tab's order and, inside an archive, what
@@ -51,7 +51,7 @@ impl Engine {
         let slept = self.asleep(place);
         if slept || target.path.backend.connection_id().is_some() {
             // A server's backend goes when it is idle; its tab logs in again when shown.
-            self.open_vfs(place, self.announces_locked_vault()).await?;
+            self.open_waiting(place).await?;
         }
         let listed = self
             .list_nearest(&target.path, target.sort, show_hidden)
@@ -148,7 +148,8 @@ impl Engine {
     /// `path` listed in `sort` order, or else the nearest folder above it that lists: the folder
     /// listed, its entries and, inside an archive, what the archive says about them. Each step
     /// asks its own backend: above an archive's root is the folder of the archive file. The
-    /// first failure is the error when nothing above lists either.
+    /// first failure is the error when nothing above lists either; a stopped wait (`cancelled`) is
+    /// the answer at once.
     pub(crate) async fn list_nearest(
         &self,
         path: &VfsPath,
@@ -160,7 +161,11 @@ impl Engine {
         let mut candidate = Some(path.clone());
         while let Some(folder) = candidate {
             let listed = match self.vfs(&folder) {
-                Ok(vfs) => list_sorted(&self.attended(vfs), &folder, sort, show_hidden).await,
+                Ok(vfs) => {
+                    let vfs = self.attended(vfs);
+                    self.panel_wait(&folder, list_sorted(&vfs, &folder, sort, show_hidden))
+                        .await
+                }
                 Err(error) => Err(error),
             };
             match listed {
@@ -168,6 +173,8 @@ impl Engine {
                     let archive = self.archive_info(&folder).await;
                     return Ok((folder, entries, archive));
                 }
+                // Stopped by the person: the folders above would only wait again (RC-130-39).
+                Err(error) if is_cancelled(&error) => return Err(error),
                 Err(error) => {
                     if first.is_none() {
                         first = Some(error);

@@ -328,7 +328,7 @@ fn status<'a>(
     let (message, color) = match (&dialog.status, &dialog.preview) {
         (Status::Busy, _) => (t!("multi_rename.busy").to_owned(), tokens.text_secondary),
         (Status::Error(error), _) => (error.clone(), danger),
-        (Status::Info(info), _) => (info.clone(), tokens.accent),
+        (Status::Info(info), _) => (info.clone(), tokens.accent_text),
         (Status::None, Preview::Pending) => (
             t!("multi_rename.previewing").to_owned(),
             tokens.text_secondary,

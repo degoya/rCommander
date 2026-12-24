@@ -77,7 +77,7 @@ pub fn body<'a>(dialog: &'a PropsDialog, tokens: &'static Tokens) -> Element<'a,
             body = body.push(prose(error.as_str()).color(tokens.status.danger));
         }
         Phase::Done(done) if !done.is_empty() => {
-            body = body.push(prose(done.as_str()).color(tokens.accent));
+            body = body.push(prose(done.as_str()).color(tokens.accent_text));
         }
         Phase::Loading | Phase::Ready | Phase::Done(_) => {}
     }

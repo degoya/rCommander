@@ -7,15 +7,16 @@
 //! single quote, a heredoc and its marker, where the next word stands when a `\` continued the
 //! line. The line index keeps that state at every checkpoint, so `tokens` starts at any of them
 //! without reading what lies before. Columns count the text written: UTF-8, U+FFFD for a byte
-//! that is not ([`crate::utf8`]).
+//! that is not ([`rc_plugin_kit::lossy`]).
 //!
 //! The lexer colours, it does not parse: it knows the shell's words well enough to tell a
 //! keyword from an argument, and never fails - a script that is not well formed is coloured as
 //! far as it reads.
 
-use crate::reader::Reader;
+use rc_plugin_kit::lookahead::Reader;
+use rc_plugin_kit::lossy;
+
 use crate::types::{Failure, Source, TokenClass};
-use crate::utf8;
 
 mod command;
 mod heredoc;
@@ -250,7 +251,7 @@ impl<'a, S: Source> Lexer<'a, S> {
         let Some(&first) = bytes.first() else {
             return Ok(None);
         };
-        let (raw, out) = utf8::unit(bytes);
+        let (raw, out) = lossy::unit(bytes);
         self.reader.bump(raw);
         self.col = self.col.saturating_add(out);
         Ok(Some(first))

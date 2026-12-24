@@ -33,6 +33,8 @@ use crate::{
 pub enum AfterVault {
     /// The form is saved again.
     Save,
+    /// The page of a secret source's address is saved again, with what is typed there.
+    SourceAccess,
     /// Imported connections' key files go into the vault.
     TakeKeys(Vec<KeyToTake>),
     /// The passwords of the connections imported from Total Commander go into the vault.

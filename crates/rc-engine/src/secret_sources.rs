@@ -466,6 +466,10 @@ mod claim_tests;
 mod return_tests;
 
 #[cfg(test)]
+#[path = "secret_sources_version_tests.rs"]
+mod version_tests;
+
+#[cfg(test)]
 #[path = "secret_sources_access_tests.rs"]
 mod access_tests;
 

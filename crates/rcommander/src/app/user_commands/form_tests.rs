@@ -20,10 +20,10 @@ fn stored() -> UserCommand {
 #[test]
 fn a_stored_command_is_shown_unchanged_and_saved_with_its_symbol() {
     let mut form = OwnForm::of(&stored());
-    assert!(!form.dirty);
+    assert!(!form.changed());
     form.update(OwnMsg::Tooltip("Edit it".into()));
     form.update(OwnMsg::Name(" em_np ".into()));
-    assert!(form.dirty);
+    assert!(form.changed());
     let draft = form.draft();
     assert_eq!(draft.name, "em_np", "trimmed");
     assert_eq!(draft.tooltip, "Edit it");
@@ -35,12 +35,16 @@ fn a_stored_command_is_shown_unchanged_and_saved_with_its_symbol() {
 }
 
 #[test]
-fn a_new_command_starts_with_the_prefix_and_as_a_change() {
-    let form = OwnForm::blank();
+fn a_new_command_starts_with_the_prefix_and_without_a_change() {
+    let mut form = OwnForm::blank();
     assert_eq!(form.id, None);
     assert_eq!(form.name, "em_");
-    assert!(form.dirty);
+    assert!(!form.changed());
     assert_eq!(form.action.kind, CommandKind::Program);
+    form.update(OwnMsg::Name("em_new".into()));
+    assert!(form.changed());
+    form.update(OwnMsg::Name("em_".into()));
+    assert!(!form.changed(), "typed back");
 }
 
 #[test]
@@ -96,7 +100,7 @@ fn the_symbol_is_edited_and_previewed() {
     let mut form = OwnForm::of(&stored());
     form.update(OwnMsg::IconPath(" C:\\Tools\\tools.dll ".into()));
     form.update(OwnMsg::IconIndex(" 7 ".into()));
-    assert!(form.dirty);
+    assert!(form.changed());
     let key = form.symbol_key(24).expect("a symbol");
     assert_eq!(
         (key.path.as_str(), key.index, key.size),
@@ -120,7 +124,7 @@ fn a_symbol_of_the_collection_replaces_the_file() {
     let mut form = OwnForm::of(&stored());
     assert!(form.symbol_key(24).is_some(), "a file is read");
     form.choose_symbol("rc-symbol:folder".into());
-    assert!(form.dirty);
+    assert!(form.changed());
     assert_eq!(form.symbol_key(24), None);
     let folder = rc_engine::user_commands::symbols::find("folder").expect("listed");
     assert_eq!(form.collection_glyph(), Some(folder.glyph));

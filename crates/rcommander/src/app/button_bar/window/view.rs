@@ -20,6 +20,7 @@ use crate::{
         Message,
         browse::{self, PathField},
         symbol_picker,
+        unsaved::{self, Editing as _},
         user_commands::{Labeled, choice, command_fields, field, help, indented, labeled},
     },
     i18n::t,
@@ -120,32 +121,37 @@ pub fn body<'a>(
             form_side(window, bars, tokens),
         ),
     };
-    let stored = window.bar.is_some() && !window.dirty;
-    let buttons = layout::editor_buttons(
-        None,
-        window.note.as_ref(),
-        [
-            layout::secondary_button(
-                t!("button_bar.use_horizontal"),
-                stored.then(|| win(WinMsg::UseAs(rc_engine::BarPlace::Horizontal))),
-            ),
-            layout::secondary_button(
-                t!("button_bar.use_vertical"),
-                stored.then(|| win(WinMsg::UseAs(rc_engine::BarPlace::Vertical))),
-            ),
-            layout::primary_icon_button(
-                Icon::Save,
-                t!("button_bar.save"),
-                (window.dirty && !window.busy).then(|| win(WinMsg::Save)),
-            ),
-            layout::secondary_icon_button(
-                Icon::Close,
-                t!("button_bar.close"),
-                Some(win(WinMsg::Close)),
-            ),
-        ],
-        tokens,
-    );
+    let stored = window.bar.is_some() && !window.changed();
+    let buttons = match &window.unsaved {
+        // The question before changes are dropped takes the buttons' place (RC-130-52).
+        Some(question) => unsaved::view(question, |answer| win(WinMsg::Unsaved(answer)), tokens),
+        None => layout::editor_buttons(
+            None,
+            window.note.as_ref(),
+            [
+                layout::secondary_button(
+                    t!("button_bar.use_horizontal"),
+                    stored.then(|| win(WinMsg::UseAs(rc_engine::BarPlace::Horizontal))),
+                ),
+                layout::secondary_button(
+                    t!("button_bar.use_vertical"),
+                    stored.then(|| win(WinMsg::UseAs(rc_engine::BarPlace::Vertical))),
+                ),
+                layout::primary_icon_button(
+                    Icon::Save,
+                    t!("button_bar.save"),
+                    (window.changed() && !window.busy && !window.saving())
+                        .then(|| win(WinMsg::Save)),
+                ),
+                layout::secondary_icon_button(
+                    Icon::Close,
+                    t!("button_bar.close"),
+                    Some(win(WinMsg::Close)),
+                ),
+            ],
+            tokens,
+        ),
+    };
     layout::editor_frame(Some(top.into()), main, buttons)
 }
 

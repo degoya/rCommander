@@ -59,9 +59,9 @@ fn probe_takes_text_named_for_a_language_and_refuses_the_rest() {
     for name in ["notes.txt", "README", "main.py", ""] {
         assert!(!probe(&mut named(name, "int x;\r\n")), "{name}");
     }
-    assert!(!probe(&mut TestSource::new(
-        b"MZ\x90\0\x03\0\0\0\x04\0".to_vec()
-    )));
+    assert!(!probe(
+        &mut TestSource::new(b"MZ\x90\0\x03\0\0\0\x04\0".to_vec()).named("main.c")
+    ));
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn the_text_is_utf8_after_the_byte_order_mark_and_crlf_stays_out_of_the_tokens()
 #[test]
 fn utf16_le_with_a_byte_order_mark_is_read_as_utf8_text() {
     let code = "puts(\"Gr\u{fc}\u{df}e\");\r\nx = 1;\r\n";
-    let mut viewer = open(TestSource::new(utf16le(code, true)), None);
+    let mut viewer = open(TestSource::new(utf16le(code, true)).named("main.c"), None);
     assert_eq!(viewer.encoding(), Encoding::Utf16Le);
     assert_eq!(viewer.line_count(), 2);
     assert_eq!(text_of(&mut viewer), code);
@@ -151,7 +151,10 @@ fn utf16_le_with_a_byte_order_mark_is_read_as_utf8_text() {
     );
     // Without a byte-order mark only the setting knows; `auto` takes the NULs for UTF-8.
     let bare = utf16le("a = 'x';\n", false);
-    let mut viewer = open(TestSource::new(bare.clone()), Some(Encoding::Utf16Le));
+    let mut viewer = open(
+        TestSource::new(bare.clone()).named("main.c"),
+        Some(Encoding::Utf16Le),
+    );
     assert_eq!(text_of(&mut viewer), "a = 'x';\n");
     assert_eq!(
         viewer.tokens(0, 1).expect("tokens")[0],
@@ -161,10 +164,13 @@ fn utf16_le_with_a_byte_order_mark_is_read_as_utf8_text() {
             token(7, 1, Punctuation)
         ]
     );
-    assert_eq!(open(TestSource::new(bare), None).encoding(), Encoding::Utf8);
+    assert_eq!(
+        open(TestSource::new(bare).named("main.c"), None).encoding(),
+        Encoding::Utf8
+    );
     // Windows-1252 when the file is not UTF-8.
     let mut viewer = open(
-        TestSource::new(b"puts(\"Gr\xfc\xdfe\");\r\n".to_vec()),
+        TestSource::new(b"puts(\"Gr\xfc\xdfe\");\r\n".to_vec()).named("main.c"),
         None,
     );
     assert_eq!(viewer.encoding(), Encoding::Windows1252);
@@ -180,7 +186,7 @@ fn every_encoding_setting_reads_the_file_its_way() {
         (Some(Encoding::Windows1252), "s = \"\u{e4}\"\r\n", 4),
         (Some(Encoding::Utf8), "s = \"\u{fffd}\"\r\n", 5),
     ] {
-        let mut viewer = open(TestSource::new(bytes.clone()), setting);
+        let mut viewer = open(TestSource::new(bytes.clone()).named("main.c"), setting);
         assert_eq!(text_of(&mut viewer), text, "{setting:?}");
         assert_eq!(
             viewer.tokens(0, 1).expect("tokens"),
@@ -189,7 +195,10 @@ fn every_encoding_setting_reads_the_file_its_way() {
         );
     }
     // `utf-16le` reads the same nine bytes as UTF-16 units, none of them a line break.
-    let viewer = open(TestSource::new(bytes), Some(Encoding::Utf16Le));
+    let viewer = open(
+        TestSource::new(bytes).named("main.c"),
+        Some(Encoding::Utf16Le),
+    );
     assert_eq!(viewer.encoding(), Encoding::Utf16Le);
     assert_eq!(viewer.line_count(), 1);
     // A byte-order mark is skipped only when it is the chosen encoding's.

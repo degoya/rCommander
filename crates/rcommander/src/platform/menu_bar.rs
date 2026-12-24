@@ -53,6 +53,10 @@ pub enum BarItem {
     },
 }
 
+/// The id of "Quit rCommander" (Cmd+Q) in macOS's application menu: an entry of its own, since the
+/// system's predefined one ends the process without asking.
+pub const APP_QUIT: &str = "macos.quit";
+
 /// How the bar is to look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Look {
@@ -297,10 +301,10 @@ mod macos {
 
     use crate::i18n::t;
 
-    use super::{BarItem, BarMenu, entry_text};
+    use super::{APP_QUIT, BarItem, BarMenu, entry_text};
 
     /// The application menu: About, the settings (the bar's own `settings` entry, Cmd+,),
-    /// Services, Hide, Hide Others, Show All and Quit. macOS titles it with the app's name.
+    /// Services, Hide, Hide Others, Show All and Quit ([`APP_QUIT`]). macOS titles it with the app's name.
     pub(super) fn app_menu(menus: &[BarMenu]) -> muda::Result<Submenu> {
         let app = Submenu::new("rCommander", true);
         let about = AboutMetadata {
@@ -332,7 +336,13 @@ mod macos {
         app.append(&PredefinedMenuItem::hide_others(None))?;
         app.append(&PredefinedMenuItem::show_all(None))?;
         app.append(&PredefinedMenuItem::separator())?;
-        app.append(&PredefinedMenuItem::quit(None))?;
+        let cmd_q = "cmd+q".parse().ok();
+        app.append(&MenuItem::with_id(
+            APP_QUIT,
+            t!("keys.app.quit"),
+            true,
+            cmd_q,
+        ))?;
         Ok(app)
     }
 

@@ -70,7 +70,7 @@ pub struct DatabaseDialog {
     pub exchange: ExchangeForm,
     /// "Make this copy portable..." (RC-100-95).
     pub portable: PortableStep,
-    /// The suggested folder, made when the backup goes into it.
+    /// The suggested folder, made when the backup or the export goes into it.
     folder: Option<PathBuf>,
 }
 
@@ -128,20 +128,21 @@ pub enum DatabaseMsg {
 }
 
 /// The commands of the dialog for the engine, run in order - the vault's answer before an
-/// export or an import that needed it - and the suggested folder to make first.
+/// export or an import that needed it - and the suggested folder to make first, with the code
+/// of the failure when it cannot be made.
 pub struct DatabaseJob {
     commands: Vec<Command>,
-    make_folder: Option<PathBuf>,
+    make_folder: Option<(PathBuf, &'static str)>,
 }
 
 impl DatabaseJob {
     /// Runs the job: off the window's thread in the app, inline in the tests. The last
     /// command's answer, or the first failure's code.
     pub async fn run(self, engine: Engine) -> Result<Outcome, &'static str> {
-        if let Some(folder) = self.make_folder {
+        if let Some((folder, unwritable)) = self.make_folder {
             tokio::fs::create_dir_all(&folder)
                 .await
-                .map_err(|_| "backup_target_unwritable")?;
+                .map_err(|_| unwritable)?;
         }
         let mut last = Err("database_unavailable");
         for command in self.commands {
@@ -260,13 +261,14 @@ impl App {
         if path.is_empty() || matches!(dialog.phase, Phase::Done(_)) {
             return Vec::new();
         }
+        // Only the suggested folder is made; a typed one has to exist.
+        let suggested = dialog
+            .folder
+            .clone()
+            .filter(|folder| Path::new(&path).parent() == Some(folder.as_path()));
         let (commands, make_folder, running) = match dialog.mode {
             DialogMode::Backup => {
-                // Only the suggested folder is made; a typed one has to exist.
-                let make_folder = dialog
-                    .folder
-                    .clone()
-                    .filter(|folder| Path::new(&path).parent() == Some(folder.as_path()));
+                let make_folder = suggested.map(|folder| (folder, "backup_target_unwritable"));
                 let command = Command::BackupDatabaseTo(rc_engine::BackupToRequest {
                     path,
                     overwrite: dialog.overwrite,
@@ -279,7 +281,11 @@ impl App {
                 t!("db.running_restore"),
             ),
             DialogMode::Export => match dialog.exchange.export(path, dialog.overwrite) {
-                Ok(commands) => (commands, None, t!("exchange.running_export")),
+                Ok(commands) => {
+                    let make_folder =
+                        suggested.map(|folder| (folder, "exchange_target_unwritable"));
+                    (commands, make_folder, t!("exchange.running_export"))
+                }
                 Err(problem) => {
                     dialog.exchange.problem = Some(problem);
                     return Vec::new();

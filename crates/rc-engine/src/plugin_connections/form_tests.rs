@@ -8,7 +8,7 @@ use rc_plugin_host::{
     test_support::{connection_package, current_connection_component, signing_key},
 };
 
-use super::{checked_address, checked_fields, plugin_info, unready};
+use super::{checked_address, checked_fields, plugin_info, signed_slots, unready};
 use crate::{ConnectionFieldKind, PluginConnectionsError};
 
 const ID: &str = "019d0000-0000-7000-8000-0000000000e1";
@@ -154,6 +154,7 @@ async fn a_connection_says_why_it_is_not_ready() {
         address: "https://storage.example.net/".to_owned(),
         fields: BTreeMap::new(),
         approved: true,
+        signed_slots: Some(signed_slots(&package.manifest)),
         slots: vec!["access_key".to_owned(), "secret_key".to_owned()],
     };
     assert_eq!(unready(&ready, Some(&package)), None);
@@ -167,6 +168,20 @@ async fn a_connection_says_why_it_is_not_ready() {
     let mut open = ready.clone();
     open.approved = false;
     assert_eq!(unready(&open, Some(&package)), Some("plugin_not_approved"));
+    // What was kept for the signature then has to be so still; one approved without saying is not.
+    let mut more = ready.clone();
+    more.signed_slots = Some(vec!["access_key".to_owned(), "gone".to_owned()]);
+    assert_eq!(unready(&more, Some(&package)), None, "asked for no longer");
+    let mut unknown = ready.clone();
+    unknown.signed_slots = None;
+    assert_eq!(
+        unready(&unknown, Some(&package)),
+        Some("plugin_not_approved")
+    );
+    let sign = package.manifest.capabilities.declared.remove("sign");
+    assert_eq!(unready(&ready, Some(&package)), Some("plugin_not_approved"));
+    let declared = &mut package.manifest.capabilities.declared;
+    declared.insert("sign".to_owned(), sign.expect("the test plugin signs"));
     let mut empty = ready.clone();
     empty.slots.pop();
     assert_eq!(

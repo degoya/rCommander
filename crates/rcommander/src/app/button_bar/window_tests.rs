@@ -1,6 +1,7 @@
 use rc_engine::{BarButton, BarItem, BarSpec, ButtonAction, ButtonBar, CommandRef};
 
 use super::{BarWindow, blank_button};
+use crate::app::unsaved::Editing as _;
 
 fn button(command: &str) -> BarItem {
     BarItem::Button(BarButton {
@@ -31,7 +32,7 @@ fn an_item_is_inserted_after_the_cursor() {
     window.insert(BarItem::Separator);
     assert_eq!(window.cursor, Some(1));
     assert_eq!(window.items[1], BarItem::Separator);
-    assert!(window.dirty);
+    assert!(window.changed());
     let mut empty = BarWindow::default();
     empty.insert(BarItem::Button(blank_button()));
     assert_eq!(empty.cursor, Some(0));
@@ -43,10 +44,10 @@ fn new_bars_leave_a_window_with_changes_alone() {
     let mut window = BarWindow::of(&bar(vec![button("a")]));
     window.refresh(&[bar(vec![button("a"), button("b")])]);
     assert_eq!(window.items.len(), 2, "read again");
-    window.dirty = true;
+    window.name = "Renamed".into();
     window.refresh(&[bar(Vec::new())]);
     assert_eq!(window.items.len(), 2, "changes stay");
-    window.dirty = false;
+    window.name = "Tools".into();
     window.refresh(&[]);
     assert_eq!(window.bar, None, "the bar went: a new one");
 }

@@ -67,6 +67,7 @@ mod links;
 pub mod mask;
 mod name;
 mod pack;
+mod part_origin;
 mod persist;
 mod progress;
 mod queue;
@@ -76,6 +77,7 @@ mod rename;
 mod resume;
 mod runner;
 mod same_place;
+mod seen;
 mod servers;
 mod staging;
 mod stream_pair;
@@ -108,7 +110,7 @@ pub use job::{
 pub use journal::StepJournal;
 pub use links::CopyLinks;
 pub use name::{check_name, check_target, keeps_windows_rules};
-pub use pack::{PackFormat, PackSettings};
+pub use pack::{PackFormat, PackSettings, PackTargets};
 pub use persist::{FileMark, MARK_MIN_BYTES, SavedJob, TransferStore, is_kept};
 pub use progress::{Meter, Progress};
 pub use queue::{
@@ -120,10 +122,11 @@ pub use read_guard::{ReadGuard, ReadGuards};
 pub use rename::ParkedName;
 pub use resume::{
     DEFAULT_RETRY_ATTEMPTS, DEFAULT_RETRY_DELAY, Reconnect, RetryPolicy, TAIL_CHECK,
-    is_connection_lost,
+    is_backend_lost, is_connection_lost,
 };
+pub use seen::SeenFiles;
 pub use servers::JobServers;
 pub use staging::{Unreplaced, replace_by_rename};
 pub use trash::{SystemTrash, Trash};
 pub use update::{ArchiveRelease, UpdateSettings};
-pub use write_guard::{RenameGuard, RenameVerdict, RenamedAs};
+pub use write_guard::{RenameGuard, RenameVerdict, RenamedAs, Written};

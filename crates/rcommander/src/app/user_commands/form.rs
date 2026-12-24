@@ -10,7 +10,7 @@ use rc_engine::{
 };
 
 use super::list::Place;
-use crate::app::button_bar::SymbolKey;
+use crate::app::{button_bar::SymbolKey, unsaved::Stored};
 
 /// A change of the command's fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,34 +63,47 @@ pub struct OwnForm {
     /// button that runs the command shows (RC-100-87); empty for none.
     pub icon_path: String,
     pub icon_index: i64,
-    pub dirty: bool,
+    /// What is stored of it - of a new one what it starts with - and the save under way.
+    pub stored: Stored<UserCommandDraft>,
 }
 
 impl OwnForm {
     /// A new command: `em_` to type the rest of its name after, a program.
     pub fn blank() -> Self {
-        Self {
+        let blank = Self {
             id: None,
             name: rc_engine::user_commands::OWN_PREFIX.to_owned(),
             action: CommandRef::default(),
             tooltip: String::new(),
             icon_path: String::new(),
             icon_index: 0,
-            dirty: true,
-        }
+            stored: Stored::default(),
+        };
+        blank.into_stored()
     }
 
     /// The stored `command`.
     pub fn of(command: &UserCommand) -> Self {
-        Self {
+        let form = Self {
             id: Some(command.id),
             name: command.name.clone(),
             action: command.action.clone(),
             tooltip: command.tooltip.clone(),
             icon_path: command.icon_path.clone(),
             icon_index: command.icon_index,
-            dirty: false,
-        }
+            stored: Stored::default(),
+        };
+        form.into_stored()
+    }
+
+    fn into_stored(mut self) -> Self {
+        self.stored = Stored::new(self.draft());
+        self
+    }
+
+    /// Whether it differs from what is stored, a new one from what it started with.
+    pub fn changed(&self) -> bool {
+        self.stored.differs(&self.draft())
     }
 
     pub fn update(&mut self, message: OwnMsg) {
@@ -101,7 +114,6 @@ impl OwnForm {
             OwnMsg::IconPath(path) => self.icon_path = path,
             OwnMsg::IconIndex(text) => self.icon_index = text.trim().parse().unwrap_or(0),
         }
-        self.dirty = true;
     }
 
     /// The symbol to preview at `size` pixels, read as the button bar reads its own
@@ -127,7 +139,6 @@ impl OwnForm {
     pub fn choose_symbol(&mut self, reference: String) {
         self.icon_path = reference;
         self.icon_index = 0;
-        self.dirty = true;
     }
 
     /// What `usercmd.save` stores.
@@ -160,25 +171,27 @@ pub struct StartForm {
     pub title: String,
     /// An entry's command; kept while the kind is another, so switching back loses nothing.
     pub action: CommandRef,
-    pub dirty: bool,
+    /// What is stored of it - of a new one what it starts with - and the save under way.
+    pub stored: Stored<StartItemDraft>,
 }
 
 impl StartForm {
     /// A new entry at `place`.
     pub fn new(place: Place) -> Self {
-        Self {
+        let new = Self {
             id: None,
             place,
             kind: StartItemKind::Item,
             title: String::new(),
             action: CommandRef::default(),
-            dirty: true,
-        }
+            stored: Stored::default(),
+        };
+        new.into_stored()
     }
 
     /// The stored `item`.
     pub fn of(item: &StartItem) -> Self {
-        Self {
+        let form = Self {
             id: Some(item.id),
             place: Place {
                 parent: item.parent,
@@ -187,8 +200,19 @@ impl StartForm {
             kind: item.kind,
             title: item.title.clone(),
             action: item.action.clone().unwrap_or_default(),
-            dirty: false,
-        }
+            stored: Stored::default(),
+        };
+        form.into_stored()
+    }
+
+    fn into_stored(mut self) -> Self {
+        self.stored = Stored::new(self.draft());
+        self
+    }
+
+    /// Whether it differs from what is stored, a new one from what it started with.
+    pub fn changed(&self) -> bool {
+        self.stored.differs(&self.draft())
     }
 
     pub fn update(&mut self, message: StartMsg) {
@@ -197,7 +221,6 @@ impl StartForm {
             StartMsg::Title(title) => self.title = title,
             StartMsg::Cmd(message) => edit(&mut self.action, message),
         }
-        self.dirty = true;
     }
 
     /// Whether the form shows the command's fields: an entry's.

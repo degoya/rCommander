@@ -222,9 +222,10 @@ impl HttpGrant {
                 codes::PLUGIN_CLOCK_WRONG,
             ));
         }
-        let (status, headers) = self.head(&reply);
+        let refused = !reply.response.status().is_success() || is_error(&body);
+        let (status, headers) = self.head(&reply, refused);
         if self.masks_answers
-            && let Some(masked) = self.masked(&body, reply.signature.as_deref())
+            && let Some(masked) = self.masked(&body, reply.signature.as_deref(), refused)
         {
             body = Zeroizing::new(masked);
         }
@@ -235,8 +236,9 @@ impl HttpGrant {
         })
     }
 
-    /// The status and the headers of an answer, as the plugin sees them.
-    pub(super) fn head(&self, reply: &Reply) -> (u16, Vec<(String, String)>) {
+    /// The status and the headers of an answer, as the plugin sees them; the key id is masked in
+    /// one that `refused` the request.
+    pub(super) fn head(&self, reply: &Reply, refused: bool) -> (u16, Vec<(String, String)>) {
         let mut size = 0;
         let headers = reply
             .response
@@ -251,7 +253,7 @@ impl HttpGrant {
             .map(|(name, value)| {
                 let masked = self
                     .masks_answers
-                    .then(|| self.masked(value.as_bytes(), reply.signature.as_deref()))
+                    .then(|| self.masked(value.as_bytes(), reply.signature.as_deref(), refused))
                     .flatten();
                 match masked {
                     Some(masked) => (name, String::from_utf8_lossy(&masked).into_owned()),
@@ -261,6 +263,20 @@ impl HttpGrant {
             .collect();
         (reply.response.status().as_u16(), headers)
     }
+}
+
+/// Whether `body` is an S3 error: the server may send one after a `200`, when a copy or an upload
+/// failed that it had already begun to answer. Blanks it sent meanwhile stand before the text.
+fn is_error(body: &[u8]) -> bool {
+    let mut rest = body.trim_ascii_start();
+    if rest.starts_with(b"<?")
+        && let Some(end) = rest.windows(2).position(|pair| pair == b"?>")
+    {
+        rest = rest[end + 2..].trim_ascii_start();
+    }
+    rest.strip_prefix(b"<Error")
+        .and_then(<[u8]>::first)
+        .is_some_and(|next| matches!(next, b'>' | b'/') || next.is_ascii_whitespace())
 }
 
 /// Whether the server refused a signed request for its time: it says so, or its own clock, in the

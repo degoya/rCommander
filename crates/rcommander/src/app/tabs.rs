@@ -125,7 +125,9 @@ pub enum TabsMessage {
     Up,
     Down,
     MoveTo(FolderChoice),
+    /// Asks first for a hotlist folder that holds something.
     Delete,
+    ConfirmDelete(bool),
     CloseEditor,
 }
 
@@ -164,15 +166,13 @@ impl App {
         if self.tab_dragged() {
             return self.tab_drag_key(&chord.key);
         }
-        if self.tabs.editor.is_some() {
+        if let Some(editor) = self.tabs.editor.as_ref() {
             // Tab and Shift+Tab walk the hotlist dialog's focus ring (RC-080-16).
             if let Some(effects) = super::field_walk::walk_key(chord) {
                 return effects;
             }
-            if chord.key == "Escape" {
-                self.tabs.editor = None;
-            }
-            return Vec::new();
+            let message = editor.key(chord);
+            return message.map_or_else(Vec::new, |message| self.editor_message(message));
         }
         let Some(popup) = self.tabs.popup.as_mut() else {
             return Vec::new();
@@ -357,6 +357,7 @@ impl App {
             TabsMessage::Down => editor.step(1),
             TabsMessage::MoveTo(choice) => editor.move_to(choice.id),
             TabsMessage::Delete => editor.delete(),
+            TabsMessage::ConfirmDelete(yes) => editor.confirm(yes),
             TabsMessage::CloseEditor => {
                 self.tabs.editor = None;
                 None

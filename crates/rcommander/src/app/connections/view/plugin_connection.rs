@@ -16,7 +16,9 @@ use crate::{
         Message,
         connections::{
             ConnMsg, ConnectionManager,
-            plugin_connection::{PLUGIN_NAME_FIELD, Part, PluginConnMsg, PluginForm, state_text},
+            plugin_connection::{
+                KIND_STOP, PLUGIN_NAME_FIELD, Part, PluginConnMsg, PluginForm, state_text,
+            },
             tree_edit::{TreeAction, TreeMsg},
         },
         dialog_windows::{DialogWindow, form_report},
@@ -35,7 +37,6 @@ const LABEL_WIDTH: f32 = 150.0;
 /// The width of the choices.
 const CHOICE_WIDTH: f32 = 260.0;
 /// The stops of the focus ring whose labels are no names of their own.
-const KIND_STOP: &str = "rcommander.connections.plugin.kind";
 const FOLDER_STOP: &str = "rcommander.connections.plugin.folder";
 const APPROVE_STOP: &str = "rcommander.connections.plugin.approve";
 

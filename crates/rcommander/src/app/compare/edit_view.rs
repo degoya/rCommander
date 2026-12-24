@@ -29,6 +29,17 @@ fn side_name(side: CompareSide) -> &'static str {
     }
 }
 
+/// What the window's X sends: while a line is in the field what the button "Close" sends, so a
+/// line typed is asked about; else Escape, as every dialog's X. Escape itself closes the field
+/// first, the top layer.
+pub fn close_message(window: &DiffWindow) -> Message {
+    if window.field.is_some() && window.ask.is_none() {
+        wrap(CompareMsg::DiffClose)
+    } else {
+        Message::close_dialog()
+    }
+}
+
 /// The row of buttons: Compare, Edit mode, the jumps and - in the edit mode - Copy ->, Copy <-,
 /// Undo and Save at the left, Close at the right; the question in its place while one is asked.
 pub fn buttons<'a>(window: &'a DiffWindow, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -134,7 +145,7 @@ fn question<'a>(ask: Ask, tokens: &'static Tokens) -> Element<'a, Message> {
         t!("compare.answer_cancel"),
         answer(Answer::Cancel),
     );
-    let label: Element<'a, Message> = line(text).color(tokens.accent).into();
+    let label: Element<'a, Message> = line(text).color(tokens.accent_text).into();
     layout::button_row(Some(first), [second, cancel], [label])
 }
 

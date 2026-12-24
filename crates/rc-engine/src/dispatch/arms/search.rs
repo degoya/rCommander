@@ -39,8 +39,9 @@ macro_rules! arms {
                 root,
                 paths,
                 groups,
+                seen,
             } => {
-                on_heap(|| $self.feed_paths(panel, root.as_deref(), &paths, &groups)).await
+                on_heap(|| $self.feed_paths(panel, root.as_deref(), &paths, &groups, &seen)).await
             }
             Command::SelectDuplicates { panel, spec } => $self.select_duplicates(panel, &spec),
             Command::FindFilesDialog { panel } => Ok($self.find_dialog(panel)),

@@ -257,6 +257,26 @@ async fn a_source_switched_off_takes_its_leases_back_first() {
     assert_eq!(setup.engine.inner.remotes.leases.returns.owed(), 0);
 }
 
+/// The switch for all plugins does the same as the one of a single source (RC-130-30).
+#[tokio::test]
+async fn all_plugins_switched_off_take_their_leases_back_first() {
+    let setup = Setup::lending(LENT, ConnectionKind::Ssh, 22).await;
+    setup.secret(true).await.expect("lent");
+    let mut events = setup.engine.subscribe();
+    let off = serde_json::Value::Bool(false);
+    let stored = setup
+        .engine
+        .set_protected_setting(PLUGINS_ENABLED_KEY, &off)
+        .await;
+    stored.expect("off");
+    assert_eq!(setup.moves(), (1, 1));
+    assert_eq!(setup.held(), 0);
+    assert_eq!(setup.engine.inner.remotes.leases.returns.owed(), 0);
+    let told = drain(&mut events);
+    let failed = |event: &EngineEvent| matches!(event, EngineEvent::LeaseNotReturned { .. });
+    assert!(!told.iter().any(failed), "{told:?}");
+}
+
 /// A lease no source takes back is kept, the window told once without the secret, and given back
 /// at the next checkout from that source.
 #[tokio::test]
@@ -270,11 +290,8 @@ async fn what_is_not_taken_back_stays_owed() {
         .secret_for(setup.password(), true, &login)
         .await;
     lent.expect("lent");
-    let plugins = async |on: bool| {
-        let on = serde_json::Value::Bool(on);
-        let engine = &setup.engine;
-        engine.set_protected_setting(PLUGINS_ENABLED_KEY, &on).await
-    };
+    // Another window's switch: this one learns of it as it gives the lease back.
+    let plugins = async |on: bool| setup.db.set(PLUGINS_ENABLED_KEY, &on).await;
     plugins(false).await.expect("off");
     setup.engine.end_claim(&login).await;
     setup.engine.settle_owed(None).await;

@@ -78,9 +78,8 @@ impl Engine {
             return Err(TabsError::ListFileEmpty.into());
         }
         let plan = FlatPlan {
-            walk: Vec::new(),
             stat,
-            groups: Vec::new(),
+            ..FlatPlan::default()
         };
         self.start_flat(id, VfsPath::local(root), FlatSource::Paths, Arc::new(plan))
     }

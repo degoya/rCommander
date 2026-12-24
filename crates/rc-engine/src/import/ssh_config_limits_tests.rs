@@ -134,3 +134,26 @@ fn a_host_keeps_its_bounded_key_paths_and_ignored_keywords() {
     assert_eq!(extra.ignored_options, ["Option0", "OptionExtra"]);
     assert!(found.warnings.is_empty(), "{:?}", found.warnings);
 }
+
+/// RC-130-44: each `LocalForward` past a host's most is a warning of its own; one named again is
+/// none.
+#[test]
+fn a_forward_past_the_most_a_host_keeps_is_a_warning() {
+    let most = rc_db::connections::MAX_FORWARDS;
+    let mut text = "Host web\n".to_owned();
+    for port in 0..most + 2 {
+        writeln!(text, "LocalForward {} db:5432", 10_000 + port).expect("a line");
+    }
+    text.push_str("LocalForward 10000 db:5432\n");
+
+    let found = parse(&text);
+
+    assert_eq!(found.hosts[0].local_forwards.len(), most);
+    let lines: Vec<usize> = found
+        .warnings
+        .iter()
+        .filter(|warning| warning.kind == WarningKind::TooManyForwards)
+        .map(|warning| warning.source.line)
+        .collect();
+    assert_eq!(lines, [most + 2, most + 3]);
+}

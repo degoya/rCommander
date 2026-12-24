@@ -63,7 +63,7 @@ impl<S: Source> Lexer<'_, S> {
         let mut bytes = [0u8; 4];
         let raw = {
             let ahead = self.reader.look(4)?;
-            let (raw, _) = crate::utf8::unit(ahead);
+            let (raw, _) = rc_plugin_kit::lossy::unit(ahead);
             bytes[..raw].copy_from_slice(&ahead[..raw]);
             raw
         };

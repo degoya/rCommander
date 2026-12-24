@@ -370,8 +370,8 @@ impl Engine {
         let number = value
             .as_u64()
             .map(|number| u32::try_from(number).unwrap_or(u32::MAX));
-        // The running vault takes a new idle lock or longest time unlocked at once; it stores
-        // them too.
+        self.plugin_setting_changes(spec.key, &value).await;
+        // The running vault takes a new idle lock or longest time unlocked at once, and stores it.
         let applied = match (self.vault(), number) {
             (Some(vault), Some(minutes)) if spec.key == rc_vault::IDLE_LOCK_KEY => {
                 Some(vault.set_idle_lock_minutes(minutes).await)

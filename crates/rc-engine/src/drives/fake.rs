@@ -10,6 +10,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
+        mpsc::Receiver,
     },
     time::Duration,
 };
@@ -25,6 +26,8 @@ pub(crate) struct FakeDrives {
     drives: Mutex<Vec<RawDrive>>,
     /// How long a drive takes to answer, by id.
     slow: HashMap<String, Duration>,
+    /// Drives that answer only once the test drops the sender, by id.
+    held: HashMap<String, Mutex<Receiver<()>>>,
     /// Drives that answer "not ready".
     failing: Vec<String>,
     /// The ids asked, in order.
@@ -80,6 +83,12 @@ impl FakeDrives {
     /// `id` takes `delay` to answer.
     pub(crate) fn slow(mut self, id: &str, delay: Duration) -> Self {
         self.slow.insert(id.to_owned(), delay);
+        self
+    }
+
+    /// `id` answers only once the sender of `until` is dropped.
+    pub(crate) fn held(mut self, id: &str, until: Receiver<()>) -> Self {
+        self.held.insert(id.to_owned(), Mutex::new(until));
         self
     }
 
@@ -148,6 +157,9 @@ impl DriveSource for FakeDrives {
         self.asked.lock_or_recover("fake.asked").push(id.clone());
         if let Some(delay) = self.slow.get(&id) {
             std::thread::sleep(*delay);
+        }
+        if let Some(until) = self.held.get(&id) {
+            let _ = lock(until).recv();
         }
         if self.failing.contains(&id) || lock(&self.disconnected).contains(&id) {
             return Err(io::Error::other("no medium"));

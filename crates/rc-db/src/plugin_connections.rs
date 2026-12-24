@@ -1,17 +1,24 @@
 //! The connections of connection plugins (RC-130-09, migration 0036): what a person entered in the
 //! form, whether they approved the address, and the values of the plugin's secret slots, sealed by
 //! the caller as an inventory source's are (`inventory.rs`). Which addresses are allowed at all is
-//! the plugin host's to judge, which fields a form has the manifest's.
+//! the plugin host's to judge, which fields a form has the manifest's, and whether an approval
+//! stands for the plugin as it is now the engine's (RC-130-30, migration 0038).
+
+mod checks;
+mod error;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection as _, SqliteConnection};
 
+use checks::{checked, checked_name, fields_json, refused, signed_json, slots_json};
+pub use error::{PluginConnectionError, PluginConnectionResult};
+
 use crate::{
-    Db, DbError,
+    Db,
     connections::FolderId,
-    inventory::{MAX_SOURCE_ADDRESS_CHARS, MAX_SOURCE_NAME_CHARS, valid_slot},
+    inventory::valid_slot,
     secret_slot::{self, SecretTable},
 };
 
@@ -22,8 +29,6 @@ pub const PLUGIN_CONNECTION_SECRET_COLUMN: &str = "value_enc";
 /// The most fields stored, and the longest value of one.
 pub const MAX_CONNECTION_FIELDS: usize = 16;
 pub const MAX_FIELD_CHARS: usize = 1024;
-/// The longest signing key stored.
-const MAX_KEY_CHARS: usize = 256;
 
 /// A plugin connection's id. Never reused once deleted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -53,6 +58,9 @@ pub struct PluginConnection {
     pub fields: BTreeMap<String, String>,
     /// Whether the person approved the address; without it nothing is sent.
     pub approved: bool,
+    /// The slots the plugin's `sign` named when the person approved it; `None` without an approval,
+    /// and for one given before this was stored ([`Db::adopt_signed_slots`]).
+    pub signed_slots: Option<Vec<String>>,
     /// The slots a value is stored for, by name.
     pub slots: Vec<String>,
 }
@@ -77,71 +85,10 @@ pub struct PluginConnectionDraft {
     pub fields: BTreeMap<String, String>,
     /// The person approves the address as it stands in this draft.
     pub approved: bool,
+    /// The slots the plugin's `sign` names now: the approval is given for these. `None` where they
+    /// are not known, which only an approval from before migration 0038 is.
+    pub signed_slots: Option<Vec<String>>,
 }
-
-/// A refused or failed change to the plugin connections, each with a stable code.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum PluginConnectionError {
-    #[error("there is no plugin connection with id {id}")]
-    NotFound { id: PluginConnectionId },
-    #[error("a name must not be empty, longer than 255 characters or hold a control character")]
-    NameInvalid,
-    #[error("the name {name:?} is already taken in this folder")]
-    NameTaken { name: String },
-    #[error("the folder is gone")]
-    FolderNotFound,
-    #[error("the plugin id or its key is not a plugin's, or the connection is another plugin's")]
-    PluginInvalid,
-    #[error("the address is empty, too long or holds white space or a control character")]
-    AddressInvalid,
-    #[error("a field has no plain key, or a value that is too long or no line of text")]
-    FieldInvalid,
-    #[error("a slot is 1 to 32 of a-z, 0-9 and _")]
-    SlotInvalid,
-    #[error(transparent)]
-    Db(#[from] DbError),
-}
-
-impl PluginConnectionError {
-    /// Every code, in declaration order.
-    pub const ALL_CODES: &[&str] = &[
-        "plugin_connection_not_found",
-        "name_invalid",
-        "name_taken",
-        "folder_not_found",
-        "plugin_connection_plugin_invalid",
-        "plugin_connection_address_invalid",
-        "plugin_connection_field_invalid",
-        "plugin_connection_slot_invalid",
-        "database_error",
-    ];
-
-    /// The stable code.
-    #[must_use]
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::NotFound { .. } => "plugin_connection_not_found",
-            Self::NameInvalid => "name_invalid",
-            Self::NameTaken { .. } => "name_taken",
-            Self::FolderNotFound => "folder_not_found",
-            Self::PluginInvalid => "plugin_connection_plugin_invalid",
-            Self::AddressInvalid => "plugin_connection_address_invalid",
-            Self::FieldInvalid => "plugin_connection_field_invalid",
-            Self::SlotInvalid => "plugin_connection_slot_invalid",
-            Self::Db(_) => "database_error",
-        }
-    }
-}
-
-impl From<sqlx::Error> for PluginConnectionError {
-    fn from(error: sqlx::Error) -> Self {
-        Self::Db(DbError::Sqlx(error))
-    }
-}
-
-/// The result of every call here.
-pub type PluginConnectionResult<T> = Result<T, PluginConnectionError>;
 
 type Row = (
     i64,
@@ -152,6 +99,7 @@ type Row = (
     String,
     String,
     bool,
+    Option<String>,
 );
 
 /// `SELECT <every column> FROM plugin_connections <tail>`, as one static string.
@@ -159,7 +107,7 @@ macro_rules! select_connections {
     ($tail:literal) => {
         concat!(
             "SELECT id, folder_id, name, plugin_id, plugin_key, address, fields, \
-             approved_at IS NOT NULL FROM plugin_connections ",
+             approved_at IS NOT NULL, signed_slots FROM plugin_connections ",
             $tail
         )
     };
@@ -223,8 +171,9 @@ impl Db {
         let mut writer = self.writer().await;
         let done = sqlx::query(
             "INSERT INTO plugin_connections \
-             (folder_id, name, plugin_id, plugin_key, address, fields, approved_at) \
-             VALUES (?, ?, ?, ?, ?, ?, CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END)",
+             (folder_id, name, plugin_id, plugin_key, address, fields, approved_at, \
+             signed_slots) VALUES (?, ?, ?, ?, ?, ?, \
+             CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END, ?)",
         )
         .bind(draft.folder_id.map(|folder| folder.0))
         .bind(&draft.name)
@@ -233,6 +182,7 @@ impl Db {
         .bind(&draft.address)
         .bind(fields_json(&draft.fields)?)
         .bind(draft.approved)
+        .bind(signed_json(&draft)?)
         .execute(&mut *writer)
         .await
         .map_err(|error| refused(error, &draft.name))?;
@@ -262,7 +212,7 @@ impl Db {
             "UPDATE plugin_connections SET folder_id = ?, name = ?, plugin_key = ?, address = ?, \
              fields = ?, \
              approved_at = CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END, \
-             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+             signed_slots = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
         )
         .bind(draft.folder_id.map(|folder| folder.0))
         .bind(&draft.name)
@@ -270,6 +220,7 @@ impl Db {
         .bind(&draft.address)
         .bind(fields_json(&draft.fields)?)
         .bind(draft.approved)
+        .bind(signed_json(&draft)?)
         .bind(id.0)
         .execute(&mut *tx)
         .await
@@ -282,6 +233,79 @@ impl Db {
         }
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Gives a connection another name and folder. Its address, its approval and its values are not
+    /// touched, whatever they are by now.
+    ///
+    /// # Errors
+    ///
+    /// The name refused or taken, the folder gone, [`PluginConnectionError::NotFound`], or the
+    /// write fails.
+    pub async fn place_plugin_connection(
+        &self,
+        id: PluginConnectionId,
+        name: &str,
+        folder_id: Option<FolderId>,
+    ) -> PluginConnectionResult<()> {
+        let name = checked_name(name)?;
+        let mut writer = self.writer().await;
+        let done = sqlx::query(
+            "UPDATE plugin_connections SET folder_id = ?, name = ?, \
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+        )
+        .bind(folder_id.map(|folder| folder.0))
+        .bind(name)
+        .bind(id.0)
+        .execute(&mut *writer)
+        .await
+        .map_err(|error| refused(error, name))?;
+        if done.rows_affected() == 0 {
+            return Err(PluginConnectionError::NotFound { id });
+        }
+        Ok(())
+    }
+
+    /// Writes `slots` down for the approvals of plugin `plugin_id`, signed with `plugin_key`, that
+    /// were given before they were stored; how many. One that has them keeps its own.
+    ///
+    /// # Errors
+    ///
+    /// The write fails.
+    pub async fn adopt_signed_slots(
+        &self,
+        plugin_id: &str,
+        plugin_key: &str,
+        slots: &[String],
+    ) -> PluginConnectionResult<u64> {
+        let mut writer = self.writer().await;
+        let done = sqlx::query(
+            "UPDATE plugin_connections SET signed_slots = ? WHERE plugin_id = ? \
+             AND plugin_key = ? AND approved_at IS NOT NULL AND signed_slots IS NULL",
+        )
+        .bind(slots_json(slots)?)
+        .bind(plugin_id)
+        .bind(plugin_key)
+        .execute(&mut *writer)
+        .await?;
+        Ok(done.rows_affected())
+    }
+
+    /// Takes back the approvals that still do not say for which slots they were given; how many.
+    /// The values stay; the person is asked again before they are used.
+    ///
+    /// # Errors
+    ///
+    /// The write fails.
+    pub async fn withdraw_open_approvals(&self) -> PluginConnectionResult<u64> {
+        let mut writer = self.writer().await;
+        let done = sqlx::query(
+            "UPDATE plugin_connections SET approved_at = NULL \
+             WHERE approved_at IS NOT NULL AND signed_slots IS NULL",
+        )
+        .execute(&mut *writer)
+        .await?;
+        Ok(done.rows_affected())
     }
 
     /// Removes a connection with its secrets.
@@ -386,7 +410,7 @@ impl Db {
 }
 
 fn from_row(row: Row, slots: Vec<String>) -> PluginConnection {
-    let (id, folder_id, name, plugin_id, plugin_key, address, fields, approved) = row;
+    let (id, folder_id, name, plugin_id, plugin_key, address, fields, approved, signed) = row;
     PluginConnection {
         id: PluginConnectionId(id),
         folder_id: folder_id.map(FolderId),
@@ -397,6 +421,10 @@ fn from_row(row: Row, slots: Vec<String>) -> PluginConnection {
         // Written by `fields_json` alone; a file changed by hand shows an empty form.
         fields: serde_json::from_str(&fields).unwrap_or_default(),
         approved,
+        // One that does not read is none: the person approves anew.
+        signed_slots: signed
+            .filter(|_| approved)
+            .and_then(|signed| serde_json::from_str(&signed).ok()),
         slots,
     }
 }
@@ -418,64 +446,6 @@ async fn read(
     .fetch_all(&mut *connection)
     .await?;
     Ok(from_row(row, slots))
-}
-
-fn fields_json(fields: &BTreeMap<String, String>) -> PluginConnectionResult<String> {
-    serde_json::to_string(fields).map_err(|_| PluginConnectionError::FieldInvalid)
-}
-
-/// The draft's values, trimmed and checked.
-fn checked(draft: &PluginConnectionDraft) -> PluginConnectionResult<PluginConnectionDraft> {
-    let line = |text: &str, most: usize| {
-        text.chars().count() <= most && !text.chars().any(char::is_control)
-    };
-    let name = draft.name.trim();
-    if name.is_empty() || !line(name, MAX_SOURCE_NAME_CHARS) {
-        return Err(PluginConnectionError::NameInvalid);
-    }
-    let id_like = draft.plugin_id.len() == 36
-        && draft
-            .plugin_id
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() || byte == b'-');
-    if !id_like || draft.plugin_key.is_empty() || !line(&draft.plugin_key, MAX_KEY_CHARS) {
-        return Err(PluginConnectionError::PluginInvalid);
-    }
-    let address = draft.address.trim();
-    if address.is_empty()
-        || !line(address, MAX_SOURCE_ADDRESS_CHARS)
-        || address.chars().any(char::is_whitespace)
-    {
-        return Err(PluginConnectionError::AddressInvalid);
-    }
-    if draft.fields.len() > MAX_CONNECTION_FIELDS
-        || draft
-            .fields
-            .iter()
-            .any(|(key, value)| !valid_slot(key) || !line(value, MAX_FIELD_CHARS))
-    {
-        return Err(PluginConnectionError::FieldInvalid);
-    }
-    Ok(PluginConnectionDraft {
-        name: name.to_owned(),
-        address: address.to_owned(),
-        ..draft.clone()
-    })
-}
-
-/// A write the schema refused: the name taken, or the folder gone.
-fn refused(error: sqlx::Error, name: &str) -> PluginConnectionError {
-    match &error {
-        sqlx::Error::Database(database) if database.is_unique_violation() => {
-            PluginConnectionError::NameTaken {
-                name: name.to_owned(),
-            }
-        }
-        sqlx::Error::Database(database) if database.is_foreign_key_violation() => {
-            PluginConnectionError::FolderNotFound
-        }
-        _ => error.into(),
-    }
 }
 
 #[cfg(test)]

@@ -284,7 +284,7 @@ impl App {
                 None => Vec::new(),
             },
             ShellOutcome::Invoked => {
-                let refresh = Command::Refresh {
+                let refresh = Command::Reread {
                     panel: Some(open.panel),
                 };
                 vec![Effect::Dispatch(open.panel, vec![refresh])]

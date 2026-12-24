@@ -1,8 +1,8 @@
 use std::{
     fs,
     path::Path,
-    sync::Arc,
-    time::{Duration, Instant},
+    sync::{Arc, mpsc},
+    time::Duration,
 };
 
 use rc_db::Db;
@@ -310,19 +310,17 @@ async fn a_drive_that_is_not_ready_leaves_the_panel_where_it_is() {
 async fn a_hanging_drive_is_refused_within_the_time_limit() {
     let root = tree();
     let start = root.path().join("a");
-    let slow = fake(root.path()).slow("B:", Duration::from_millis(800));
-    let engine = engine(slow, &start).await;
-    let started = Instant::now();
-    let refused = change(&engine, PanelId::Left, "B:").await;
-    assert!(
-        started.elapsed() < Duration::from_millis(600),
-        "waited {:?}",
-        started.elapsed()
-    );
+    // The drive hangs until the test drops `release`: an answer before that did not wait for it.
+    let (release, until) = mpsc::channel();
+    let engine = engine(fake(root.path()).held("B:", until), &start).await;
+    let answer = change(&engine, PanelId::Left, "B:");
+    let refused = tokio::time::timeout(Duration::from_secs(30), answer)
+        .await
+        .expect("not held by the drive");
     assert_eq!(refused.expect_err("not ready").code(), "drive_not_ready");
     assert_eq!(path(&engine, PanelId::Left), start);
-    // Let the hanging question end before the runtime does.
-    tokio::time::sleep(Duration::from_millis(900)).await;
+    // The runtime ends only once the hanging question has.
+    drop(release);
 }
 
 #[tokio::test]

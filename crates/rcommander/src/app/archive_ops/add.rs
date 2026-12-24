@@ -169,6 +169,7 @@ impl App {
             panel: Some(prompt.panel),
             entries: prompt.entries,
             options: JobOptions::default(),
+            delete_last_copies: false,
         };
         vec![job(prompt.panel, command)]
     }

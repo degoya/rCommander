@@ -371,7 +371,7 @@ async fn headless_ssh_exec_is_refused_without_a_person_and_runs_with_the_code() 
     assert!(error, "{refused}");
     assert_eq!(refused["code"], "headless_ask_denied", "{refused}");
 
-    // The person allows confirmation codes without a window (Settings > MCP).
+    // The person allows confirmation codes without a window (Settings > MCP server).
     db.set(MCP_HEADLESS_CODE_KEY, &true)
         .await
         .expect("the setting");

@@ -4,7 +4,8 @@
 
 pub use rc_checksum::{
     Algorithm, ChecksumError, CombineReport, CreateReport, FileChecksum, Layout, MAX_CRC_FILE,
-    MAX_PARTS, SplitReport, VerifyEntry, VerifyReport, VerifyStatus, VerifySummary, plain_name,
+    MAX_PARTS, SplitReport, VerifyEntry, VerifyReport, VerifyStatus, VerifySummary,
+    decode_text as decode_checksum_text, plain_name,
 };
 pub use rc_db::{
     BackupError, BackupInfo, BackupReport, ErrorLogEntry, KnownHost, LogLevel, RestoreReport,
@@ -18,7 +19,7 @@ pub use rc_ops::{
 };
 pub use rc_ops::{EntryInfo, JobReport, check_name};
 /// What the jobs of an MCP call ask before each step of a multi-rename.
-pub use rc_ops::{RenameGuard, RenameVerdict, RenamedAs};
+pub use rc_ops::{RenameGuard, RenameVerdict, RenamedAs, Written};
 /// The login-script model and engine: templates, `run_script`, `rehearse`.
 pub use rc_remote::login_script;
 pub use rc_remote::ssh::{AuthKind, AuthUsed, ExecOutput, PtyStream, SshChannel, open_pty_shell};
@@ -93,8 +94,8 @@ pub use crate::columns::{
 // The connections of connection plugins (RC-130-09).
 pub use crate::plugin_connections::{
     AddressAsk, ConnectionField, ConnectionFieldKind, ConnectionPluginInfo, ConnectionSlot,
-    PluginConnectionForm, PluginConnectionId, PluginConnectionInfo, PluginConnectionRequest,
-    PluginConnectionsError, PluginConnectionsOutcome,
+    PluginConnectionForm, PluginConnectionId, PluginConnectionInfo, PluginConnectionPlace,
+    PluginConnectionRequest, PluginConnectionsError, PluginConnectionsOutcome,
 };
 // The button bars (RC-100-87).
 pub use crate::button_bars::{

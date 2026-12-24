@@ -1,7 +1,8 @@
 //! One SSH connection, set up and authenticated, that channels are opened on.
 //!
 //! [`SshSession::connect`] connects over TCP, runs the handshake with the host-key gate, and
-//! logs in - each step under its own timeout, the whole of it cancellable.
+//! logs in - each step under its own timeout, the whole of it cancellable. The login's does not
+//! count the time its secrets take (`login_clock.rs`).
 //! [`SshSession::connect_via`] does the same over a `direct-tcpip` channel of another session, a
 //! jump host (RC-110-03, OpenSSH's ProxyJump): the jump host only carries bytes, the handshake,
 //! the host-key check and the login are this session's own, end to end. The session then
@@ -19,19 +20,19 @@ use std::{
 use russh::{ChannelMsg, Disconnect, client};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    net::TcpStream,
     sync::watch,
     time::timeout,
 };
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    OfferedKey,
+    OfferedKey, dial,
     hostkey::preferred_key_algorithms,
     ssh::{
         AuthUsed, Credentials, HostKeyGate, KEEPALIVE_MAX, PtyStream, SessionOptions, SshChannel,
         SshError, SshTarget, Stage, auth,
         handler::{ClientHandler, Decision, take},
+        login_clock::{LoginClock, Uncounted},
     },
 };
 
@@ -124,7 +125,7 @@ impl SshSession {
             let stream = step(
                 Stage::Connect,
                 options.connect_timeout,
-                TcpStream::connect((host, target.port)),
+                dial::connect(host, target.port),
             )
             .await?
             .map_err(|error| SshError::Unreachable {
@@ -199,12 +200,19 @@ impl SshSession {
                 });
             }
         };
-        let auth = step(
-            Stage::Auth,
-            options.auth_timeout,
-            auth::authenticate(&mut handle, user, options, credentials),
-        )
-        .await??;
+        let clock = LoginClock::default();
+        let credentials = Uncounted {
+            credentials,
+            clock: &clock,
+        };
+        let login = auth::authenticate(&mut handle, user, options, &credentials);
+        let auth = clock
+            .within(options.auth_timeout, login)
+            .await
+            .ok_or(SshError::Timeout {
+                stage: Stage::Auth,
+                seconds: options.auth_timeout.as_secs(),
+            })??;
         tracing::info!(
             host,
             port = target.port,

@@ -70,3 +70,14 @@ fn the_panel_sorts_by_its_comments_and_keeps_the_cursor_entry() {
     assert_eq!(panel.cursor, 1, "the cursor stays on c");
     assert_eq!(panel.comment("A"), Some("3"));
 }
+
+/// Where case tells two files apart, each has its own comment and none has the other's.
+#[test]
+fn names_that_differ_in_case_only_have_comments_of_their_own_where_case_counts() {
+    let descriptions = Descriptions::parse("README big\r\nreadme small\r\nNOTES n\r\n");
+    let comments = FolderComments::of(&descriptions.for_case(true));
+    assert_eq!(comments.get("README"), Some("big"));
+    assert_eq!(comments.get("readme"), Some("small"));
+    assert_eq!(comments.get("notes"), None);
+    assert_eq!(comments.len(), 3);
+}

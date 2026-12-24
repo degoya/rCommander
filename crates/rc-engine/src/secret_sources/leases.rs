@@ -373,6 +373,12 @@ impl Leases {
         book.unused()
     }
 
+    /// Takes out every lease, whoever uses it; the claims go on.
+    pub(super) fn take_held(&self) -> Vec<Returned> {
+        let mut book = self.book();
+        book.held.drain(..).map(Held::returned).collect()
+    }
+
     /// Takes out every lease and ends every claim: what a checkout under way is still lent goes
     /// back at once.
     pub(super) fn take_all(&self) -> Vec<Returned> {

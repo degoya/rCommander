@@ -34,7 +34,7 @@ fn code_is_in_the_viewers_font_and_links_in_the_accent_in_both_looks() {
         assert_eq!(shown.style.code_block_font, viewer.font);
         assert_eq!(shown.style.inline_code_font, viewer.font);
         assert_eq!(shown.style.font, theme::UI_FONT);
-        assert_eq!(shown.style.link_color, tokens.accent);
+        assert_eq!(shown.style.link_color, tokens.accent_text);
         assert_eq!(shown.style.inline_code_color, tokens.text);
         assert_eq!(shown.code_size.0, viewer.size);
     }

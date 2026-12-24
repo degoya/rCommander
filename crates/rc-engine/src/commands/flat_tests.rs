@@ -210,6 +210,89 @@ async fn a_refresh_leaves_the_flat_view_for_its_folder() {
     assert!(names(&state).contains(&"new.txt".to_owned()), "read again");
 }
 
+/// The search's hits of [`tree`] in the left panel, the cursor on `cursor`, `selected` selected.
+async fn hits(root: &TempDir, cursor: &str, selected: &[String]) -> Engine {
+    let engine = test_support::headless(root.path()).await;
+    let feed = Command::FeedPaths {
+        panel: None,
+        root: None,
+        paths: vec![
+            "a.txt".into(),
+            "b.rs".into(),
+            "sub/c.txt".into(),
+            "sub/deeper/d.txt".into(),
+        ],
+        groups: Vec::new(),
+        seen: Vec::new(),
+    };
+    engine.dispatch(feed).await.expect("feed");
+    settled(&engine).await;
+    let to = Command::SetCursor {
+        panel: None,
+        target: CursorTarget::Name(cursor.to_owned()),
+    };
+    engine.dispatch(to).await.expect("cursor");
+    let select = Command::ToggleSelection {
+        panel: None,
+        names: selected.to_vec(),
+    };
+    engine.dispatch(select).await.expect("select");
+    engine
+}
+
+/// The left panel once `panel.reread` has read its flat view again.
+async fn reread(engine: &Engine) -> PanelState {
+    engine
+        .dispatch(Command::Reread { panel: None })
+        .await
+        .expect("reread");
+    settled(engine).await
+}
+
+/// RC-130-35: what a job of the window reads again stays the hit list, without the files that
+/// are gone, the cursor and the rest of the selection kept.
+#[tokio::test]
+async fn a_reread_keeps_the_hits_their_cursor_and_selection() {
+    let root = tree();
+    let (c, d) = (rel(&["sub", "c.txt"]), rel(&["sub", "deeper", "d.txt"]));
+    let selected = ["a.txt".to_owned(), "b.rs".to_owned(), d.clone()];
+    let engine = hits(&root, &c, &selected).await;
+    fs::remove_file(root.path().join("b.rs")).expect("remove");
+    let state = reread(&engine).await;
+    assert_eq!(names(&state), ["a.txt".to_owned(), c.clone(), d.clone()]);
+    assert_eq!(state.cursor_entry().map(|entry| &entry.name), Some(&c));
+    let kept: Vec<String> = state.selection.iter().cloned().collect();
+    assert_eq!(kept, ["a.txt".to_owned(), d]);
+    let flat = state.flat.expect("still the hits");
+    assert_eq!(flat.source, FlatSource::Paths);
+    assert_eq!(flat.skipped, 0, "a deleted hit is not an unreadable one");
+}
+
+#[tokio::test]
+async fn a_reread_leaves_the_cursor_at_the_place_of_a_hit_that_is_gone() {
+    let root = tree();
+    let engine = hits(&root, "b.rs", &[]).await;
+    fs::remove_file(root.path().join("b.rs")).expect("remove");
+    let state = reread(&engine).await;
+    let next = rel(&["sub", "c.txt"]);
+    assert_eq!(state.cursor_entry().map(|entry| &entry.name), Some(&next));
+}
+
+#[tokio::test]
+async fn a_reread_keeps_the_quick_filter_over_the_hits() {
+    let root = tree();
+    let engine = hits(&root, "a.txt", &[]).await;
+    let filter = |pattern: Option<&str>| Command::Filter {
+        panel: None,
+        pattern: pattern.map(str::to_owned),
+        last: false,
+    };
+    engine.dispatch(filter(Some("b.rs"))).await.expect("filter");
+    assert_eq!(names(&reread(&engine).await), ["b.rs"]);
+    engine.dispatch(filter(None)).await.expect("no filter");
+    assert_eq!(engine.panel(PanelId::Left).entries.len(), 4);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn hidden_files_and_folders_follow_the_panels_switch() {
@@ -248,6 +331,7 @@ async fn fed_paths_show_flat_once_each_and_missing_ones_are_counted() {
                 far.display().to_string(),
             ],
             groups: Vec::new(),
+            seen: Vec::new(),
         })
         .await
         .expect("feed");
@@ -277,6 +361,7 @@ async fn feeding_too_many_paths_or_into_no_folder_is_refused() {
             root: None,
             paths: vec!["a.txt".to_owned(); MAX_FLAT_ENTRIES + 1],
             groups: Vec::new(),
+            seen: Vec::new(),
         })
         .await
         .expect_err("refused");
@@ -287,6 +372,7 @@ async fn feeding_too_many_paths_or_into_no_folder_is_refused() {
             root: Some("a.txt".into()),
             paths: Vec::new(),
             groups: Vec::new(),
+            seen: Vec::new(),
         })
         .await
         .expect_err("refused");
@@ -298,15 +384,7 @@ async fn feeding_too_many_paths_or_into_no_folder_is_refused() {
 async fn a_view_stops_at_its_limit_and_says_so() {
     let root = tree();
     let engine = test_support::headless(root.path()).await;
-    let mut filler = Filler {
-        engine,
-        panel: PanelId::Left,
-        run: 0,
-        found: Vec::new(),
-        skipped: 0,
-        truncated: false,
-        last_flush: Instant::now(),
-    };
+    let mut filler = Filler::new(engine, PanelId::Left, 0, false);
     let entry = Entry {
         size: 1,
         ..Entry::new("x.txt".to_owned(), rc_vfs::EntryKind::File)

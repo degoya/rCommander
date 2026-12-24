@@ -52,7 +52,7 @@ pub fn view<'a>(lister: &'a Lister, tokens: &'static Tokens) -> Element<'a, Mess
         };
         let mut line = row![
             Space::new().width(INDENT * shown_row.depth as f32),
-            fit::line(sign).width(16).color(tokens.accent),
+            fit::line(sign).width(16).color(tokens.accent_text),
             fit::path_cell(shown.label.to_owned(), 3, false, tokens),
         ]
         .spacing(4)

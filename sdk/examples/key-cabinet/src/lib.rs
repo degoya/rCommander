@@ -1,7 +1,7 @@
 //! Key cabinet: an example of a secret source. A connection's password, key or passphrase is
 //! borrowed from the cabinet when rCommander connects and given back when the session ends.
 //!
-//! The cabinet is invented: `examples/server.rs` is a small one to run beside the plugin. It
+//! The cabinet is invented: `examples/cabinet_server.rs` is a small one to run beside the plugin. It
 //! listens on this machine only and speaks plain text:
 //!
 //! - `GET /status`: `ready` or `locked`;

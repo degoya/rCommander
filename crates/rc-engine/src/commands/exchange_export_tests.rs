@@ -50,6 +50,22 @@ async fn a_sealed_export_holds_no_secret_in_clear() {
     assert_eq!(file["sealed"]["kdf"], "argon2id");
 }
 
+/// Without a file name, and in a folder that is not there: refused, and nothing is made.
+#[tokio::test]
+async fn an_export_that_cannot_be_written_says_so_and_leaves_nothing() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (engine, _) = seeded(dir.path()).await;
+    let missing = dir.path().join("missing");
+    for path in [std::path::PathBuf::from("  "), missing.join("all.rcexport")] {
+        let refused = engine
+            .dispatch(export(&path, ExportParts::ALL, None, false))
+            .await
+            .expect_err("not written");
+        assert_eq!(refused.code(), "exchange_target_unwritable", "{path:?}");
+    }
+    assert!(!missing.exists(), "no folder made");
+}
+
 #[tokio::test]
 async fn an_unencrypted_export_holds_secrets_only_after_the_warning() {
     let dir = tempfile::tempdir().expect("dir");

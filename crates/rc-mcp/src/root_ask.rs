@@ -197,7 +197,12 @@ async fn ask_write(
         arguments,
         Some(&shown),
     );
-    match asked.await? {
+    let gate = asked.await?;
+    // The server whose files the person read about, or none (RC-130-31).
+    if matches!(gate, Gate::Run(_)) && Some(stored_server(&context.db, id.0).await) != shown.root {
+        return Ok(Some(crate::about::changed(tool)));
+    }
+    match gate {
         Gate::Answer(refusal) => return Ok(Some(refusal)),
         Gate::Run(Some(frozen)) => {
             next.request.arguments = Some(frozen.arguments);

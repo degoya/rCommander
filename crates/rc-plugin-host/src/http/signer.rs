@@ -166,19 +166,21 @@ impl Signer {
     }
 
     /// `text` with the keys, the values of `slots`, `signature` and the recent signatures masked;
-    /// `None` when it holds none of them.
+    /// `None` when it holds none of them. The key id only with `key_id`: it is no secret, and in
+    /// an answer that succeeded the same letters may be part of a file's name (RC-130-54).
     pub(super) fn masked(
         &self,
         text: &[u8],
         slots: &Slots,
         signature: Option<&str>,
+        key_id: bool,
     ) -> Option<Vec<u8>> {
         let recent: Vec<String> = {
             let recent = self.recent.lock_or_recover("http.recent_signatures");
             recent.iter().cloned().collect()
         };
         let keys = [
-            Some(&self.keys.key_id),
+            key_id.then_some(&self.keys.key_id),
             Some(&self.keys.secret),
             self.keys.token.as_ref(),
         ];

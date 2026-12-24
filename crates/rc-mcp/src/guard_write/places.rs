@@ -30,6 +30,11 @@ const RUN_BY_TOOLS: &[(&[&str], &str)] = &[
     (&[".git", "hooks"], "Git's hooks"),
     // A repository's and the XDG configuration name a pager, an editor and `core.fsmonitor`.
     (&[".git", "config"], "Git's configuration"),
+    (&[".git", "config.worktree"], "Git's configuration"),
+    // The repository a linked worktree shares, and those of the submodules and the worktrees.
+    (&[".git", "commondir"], "Git's linked repositories"),
+    (&[".git", "modules"], "Git's linked repositories"),
+    (&[".git", "worktrees"], "Git's linked repositories"),
     (&[".config", "git", "config"], "Git's configuration"),
     (&["fish", "config.fish"], "a shell's start-up file"),
     (&["fish", "conf.d"], "a shell's start-up file"),
@@ -167,9 +172,9 @@ fn chains() -> impl Iterator<Item = (&'static [&'static str], &'static str)> {
         .chain(RUN_BY_TOOLS.iter().copied())
 }
 
-/// What a link to a folder at `path` would be a second way into (RC-120-97): its last names, as
+/// What a link at `path` would be a second way into (RC-120-97): its last names, as
 /// given or as Windows opens them, begin a protected chain - `.git`, `.config/systemd` - so what
-/// is written to the folder it leads to would be found under the rest of the chain. The whole
+/// is written where it leads would be found under the rest of the chain. The whole
 /// chain is protected itself ([`judge`]).
 pub(super) fn leads_into_a_chain(path: &Path) -> Option<&'static str> {
     let named = |path: &Path| {

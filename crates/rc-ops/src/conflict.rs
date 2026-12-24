@@ -73,6 +73,16 @@ pub enum ConflictChoice {
     Resume,
 }
 
+impl ConflictChoice {
+    /// Whether the choice replaces the target, always or going by its time or size.
+    pub(crate) fn may_replace(self) -> bool {
+        matches!(
+            self,
+            Self::Overwrite | Self::OverwriteOlder | Self::OverwriteLarger | Self::OverwriteSmaller
+        )
+    }
+}
+
 /// An answer to a failing file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -242,6 +252,55 @@ pub(crate) async fn auto_rename(
 }
 
 impl Runner {
+    /// What to do with a file whose target exists: the preset, the answer "for all" - this
+    /// job's or a sibling's of its batch -, or the caller's answer. `resumable`: the target is a
+    /// part file that can be continued, and "resume" does that. `Cancel` stops the batch.
+    /// `changed`: not the files the answers given before were about (`seen.rs`), so none of them
+    /// replaces the target where the person can be asked.
+    pub(crate) async fn conflict(
+        &mut self,
+        source: (&VfsPath, &Entry),
+        target: (&VfsPath, &Entry),
+        resumable: bool,
+        changed: bool,
+    ) -> Result<Decision, Stop> {
+        let remembered = self.remembered.or_else(|| self.job.remembered());
+        let given = self.options.on_conflict.or(remembered).filter(|&choice| {
+            let replaces = decide(choice, source.1, target.1) == Decision::Overwrite;
+            !(changed && replaces && self.may_ask())
+        });
+        let choice = match given {
+            Some(choice) => choice,
+            None => {
+                let question = Question::Conflict {
+                    source: EntryInfo::new(source.0, source.1),
+                    target: EntryInfo::new(target.0, target.1),
+                    resumable,
+                };
+                match self.ask(question).await? {
+                    Answer::Conflict { choice, for_all } => {
+                        if for_all {
+                            self.remembered = Some(choice);
+                            self.job.remember(choice);
+                        }
+                        choice
+                    }
+                    // Checked by `Queue::answer` (`crate::name::check_name`).
+                    Answer::RenameTo { name } => return Ok(Decision::RenameTo(name)),
+                    // `Compare` keeps the question open and never reaches the job.
+                    Answer::Compare | Answer::Error { .. } => ConflictChoice::Cancel,
+                }
+            }
+        };
+        if choice == ConflictChoice::Cancel {
+            self.job.cancel_siblings();
+        }
+        if choice == ConflictChoice::Resume && resumable {
+            return Ok(Decision::Resume);
+        }
+        Ok(decide(choice, source.1, target.1))
+    }
+
     /// Moves the existing target `met` aside to a free numbered name. The rename never replaces:
     /// a name taken between the look and the rename is left alone and the next free one tried,
     /// [`ASIDE_TRIES`] times, then `already_exists`.
@@ -314,9 +373,22 @@ impl Runner {
                 path: met.clone(),
             };
             let resumable = is_part && existing.size <= item.entry.size;
+            // A part file is nobody's file: only a whole target can be another than the one seen.
+            let changed = !is_part
+                && self
+                    .pair_changed((source, &item.entry), (&shown, &existing))
+                    .await?;
             let decision = self
-                .conflict((source, &item.entry), (&shown, &existing), resumable)
+                .conflict(
+                    (source, &item.entry),
+                    (&shown, &existing),
+                    resumable,
+                    changed,
+                )
                 .await?;
+            if changed && decision == Decision::Overwrite && !self.may_ask() {
+                return Err(OpsError::ChangedSinceSeen { path: met }.into());
+            }
             // A part stands in for a free target: replacing it creates the target.
             let replace = if is_part {
                 WriteMode::CreateNew

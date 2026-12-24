@@ -92,7 +92,7 @@ fn search_row(search: &Search, tokens: &'static Tokens) -> Element<'static, Mess
         text(label)
             .size(theme::TEXT_SIZE)
             .font(theme::UI_FONT)
-            .color(tokens.accent),
+            .color(tokens.accent_text),
         typed,
     ]
     .spacing(8)
@@ -116,7 +116,7 @@ fn history_list<'a>(
     }
     for (index, line) in history.iter().enumerate() {
         let color = if index == selected {
-            tokens.accent
+            tokens.accent_text
         } else {
             tokens.text
         };
@@ -165,7 +165,7 @@ pub(in crate::app) fn with_filter<'a>(
             text(mark)
                 .size(theme::TEXT_SIZE)
                 .font(theme::UI_FONT_STRONG)
-                .color(tokens.accent)
+                .color(tokens.accent_text)
                 .wrapping(text::Wrapping::None),
         );
     }

@@ -11,6 +11,7 @@ use rmcp::model::CallToolResult;
 
 use super::{
     is_local,
+    linked::names_a_repository,
     links::{Tree, Walk},
 };
 use crate::answer::{error_result, refused};
@@ -123,11 +124,7 @@ pub(super) async fn source_tree(
     else {
         return Err(panel_changed());
     };
-    let own = archive_tree(engine, Some(panel), Archive::Shown(source)).await?;
-    Ok(Tree {
-        own,
-        ..Tree::default()
-    })
+    archive_tree(engine, Some(panel), Archive::Shown(source)).await
 }
 
 /// The refusal of a copy out of an archive no panel shows any more.
@@ -168,18 +165,18 @@ pub(super) enum Archive<'a> {
     Shown(&'a VfsPath),
 }
 
-/// The paths of every entry below `archive`, relative to it, listed as `archives_list` lists
+/// Every entry below `archive`, by its path relative to it, listed as `archives_list` lists
 /// them; nothing below an entry that is a file.
 pub(super) async fn archive_tree(
     engine: &Engine,
     panel: Option<PanelId>,
     archive: Archive<'_>,
-) -> Result<Vec<PathBuf>, CallToolResult> {
+) -> Result<Tree, CallToolResult> {
     let (file, root) = match archive {
         Archive::File(file) => (Some(file), Path::new("")),
         Archive::Shown(folder) => (None, folder.path.as_path()),
     };
-    let mut found = Vec::new();
+    let mut found = Tree::default();
     let mut stack = vec![PathBuf::new()];
     while let Some(rel) = stack.pop() {
         let dir = root.join(&rel);
@@ -200,7 +197,10 @@ pub(super) async fn archive_tree(
                 entries
             }
             Ok(_) => break,
-            Err(error) if rel.as_os_str().is_empty() && error.code() == "not_a_directory" => break,
+            Err(error) if rel.as_os_str().is_empty() && error.code() == "not_a_directory" => {
+                found.git_files.push(PathBuf::new());
+                break;
+            }
             // As `respond` answers an engine error.
             Err(error) => return Err(refused(&error)),
         };
@@ -208,8 +208,10 @@ pub(super) async fn archive_tree(
             let path = rel.join(&item.entry.name);
             if item.entry.kind == EntryKind::Dir {
                 stack.push(path.clone());
+            } else if names_a_repository(&path) {
+                found.git_files.push(path.clone());
             }
-            found.push(path);
+            found.own.push(path);
         }
     }
     Ok(found)

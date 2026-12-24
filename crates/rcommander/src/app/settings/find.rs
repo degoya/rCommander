@@ -278,25 +278,46 @@ impl App {
             dialog.find.found = key;
         }
         if key.is_some() {
-            effects.push(Effect::Task(reveal()));
+            effects.push(Effect::Task(operate(Locate::of(ROW, true)).discard()));
         }
         effects
     }
 }
 
-/// Scrolls the framed row into view and gives its first control the keyboard.
-fn reveal() -> Task<Message> {
-    operate(Locate::default()).discard()
+/// Scrolls the container `id` of a page - a question just asked - into view when a part of it is
+/// out of sight; the keyboard stays where it is.
+pub(super) fn reveal(id: &'static str) -> Task<Message> {
+    operate(Locate::of(id, false)).discard()
 }
 
-/// The first pass: where the framed row is in the area it scrolls in.
-#[derive(Default)]
+/// The first pass: where the row - the framed one, or a question - is in the area it scrolls in.
 struct Locate {
+    row: Id,
+    /// The row is scrolled to even in sight, and its first control gets the keyboard.
+    focus: bool,
     /// How many scrolling areas came before the one looked at, and where that one is.
     areas: usize,
     area: Rectangle,
+    /// How far that one is scrolled down.
+    scrolled: f32,
     /// The area that holds the row, and the row's place in it.
     found: Option<(usize, f32)>,
+    /// The whole row is in sight.
+    shown: bool,
+}
+
+impl Locate {
+    fn of(row: &'static str, focus: bool) -> Self {
+        Self {
+            row: Id::new(row),
+            focus,
+            areas: 0,
+            area: Rectangle::default(),
+            scrolled: 0.0,
+            found: None,
+            shown: false,
+        }
+    }
 }
 
 impl Operation for Locate {
@@ -305,8 +326,11 @@ impl Operation for Locate {
     }
 
     fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
-        if id == Some(&Id::new(ROW)) && self.areas > 0 {
-            self.found = Some((self.areas, bounds.y - self.area.y));
+        if id == Some(&self.row) && self.areas > 0 {
+            let top = bounds.y - self.area.y;
+            self.found = Some((self.areas, top));
+            self.shown =
+                top >= self.scrolled && top + bounds.height <= self.scrolled + self.area.height;
         }
     }
 
@@ -315,16 +339,20 @@ impl Operation for Locate {
         _id: Option<&Id>,
         bounds: Rectangle,
         _content: Rectangle,
-        _translation: Vector,
+        translation: Vector,
         _state: &mut dyn Scrollable,
     ) {
         self.areas += 1;
         self.area = bounds;
+        self.scrolled = translation.y;
     }
 
     fn finish(&self) -> Outcome<()> {
         match self.found {
+            Some(_) if self.shown && !self.focus => Outcome::None,
             Some((area, top)) => Outcome::Chain(Box::new(Reveal {
+                row: self.row.clone(),
+                focus: self.focus,
                 area,
                 top: (top - ABOVE).max(0.0),
                 areas: 0,
@@ -337,8 +365,11 @@ impl Operation for Locate {
     }
 }
 
-/// The second pass: the area scrolled to the row, the keyboard given to the row's first control.
+/// The second pass: the area scrolled to the row and, with `focus`, the keyboard given to the
+/// row's first control.
 struct Reveal {
+    row: Id,
+    focus: bool,
     area: usize,
     top: f32,
     areas: usize,
@@ -357,7 +388,7 @@ impl Operation for Reveal {
     }
 
     fn container(&mut self, id: Option<&Id>, _bounds: Rectangle) {
-        self.next = id == Some(&Id::new(ROW));
+        self.next = id == Some(&self.row);
     }
 
     fn scrollable(
@@ -378,6 +409,9 @@ impl Operation for Reveal {
     }
 
     fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        if !self.focus {
+            return;
+        }
         if self.inside && !self.given {
             state.focus();
             self.given = true;

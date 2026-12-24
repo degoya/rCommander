@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use rc_engine::McpArgument;
 
-use super::{Confirmations, MAX_OPEN, MAX_PER_SESSION, VALID_FOR, question, subject_of};
+use super::{Confirmations, Held, MAX_OPEN, MAX_PER_SESSION, VALID_FOR, question, subject_of};
 
 /// The questions without a subject, which only these tests ask: the gate always names one
 /// (`ask_for`, `redeem_for`), so these stay out of the shipped code (RC-080-54).
@@ -12,7 +12,7 @@ impl Confirmations {
     }
 
     fn ask_at(&self, session: &str, tool: &str, now: Instant) -> String {
-        self.ask_for_at(session, tool, None, None, now)
+        self.ask_for_at(session, tool, None, Held::default(), now)
     }
 
     fn redeem(&self, session: &str, tool: &str, code: &str) -> bool {
@@ -107,18 +107,33 @@ fn the_question_names_the_tool_and_the_code() {
 #[test]
 fn a_code_for_one_subject_does_not_answer_for_another() {
     let confirmations = Confirmations::default();
-    let code = confirmations.ask_for("s1", "terminal_send_input", Some("terminal=1"), None);
+    let code = confirmations.ask_for(
+        "s1",
+        "terminal_send_input",
+        Some("terminal=1"),
+        Held::default(),
+    );
     assert!(!confirmations.redeem_subject("s1", "terminal_send_input", "terminal=2", &code));
     assert!(
         !confirmations.redeem_subject("s1", "terminal_send_input", "terminal=1", &code),
         "spent trying"
     );
-    let code = confirmations.ask_for("s1", "terminal_send_input", Some("terminal=1"), None);
+    let code = confirmations.ask_for(
+        "s1",
+        "terminal_send_input",
+        Some("terminal=1"),
+        Held::default(),
+    );
     assert!(
         !confirmations.redeem("s1", "terminal_send_input", &code),
         "no subject"
     );
-    let code = confirmations.ask_for("s1", "terminal_send_input", Some("terminal=1"), None);
+    let code = confirmations.ask_for(
+        "s1",
+        "terminal_send_input",
+        Some("terminal=1"),
+        Held::default(),
+    );
     assert!(confirmations.redeem_subject("s1", "terminal_send_input", "terminal=1", &code));
 }
 

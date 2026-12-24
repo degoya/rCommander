@@ -63,6 +63,7 @@ pub(crate) fn scan(
         let mut entry = describe(file, index as u64);
         entry.packed = block.map(|block| block.share(file.size));
         entry.encrypted = block.is_some_and(|block| block.encrypted);
+        budget.admit_name(&entry)?;
         entries.push(entry);
     }
     Ok(entries)

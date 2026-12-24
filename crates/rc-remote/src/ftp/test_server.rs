@@ -21,7 +21,7 @@ use std::{
 
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use tokio::{
-    io::{AsyncRead, AsyncWrite},
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt as _},
     net::TcpListener,
 };
 use tokio_rustls::TlsAcceptor;
@@ -74,6 +74,8 @@ pub struct Options {
     /// after it is due, as a slow server answers: what a client that gives up on a command
     /// half-way meets (RC-080-40).
     pub hold: Option<(&'static str, Duration)>,
+    /// A listing goes out line by line, each only after this pause, as over a slow line.
+    pub drip: Option<Duration>,
     /// The one key exchange group TLS allows, on the control and the data connections; the
     /// provider's own without one (RC-120-57).
     pub only_group: Option<TlsGroup>,
@@ -94,6 +96,7 @@ impl Default for Options {
             max_sessions: 0,
             linger: Duration::ZERO,
             hold: None,
+            drip: None,
             only_group: None,
         }
     }
@@ -239,6 +242,23 @@ pub(crate) fn encode_name(name: &str, utf8: bool) -> Vec<u8> {
 /// `YYYYMMDDHHMMSS` of a file's modification time.
 pub(crate) fn stamp(time: SystemTime) -> String {
     super::time::format_stamp(time).unwrap_or_else(|| "19700101000000".to_owned())
+}
+
+/// Sends the lines of a listing, each after the pause of [`Options::drip`].
+pub(crate) async fn send_listing(
+    data: &mut dyn Io,
+    body: &[u8],
+    drip: Option<Duration>,
+) -> std::io::Result<()> {
+    let Some(pause) = drip else {
+        return data.write_all(body).await;
+    };
+    for line in body.split_inclusive(|&byte| byte == b'\n') {
+        tokio::time::sleep(pause).await;
+        data.write_all(line).await?;
+        data.flush().await?;
+    }
+    Ok(())
 }
 
 /// One listing line for `entry` in the `MLSD` or `LIST` dialect, without the line end. A

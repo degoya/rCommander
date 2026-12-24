@@ -22,6 +22,7 @@ use crate::{
     Engine, EngineError, EngineEvent, PanelId,
     exchange::{ExchangePart, ExchangeRow, ExportedHotlistItem, ExportedTab, RowStatus},
     hotlist::location as location_of,
+    tabs::ImportedTab,
 };
 
 /// Whether `place` is on this machine's file systems and reads as a path.
@@ -286,7 +287,12 @@ impl Engine {
                 .collect();
             let added = picked
                 .iter()
-                .map(|&at| (tabs[at].location.clone(), tabs[at].locked))
+                .map(|&at| ImportedTab {
+                    path: tabs[at].location.clone(),
+                    locked: tabs[at].locked,
+                    // The file has no names of tabs.
+                    title: None,
+                })
                 .collect();
             let result = self.add_imported_tabs(panel, added, 0, false).await;
             let failed = result.as_ref().err().map(EngineError::code);

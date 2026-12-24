@@ -43,6 +43,7 @@ mod plugins;
 mod plugins_calls;
 mod plugins_old;
 mod plugins_preview;
+mod plugins_remove;
 mod plugins_revoke;
 mod plugins_tree;
 mod plugins_view;
@@ -326,8 +327,7 @@ impl App {
             self.settings_tabs.choose(tab);
             let mut effects = self.store_settings_tabs();
             if let Some(dialog) = self.settings.as_mut() {
-                dialog.themes.close_menu();
-                dialog.find.clear();
+                dialog.turned();
             }
             // Back from the page's settings, the list follows them (`plugins.recent_calls_shown`).
             if tab == Tab::Installed {
@@ -442,8 +442,7 @@ impl App {
     fn turn_to(&mut self, page: Page) -> Vec<Effect> {
         if let Some(dialog) = self.settings.as_mut() {
             dialog.page = page;
-            dialog.themes.close_menu();
-            dialog.find.clear();
+            dialog.turned();
         }
         let mut effects = self.store_settings_tabs();
         effects.extend(self.host_keys_shown());

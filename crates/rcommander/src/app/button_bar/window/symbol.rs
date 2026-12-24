@@ -65,7 +65,6 @@ impl App {
             Picked::Chosen(path) => {
                 if let Some(button) = window.button_mut() {
                     button.icon = Some(rc_engine::IconRef { path, index: 0 });
-                    window.dirty = true;
                 }
             }
             Picked::Cancelled => {}

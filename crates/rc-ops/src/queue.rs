@@ -14,6 +14,7 @@ mod placement;
 mod restore;
 mod setup;
 mod shared;
+mod submit;
 mod task;
 
 use std::{
@@ -42,12 +43,13 @@ pub(crate) use placement::{one_backend, same_files};
 pub use restore::is_saveable;
 pub(crate) use setup::LiveJobs;
 pub(crate) use shared::JobShared;
-use task::run;
+use submit::Carried;
 
 use crate::recover::LockOrRecover as _;
 use crate::{
     Answer, DeleteMode, EventSink, JobChange, JobId, JobKind, JobSnapshot, JobSpec, OpsError,
-    journal::StepJournal, persist::TransferStore, resume::Reconnect, runner::Resumption,
+    journal::StepJournal, pack::check_own_archives, pack::plugin::check_sources,
+    persist::TransferStore, resume::Reconnect,
 };
 
 /// The job queue. Clones share it. Must be used inside a Tokio runtime: every job is a task.
@@ -65,6 +67,8 @@ struct Inner {
     next: AtomicU64,
     sink: EventSink,
     hooks: Mutex<Hooks>,
+    /// One job at a time per archive file (RC-130-28).
+    turns: crate::update::place::ArchiveTurns,
 }
 
 /// What the queue is given to keep transfers and reopen servers (RC-060-07).
@@ -99,6 +103,7 @@ impl Queue {
                 next: AtomicU64::new(1),
                 sink,
                 hooks: Mutex::new(Hooks::default()),
+                turns: crate::update::place::ArchiveTurns::default(),
             }),
         }
     }
@@ -194,19 +199,11 @@ impl Queue {
         journal: Option<Arc<dyn StepJournal>>,
         list: QueueListId,
     ) -> Result<JobSnapshot, OpsError> {
-        let spec = self.marked(spec);
-        let (setup_src, setup_dst) = self.check(&spec.kind)?;
-        let job = self.accept(&spec, list, None)?;
-        self.forget_finished();
-        let snapshot = job.snapshot();
-        let lane = self.enter_lane(&job, &spec.kind);
-        let resume = Resumption {
-            store: self.hooks().store,
-            ..Resumption::default()
+        let carried = Carried {
+            journal,
+            ..Carried::default()
         };
-        let setup = self.setup(&job, spec.options, (setup_src, setup_dst), journal, resume);
-        tokio::spawn(run(job, spec.kind, lane, setup));
-        Ok(snapshot)
+        self.submit_with(spec, carried, list)
     }
 
     /// A new job of `spec` in the list `list` - held while the list is stopped -, one of `batch`,
@@ -322,9 +319,13 @@ impl Queue {
                 Ok(((source_id, source), self.backend(&target.backend)?))
             }
             JobKind::Pack {
-                sources, target, ..
+                sources,
+                target,
+                settings,
+                ..
             } => {
                 let source_id = one_backend(sources)?;
+                check_sources(settings.format, &source_id, &target.path)?;
                 let source = self.backend(&source_id)?;
                 // The archive writers need a local file (a 7z is written with seeks).
                 if target.backend != BackendId::Local {
@@ -333,7 +334,10 @@ impl Queue {
                         operation: "packing onto this file system",
                     }));
                 }
-                Ok(((source_id, source), self.backend(&target.backend)?))
+                let destination = self.backend(&target.backend)?;
+                let case_sensitive = destination.vfs.capabilities().case_sensitive;
+                check_own_archives(sources, target, settings, case_sensitive)?;
+                Ok(((source_id, source), destination))
             }
             JobKind::ArchiveUpdate {
                 archive,

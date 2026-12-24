@@ -18,8 +18,9 @@ pub enum Then {
     /// A new workspace of the panels as they are (`workspaces.capture` without an id): the
     /// cursor goes to it.
     Created,
-    /// The form saved (`workspaces.update`); applied then, and the window closed, when `apply`.
-    Saved { apply: bool },
+    /// The form saved (`workspaces.update`) by the save of this number (`app/unsaved.rs`);
+    /// applied then, and the window closed, when `apply`.
+    Saved { number: u64, apply: bool },
     /// The panels as they are taken into the workspace at the cursor: its form is read again.
     Captured,
     /// A rename, a move or a delete: the next list shows it.

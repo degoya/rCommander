@@ -166,6 +166,10 @@
             "null"
           ]
         },
+        "delete_last_copies": {
+          "default": false,
+          "type": "boolean"
+        },
         "entries": {
           "default": [],
           "items": {
@@ -6142,6 +6146,10 @@
             "null"
           ]
         },
+        "delete_last_copies": {
+          "default": false,
+          "type": "boolean"
+        },
         "on_error": {
           "$ref": "#/$defs/ErrorArg"
         },
@@ -6501,6 +6509,29 @@
             "right"
           ],
           "type": "string"
+        },
+        "SeenArg": {
+          "additionalProperties": false,
+          "properties": {
+            "modified_unix": {
+              "default": null,
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "size": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "size"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -6537,6 +6568,12 @@
             "string",
             "null"
           ]
+        },
+        "seen": {
+          "items": {
+            "$ref": "#/$defs/SeenArg"
+          },
+          "type": "array"
         }
       },
       "required": [

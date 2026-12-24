@@ -366,6 +366,14 @@ pub enum EngineError {
          Call again, and the person is asked about the folder it shows now"
     )]
     PanelChanged { panel: &'static str },
+    /// A delete out of a duplicate result would leave `groups` of its groups no copy that is as
+    /// the search compared it (RC-130-53); nothing was submitted. `names`: the first files.
+    #[error(
+        "{groups} duplicate group(s) would keep no unchanged copy, with {}; nothing was deleted. \
+         Only delete_last_copies deletes them all the same",
+        quoted(.names)
+    )]
+    LastCopies { groups: usize, names: Vec<String> },
     /// A workspace or its spec was refused (RC-100-68); keeps its error's code.
     #[error(transparent)]
     Workspace(crate::WorkspaceError),
@@ -398,6 +406,12 @@ pub enum EngineError {
     /// A server file was not opened or uploaded for editing (RC-110-01); keeps its error's code.
     #[error(transparent)]
     RemoteEdit(crate::RemoteEditError),
+}
+
+/// `names` for an error's text: quoted, control characters spelled out.
+fn quoted(names: &[String]) -> String {
+    let names: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
+    names.join(", ")
 }
 
 impl EngineError {

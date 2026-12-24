@@ -49,7 +49,7 @@ pub use select_duplicates::{
     folder_matches,
 };
 pub(crate) use select_duplicates::{Listed, apply as apply_selection};
-pub(crate) use walk::Walk;
+pub(crate) use walk::{Walk, fold as fold_dots};
 
 use crate::EngineError;
 

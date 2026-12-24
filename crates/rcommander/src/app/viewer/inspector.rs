@@ -261,7 +261,7 @@ fn heading<'a>(
 ) -> Element<'a, Message> {
     let sign = if folded { "\u{25B8}" } else { "\u{25BE}" };
     let face = row![
-        line(sign).width(16).color(tokens.accent),
+        line(sign).width(16).color(tokens.accent_text),
         line(name).font(theme::UI_FONT_STRONG)
     ]
     .spacing(4)

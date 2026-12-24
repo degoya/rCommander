@@ -12,6 +12,7 @@ use rmcp::model::CallToolResult;
 
 use super::{
     WriteGuard, is_local,
+    linked::refuse_as_git_file,
     links::{Links, Walk, refusal_unjudged},
     places::in_a_chain,
     trees::real_path,
@@ -51,6 +52,9 @@ impl WriteGuard {
         RenamedAs { now, was, to }: RenamedAs<'_>,
     ) -> Option<CallToolResult> {
         let (at, old, new) = (dir.join(now), dir.join(was), dir.join(to));
+        if let Some(refusal) = refuse_as_git_file(&at, &old, &new).await {
+            return Some(refusal);
+        }
         if !is_local(&old)
             || crate::guard::on_another_machine(&old.path)
             || !in_a_chain(Path::new(to))

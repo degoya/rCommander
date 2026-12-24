@@ -1,5 +1,6 @@
 //! Drawing the Themes tab (RC-100-50): the theme of each mode, the list of themes with a tile of
-//! each one's colours, the buttons, the file, the question of an import's name and the last note,
+//! each one's colours, the buttons, the file, the question of an import's name and the last note -
+//! the questions before a delete and an export over a file under what asked them (`question.rs`) -,
 //! then the themes of the WSL distributions on Windows (`wsl.rs`, RC-100-56) and the colours by
 //! file type. While a theme is edited the editor takes the tab (`editor_view.rs`). Every control
 //! is a stop of the dialog's focus ring.
@@ -21,6 +22,7 @@ use super::{
     editor_view,
     menu::{self, MenuMsg},
     page_message,
+    question::{self, Question},
     usage::{self, Environment},
     wsl,
 };
@@ -283,7 +285,7 @@ fn buttons<'a>(page: &'a ThemesPage, tokens: &'static Tokens) -> Element<'a, Mes
             secondary_icon_button(
                 Icon::Delete,
                 t!("settings.themes.delete"),
-                on(own && !in_use, ThemesMsg::Delete)
+                on(own && !in_use && page.question.is_none(), ThemesMsg::Delete)
             ),
         ]
         .spacing(8),
@@ -301,7 +303,7 @@ fn buttons<'a>(page: &'a ThemesPage, tokens: &'static Tokens) -> Element<'a, Mes
 fn file_row<'a>(page: &'a ThemesPage, tokens: &'static Tokens) -> Element<'a, Message> {
     let ready = !page.busy;
     let on = |message: ThemesMsg| ready.then(|| page_message(message));
-    let export = page.marked().is_some().then_some(ThemesMsg::Export);
+    let export = (page.marked().is_some() && page.question.is_none()).then_some(ThemesMsg::Export);
     column![
         label(t!("settings.themes.file")),
         row![
@@ -376,6 +378,12 @@ pub fn view<'a>(
     let Some(state) = &page.state else {
         return label(t!("settings.loading")).into();
     };
+    let card = |question: &'a Question| question::card(page, question, draft, state, tokens);
+    let (delete, overwrite) = match &page.question {
+        Some(question @ Question::Delete { .. }) => (Some(card(question)), None),
+        Some(question @ Question::Overwrite(_)) => (None, Some(card(question))),
+        None => (None, None),
+    };
     let mut body = Column::new()
         .spacing(16)
         .push(
@@ -392,9 +400,11 @@ pub fn view<'a>(
                 hint(t!("settings.themes.list_help"), tokens),
                 buttons(page, tokens),
             ]
+            .push(delete)
             .spacing(6),
         )
         .push(file_row(page, tokens))
+        .push(overwrite)
         .push(conflict(page));
     if let Some((note, error)) = &page.note {
         let colour = if *error {

@@ -129,11 +129,9 @@ impl Engine {
         if !unresolved {
             return Ok(entry.is_dir_like());
         }
-        Ok(self
-            .attended_vfs(path)?
-            .stat(&path.path)
-            .await?
-            .is_dir_like())
+        let vfs = self.attended_vfs(path)?;
+        let look = async { vfs.stat(&path.path).await.map_err(EngineError::from) };
+        Ok(self.panel_wait(path, look).await?.is_dir_like())
     }
 }
 

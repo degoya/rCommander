@@ -179,6 +179,10 @@ pub(crate) struct DeleteParams {
     /// When a file fails: skip (default) or cancel.
     #[serde(default)]
     pub on_error: ErrorArg,
+    /// true only after the refusal last_copies, when the person agreed that no unchanged copy of
+    /// these duplicate files stays. false (default) refuses such a delete.
+    #[serde(default)]
+    pub delete_last_copies: bool,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -334,7 +338,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Delete files and directories with their contents, as a background job: into the recycle bin by default, permanently with permanent=true. Always needs a confirmation code. Where there is no recycle bin (servers, archives, network shares) the answer is trash_unavailable; ask the person before deleting permanently. Answers with the queued job, or one job per source as ops_copy does (queue.one_job_per_item); failing files are listed in its failures. Without sources the question shows the selection (else the entry under the cursor) and exactly those are deleted, whatever is selected by the time the person allows it; panel_changed when the panel shows another folder by then."
+        description = "Delete files and directories with their contents, as a background job: into the recycle bin by default, permanently with permanent=true. Always needs a confirmation code. Where there is no recycle bin (servers, archives, network shares) the answer is trash_unavailable; ask the person before deleting permanently. Answers with the queued job, or one job per source as ops_copy does (queue.one_job_per_item); failing files are listed in its failures. Without sources the question shows the selection (else the entry under the cursor) and exactly those are deleted, whatever is selected by the time the person allows it; panel_changed when the panel shows another folder by then. Files of a duplicate result shown in a panel: when a group would keep no copy that is as the search compared it, the answer is last_copies, which names how many groups and the first files, and nothing is deleted; tell the person what would be lost, and only if they agree call again with delete_last_copies=true, which asks for a confirmation of its own."
     )]
     pub(crate) async fn ops_delete(
         &self,
@@ -351,6 +355,7 @@ impl RcMcpServer {
             on_error: params.on_error.into(),
             // An agent's delete is a job of the queue, as its copies are.
             queue: Some(rc_engine::DEFAULT_LIST),
+            delete_last_copies: params.delete_last_copies,
         }))
         .await
     }
@@ -424,3 +429,7 @@ impl RcMcpServer {
 #[cfg(test)]
 #[path = "ops_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "last_copies_tests.rs"]
+mod last_copies_tests;

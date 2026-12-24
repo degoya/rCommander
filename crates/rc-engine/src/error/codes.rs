@@ -115,6 +115,7 @@ codes! {
             "compare_block_not_found",
         EngineError::Compare(CompareError::SyncDeletesUnconfirmed { .. }) =>
             "sync_deletes_unconfirmed",
+        EngineError::Compare(CompareError::SyncTrashUnavailable { .. }) => "sync_trash_unavailable",
         EngineError::Compare(CompareError::SyncActionInvalid { .. }) => "sync_action_invalid",
         EngineError::Compare(CompareError::SyncRowNotFound { .. }) => "sync_row_not_found",
         EngineError::OpenFailed { .. } => "open_failed",
@@ -171,6 +172,7 @@ codes! {
         EngineError::ThemeNameTaken { .. } => "theme_name_taken",
         EngineError::ThemeInvalid { .. } => "theme_invalid",
         EngineError::LocationInvalid { .. } => "invalid_params",
+        EngineError::LastCopies { .. } => "last_copies",
     }
     carried {
         // A session failure inside a file-system call keeps the FTP or SFTP code; a command

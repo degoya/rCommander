@@ -198,7 +198,7 @@ async fn check(
 }
 
 /// The text of the small file at `path`, refused above `limit` bytes; read through `take`, so a
-/// file that grows after the `stat` cannot exceed the limit either. Invalid UTF-8 is replaced.
+/// file that grows after the `stat` cannot exceed the limit either. Decoded by [`decode_text`].
 pub(crate) async fn read_capped(
     vfs: &Arc<dyn Vfs>,
     path: &Path,
@@ -222,7 +222,18 @@ pub(crate) async fn read_capped(
     if bytes.len() as u64 > limit {
         return Err(too_large(bytes.len() as u64));
     }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(decode_text(&bytes))
+}
+
+/// The text of a checksum or `.crc` file's bytes: UTF-8 when they are valid UTF-8, else by a
+/// byte-order mark, else Windows-1252, as older tools wrote names beyond ASCII. Whoever judges
+/// a name in such a file before a run reads it here too, so both see the same name.
+#[must_use]
+pub fn decode_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned(),
+    }
 }
 
 #[cfg(test)]

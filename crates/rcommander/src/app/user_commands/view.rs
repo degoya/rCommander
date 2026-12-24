@@ -21,9 +21,12 @@ use iced::{
 };
 use rc_engine::{StartItem, StartItemKind, UserCommand, start_key_name};
 
-use super::{CommandsWindow, Tab, UcMsg, known};
+use super::{CommandsWindow, Tab, UcMsg};
 use crate::{
-    app::{Message, symbol_picker},
+    app::{
+        Message, symbol_picker,
+        unsaved::{self, Editing as _},
+    },
     i18n::t,
     theme::{self, Tokens, fit, icon::Icon, layout, page_tabs},
 };
@@ -59,14 +62,17 @@ fn wrap(message: UcMsg) -> Message {
 /// The name of the key of what the form shows: the stored own command's own name, or a stored
 /// Start menu entry's `start:<id>`; `None` for a new one, a submenu or a separator.
 pub fn key_name(window: &CommandsWindow) -> Option<String> {
-    match window.tab {
-        Tab::Own => {
-            let id = window.own.as_ref()?.id?;
-            known::commands()
-                .into_iter()
-                .find(|command| command.id == id)
-                .map(|command| command.name)
-        }
+    key_name_of(window, window.tab)
+}
+
+/// The same for the form of `tab`; an own command goes by its stored name.
+pub fn key_name_of(window: &CommandsWindow, tab: Tab) -> Option<String> {
+    match tab {
+        Tab::Own => window
+            .own
+            .as_ref()
+            .filter(|form| form.id.is_some())
+            .map(|form| form.stored.kept().name.clone()),
         Tab::Start => window
             .start
             .as_ref()
@@ -121,23 +127,27 @@ pub fn body<'a>(
             start::form_side(window, shown.key.clone(), tokens),
         ),
     };
-    let buttons = layout::editor_buttons(
-        None,
-        window.note.as_ref(),
-        [
-            layout::primary_icon_button(
-                Icon::Save,
-                t!("user_commands.save"),
-                (window.dirty() && !window.busy).then(|| wrap(UcMsg::Save)),
-            ),
-            layout::secondary_icon_button(
-                Icon::Close,
-                t!("user_commands.close"),
-                Some(wrap(UcMsg::Close)),
-            ),
-        ],
-        tokens,
-    );
+    let buttons = match &window.unsaved {
+        // The question before changes are dropped takes the buttons' place (RC-130-52).
+        Some(question) => unsaved::view(question, |answer| wrap(UcMsg::Unsaved(answer)), tokens),
+        None => layout::editor_buttons(
+            None,
+            window.note.as_ref(),
+            [
+                layout::primary_icon_button(
+                    Icon::Save,
+                    t!("user_commands.save"),
+                    (window.savable() && !window.saving()).then(|| wrap(UcMsg::Save)),
+                ),
+                layout::secondary_icon_button(
+                    Icon::Close,
+                    t!("user_commands.close"),
+                    Some(wrap(UcMsg::Close)),
+                ),
+            ],
+            tokens,
+        ),
+    };
     layout::editor_frame(Some(tabs), layout::list_and_form(list, form), buttons)
 }
 

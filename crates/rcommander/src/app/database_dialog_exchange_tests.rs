@@ -149,3 +149,28 @@ async fn an_export_without_a_part_says_why_and_runs_nothing() {
     harness.press("Escape").await;
     assert!(harness.app.database.is_none());
 }
+
+/// The suggested folder is made when an export goes into it, as for a backup; any other folder
+/// that is not there is not.
+#[tokio::test]
+async fn an_export_makes_the_suggested_folder_and_no_other() {
+    let data = TempDir::new().expect("temp dir");
+    let mut harness = harness(data.path()).await;
+    let suggested = data.path().join("rCommander Backups");
+    let typed = data.path().join("typed");
+    for (folder, made) in [(&typed, false), (&suggested, true)] {
+        send(&mut harness, DatabaseMsg::OpenMode(DialogMode::Export)).await;
+        if let Some(dialog) = harness.app.database.as_mut() {
+            dialog.folder = Some(suggested.clone());
+        }
+        let file = folder.join("all.rcexport");
+        send(&mut harness, DatabaseMsg::Path(file.display().to_string())).await;
+        exchange(&mut harness, ExchangeMsg::Password("export pw".into())).await;
+        exchange(&mut harness, ExchangeMsg::Repeat("export pw".into())).await;
+        harness.press("Enter").await;
+        let phase = phase(&harness);
+        assert_eq!(matches!(phase, Phase::Done(_)), made, "{phase:?}");
+        assert_eq!(file.is_file(), made);
+        assert_eq!(folder.exists(), made);
+    }
+}

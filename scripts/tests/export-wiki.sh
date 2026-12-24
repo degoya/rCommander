@@ -4,7 +4,7 @@
 # 26c8592a6): a private page and its sidebar line stay behind, a private section is cut out,
 # and every way of leaking one - a link to the page, a link to a heading inside the section, a
 # marker that does not pair up - refuses the export before anything reaches the clone, as do a
-# private name, a link into docs/ of the repository and two pages with one base name. Nothing is
+# link to a heading the page does not have, a private name, a link into docs/ of the repository and two pages with one base name. Nothing is
 # pushed without --push; a pre-release is refused. RC-120-98: the commit carries the clone's own
 # identity, which has to be the public wiki's last, and --push wants the owner behind `gh`.
 #
@@ -168,6 +168,33 @@ refused "a link to a private page" "link to the private page using/maintainer.md
 
 printf '\nSee [the checklist](using/downloads#release-checklist).\n' >> "$RC_WIKI/home.md"
 refused "a link into a private section" "link into a private section"
+
+printf '\nSee [the queue](using/downloads#queues).\n' >> "$RC_WIKI/home.md"
+refused "a link to a heading another page does not have" \
+    "Home.md: link to a heading that does not exist: using/downloads#queues"
+
+printf '\nSee [below](#later).\n' >> "$RC_WIKI/using/downloads.md"
+refused "a link to a heading the page itself does not have" \
+    "using/downloads.md: link to a heading that does not exist: #later"
+
+printf '\n```sh\n# Not a heading\n```\n\nSee [it](#not-a-heading).\n' >> "$RC_WIKI/home.md"
+refused "a link to a comment in a code block" "link to a heading that does not exist: #not-a-heading"
+
+# What GitHub makes of a heading: code, a link's text, punctuation, and a second one of a name.
+cat >> "$RC_WIKI/using/downloads.md" <<'EOF'
+
+## Lister (`F3`) & the [Quick View](../home)
+
+## Queue
+EOF
+printf '\n[a](using/downloads#lister-f3--the-quick-view) [b](using/downloads#queue-1) [c](#home)\n' \
+    >> "$RC_WIKI/home.md"
+commit_wiki
+export_wiki
+expect_status "links to headings that exist are exported" 0
+expect_true "with their anchors" \
+    'git -C "$RC_PUBLIC_WIKI_DIR" show HEAD:Home.md | grep -qF "[a](downloads#lister-f3--the-quick-view) [b](downloads#queue-1) [c](#home)"'
+write_wiki
 
 printf '\n<!-- private -->\nnever closed\n' >> "$RC_WIKI/home.md"
 refused "an unclosed section" "Home.md:5: private section never closed"

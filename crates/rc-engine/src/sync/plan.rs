@@ -6,12 +6,15 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use rc_vfs::{Entry, EntryKind, TargetKind};
+use rc_vfs::{Entry, EntryKind, Listed, TargetKind};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    FieldSides, FieldVerdict, ItemKind, Masks, PairState, SyncItem, SyncOptions, SyncPlan, SyncRow,
-    field, naming::Naming, proposed_action,
+    FieldSides, FieldVerdict, ItemKind, Masks, PairState, SyncAction, SyncItem, SyncOptions,
+    SyncPlan, SyncRow, field,
+    naming::Naming,
+    proposed_action,
+    unread::{mark_partial, unreadable},
 };
 use crate::{
     EngineError,
@@ -28,6 +31,8 @@ enum Work {
         path: PathBuf,
         left: bool,
         right: bool,
+        /// Only one side has it, and it may be among the names the other one left out.
+        unsure: bool,
     },
     Pair {
         path: PathBuf,
@@ -35,6 +40,8 @@ enum Work {
         right: Option<SyncItem>,
         /// Both are plain files, no links: a content plugin may read them.
         plain: bool,
+        /// As for a directory.
+        unsure: bool,
     },
 }
 
@@ -45,8 +52,9 @@ enum Work {
 ///
 /// # Errors
 ///
-/// A root is not a directory or a directory cannot be listed (a plan never leaves out what it
-/// could not read), a file compared by content cannot be read, or `cancel` was cancelled.
+/// A root cannot be listed or is no directory, a server or a drive stopped answering, or `cancel`
+/// was cancelled. A directory below the roots that cannot be listed, and two files whose contents
+/// cannot be read, are rows of their own ([`PairState::NotCompared`]); the walk goes on.
 pub async fn plan(
     left: Side<'_>,
     right: Side<'_>,
@@ -86,6 +94,7 @@ pub(crate) async fn plan_walk(
         path: PathBuf::new(),
         left: true,
         right: true,
+        unsure: false,
     }];
     while let Some(work) = stack.pop() {
         if cancel.is_cancelled() {
@@ -97,15 +106,26 @@ pub(crate) async fn plan_walk(
                 left,
                 right,
                 plain,
+                unsure,
             } => {
                 let fields = fields.as_mut().filter(|_| plain);
-                rows.push(walk.pair(path, left, right, fields).await?);
+                let mut row = walk.pair(path, left, right, fields).await?;
+                row.unsure = unsure;
+                row.action = row.proposed(options.mode);
+                rows.push(row);
             }
-            Work::Dir { path, left, right } => {
-                skipped += walk.dir(path, (left, right), &mut rows, &mut stack).await?;
+            Work::Dir {
+                path,
+                left,
+                right,
+                unsure,
+            } => {
+                let has = (left, right);
+                skipped += walk.dir(path, has, unsure, &mut rows, &mut stack).await?;
             }
         }
     }
+    mark_partial(&mut rows);
     Ok(SyncPlan {
         left: left.path.clone(),
         right: right.path.clone(),
@@ -150,7 +170,6 @@ impl Walker<'_> {
         };
         let mut made = row(path, l, r, state, self.options);
         made.field = by_field;
-        made.action = made.proposed(self.options.mode);
         Ok(made)
     }
 
@@ -186,25 +205,49 @@ impl Walker<'_> {
         r: &SyncItem,
     ) -> Result<PairState, EngineError> {
         let (left, right) = (self.left, self.right);
-        file_state(left, right, path, l, r, self.options, self.cancel).await
+        match file_state(left, right, path, l, r, self.options, self.cancel).await {
+            Err(error) => unreadable(error).map(|()| PairState::NotCompared),
+            state => state,
+        }
     }
 
     /// The directory pair `path`, on the sides `has`: both listed at once, its own row (the roots
-    /// have none) into `rows`, what it holds onto `stack`. Answers the entries skipped.
+    /// have none) into `rows`, what it holds onto `stack`. Answers the entries skipped, with the
+    /// names either listing left out. `unsure`: the whole directory may have a counterpart that
+    /// was left out ([`SyncRow::unsure`]), and so may everything in it.
     async fn dir(
         &self,
         path: PathBuf,
         (has_left, has_right): (bool, bool),
+        unsure: bool,
         rows: &mut Vec<SyncRow>,
         stack: &mut Vec<Work>,
     ) -> Result<u64, EngineError> {
-        let (left_entries, right_entries) = tokio::try_join!(
+        let (on_left, on_right) = match tokio::join!(
             list(self.left, &path, has_left),
             list(self.right, &path, has_right)
-        )?;
-        let (mut skipped, mut partial) = (0, false);
+        ) {
+            (Ok(on_left), Ok(on_right)) => (on_left, on_right),
+            (on_left, on_right) => {
+                for error in [on_left.err(), on_right.err()].into_iter().flatten() {
+                    // Without a root there is nothing to compare.
+                    if path.as_os_str().is_empty() {
+                        return Err(error);
+                    }
+                    unreadable(error)?;
+                }
+                let mut made = dir_row(&path, (has_left, has_right), true, self.options);
+                made.state = PairState::NotCompared;
+                made.action = SyncAction::None;
+                rows.push(made);
+                return Ok(0);
+            }
+        };
+        let mut skipped = on_left.left_out + on_right.left_out;
+        let mut partial = skipped > 0;
+        let (hidden_left, hidden_right) = (on_left.left_out > 0, on_right.left_out > 0);
         let mut children = Vec::new();
-        for (name, l, r) in self.names.pair(left_entries, right_entries) {
+        for (name, l, r) in self.names.pair(on_left.entries, on_right.entries) {
             // A name one side has but cannot compare (a link to a directory, a link the server
             // does not resolve) is left out on both: the other side's entry has a counterpart,
             // so it is no `RightOnly` a mirror would delete (RC-120-87). No row, as for such a
@@ -239,7 +282,10 @@ impl Walker<'_> {
             }
         }
         if !path.as_os_str().is_empty() {
-            rows.push(dir_row(&path, (has_left, has_right), partial, self.options));
+            let mut made = dir_row(&path, (has_left, has_right), partial, self.options);
+            made.unsure = unsure;
+            made.action = made.proposed(self.options.mode);
+            rows.push(made);
         }
         // Files first, then directories, each by name; pushed in reverse to pop in order. The
         // keys are made once per entry, not twice per comparison.
@@ -247,12 +293,14 @@ impl Walker<'_> {
             .sort_by_cached_key(|(name, _, _, dir, _)| (*dir, name.to_lowercase(), name.clone()));
         for (name, l, r, dir, plain) in children.into_iter().rev() {
             let path = path.join(name);
+            let unsure = unsure || (l.is_none() && hidden_left) || (r.is_none() && hidden_right);
             // Without subdirectories a directory here is a lone one: a row, never listed.
             stack.push(if dir && self.options.subdirs {
                 Work::Dir {
                     path,
                     left: l.is_some(),
                     right: r.is_some(),
+                    unsure,
                 }
             } else {
                 Work::Pair {
@@ -260,6 +308,7 @@ impl Walker<'_> {
                     left: l,
                     right: r,
                     plain,
+                    unsure,
                 }
             });
         }
@@ -310,21 +359,23 @@ fn row(
         state,
         action: proposed_action(state, options.mode),
         partial: false,
+        unsure: false,
         field: None,
     }
 }
 
-/// The entries of `path` below a root; none for a side that does not have the directory.
-async fn list(side: Side<'_>, path: &Path, exists: bool) -> Result<Vec<Entry>, EngineError> {
+/// The entries of `path` below a root, and how many names its listing left out; none for a side
+/// that does not have the directory.
+async fn list(side: Side<'_>, path: &Path, exists: bool) -> Result<Listed, EngineError> {
     if !exists {
-        return Ok(Vec::new());
+        return Ok(Listed::default());
     }
     let dir = if path.as_os_str().is_empty() {
         side.path.path.clone()
     } else {
         side.path.path.join(path)
     };
-    Ok(side.vfs.list(&dir).await?)
+    Ok(side.vfs.list_counted(&dir).await?)
 }
 
 /// An entry as a side of a row: files and links to files as files, directories as
@@ -434,3 +485,7 @@ async fn same_content(
 #[cfg(test)]
 #[path = "plan_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plan_unknown_tests.rs"]
+mod unknown_tests;

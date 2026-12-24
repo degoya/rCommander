@@ -4,13 +4,14 @@
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
+    sync::Arc,
 };
 
-use rc_ops::{ConflictChoice, DeleteMode, ErrorPolicy, JobKind, JobOptions, JobSpec};
-use rc_vfs::BackendId;
+use rc_ops::{ConflictChoice, DeleteMode, ErrorPolicy, JobKind, JobOptions, JobSpec, SeenFiles};
+use rc_vfs::{BackendId, Vfs};
 use serde::{Deserialize, Serialize};
 
-use super::{SyncAction, SyncOperation, SyncOptions, SyncPlan};
+use super::{ItemKind, SyncAction, SyncOperation, SyncOptions, SyncPlan};
 use crate::{CompareError, EngineError};
 
 /// One row's action, named by its path below both roots.
@@ -111,6 +112,32 @@ impl SyncPlan {
         Ok(())
     }
 
+    /// The files and folders the rows with an action were made from, on both sides, and for each
+    /// delete the place of its counterpart: what the jobs go by (RC-130-26).
+    #[must_use]
+    pub fn seen(&self, left: &Arc<dyn Vfs>, right: &Arc<dyn Vfs>) -> SeenFiles {
+        let mut seen = SeenFiles::default();
+        for row in self
+            .rows
+            .iter()
+            .filter(|row| row.action != SyncAction::None)
+        {
+            let (on_left, on_right) = (self.left.join(&row.path), self.right.join(&row.path));
+            for (path, item) in [(&on_left, &row.left), (&on_right, &row.right)] {
+                if let Some(item) = item {
+                    let is_dir = item.kind == ItemKind::Dir;
+                    seen.note(path.clone(), is_dir, item.size, item.modified);
+                }
+            }
+            match row.action {
+                SyncAction::DeleteLeft => seen.beside(on_left, Arc::clone(right), on_right),
+                SyncAction::DeleteRight => seen.beside(on_right, Arc::clone(left), on_left),
+                SyncAction::None | SyncAction::CopyToLeft | SyncAction::CopyToRight => {}
+            }
+        }
+        seen
+    }
+
     /// The `rc-ops` jobs that carry out the rows' actions, in the order to submit them: the
     /// queue runs the jobs of one target backend one after the other. A directory to create is
     /// left out when a copy goes into it or below it, since a copy creates its target.
@@ -133,12 +160,14 @@ impl SyncPlan {
         }
         let plain = JobOptions {
             on_error: run.on_error,
+            as_seen: true,
             ..JobOptions::default()
         };
         let copies = JobOptions {
             on_conflict: run.on_conflict,
             on_error: run.on_error,
             verify: run.verify,
+            as_seen: true,
             ..JobOptions::default()
         };
         let jobs = operations

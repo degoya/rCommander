@@ -12,13 +12,12 @@
 //! The window keeps no bar of its own: it edits a copy of one of the engine's, and every change is
 //! a command (`button_bar.save`, `.delete`, `.import_preview`, `.import`, `settings.set`).
 
+mod open;
 mod symbol;
+mod unsaved;
 mod view;
 
-use iced::{
-    Task,
-    widget::{Id, operation},
-};
+use iced::Task;
 use rc_engine::{
     BarButton, BarItem, BarPlace, BarSpec, ButtonAction, ButtonBar, ButtonBarId, ButtonBarsOutcome,
     Command, CommandRef, Outcome,
@@ -30,8 +29,8 @@ pub use self::view::{NAME_FIELD, body, layer};
 use super::{App, BbMsg, Effect, wrap};
 use crate::app::{
     Message,
-    dialog_windows::DialogWindow,
     symbol_picker::{PickerMsg, SymbolPicker},
+    unsaved::{Answer, Editing as _, Question, Stored, intercept as question_keys},
     user_commands::{CmdMsg, edit_command},
 };
 
@@ -45,8 +44,10 @@ pub enum Does {
 /// What an answer is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Then {
-    Saved,
-    Deleted,
+    /// The bar saved, by the save of this number (`app/unsaved.rs`).
+    Saved(u64),
+    /// This bar deleted.
+    Deleted(ButtonBarId),
     Preview,
     Imported,
     Used,
@@ -59,6 +60,9 @@ pub struct Import {
     pub preview: Option<ImportPreview>,
 }
 
+/// What a save stores of the window: the bar's name and its items.
+pub type Content = (String, Vec<BarItem>);
+
 /// The open window.
 #[derive(Debug, Clone, Default)]
 pub struct BarWindow {
@@ -68,12 +72,16 @@ pub struct BarWindow {
     pub items: Vec<BarItem>,
     /// The item at the cursor.
     pub cursor: Option<usize>,
-    pub dirty: bool,
+    /// The name and the items as stored, and the save under way.
+    pub stored: Stored<Content>,
+    /// The question before changes are dropped, while it is asked (RC-130-52).
+    pub unsaved: Option<Question<WinMsg>>,
     /// Delete the bar? asked.
     pub asking: bool,
     pub import: Option<Import>,
     /// The last outcome: a text, and whether it is an error.
     pub note: Option<(String, bool)>,
+    /// An import runs.
     pub busy: bool,
     /// "Choose symbol..." open over the button's form (RC-110-10).
     pub picker: Option<SymbolPicker>,
@@ -115,6 +123,8 @@ pub enum WinMsg {
     /// "Choose symbol..." beside the button's symbol (RC-110-10).
     ChooseSymbol,
     Picker(PickerMsg),
+    /// The answer to the question before changes are dropped.
+    Unsaved(Answer),
 }
 
 fn win(message: WinMsg) -> Message {
@@ -133,18 +143,20 @@ fn call(app: &App, then: Then, command: Command) -> Effect {
 impl BarWindow {
     /// The window on `bar`, its items as stored.
     fn of(bar: &ButtonBar) -> Self {
-        Self {
+        let mut window = Self {
             bar: Some(bar.id),
             name: bar.name.clone(),
             items: bar.spec.items.clone(),
             cursor: (!bar.spec.items.is_empty()).then_some(0),
             ..Self::default()
-        }
+        };
+        window.stored = Stored::new(window.content());
+        window
     }
 
     /// New bars from the engine: unchanged edits read the bar again; a bar gone becomes new.
     pub fn refresh(&mut self, bars: &[ButtonBar]) {
-        if self.dirty {
+        if self.changed() {
             return;
         }
         match self.bar.and_then(|id| bars.iter().find(|bar| bar.id == id)) {
@@ -183,7 +195,6 @@ impl BarWindow {
         let at = self.cursor.map_or(self.items.len(), |at| at + 1);
         self.items.insert(at.min(self.items.len()), item);
         self.cursor = Some(at.min(self.items.len() - 1));
-        self.dirty = true;
     }
 }
 
@@ -197,47 +208,6 @@ fn blank_button() -> BarButton {
 }
 
 impl App {
-    /// Opens the window on `at` - a bar and the item to put the cursor on - or on the bar the
-    /// button bar shows; brings it to the front when open.
-    pub(in crate::app) fn open_button_bar_window(
-        &mut self,
-        at: Option<(ButtonBarId, Option<usize>)>,
-    ) -> Vec<Effect> {
-        let bar = match at {
-            Some((id, _)) => self.button_bar.bar(id),
-            None => self.button_bar.shown(BarPlace::Horizontal),
-        }
-        .or_else(|| self.button_bar.bars.first());
-        let mut window = bar.map(BarWindow::of).unwrap_or_default();
-        if let Some((_, Some(item))) = at
-            && item < window.items.len()
-        {
-            window.cursor = Some(item);
-        }
-        let front = self.button_bar.window.is_some();
-        self.button_bar.window = Some(window);
-        let mut effects = if front {
-            self.dialog_window_front(DialogWindow::ButtonBar)
-        } else {
-            Vec::new()
-        };
-        effects.push(Effect::Task(operation::focus(Id::new(NAME_FIELD))));
-        effects
-    }
-
-    /// "Insert button": the window on bar `bar` with a new button after `after`.
-    pub(in crate::app) fn insert_in_bar_window(
-        &mut self,
-        bar: ButtonBarId,
-        after: usize,
-    ) -> Vec<Effect> {
-        let effects = self.open_button_bar_window(Some((bar, Some(after))));
-        if let Some(window) = self.button_bar.window.as_mut() {
-            window.insert(BarItem::Button(blank_button()));
-        }
-        effects
-    }
-
     /// The window's keys while it has them: Tab walks the ring, Escape closes, Ctrl+Up and
     /// Ctrl+Down move the item at the cursor, Up and Down no field took move the cursor.
     pub(in crate::app) fn button_bar_window_intercept(
@@ -245,6 +215,9 @@ impl App {
         message: &Message,
     ) -> Option<Vec<Effect>> {
         let window = self.button_bar.window.as_ref()?;
+        if window.unsaved.is_some() {
+            return question_keys(message, |answer| self.unsaved_answer::<BarWindow>(answer));
+        }
         if window.picker.is_some() {
             return self.bar_picker_keys(message);
         }
@@ -282,28 +255,41 @@ impl App {
     }
 
     pub(super) fn on_bar_window(&mut self, message: WinMsg) -> Vec<Effect> {
+        let message = match message {
+            WinMsg::Answer(then, answer) => return self.bar_window_answer(then, *answer),
+            WinMsg::Unsaved(answer) => return self.unsaved_answer::<BarWindow>(answer),
+            message => message,
+        };
+        // What would drop changes asks first; while it is asked nothing else is taken.
+        let message = match self.unsaved_gate::<BarWindow>(message) {
+            Ok(message) => message,
+            Err(asked) => return asked,
+        };
         let bars = self.button_bar.bars.clone();
         let Some(window) = self.button_bar.window.as_mut() else {
             return Vec::new();
         };
         match message {
-            WinMsg::Answer(then, answer) => return self.bar_window_answer(then, *answer),
             WinMsg::Close => self.button_bar.window = None,
             WinMsg::Bar(id) => {
-                if let Some(bar) = bars.iter().find(|bar| bar.id == id) {
+                // The bar edited already, chosen again, keeps its changes.
+                if window.bar != Some(id)
+                    && let Some(bar) = bars.iter().find(|bar| bar.id == id)
+                {
                     *window = BarWindow::of(bar);
                 }
             }
             WinMsg::NewBar => *window = BarWindow::default(),
-            WinMsg::Name(name) => {
-                window.name = name;
-                window.dirty = true;
-            }
+            WinMsg::Name(name) => window.name = name,
             WinMsg::DeleteBar => window.asking = window.bar.is_some(),
             WinMsg::Confirm(yes) => {
                 window.asking = false;
                 if let (true, Some(id)) = (yes, window.bar) {
-                    return vec![call(self, Then::Deleted, Command::DeleteButtonBar { id })];
+                    return vec![call(
+                        self,
+                        Then::Deleted(id),
+                        Command::DeleteButtonBar { id },
+                    )];
                 }
             }
             WinMsg::UseAs(place) => {
@@ -334,7 +320,6 @@ impl App {
                     if to < window.items.len() && to != at {
                         window.items.swap(at, to);
                         window.cursor = Some(to);
-                        window.dirty = true;
                     }
                 }
             }
@@ -345,7 +330,6 @@ impl App {
                     window.items.remove(at);
                     window.cursor =
                         (!window.items.is_empty()).then(|| at.min(window.items.len() - 1));
-                    window.dirty = true;
                 }
             }
             WinMsg::Does(does) => {
@@ -359,7 +343,6 @@ impl App {
                         (Does::SubBar, None) => return Vec::new(),
                         (Does::Command, _) => ButtonAction::Command(CommandRef::default()),
                     };
-                    window.dirty = true;
                 }
             }
             WinMsg::Cmd(change) => {
@@ -367,26 +350,22 @@ impl App {
                     && let ButtonAction::Command(action) = &mut button.action
                 {
                     edit_command(action, change);
-                    window.dirty = true;
                 }
             }
             WinMsg::SubBar(id) => {
                 if let Some(button) = window.button_mut() {
                     button.action = ButtonAction::SubBar(id);
-                    window.dirty = true;
                 }
             }
             WinMsg::Tooltip(text) => {
                 if let Some(button) = window.button_mut() {
                     button.tooltip = text;
-                    window.dirty = true;
                 }
             }
             WinMsg::IconPath(path) => {
                 if let Some(button) = window.button_mut() {
                     let index = button.icon.as_ref().map_or(0, |icon| icon.index);
                     button.icon = Some(rc_engine::IconRef { path, index });
-                    window.dirty = true;
                 }
             }
             WinMsg::IconIndex(text) => {
@@ -394,7 +373,6 @@ impl App {
                     && let Some(icon) = button.icon.as_mut()
                 {
                     icon.index = text.trim().parse().unwrap_or(0);
-                    window.dirty = true;
                 }
             }
             WinMsg::ImportOpen => window.import = Some(Import::default()),
@@ -431,20 +409,31 @@ impl App {
             WinMsg::ImportCancel => window.import = None,
             WinMsg::ChooseSymbol => return self.open_button_symbol_picker(),
             WinMsg::Picker(message) => return self.on_button_symbol_picker(message),
-            WinMsg::Save => {
-                window.busy = true;
-                let save = Command::SaveButtonBar {
-                    id: window.bar,
-                    name: window.name.clone(),
-                    spec: window.spec(),
-                };
-                return vec![call(self, Then::Saved, save)];
-            }
+            WinMsg::Save => return self.save_bar(),
+            WinMsg::Answer(..) | WinMsg::Unsaved(_) => {}
         }
         Vec::new()
     }
 
-    /// The answer to the window's command.
+    /// Save, or Enter in the name: the bar stored (`button_bar.save`), one save at a time.
+    fn save_bar(&mut self) -> Vec<Effect> {
+        let Some(window) = self.button_bar.window.as_mut() else {
+            return Vec::new();
+        };
+        if window.stored.saving() {
+            return Vec::new();
+        }
+        let number = window.stored.send(window.content());
+        let save = Command::SaveButtonBar {
+            id: window.bar,
+            name: window.name.clone(),
+            spec: window.spec(),
+        };
+        vec![call(self, Then::Saved(number), save)]
+    }
+
+    /// The answer to the window's command. The answer to a save touches only the draft that sent
+    /// it, and what waited for the save follows.
     fn bar_window_answer(
         &mut self,
         then: Then,
@@ -453,22 +442,34 @@ impl App {
         let Some(window) = self.button_bar.window.as_mut() else {
             return Vec::new();
         };
-        window.busy = false;
+        if then == Then::Imported {
+            window.busy = false;
+        }
+        let saved = matches!(then, Then::Saved(_));
+        if let Then::Saved(number) = then
+            && !window.stored.answered(number, answer.is_ok())
+        {
+            return Vec::new();
+        }
         let outcome = match answer {
             Ok(Outcome::ButtonBars(outcome)) => Some(*outcome),
             Ok(_) => None,
             Err(code) => {
                 window.note = Some((crate::i18n::error_text(code), true));
-                return Vec::new();
+                return saved
+                    .then(|| self.unsaved_saved::<BarWindow>(false))
+                    .flatten()
+                    .unwrap_or_default();
             }
         };
         match (then, outcome) {
-            (Then::Saved, Some(ButtonBarsOutcome::Saved { id })) => {
+            (Then::Saved(_), Some(ButtonBarsOutcome::Saved { id })) => {
                 window.bar = Some(id);
-                window.dirty = false;
                 window.note = Some((crate::i18n::t!("button_bar.saved").to_owned(), false));
+                return self.unsaved_saved::<BarWindow>(true).unwrap_or_default();
             }
-            (Then::Deleted, _) => *window = BarWindow::default(),
+            // Another bar chosen meanwhile stays.
+            (Then::Deleted(id), _) if window.bar == Some(id) => *window = BarWindow::default(),
             (Then::Preview, Some(ButtonBarsOutcome::Preview { preview })) => {
                 if let Some(import) = window.import.as_mut() {
                     import.preview = Some(preview);
@@ -476,8 +477,9 @@ impl App {
             }
             (Then::Imported, Some(ButtonBarsOutcome::Imported { bars })) => {
                 window.import = None;
-                window.dirty = false;
-                window.bar = bars.first().copied();
+                if !window.changed() {
+                    window.bar = bars.first().copied();
+                }
                 window.note = Some((
                     crate::i18n::t!("button_bar.imported", count = bars.len()),
                     false,

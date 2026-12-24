@@ -20,7 +20,7 @@ pub struct UpdateStatus {
     #[serde(default, with = "rc_update::time::serde_rfc3339::option")]
     pub last_check: Option<Timestamp>,
     pub last_code: Option<String>,
-    /// The verified offer of the last check, with its notes.
+    /// The verified offer of the last check that reached an answer, with its notes.
     pub offer: Option<rc_update::Offer>,
     pub download: DownloadState,
     /// `portable`, a package manager's kind (`scoop`, `homebrew`, `winget`, `deb`, `rpm`) or

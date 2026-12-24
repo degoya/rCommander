@@ -70,7 +70,7 @@ linear in the file. A line is coloured up to 1 MiB and 4096 tokens; the rest sta
   `src/lexer/ruby.rs`, `perl.rs`, `lua.rs`, `vbs.rs` a language each, `src/lexer/quoted.rs`
   strings, interpolation and heredocs of Ruby and Perl, `src/lexer/scan.rs` the cursor, names,
   numbers and operators
-- `src/tokens.rs` - the tokens of the lines asked for, a line's text decoded
+- `src/tokens.rs` - the tokens of the lines asked for: `rc-plugin-kit`'s `tokens` over the lexer
 - `src/lines.rs` - the line index over the lexer's state; the windows read and the lines of
   each encoding are `rc-plugin-kit`'s reader
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits and the `encoding` setting;

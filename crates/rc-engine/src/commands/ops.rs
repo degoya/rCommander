@@ -239,19 +239,25 @@ impl Engine {
 
     /// `ops.delete`: the sources as `ops.copy` takes them, a server's location among them
     /// (RC-060-05); its backend is opened for the queue first. Into the queue list `queue` (F2),
-    /// else at once, outside the lists ([`AT_ONCE`]).
+    /// else at once, outside the lists ([`AT_ONCE`]). Out of a duplicate result nothing is
+    /// submitted that leaves a group no unchanged copy, unless `delete_last_copies` says so
+    /// (`last_copies.rs`, RC-130-53).
     pub(crate) async fn ops_delete(
         &self,
         panel: Option<PanelId>,
         sources: &[String],
         (mode, on_error): (DeleteMode, ErrorPolicy),
         queue: Option<QueueListId>,
+        delete_last_copies: bool,
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
         self.remember_selection(id, sources);
         let sources = self.located_sources(id, sources).await?;
         sources.iter().try_for_each(refuse_archive_change)?;
         self.open_sources(&sources).await?;
+        if !delete_last_copies {
+            self.keep_last_copies(id, &sources).await?;
+        }
         let spec = JobSpec {
             kind: JobKind::Delete { sources, mode },
             options: JobOptions {

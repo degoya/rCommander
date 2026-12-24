@@ -24,6 +24,7 @@ fn packing_and_unpacking_have_their_own_title() {
         sources: vec![path.clone()],
         target: path.clone(),
         settings: Default::default(),
+        there: Default::default(),
     };
     let extract = JobKind::Extract {
         archives: vec![path.clone()],

@@ -120,7 +120,7 @@ impl App {
 /// A copy or a move is a form (medium); creating or deleting asks a question (small).
 fn dialog_width(dialog: &Dialog) -> f32 {
     // A delete has three buttons and F2's list too.
-    if dialog.queues() {
+    if dialog.queues() || dialog.last_copies.is_some() {
         layout::MEDIUM_DIALOG_WIDTH
     } else {
         layout::SMALL_DIALOG_WIDTH
@@ -128,6 +128,9 @@ fn dialog_width(dialog: &Dialog) -> f32 {
 }
 
 pub(super) fn dialog_card<'a>(dialog: &'a Dialog, tokens: &'static Tokens) -> Card<'a> {
+    if let Some(question) = &dialog.last_copies {
+        return question.card(dialog, tokens);
+    }
     let name = dialog.single.clone().unwrap_or_default();
     let count = dialog.count;
     let title = match (dialog.kind, dialog.single.is_some()) {
@@ -166,6 +169,9 @@ pub(super) fn dialog_card<'a>(dialog: &'a Dialog, tokens: &'static Tokens) -> Ca
         body = body.push(fit::prose(hidden).color(tokens.status.warning));
     }
     match dialog.kind {
+        FileDialog::Delete if dialog.no_bin => {
+            body = body.push(fit::prose(t!("ops.delete_no_bin")).color(tokens.status.warning));
+        }
         FileDialog::DeletePermanent => {
             body = body
                 .push(fit::prose(t!("ops.delete_permanent_warning")).color(tokens.status.danger));

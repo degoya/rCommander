@@ -14,6 +14,10 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=127.0.0.1" \
 if [[ -f "$root/etc/ssl/private/pure-ftpd.pem" ]]; then
     cat "$root/certs/server.key" "$root/certs/server.pem" > "$root/etc/ssl/private/pure-ftpd.pem"
 fi
+if [[ -f "$root/etc/proftpd/live.pem" ]]; then
+    cat "$root/certs/server.pem" > "$root/etc/proftpd/live.pem"
+    cat "$root/certs/server.key" > "$root/etc/proftpd/live.key"
+fi
 # ProFTPD and pure-ftpd hide their sockets from another process (not dumpable): then every
 # instance restarts, each with the new certificate.
 masters_before="$(master_on "$port")"

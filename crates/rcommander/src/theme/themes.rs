@@ -63,6 +63,10 @@ pub fn build(theme: &Theme, system: Color) -> Tokens {
     }
     // Its own backgrounds take the status colours along (RC-110-77).
     status::fit(&mut tokens);
+    // The marks are the accent as text unless the theme sets them (RC-130-45).
+    if !theme.tokens.contains_key("marked") {
+        tokens.marked = tokens.accent_text;
+    }
     tokens
 }
 

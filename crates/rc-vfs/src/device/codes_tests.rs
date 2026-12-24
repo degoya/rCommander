@@ -1,7 +1,7 @@
 use jiff::civil::{DateTime, date};
 
-use super::{failure, is_mass_storage, ole_date};
-use crate::device::DeviceError;
+use super::{failure, is_mass_storage, ole_date, still_there};
+use crate::device::{DeviceError, DeviceResult};
 
 fn at(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> DateTime {
     date(year, month, day).at(hour, minute, 0, 0)
@@ -20,6 +20,7 @@ fn an_unplugged_or_hung_device_is_unavailable() {
 #[test]
 fn the_other_codes_keep_their_kind() {
     assert!(matches!(failure(0x8007_0002), DeviceError::NotFound));
+    assert!(matches!(failure(0x8004_2009), DeviceError::NotFound));
     assert!(matches!(failure(0x8007_00B7), DeviceError::Exists));
     assert!(matches!(failure(0x8007_0005), DeviceError::Denied));
     assert!(matches!(failure(0x8000_4001), DeviceError::Unsupported(_)));
@@ -28,6 +29,25 @@ fn the_other_codes_keep_their_kind() {
         DeviceError::Io(error) => assert!(error.to_string().contains("0x8000FFFF")),
         other => panic!("an unknown code is an I/O error, not {other:?}"),
     }
+}
+
+/// RC-130-44: a file the phone deleted between the enumeration and its reading.
+#[test]
+fn an_object_that_went_away_is_left_out_of_its_folder() {
+    let gone = || -> DeviceResult<u32> { Err(failure(0x8004_2009)) };
+    assert_eq!(
+        still_there([Ok(1), gone(), Ok(3)]).expect("the folder lists"),
+        [1, 3]
+    );
+    assert!(still_there::<u32>([]).expect("an empty folder").is_empty());
+    assert!(matches!(
+        still_there([gone(), gone()]),
+        Err(DeviceError::NotFound)
+    ));
+    assert!(matches!(
+        still_there([Ok(1), Err(DeviceError::Unavailable), Ok(3)]),
+        Err(DeviceError::Unavailable)
+    ));
 }
 
 #[test]

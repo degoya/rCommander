@@ -17,7 +17,7 @@ use std::{
 use rc_vfs::{Entry, EntryKind, VfsPath};
 
 use crate::{
-    JobState,
+    Failure, JobState, OpsError,
     links::{Mark, Trail, is_dir_link},
     name::check_listed,
     runner::{Runner, Step, Stop, attempt},
@@ -47,7 +47,7 @@ fn subtree(items: &[Item], rel: &Path) -> (u64, u64) {
 
 /// Files and bytes of `items`. A size is what a backend or a server said: the sum saturates
 /// (RC-120-26).
-fn tally<'a>(items: impl Iterator<Item = &'a Item>) -> (u64, u64) {
+pub(crate) fn tally<'a>(items: impl Iterator<Item = &'a Item>) -> (u64, u64) {
     items
         .filter(|item| item.is_file())
         .fold((0, 0), |(files, bytes), item| {
@@ -138,7 +138,32 @@ impl<'a> Subtrees<'a> {
     }
 }
 
+/// Notes that something in the folder `path` was left out, for every folder on the way to it.
+fn note_gap(gaps: &mut HashSet<PathBuf>, path: &Path) {
+    for folder in path.ancestors() {
+        // The ones above are noted with it.
+        if !gaps.insert(folder.to_path_buf()) {
+            break;
+        }
+    }
+}
+
 impl Runner {
+    /// Lists the folder `at` as a failure, without a question, when `count` of its names were left
+    /// out of its listing: what they name does not arrive. A delete takes the folder with them or
+    /// fails on it by itself.
+    fn tell_left_out(&mut self, at: &VfsPath, count: u64) {
+        if count == 0 || !self.tells_left_out {
+            return;
+        }
+        let error = OpsError::NamesLeftOut {
+            path: at.path.clone(),
+            count,
+        };
+        let failure = Failure::new(at, &error);
+        self.job.update(|snapshot| snapshot.failures.push(failure));
+    }
+
     /// Every entry under `sources` on the source backend, counted into the progress. A source
     /// or a directory that cannot be read is a failing step like any other.
     pub(crate) async fn plan(&mut self, sources: &[VfsPath]) -> Result<Vec<Item>, Stop> {
@@ -147,7 +172,8 @@ impl Runner {
 
     /// [`Runner::plan`]; with `follow` a link to a folder is planned as that folder, its
     /// contents behind it, unless it leads back into its own way ([`Trail::follow`]). The marks
-    /// say, item by item, which are such links and which lie below one; none without `follow`.
+    /// say, item by item, which are such links - and whether something below one was left out - and
+    /// which lie below one; none without `follow`.
     pub(crate) async fn plan_following(
         &mut self,
         sources: &[VfsPath],
@@ -157,6 +183,8 @@ impl Runner {
             .update(|snapshot| snapshot.state = JobState::Counting);
         let mut items = Vec::new();
         let mut marks = Vec::new();
+        // What was left out below a followed link: the folder it lay in, and every one above.
+        let mut gaps: HashSet<PathBuf> = HashSet::new();
         for source in sources {
             self.checkpoint().await?;
             let src = std::sync::Arc::clone(&self.src);
@@ -182,6 +210,7 @@ impl Runner {
                 let mut mark = Mark {
                     link: false,
                     below: trail.below(),
+                    gap: false,
                 };
                 let mut inside = trail.clone();
                 if follow
@@ -202,22 +231,35 @@ impl Runner {
                     continue;
                 }
                 let at = self.src_path(&item.path);
-                let listed = attempt!(self, &at, src.list(&item.path).await.map_err(Step::from));
-                let Some(mut children) = listed else {
+                let listed = attempt!(
+                    self,
+                    &at,
+                    src.list_counted(&item.path).await.map_err(Step::from)
+                );
+                let Some(listed) = listed else {
                     // Unreadable: neither it nor its contents are touched.
+                    if inside.below() {
+                        note_gap(&mut gaps, &item.path);
+                    }
                     continue;
                 };
+                self.tell_left_out(&at, listed.left_out);
+                let mut left_out = listed.left_out > 0;
+                let mut children = listed.entries;
                 // Reversed, so the stack hands them out by name.
                 children.sort_by(|a, b| b.name.cmp(&a.name));
+                let listed = children.len();
                 // What the panels' ignore list hides stays where it is, uncounted (`ignore.rs`).
                 if let Some(ignore) = &self.ignore {
                     children.retain(|child| !ignore.ignores(&at, child));
                 }
+                left_out |= children.len() < listed;
                 for child in children {
                     // A name a join would turn into a way out (`../x`, `/abs`) fails here: the
                     // entry is neither read nor written anywhere.
                     if attempt!(self, &at, check_listed(&child.name).map_err(Step::from)).is_none()
                     {
+                        left_out = true;
                         continue;
                     }
                     let below = inside.child(&child.name);
@@ -228,12 +270,18 @@ impl Runner {
                     };
                     stack.push((next, below, false));
                 }
+                if left_out && inside.below() {
+                    note_gap(&mut gaps, &item.path);
+                }
                 items.push(item);
                 if follow {
                     marks.push(mark);
                 }
                 self.tick(false);
             }
+        }
+        for (item, mark) in items.iter().zip(&mut marks) {
+            mark.gap = mark.link && gaps.contains(&item.path);
         }
         self.job
             .update(|snapshot| snapshot.state = JobState::Running);

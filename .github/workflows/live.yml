@@ -3,12 +3,13 @@ name: Live
 # The live suites against real servers in containers (RC-110-69): OpenSSH for SFTP, the SSH
 # terminal and `rcommander mcp` headless (scripts/live-servers/sftp/), vsftpd, pure-ftpd and
 # ProFTPD for plain FTP and FTPS, passive and active, and server to server with SFTP
-# (scripts/live-servers/ftp/); and the ignored tests that need no server (scripts/ignored-tests.sh,
+# (scripts/live-servers/ftp/); Garage for the bundled S3 plugin (scripts/live-servers/s3/,
+# RC-130-47); and the ignored tests that need no server (scripts/ignored-tests.sh,
 # RC-120-93: the plugins' 100 MiB documents, the archives against 7-Zip and GNU tar). All of them
 # are #[ignore]d, so ci.yml never runs them; this workflow does - every week on main, which is the last release at its Cargo.lock, so a
 # server-side or dependency change (suppaftp, russh, russh-sftp) that breaks a transfer shows up
 # without anyone remembering the suites - and by hand on any branch:
-#   gh workflow run live.yml --ref ci/<branch>                 # all three
+#   gh workflow run live.yml --ref ci/<branch>                 # all four
 #   gh workflow run live.yml --ref ci/<branch> -f suite=ftp    # one
 # A ci/ branch comes from scripts/export-public.sh --branch ci/<name> --skip-push-ci.
 on:
@@ -21,7 +22,7 @@ on:
       suite:
         description: The suite to run
         type: choice
-        options: [all, sftp, ftp, ignored]
+        options: [all, sftp, ftp, s3, ignored]
         default: all
 
 # Nothing by default: the job reads the tree, and no step sees a secret. The servers' logins are
@@ -42,15 +43,15 @@ env:
 
 jobs:
   # One runner per suite: each builds its own profile (release-test for SFTP, which prints the
-  # times a person gets; the test profile for FTP), and the SFTP servers alone hold 2 GB of random
-  # files beside 200 000 empty ones.
+  # times a person gets; the test profile for FTP and S3), and the SFTP servers alone hold 2 GB of
+  # random files beside 200 000 empty ones.
   live:
     if: ${{ inputs.suite != 'ignored' }}
     name: live (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ (inputs.suite == 'sftp' || inputs.suite == 'ftp') && fromJSON(format('["{0}"]', inputs.suite)) || fromJSON('["sftp","ftp"]') }}
+        suite: ${{ (inputs.suite == 'sftp' || inputs.suite == 'ftp' || inputs.suite == 's3') && fromJSON(format('["{0}"]', inputs.suite)) || fromJSON('["sftp","ftp","s3"]') }}
     # x64: the FTP suite runs the test binary in the server's Debian image (in-container.sh).
     runs-on: ubuntu-24.04
     permissions:
@@ -63,11 +64,17 @@ jobs:
           persist-credentials: false
       - name: Free runner disk
         uses: ./.github/actions/free-runner-disk
-      # The cache holds the test profile, which the FTP suite builds; the SFTP suite's release-test
-      # build would only download it (RC-120-37).
+      # The cache holds the test profile, which the FTP and S3 suites build; the SFTP suite's
+      # release-test build would only download it (RC-120-37).
       - uses: ./.github/actions/rust-tests-cache
         with:
-          cache: ${{ matrix.suite == 'ftp' }}
+          cache: ${{ matrix.suite != 'sftp' }}
+          # The S3 plugin is built as the package ships it.
+          targets: ${{ matrix.suite == 's3' && 'wasm32-unknown-unknown' || '' }}
+      - if: ${{ matrix.suite == 's3' }}
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: wasm-tools@1.264.0
       - name: Docker
         run: docker version
       # The suite's own script: it builds the images, starts the servers, runs the ignored tests
@@ -77,6 +84,8 @@ jobs:
           SUITE: ${{ matrix.suite }}
           RC_LIVE_LOGS: ${{ runner.temp }}/live
           RC_JOBS: 4
+          # The runner's Docker is not rootless; the runner is thrown away after the job.
+          RC_LIVE_S3_ROOTFUL: 1
         run: scripts/live-servers/"${SUITE}"/run.sh
       - name: Upload the suite's logs
         if: always()
@@ -98,7 +107,7 @@ jobs:
   # The release-test profile is not in the cache. 7-Zip and GNU tar are the image's; the script
   # fails without them.
   ignored:
-    if: ${{ inputs.suite != 'sftp' && inputs.suite != 'ftp' }}
+    if: ${{ inputs.suite != 'sftp' && inputs.suite != 'ftp' && inputs.suite != 's3' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

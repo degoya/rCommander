@@ -48,8 +48,9 @@ A two-panel file manager written in Rust.
 - Workspaces: both panels' tabs, servers and terminals saved under a name and brought back in
   one step.
 - A portable mode that keeps all data beside the program.
-- Every action is also available to AI agents through a built-in MCP server; with Code Mode (off by
-  default) an agent sends one small program that reads many folders and returns only the answer.
+- Most actions are also available to AI agents through a built-in MCP server; what only a person may
+  decide stays in the window. With Code Mode (off by default) an agent sends one small program that
+  reads many folders and returns only the answer.
 - In English, German, French and Spanish.
 
 Website: <https://rcommander.net>

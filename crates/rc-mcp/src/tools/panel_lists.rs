@@ -242,7 +242,7 @@ impl RcMcpServer {
                 // The file passes the write guard (RC-080-09): names of the agent's choosing
                 // must not land in an autostart folder, `.ssh` or rCommander's own places.
                 let at = engine.resolve_target(panel, &params.path);
-                if let Some(refusal) = self.write_guard().refuse(&at).await {
+                if let Some(refusal) = self.write_guard().refuse_file(&at).await {
                     return Ok(refusal);
                 }
                 self.run(Command::SelectionToFile {

@@ -429,6 +429,7 @@ fn every_warning_has_its_own_code() {
         WarningKind::TooManyHosts,
         WarningKind::InvalidForward,
         WarningKind::ForwardBindLowered,
+        WarningKind::TooManyForwards,
     ];
     let codes: Vec<&str> = kinds.iter().map(WarningKind::code).collect();
     assert_eq!(

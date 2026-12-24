@@ -3,6 +3,7 @@
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use rc_vfs::{BackendId, EntryKind, TargetKind, VfsError};
@@ -11,7 +12,12 @@ use super::{
     Group, PackSettings,
     write::{Member, MemberKind},
 };
-use crate::{Failure, OpsError, queue::fold, runner::Runner, walk::Item};
+use crate::{
+    Failure, OpsError,
+    queue::fold,
+    runner::{Runner, Stop},
+    walk::Item,
+};
 
 /// The name an item has in the archive, `/`-separated.
 pub(super) fn member_name(item: &Item, keep_paths: bool) -> String {
@@ -104,6 +110,33 @@ impl Runner {
         members
     }
 
+    /// The files of `items` looked at again before another try, their sizes and times as they are
+    /// now (RC-130-28): one that got shorter fits then. One that cannot be looked at stays as
+    /// it was counted; the try says why.
+    pub(crate) async fn look_again(&mut self, items: &mut [Item]) -> Result<(), Stop> {
+        let src = Arc::clone(&self.src);
+        for item in items.iter_mut().filter(|item| item.is_file()) {
+            self.checkpoint().await?;
+            let looked = self.job.control.or_cancel(src.stat(&item.path)).await?;
+            let Ok(now) = looked.map_err(|error| {
+                tracing::debug!(
+                    code = error.code(),
+                    "a file to pack cannot be looked at again"
+                );
+            }) else {
+                continue;
+            };
+            if now.is_dir_like() {
+                continue;
+            }
+            let others = self.progress.bytes_total.saturating_sub(item.entry.size);
+            self.progress.bytes_total = others.saturating_add(now.size);
+            item.entry.size = now.size;
+            item.entry.modified = now.modified;
+        }
+        Ok(())
+    }
+
     /// The packed items without those that grew while they were packed (`write.rs`): only their
     /// counted size went in, so each is a failure and a move to the archive keeps it.
     pub(crate) fn without_grown(&mut self, items: Vec<Item>, grown: &[PathBuf]) -> Vec<Item> {
@@ -113,7 +146,7 @@ impl Runner {
         let mut whole = Vec::with_capacity(items.len());
         for item in items {
             if grown.contains(&item.path) {
-                let error = OpsError::VerifyFailed {
+                let error = OpsError::SourceChanged {
                     path: item.path.clone(),
                 };
                 let failure = Failure::new(&self.src_path(&item.path), &error);

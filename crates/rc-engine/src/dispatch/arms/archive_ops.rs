@@ -20,7 +20,10 @@ macro_rules! arms {
                 panel,
                 entries,
                 options,
-            } => on_heap(|| $self.archive_delete(panel, &entries, options)).await,
+                delete_last_copies,
+            } => {
+                on_heap(|| $self.archive_delete(panel, &entries, options, delete_last_copies)).await
+            }
             Command::ArchiveExtract {
                 panel,
                 archives,

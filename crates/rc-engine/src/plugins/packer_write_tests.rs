@@ -136,6 +136,7 @@ async fn an_entry_that_was_not_deleted_keeps_the_old_archive() {
             on_error: ErrorPolicy::Cancel,
             ..JobOptions::default()
         },
+        delete_last_copies: false,
     };
     let before = left(root.path());
     let done = run(&engine, deleting).await;

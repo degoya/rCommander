@@ -9,12 +9,12 @@ use iced::{
     widget::{Id, operation},
 };
 use rc_engine::{
-    Chord, Command, Engine,
+    Chord, Engine,
     compare::{CompareSide, Direction, Origin, TextDiff, TextFile, TextOptions},
 };
 
-use super::{CompareMsg, DiffWindow, SaveCall, Then, edit_mode::Ask, wrap};
-use crate::app::{App, Effect, cmdline, quit::QuitMsg};
+use super::{CompareMsg, DiffWindow, SaveCall, Then, edit_mode::Ask, edit_view, wrap};
+use crate::app::{App, Effect, Message, cmdline, dialog_windows::DialogWindow};
 
 /// The id of the field a line is typed in.
 pub const FIELD_ID: &str = "compare.edit_field";
@@ -169,7 +169,13 @@ impl App {
     pub(super) fn on_edit(&mut self, message: EditMsg) -> Vec<Effect> {
         match message {
             EditMsg::Toggle => {
+                // The button beside a line typed: the line goes into the text, as with Enter.
+                // While a save runs it cannot, and the edit mode stays on.
+                let typed = self.with_edit(|window| window.typed() && window.commit_field());
                 self.with_edit(DiffWindow::toggle_edit);
+                if typed {
+                    return self.recompute();
+                }
             }
             EditMsg::Copy(direction) => {
                 if self.with_edit(|window| window.copy(direction)) {
@@ -228,19 +234,26 @@ impl App {
         Vec::new()
     }
 
-    /// Whether the diff window has changes not saved, a line being typed included.
+    /// Whether the diff window has changes not saved, a line typed in the field included.
     pub(in crate::app) fn compare_unsaved(&self) -> bool {
         self.compare.diff.as_ref().is_some_and(DiffWindow::unsaved)
     }
 
+    /// What the X of the diff window's own window sends ([`edit_view::close_message`]); `None`
+    /// for every other window.
+    pub(in crate::app) fn compare_close(&self, kind: DialogWindow) -> Option<Message> {
+        let window = self.compare.diff.as_ref()?;
+        (kind == DialogWindow::Compare).then(|| edit_view::close_message(window))
+    }
+
     /// The question about the diff window's changes, its window in front, before `then` ends the
-    /// app; `None` when nothing is unsaved.
-    pub(in crate::app) fn unsaved_first(&mut self, then: Then) -> Option<Vec<Effect>> {
+    /// app; `None` when nothing is unsaved. The editor windows ask after it (`unsaved.rs`).
+    pub(in crate::app) fn compare_first(&mut self, then: Then) -> Option<Vec<Effect>> {
         if !self.compare_unsaved() {
             return None;
         }
         let mut effects = self.unless_unsaved(then);
-        effects.extend(self.compare_to_front());
+        effects.extend(self.unsaved_to_front(DialogWindow::Compare));
         Some(effects)
     }
 
@@ -267,21 +280,11 @@ impl App {
                 Vec::new()
             }
             Then::Reload => self.reload_diff(),
-            // Asked for again, so that the question about the jobs follows.
-            Then::Quit => {
+            // Asked for again, so that another changed window's question and the one about the
+            // jobs follow.
+            Then::Quit | Then::Install | Then::Restart => {
                 self.close_diff();
-                vec![Effect::Dispatch(self.active, vec![Command::Quit {}])]
-            }
-            Then::Install => {
-                self.close_diff();
-                vec![Effect::Dispatch(
-                    self.active,
-                    vec![Command::InstallUpdate {}],
-                )]
-            }
-            Then::Restart => {
-                self.close_diff();
-                self.on_quit(QuitMsg::Restart(true))
+                self.leave_again(then)
             }
         }
     }
@@ -319,9 +322,10 @@ impl App {
         let Some(window) = self.diff_window() else {
             return Vec::new();
         };
-        // The line being typed goes along when something waits for the saves; while one runs
-        // nothing changes, so it goes with the next (`EditMsg::Saved`).
-        let typed = window.then.is_some() && window.commit_field();
+        // The line typed goes along when something waits for the saves; while one runs nothing
+        // changes, so it goes with the next (`EditMsg::Saved`). A line only opened stays out: a
+        // new one would become an empty line in the file.
+        let typed = window.then.is_some() && window.typed() && window.commit_field();
         let calls = window.start_saves(only, force);
         let generation = window.generation;
         if calls.is_empty() && window.saving.is_empty() {

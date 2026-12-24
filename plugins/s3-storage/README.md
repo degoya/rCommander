@@ -19,7 +19,7 @@ addresses and sees neither a key nor a signature.
 - **Listing**: `ListObjectsV2` with the delimiter `/`, 1000 keys a page. An empty object whose key
   ends with `/` marks a folder and is not shown inside it. A key that is no path - `a//b`, `../x`, a
   control character or a backslash - is left out and counted in the log, never shown under another
-  name.
+  name. A key outside the folder that was asked for makes the whole answer a wrong one.
 - **Reading**: from any position. Each request names the `ETag` the reading began with, so a file
   replaced in between ends it with an error instead of putting two versions together - also by one of
   the same size within the same second, and when the reading goes on in another session.

@@ -168,3 +168,16 @@ fn lines_that_are_not_understood_and_empty_ones_stay() {
     assert_eq!(text(&comments), "\"broken line\r\n\r\n");
     assert!(Descriptions::parse("\r\n \r\n").is_empty());
 }
+
+#[test]
+fn where_case_counts_a_name_never_touches_the_other_ones_line() {
+    let mut comments = Descriptions::parse("README big\r\n").for_case(true);
+    assert_eq!(comments.get("readme"), None);
+    comments.set("readme", None).expect("nothing to remove");
+    assert_eq!(text(&comments), "README big\r\n");
+    comments.set("readme", Some("small")).expect("set");
+    assert_eq!(text(&comments), "README big\r\nreadme small\r\n");
+    comments.set("README", None).expect("removed");
+    assert_eq!(text(&comments), "readme small\r\n");
+    assert_eq!(comments.get("readme").as_deref(), Some("small"));
+}

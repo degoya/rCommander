@@ -6,7 +6,7 @@ use rc_engine::{
     Command, Outcome, SecretSourcesOutcome, SourceAccess,
     secret_sources::{SecretSourceInfo, SourceAccessInfo},
 };
-use rc_vault::SecretString;
+use rc_vault::{SecretString, VaultStateKind, VaultStatus};
 
 use super::{SourceAccessMsg, SourceAccessPage};
 use crate::app::{
@@ -14,6 +14,7 @@ use crate::app::{
     connections::{
         ConnectionManager,
         jobs::{ConnJob, Then},
+        vault::{AfterVault, Ask},
     },
 };
 
@@ -47,6 +48,7 @@ fn access(address: Option<&str>, approved: bool) -> SourceAccess {
     SourceAccess {
         source: SOURCE.to_owned(),
         name: "A vault".to_owned(),
+        plugin_key: "the key shown".to_owned(),
         address: address.map(str::to_owned),
         approved,
         slots: vec!["token".to_owned()],
@@ -121,6 +123,7 @@ fn a_value_is_sent_once_with_its_address_and_approval() {
         panic!("a save");
     };
     assert_eq!(request.address, ADDRESS);
+    assert_eq!(request.plugin_key, "the key shown");
     assert!(request.approved);
     assert_eq!(request.secrets.len(), 1);
     assert!(!format!("{request:?}").contains(TOKEN));
@@ -201,4 +204,45 @@ fn an_access_is_removed_while_one_is_stored() {
         command(&effects),
         Some(Command::DeleteSourceAccess { source }) if source == SOURCE
     ));
+}
+
+/// RC-130-38: a vault that is locked or not made yet asks for the master password; what is typed
+/// stays and is saved once the vault is open.
+#[test]
+fn a_locked_vault_is_unlocked_and_the_page_saved_again() {
+    for (code, asked) in [("vault_locked", Ask::Unlock), ("vault_absent", Ask::Create)] {
+        let mut manager = open(None, false);
+        manager.on_source_access(SourceAccessMsg::Address(ADDRESS.to_owned()));
+        manager.on_source_access(SourceAccessMsg::Typed(
+            "token".to_owned(),
+            SecretString::from(TOKEN),
+        ));
+        manager.on_source_access(SourceAccessMsg::Save);
+        manager.on_source_access(SourceAccessMsg::Answer(Box::new(Err(code))));
+        let prompt = manager.prompt.as_ref().expect("the vault's question");
+        assert_eq!(prompt.ask, asked);
+        assert_eq!(prompt.after, AfterVault::SourceAccess);
+        assert!(page(&manager).error.is_none(), "a question, no error");
+
+        let effects = manager.vault_opened(Ok(Outcome::Vault(VaultStatus {
+            state: VaultStateKind::Unlocked,
+            ..VaultStatus::absent()
+        })));
+        assert!(manager.prompt.is_none());
+        let Some(Command::SaveSourceAccess(request)) = command(&effects) else {
+            panic!("saved again");
+        };
+        assert_eq!(request.address, ADDRESS);
+        assert_eq!(request.secrets.len(), 1, "the typed value goes with it");
+    }
+}
+
+/// Any other command the vault refuses keeps its error: nothing typed waits for the unlock.
+#[test]
+fn a_test_the_vault_refuses_shows_why() {
+    let mut manager = open(Some(ADDRESS), true);
+    manager.on_source_access(SourceAccessMsg::Test);
+    manager.on_source_access(SourceAccessMsg::Answer(Box::new(Err("vault_locked"))));
+    assert!(manager.prompt.is_none());
+    assert!(page(&manager).error.is_some());
 }

@@ -79,8 +79,8 @@ its line is `invalid`.
   (template strings and JSX), `php.rs` - with `scan.rs` (what they share), `words.rs` (the word
   lists) and `state.rs` (the stack a line starts in)
 - `src/tokens.rs` - the tokens of the lines asked for
-- `src/lines.rs` - the line index
-- `src/reader.rs`, `src/utf8.rs` - the windows read, and the UTF-8 the text is written in
+- `src/lines.rs` - the line index; the windows read (`lookahead`) and the UTF-8 the text is
+  written in (`lossy`) are `rc-plugin-kit`'s
 - `manifest.toml` - identity, `[match]`, `[viewer] outputs`, limits; the fields every bundled
   plugin shares are in `../metadata.toml`
 - `locales/en.json` - the plugin's name and description

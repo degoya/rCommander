@@ -131,12 +131,13 @@ impl Reader<'_> {
 
 impl Reader<'_> {
     /// A `LocalForward` line: one more forward of every candidate of the block, up to
-    /// [`rc_db::connections::MAX_FORWARDS`] each (RC-110-03).
+    /// [`rc_db::connections::MAX_FORWARDS`] each (RC-110-03); a line past
+    /// that is a warning (RC-130-44).
     fn local_forward(&mut self, block: &HostBlock, args: &[String], source: SourceLine) {
         let spec = match forward::parse(args) {
             Parsed::Forward(spec) => spec,
             Parsed::Lowered(spec) => {
-                self.warn(source, WarningKind::ForwardBindLowered);
+                self.warn(source.clone(), WarningKind::ForwardBindLowered);
                 spec
             }
             Parsed::Invalid => {
@@ -144,11 +145,20 @@ impl Reader<'_> {
                 return;
             }
         };
+        let mut too_many = false;
         for &index in &block.targets {
             let forwards = &mut self.hosts[index].local_forwards;
-            if forwards.len() < rc_db::connections::MAX_FORWARDS && !forwards.contains(&spec) {
-                forwards.push(spec.clone());
+            if forwards.contains(&spec) {
+                continue;
             }
+            if forwards.len() < rc_db::connections::MAX_FORWARDS {
+                forwards.push(spec.clone());
+            } else {
+                too_many = true;
+            }
+        }
+        if too_many {
+            self.warn(source, WarningKind::TooManyForwards);
         }
     }
 }

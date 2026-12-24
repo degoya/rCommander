@@ -191,6 +191,47 @@ async fn an_mcp_run_never_hashes_a_guarded_file() {
     assert_eq!(report.entries[1].actual, None);
 }
 
+/// Under MCP a combine writes no file the write judge refuses, judged by the name in the `.crc`
+/// file; the window's own combine is not judged.
+#[tokio::test]
+async fn an_mcp_combine_is_judged_by_the_name_it_writes() {
+    let (root, engine) = test_support::engine(&[
+        ("x.001", "hello"),
+        ("x.crc", "filename=kept.txt\r\nsize=5\r\ncrc32=3610A686\r\n"),
+        ("y.001", "hello"),
+    ])
+    .await;
+    assert!(
+        engine.attach_write_judge(std::sync::Arc::new(|path: &std::path::Path, local, _| {
+            (local && path.ends_with("kept.txt")).then_some("a protected place")
+        }))
+    );
+    let combine = |path: &str| {
+        Command::CombineFiles(crate::CombineRequest {
+            panel: None,
+            path: path.into(),
+            target_dir: None,
+            target_name: None,
+        })
+    };
+    let error = engine
+        .dispatch_mcp(combine("x.001"))
+        .await
+        .expect_err("refused");
+    assert_eq!(error.code(), "protected_target");
+    assert!(!root.path().join("kept.txt").exists());
+    engine
+        .dispatch_mcp(combine("y.001"))
+        .await
+        .expect("harmless");
+    assert!(root.path().join("y").is_file());
+    engine
+        .dispatch(combine("x.001"))
+        .await
+        .expect("the window's");
+    assert!(root.path().join("kept.txt").is_file());
+}
+
 /// The finished job of a `checksum.queue` command.
 async fn queued(engine: &Engine, job: crate::ChecksumJob) -> rc_ops::JobSnapshot {
     let queued = engine.dispatch(Command::QueueChecksumJob(job)).await;

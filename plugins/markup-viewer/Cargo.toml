@@ -17,6 +17,10 @@ publish = false
 rc-plugin-kit.workspace = true
 rc-plugin-text.workspace = true
 
+# The tests' source and sink (RC-120-29).
+[dev-dependencies]
+rc-plugin-kit = { workspace = true, features = ["test-support"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen.workspace = true
 

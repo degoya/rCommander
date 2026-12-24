@@ -395,3 +395,52 @@ async fn the_oldest_finished_jobs_are_forgotten() {
         .collect();
     assert_eq!(known, expected);
 }
+
+/// RC-130-26: two jobs of a synchronization ask at the same time about files that are not the ones
+/// seen. "Overwrite all" answered to one leaves the other's question to the person, "skip all"
+/// answers it.
+#[tokio::test]
+async fn overwrite_all_leaves_the_question_about_a_changed_file_open() {
+    for (choice, answered) in [
+        (ConflictChoice::Overwrite, false),
+        (ConflictChoice::Skip, true),
+    ] {
+        let harness = Harness::start();
+        let from = harness.memory(1);
+        let server = harness.memory_as(SERVER);
+        for name in ["a.txt", "b.txt"] {
+            write(&from, &format!("/src/{name}"), b"new").await;
+            write(&server, &format!("/up/{name}"), b"old").await;
+        }
+        let specs = per_item(JobSpec {
+            kind: JobKind::Copy {
+                sources: vec![mem(1, "/src/a.txt"), mem(1, "/src/b.txt")],
+                target: on_server("/up"),
+            },
+            options: JobOptions {
+                as_seen: true,
+                ..JobOptions::default()
+            },
+        });
+        let ids: Vec<JobId> = harness
+            .queue
+            .submit_batch(specs, DEFAULT_LIST)
+            .expect("accepted")
+            .iter()
+            .map(|job| job.id)
+            .collect();
+        let queue = harness.queue.clone();
+        let asks = |id: JobId| queue.job(id).is_ok_and(|job| job.question.is_some());
+        wait_until("both ask", || ids.iter().all(|id| asks(*id))).await;
+        let answer = |choice, for_all| Answer::Conflict { choice, for_all };
+        queue.answer(ids[0], answer(choice, true)).expect("asked");
+        assert_eq!(harness.finish(ids[0]).await.state, JobState::Completed);
+        if !answered {
+            assert!(asks(ids[1]), "still the person's to answer");
+            let skip = answer(ConflictChoice::Skip, false);
+            queue.answer(ids[1], skip).expect("asked");
+        }
+        assert_eq!(harness.finish(ids[1]).await.state, JobState::Completed);
+        assert_eq!(read(&server, "/up/b.txt").await, b"old");
+    }
+}

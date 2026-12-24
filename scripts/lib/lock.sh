@@ -17,7 +17,10 @@
 # the other slots; nothing has to change everywhere at once.
 #
 # The slot is held by this shell, which re-runs the script as a child and exits with its code,
-# so the lock lives exactly as long as that process does and is released even on a kill -9. The
+# so the lock lives exactly as long as that process does and is released even on a kill -9. A TERM
+# or HUP to that shell alone ends nothing: the shell waits for the child and keeps the slot, since
+# a build that goes on needs it (RC-130-42). To end a run, end its process group, which has the
+# child in it: `kill -- -<pgid>` (`ps -o pgid= -p <pid>`), or Ctrl+C in its terminal. The
 # child gets the lock's descriptor closed: with it the script would inherit the lock, and so
 # would every daemon it starts - the sccache server outlives the run and would hold the slot
 # until it exits.
@@ -207,6 +210,8 @@ rc_take_lock() {
             exec {fd}< "$file"
             if flock -n "$fd"; then
                 echo "==> build slot $slot of $slots ($file)" >&2
+                # A command, not '': the child gets the signals' default back. INT stays as it is.
+                trap : TERM HUP
                 RC_LOCK_HELD=$$ RC_LOCK_SLOT="$file" "$RC_LOCK_SELF" "$@" {fd}<&- || status=$?
                 exit "$status"
             fi

@@ -92,7 +92,7 @@ pub struct Dialog {
     pub text: String,
     /// The names handed to the command, fixed when the dialog opens: a selection changed
     /// meanwhile (a click, an MCP call) does not change what OK works on (RC-080-44).
-    sources: Vec<String>,
+    pub(super) sources: Vec<String>,
     /// The folder `sources` are in: OK works on nothing once the panel has moved on (the
     /// watcher, an MCP `cd`), since the names would resolve against the new folder.
     pub folder: VfsPath,
@@ -112,6 +112,11 @@ pub struct Dialog {
     /// A delete: how many entries the ignore list hides below the names, counted after the
     /// question opened (RC-100-92, `ignored.rs`); 0 until then.
     pub ignored: u64,
+    /// F8's question where there is no recycle bin: OK deletes nothing there, and the question
+    /// says so and names the permanent delete (RC-130-50).
+    pub no_bin: bool,
+    /// The question whether the last copies of duplicates go too (RC-130-53).
+    pub last_copies: Option<Box<super::last_copies::LastCopies>>,
 }
 
 /// The entries an operation of `state` takes: the selection, else the entry under the cursor
@@ -216,6 +221,8 @@ impl Dialog {
             queue: DEFAULT_LIST,
             lists: Vec::new(),
             ignored: 0,
+            no_bin: false,
+            last_copies: None,
         })
     }
 
@@ -299,7 +306,8 @@ impl Dialog {
 
     /// Whether F2 ("Queue") puts its job into a queue list: a copy, a move, a delete.
     pub fn queues(&self) -> bool {
-        self.transfers() || matches!(self.kind, FileDialog::Delete | FileDialog::DeletePermanent)
+        let deletes = matches!(self.kind, FileDialog::Delete | FileDialog::DeletePermanent);
+        self.transfers() || (deletes && self.last_copies.is_none())
     }
 
     /// The characters to select when the field gets the keys, from and to: the name without
@@ -376,6 +384,7 @@ impl Dialog {
                     },
                     on_error: ErrorPolicy::Ask,
                     queue: None,
+                    delete_last_copies: false,
                 }),
                 FollowUp::Refresh,
             ),

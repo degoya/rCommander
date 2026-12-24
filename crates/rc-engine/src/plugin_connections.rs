@@ -7,10 +7,11 @@
 //! with, the address the person entered and approved, and the form's own fields. The values of the
 //! plugin's `secrets` slots are sealed in the vault; the plugin never reads one, the host signs with
 //! them or fills them into a request to that address. A changed address or signing key drops the
-//! values and needs the approval again.
+//! values and needs the approval again; so does a version of the plugin that would fill in itself
+//! what was approved for the host's signature alone (RC-130-30, migration 0038).
 //!
-//! - `commands.rs` - `plugin_connections.list` reaches MCP, without the form; saving and deleting
-//!   are the person's (`GuiOnly`).
+//! - `commands.rs` - `plugin_connections.list` reaches MCP, without the form; saving, placing and
+//!   deleting are the person's (`GuiOnly`).
 //! - `form.rs` - what the manifest asks for, the checks of what was entered, and why a connection is
 //!   not ready.
 //! - `access.rs` - what a connection's tree is built with.
@@ -26,7 +27,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use access::{Connected, same_reach};
 pub use error::PluginConnectionsError;
-pub(crate) use form::unready;
+pub(crate) use form::{signed_slots, unready};
 pub use rc_db::PluginConnectionId;
 
 use crate::{FolderId, inventory::InventorySecret};
@@ -141,6 +142,10 @@ pub struct PluginConnectionRequest {
     pub address: String,
     #[serde(default)]
     pub fields: BTreeMap<String, String>,
+    /// The stored form this one was filled from: another one by now is refused. `None` for a new
+    /// connection, or to compare nothing.
+    #[serde(default)]
+    pub seen: Option<PluginConnectionForm>,
     /// The person allows the plugin to reach `address`; without it nothing is sent.
     pub approve: bool,
     /// The values given now; a slot left out or empty keeps its own.
@@ -168,6 +173,16 @@ impl fmt::Debug for PluginConnectionRequest {
     }
 }
 
+/// The parameters of `plugin_connections.place`: where a stored connection stands in the manager.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginConnectionPlace {
+    pub connection: PluginConnectionId,
+    pub name: String,
+    /// `None`: the root.
+    #[serde(default)]
+    pub folder: Option<FolderId>,
+}
+
 /// The answer of a `plugin_connections.*` command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
@@ -177,7 +192,7 @@ pub enum PluginConnectionsOutcome {
         connections: Vec<PluginConnectionInfo>,
         plugins: Vec<ConnectionPluginInfo>,
     },
-    /// `plugin_connections.save`.
+    /// `plugin_connections.save` and `plugin_connections.place`.
     Saved { connection: PluginConnectionId },
     /// `plugin_connections.delete`.
     Deleted { connection: PluginConnectionId },

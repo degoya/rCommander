@@ -14,6 +14,7 @@ pub(super) fn access() -> Vec<Command> {
         },
         Command::SaveSourceAccess(SourceAccessRequest {
             source: source.clone(),
+            plugin_key: "k".into(),
             address: "https://vault.example.net/".into(),
             approved: true,
             secrets: vec![InventorySecret {

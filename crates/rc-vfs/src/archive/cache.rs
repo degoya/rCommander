@@ -69,12 +69,13 @@ impl ArchiveFs {
         if let Some(tree) = cached {
             return Ok((tree, stamp));
         }
+        let (limits, archive) = (self.settings.limits, self.archive.clone());
         if let ArchiveFormat::Plugin { format } = self.format {
             // A plugin is asked from the runtime, not from a blocking task; its listing takes
             // the same budget and builds the same tree.
             let raws = self.plugin_scan(format, stamp).await?;
-            let tree =
-                Arc::new(blocking(WORK, &self.archive, move || Ok(Tree::build(raws))).await?);
+            let build = move || Tree::build(raws, &limits, &archive);
+            let tree = Arc::new(blocking(WORK, &self.archive, build).await?);
             *self.slot() = Some(Cached {
                 stamp,
                 tree: Arc::clone(&tree),
@@ -94,8 +95,8 @@ impl ArchiveFs {
                 modified: outer.modified,
             },
         };
-        let tree =
-            Arc::new(blocking(WORK, &self.archive, move || scan.run().map(Tree::build)).await?);
+        let build = move || Tree::build(scan.run()?, &limits, &archive);
+        let tree = Arc::new(blocking(WORK, &self.archive, build).await?);
         *self.slot() = Some(Cached {
             stamp,
             tree: Arc::clone(&tree),

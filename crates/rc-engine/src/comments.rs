@@ -42,6 +42,8 @@ pub struct Descriptions {
     /// Whether the file starts with its encoding's byte-order mark.
     mark: bool,
     lines: Vec<Line>,
+    /// Whether names that differ only in case are two files ([`Descriptions::for_case`]).
+    case_sensitive: bool,
 }
 
 /// A line of the file: its bytes, line end included, and what they say.
@@ -68,6 +70,7 @@ impl Default for Descriptions {
             encoding: TextEncoding::Utf8,
             mark: false,
             lines: Vec::new(),
+            case_sensitive: false,
         }
     }
 }
@@ -89,7 +92,22 @@ impl Descriptions {
             encoding,
             mark: skip > 0,
             lines,
+            case_sensitive: false,
         }
+    }
+
+    /// The same comments for a folder where names that differ only in case are two files
+    /// (`true`: Linux, most servers) or one, as they are taken without this call.
+    #[must_use]
+    pub fn for_case(mut self, case_sensitive: bool) -> Self {
+        self.case_sensitive = case_sensitive;
+        self
+    }
+
+    /// Whether names that differ only in case are two files.
+    #[must_use]
+    pub fn case_sensitive(&self) -> bool {
+        self.case_sensitive
     }
 
     /// The comments of a `descript.ion`'s text, as UTF-8.
@@ -98,7 +116,7 @@ impl Descriptions {
         Self::from_bytes(text.as_bytes())
     }
 
-    /// The comment of `name` (compared ignoring case, as Windows names are), line breaks
+    /// The comment of `name` (compared as the folder compares names), line breaks
     /// restored.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<String> {
@@ -106,7 +124,7 @@ impl Descriptions {
             Kind::Entry {
                 name: stored_name,
                 stored,
-            } if same_name(stored_name, name) => Some(unescape(stored)),
+            } if self.same_name(stored_name, name) => Some(unescape(stored)),
             _ => None,
         })
     }
@@ -116,7 +134,7 @@ impl Descriptions {
     pub fn set(&mut self, name: &str, comment: Option<&str>) -> Result<(), NotEncodable> {
         let comment = comment.map(str::trim).filter(|comment| !comment.is_empty());
         let at = self.lines.iter().position(|line| {
-            matches!(&line.kind, Kind::Entry { name: stored, .. } if same_name(stored, name))
+            matches!(&line.kind, Kind::Entry { name: stored, .. } if self.same_name(stored, name))
         });
         let Some(comment) = comment else {
             if let Some(at) = at {
@@ -145,6 +163,10 @@ impl Descriptions {
             }
         }
         Ok(())
+    }
+
+    fn same_name(&self, a: &str, b: &str) -> bool {
+        a == b || (!self.case_sensitive && a.to_lowercase() == b.to_lowercase())
     }
 
     /// Every file's comment, line breaks restored, in file order (RC-100-90).
@@ -278,10 +300,6 @@ fn split(line: &str) -> Option<(&str, &str)> {
         Some(end) => Some((&line[..end], &line[end + 1..])),
         None => Some((line, "")),
     }
-}
-
-fn same_name(a: &str, b: &str) -> bool {
-    a == b || a.to_lowercase() == b.to_lowercase()
 }
 
 fn escape(comment: &str) -> String {

@@ -98,7 +98,7 @@ pub fn section<'a>(page: &'a PluginsPage, tokens: &'static Tokens) -> Column<'a,
     };
     let toggle = page_message(PluginsMsg::ToggleCalls);
     let face = row![
-        fit::line(marker).color(tokens.accent),
+        fit::line(marker).color(tokens.accent_text),
         label(t!("settings.plugins.log")),
     ]
     .spacing(6);

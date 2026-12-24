@@ -7,7 +7,8 @@
 //! endpoint change like any other (`endpoint_change_needs_gui` for a connection that holds a
 //! secret, logged), and no forward is created: a listening port is a person's decision, so an
 //! agent's import only lists them (`forwards_gui_only`). Forwards already there (same port and
-//! target) are not added twice.
+//! target) are not added twice; one that could not be added is named in the report
+//! (`forwards_missing`, RC-130-44).
 
 use std::collections::HashMap;
 
@@ -17,7 +18,7 @@ use crate::{
     ConnectionId, ConnectionPatch, Engine, EngineError, ForwardDraft, TreeChange, TreeItem,
     import::{
         ssh_config::SshConfigImport,
-        ssh_config_apply::{SshConfigReport, key_of, single_jump},
+        ssh_config_apply::{SshConfigReport, forward_label, key_of, single_jump},
     },
     read_guard,
 };
@@ -61,7 +62,7 @@ impl Engine {
                 row.jump_id = self.set_imported_jump(id, jump, mcp).await;
             }
             if !mcp {
-                self.add_imported_forwards(id, host).await?;
+                row.forwards_missing = self.add_imported_forwards(id, host).await?;
             }
         }
         Ok(())
@@ -102,14 +103,16 @@ impl Engine {
         }
     }
 
-    /// Adds the `LocalForward` lines of `host` to the connection `id`, each that is not there.
+    /// Adds the `LocalForward` lines of `host` to the connection `id`, each that is not there; the
+    /// labels of those that could not be added.
     async fn add_imported_forwards(
         &self,
         id: ConnectionId,
         host: &crate::import::ssh_config::ImportedHost,
-    ) -> Result<(), EngineError> {
+    ) -> Result<Vec<String>, EngineError> {
+        let mut missing = Vec::new();
         if host.local_forwards.is_empty() {
-            return Ok(());
+            return Ok(missing);
         }
         let db = self.db()?;
         let present = db.forwards(id).await?;
@@ -132,9 +135,10 @@ impl Engine {
             };
             if let Err(error) = db.create_forward(id, &draft).await {
                 tracing::warn!(connection = %id, code = error.code(), "an imported port forward was not added");
+                missing.push(forward_label(spec));
             }
         }
-        Ok(())
+        Ok(missing)
     }
 }
 

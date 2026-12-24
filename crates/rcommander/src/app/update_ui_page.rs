@@ -62,7 +62,10 @@ pub(in crate::app) fn page<'a>(
                 page = page.push(prose(offer.notes.clone()));
             }
         }
-        None => page = page.push(hint(t!("update.page.up_to_date").to_owned())),
+        None if up_to_date(status) => {
+            page = page.push(hint(t!("update.page.up_to_date").to_owned()));
+        }
+        None => {}
     }
     page = page.push(hint(download_line(&status.download)));
     if status.install_after_download {
@@ -85,6 +88,11 @@ pub(super) fn manager_line(status: &UpdateStatus) -> Option<String> {
         manager = manager,
         command = command
     ))
+}
+
+/// Whether the page may say that no newer version is offered: not beside a check that failed.
+pub(super) fn up_to_date(status: &UpdateStatus) -> bool {
+    status.offer.is_none() && status.last_code.is_none()
 }
 
 fn last_check(status: &UpdateStatus) -> String {

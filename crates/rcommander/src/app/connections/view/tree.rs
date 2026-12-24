@@ -294,7 +294,7 @@ fn row_view<'a>(
     let name = cut(tree_row.name, font, None, 3, tokens);
     let mut line = row![
         Space::new().width(INDENT * tree_row.depth as f32),
-        label(sign).width(16).color(tokens.accent),
+        label(sign).width(16).color(tokens.accent_text),
     ]
     .spacing(4)
     .align_y(Alignment::Center);
@@ -302,7 +302,7 @@ fn row_view<'a>(
     if let TreeItem::Folder(id) = item
         && manager.tree.on_bar(id)
     {
-        line = line.push(label("\u{2605}").color(tokens.accent));
+        line = line.push(label("\u{2605}").color(tokens.accent_text));
     }
     let mut line = line.push(name);
     if hosts {

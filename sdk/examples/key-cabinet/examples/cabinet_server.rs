@@ -6,7 +6,7 @@
 //! ============================================================================================
 //!
 //! The key cabinet of this example, standard library only. Run it with
-//! `cargo run -p rc-example-key-cabinet --example server`, or with `-- --locked` for a cabinet
+//! `cargo run -p rc-example-key-cabinet --example cabinet_server`, or with `-- --locked` for a cabinet
 //! nobody has unlocked. The tests of `src/lib.rs` start it on a free port.
 
 use std::{

@@ -16,6 +16,8 @@ use std::{
 };
 
 use rc_plugin_api::content::{Answer, Value};
+use rc_plugin_host::codes;
+use rc_plugin_types::FailureKind;
 use rc_vfs::{Entry, EntryKind, VfsPath};
 
 use super::{
@@ -38,6 +40,10 @@ const MAX_HEAD_BYTES: usize = 64 * 1024;
 /// The files in a row a plugin may fail at as a whole before a folder gives it up: each costs a
 /// new session, and one that hangs its whole time.
 const MAX_FAILED_IN_A_ROW: u32 = 3;
+/// The files in a row a plugin may run out of the first pass's time before the folder leaves its
+/// other files to the slow pass. Below the default of `plugins.crash_limit`, whose suspension
+/// would keep the slow pass from asking.
+const MAX_TIMED_OUT_IN_A_ROW: u32 = 2;
 
 /// What a file answered for one field.
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +52,8 @@ pub(super) enum Found {
     Known(Option<Value>),
     /// Slow: to be asked again.
     Delayed,
+    /// It could not be read this time: no value now, and nothing that is known of the file.
+    Unread,
 }
 
 /// The file was not asked to the end: the ask was told to stop.
@@ -60,6 +68,10 @@ pub(super) struct Asker {
     readers: HashMap<String, Option<Box<dyn ContentReader>>>,
     /// By plugin id: the files in a row it failed at as a whole.
     failed: HashMap<String, u32>,
+    /// By plugin id: the files in a row that took it longer than the first pass has.
+    timed_out: HashMap<String, u32>,
+    /// What could not be read: not asked again while this asker is used, never in the cache.
+    unread: HashSet<ValueKey>,
     /// The fields a failure was logged for: one line per field and folder.
     warned: HashSet<PluginField>,
 }
@@ -71,6 +83,8 @@ impl Asker {
             catalogue,
             readers: HashMap::new(),
             failed: HashMap::new(),
+            timed_out: HashMap::new(),
+            unread: HashSet::new(),
             warned: HashSet::new(),
         }
     }
@@ -100,7 +114,7 @@ impl Asker {
             .get(&key);
         // A plugin that is not asked again in this folder has nothing more to say.
         let given_up = matches!(self.readers.get(&plugin.id), Some(None));
-        cached.or_else(|| given_up.then_some(None))
+        cached.or_else(|| (given_up || self.unread.contains(&key)).then_some(None))
     }
 
     /// The plugin to ask for `field` of `entry`; `None` when there is none.
@@ -177,7 +191,8 @@ impl Asker {
             .collect())
     }
 
-    /// `fields`, all of one plugin, read from `file`; what it says is kept in the cache.
+    /// `fields`, all of one plugin, read from `file`; what it says is kept in the cache, but for
+    /// a field it could not read this time.
     async fn read(
         &mut self,
         engine: &Engine,
@@ -234,6 +249,12 @@ impl Asker {
                 Answer::Empty | Answer::Delayed => None,
                 Answer::Failed(failure) => {
                     self.warn(field, failure_code(failure.code()));
+                    // The disk, or a plugin that broke off unasked: the file may answer later.
+                    if matches!(failure.kind, FailureKind::Io | FailureKind::Cancelled) {
+                        self.unread.insert(self.key(entry, plugin, *field));
+                        found.push(Found::Unread);
+                        continue;
+                    }
                     None
                 }
             };
@@ -253,7 +274,9 @@ impl Asker {
 
     /// The answers of the plugin `id`, started for the folder when it is not yet; `None` when it
     /// does not start or was given up. A reader told to stop, or that failed, is not used again:
-    /// the next file has a new one, until [`MAX_FAILED_IN_A_ROW`] files failed.
+    /// the next file has a new one, until [`MAX_FAILED_IN_A_ROW`] files failed. Whatever a reader
+    /// says once `stop` is raised is no answer. Running out of time in the first pass is no
+    /// failure: the values are slow.
     async fn answers(
         &mut self,
         engine: &Engine,
@@ -263,6 +286,15 @@ impl Asker {
         slow: bool,
         stop: &Arc<AtomicBool>,
     ) -> Result<Option<Vec<Answer>>, ReadError> {
+        let delayed = || Ok(Some(vec![Answer::Delayed; wanted.len()]));
+        if !slow
+            && self
+                .timed_out
+                .get(id)
+                .is_some_and(|files| *files >= MAX_TIMED_OUT_IN_A_ROW)
+        {
+            return delayed();
+        }
         if !self.readers.contains_key(id) {
             let started = match engine.inner.content.source().open(engine, id).await {
                 Ok(reader) => Some(reader),
@@ -281,9 +313,21 @@ impl Asker {
             return Ok(None);
         };
         let answers = reader.get(file, wanted, slow, stop).await;
+        let stopped = stop.load(Ordering::Relaxed);
         match &answers {
             Ok(_) => {
                 self.failed.remove(id);
+                if !slow {
+                    self.timed_out.remove(id);
+                }
+            }
+            Err(ReadError::Failed(_)) if stopped => {
+                self.readers.remove(id);
+            }
+            Err(ReadError::Failed(codes::PLUGIN_TIMED_OUT)) if !slow => {
+                self.readers.remove(id);
+                *self.timed_out.entry(id.to_owned()).or_default() += 1;
+                return delayed();
             }
             Err(ReadError::Stopped) => {
                 self.readers.remove(id);
@@ -297,6 +341,9 @@ impl Asker {
                     self.readers.insert(id.to_owned(), None);
                 }
             }
+        }
+        if stopped {
+            return Err(ReadError::Stopped);
         }
         answers.map(Some)
     }

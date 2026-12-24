@@ -31,6 +31,17 @@ pub(crate) struct Contents<'a> {
     pub(crate) new: bool,
 }
 
+/// What a look at the new archive found, which holds what it should.
+#[derive(Default)]
+pub(crate) struct Checked {
+    /// The sources that hold more than was counted, as those that grew.
+    pub(crate) grown: Vec<PathBuf>,
+    /// How many kept entries have contents that could not be compared: links, whose target the
+    /// contract does not tell, files without a stated size, which are not read, and entries the old
+    /// archive does not give whole.
+    pub(crate) unread: usize,
+}
+
 /// Where a wanted entry's contents come from.
 #[derive(Clone, Copy)]
 enum Origin<'a> {
@@ -154,8 +165,7 @@ impl<'a> Wanted<'a> {
 
 impl Runner {
     /// Lists `temp`, the archive the plugin of `format` wrote for `archive`, and holds it against
-    /// `wanted`, its `contents` too where asked; anything else than that is `verify_failed`. The
-    /// sources that hold more than was counted are answered, as those that grew.
+    /// `wanted`, its `contents` too where asked; anything else than that is `verify_failed`.
     pub(crate) async fn check_written(
         &mut self,
         archive: &Path,
@@ -163,7 +173,7 @@ impl Runner {
         format: PluginFormat,
         wanted: &Wanted<'_>,
         contents: Contents<'_>,
-    ) -> Result<Vec<PathBuf>, Step> {
+    ) -> Result<Checked, Step> {
         let fs = self.plugin_archive(temp, format);
         let checked = self.check_archive(&fs, archive, wanted, contents).await;
         // The file is about to be renamed or removed.
@@ -177,7 +187,7 @@ impl Runner {
         archive: &Path,
         wanted: &Wanted<'_>,
         contents: Contents<'_>,
-    ) -> Result<Vec<PathBuf>, Step> {
+    ) -> Result<Checked, Step> {
         let unverified = || OpsError::VerifyFailed {
             path: archive.to_path_buf(),
         };
@@ -201,29 +211,31 @@ impl Runner {
         // One plugin runs one call at a time: the old archive is read first, then the sources,
         // then the new archive - never two at once.
         let mut expected: HashMap<u64, blake3::Hash> = HashMap::new();
+        let mut checked = Checked::default();
         if let Some(old) = contents.kept {
-            let mut kept: Vec<(&PluginItem, &PluginItem)> = pairs
+            let (mut kept, unread): (Vec<_>, Vec<_>) = pairs
                 .iter()
                 .filter_map(|(origin, item)| match origin {
-                    Origin::Kept(before)
-                        if before.kind == PluginEntryKind::File && before.size.is_some() =>
-                    {
-                        Some((*before, *item))
-                    }
-                    _ => None,
+                    Origin::Kept(before) => Some((*before, *item)),
+                    Origin::New(_) => None,
                 })
-                .collect();
+                .partition(|(before, _)| {
+                    before.kind == PluginEntryKind::File && before.size.is_some()
+                });
+            checked.unread = unread.len();
             kept.sort_by_key(|(before, _)| before.index);
             old.expect_reads(kept.iter().map(|(before, _)| before.index).collect());
             for (before, item) in kept {
                 // An entry that was damaged before can be compared with nothing.
-                if let Some(hash) = self.item_hash(old, before).await? {
-                    expected.insert(item.index, hash);
+                match self.item_hash(old, before).await? {
+                    Some(hash) => {
+                        expected.insert(item.index, hash);
+                    }
+                    None => checked.unread += 1,
                 }
             }
             old.close_sessions();
         }
-        let mut grown = Vec::new();
         if contents.new {
             for (origin, item) in &pairs {
                 let Origin::New(member) = origin else {
@@ -232,7 +244,7 @@ impl Runner {
                 let (hash, more) = self.source_hash(member).await?;
                 expected.insert(item.index, hash);
                 if more {
-                    grown.push(member.path.clone());
+                    checked.grown.push(member.path.clone());
                 }
             }
         }
@@ -248,7 +260,7 @@ impl Runner {
                 return Err(unverified().into());
             }
         }
-        Ok(grown)
+        Ok(checked)
     }
 
     /// The hash of the entry `item`; `None` when it cannot be read whole.
@@ -274,6 +286,12 @@ impl Runner {
         self.admit(&member.path).await?;
         let src = Arc::clone(&self.src);
         let control = self.job.control.clone();
+        if let Some(versions) = src.versions() {
+            // An empty file was not opened to be packed, so its version is not known yet: a move
+            // removes only the one that is looked at here (RC-130-28).
+            let known = self.sources.known(versions, &member.path);
+            control.or_cancel(known).await??;
+        }
         let stream = control.or_cancel(src.open_read(&member.path)).await??;
         let read = self.hash(stream, member.size).await?;
         let (hash, whole, more) = read.map_err(|error| OpsError::from_io(error, &member.path))?;

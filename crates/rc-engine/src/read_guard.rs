@@ -17,6 +17,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+use rc_ops::Written;
 use rc_vfs::BackendId;
 
 use crate::recover::LogPanic as _;
@@ -27,8 +28,8 @@ use crate::{Command, Engine, EngineError, Outcome};
 pub type ReadJudge = fn(&Path) -> Option<&'static str>;
 
 /// Why MCP must not write at a local path (`true`) or at one of another backend, judged by its
-/// name alone; `None` when it may (`rc_mcp`'s write guard).
-pub type WriteJudge = Arc<dyn Fn(&Path, bool) -> Option<&'static str> + Send + Sync>;
+/// name and by whether a file or a folder is written; `None` when it may (`rc_mcp`'s write guard).
+pub type WriteJudge = Arc<dyn Fn(&Path, bool, Written) -> Option<&'static str> + Send + Sync>;
 
 /// The reason Total Commander's `wcx_ftp.ini` is refused (`rc_mcp::guard`): its passwords are
 /// obfuscated with a fixed key stream, as good as clear text. The import from Total Commander
@@ -197,6 +198,13 @@ struct QueueGuards {
     rename: Arc<OnceLock<Arc<dyn rc_ops::RenameGuard>>>,
 }
 
+/// `judge` as a run that writes `what` on `backend` takes it.
+fn write_on(judge: &WriteJudge, backend: &BackendId, what: Written) -> rc_ops::ReadGuard {
+    let judge = Arc::clone(judge);
+    let local = matches!(backend, BackendId::Local);
+    Arc::new(move |path: &Path| judge(path, local, what))
+}
+
 impl rc_ops::ReadGuards for QueueGuards {
     fn applies(&self) -> bool {
         from_mcp()
@@ -206,10 +214,8 @@ impl rc_ops::ReadGuards for QueueGuards {
         ReadGuard::new(self.read, backend).for_checksums()
     }
 
-    fn write_guard(&self, backend: &BackendId) -> Option<rc_ops::ReadGuard> {
-        let judge = Arc::clone(self.write.get()?);
-        let local = matches!(backend, BackendId::Local);
-        Some(Arc::new(move |path: &Path| judge(path, local)))
+    fn write_guard(&self, backend: &BackendId, what: Written) -> Option<rc_ops::ReadGuard> {
+        self.write.get().map(|judge| write_on(judge, backend, what))
     }
 
     fn rename_guard(&self) -> Option<Arc<dyn rc_ops::RenameGuard>> {
@@ -238,6 +244,13 @@ impl Engine {
     /// right before each entry is written. Answers `false` when one was attached already.
     pub fn attach_write_judge(&self, judge: WriteJudge) -> bool {
         self.inner.write_judge.set(judge).is_ok()
+    }
+
+    /// The guard of the files the MCP dispatch this runs in writes on `backend` itself, without a job;
+    /// `None` outside one or without an attached judge.
+    pub(crate) fn write_guard(&self, backend: &BackendId) -> Option<rc_ops::ReadGuard> {
+        let judge = self.inner.write_judge.get().filter(|_| from_mcp())?;
+        Some(write_on(judge, backend, Written::File))
     }
 
     /// Gives the queue the guard the multi-renames of an MCP dispatch ask right before each step.

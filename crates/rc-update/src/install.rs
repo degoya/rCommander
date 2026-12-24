@@ -35,7 +35,10 @@ pub mod steps;
 pub mod trash;
 
 pub use journal::{Journal, Phase, Plan};
-pub use locks::{DatabaseLock, InstanceLock, UpdaterLock, database_free, updater_running};
+pub use locks::{
+    DatabaseAlone, DatabaseLock, InstanceLock, RecoveryLock, UpdaterLock, database_free,
+    updater_running,
+};
 
 /// Below the data directory: what an update keeps between the window and the updater.
 pub const UPDATE_DIR: &str = "update";
@@ -52,6 +55,10 @@ pub const DATABASE_LOCK_FILE: &str = "database.lock";
 /// How long a roll-back waits for the windows and headless servers to let go of the database
 /// before it leaves the database as it is (`update.instance_running`).
 pub const DATABASE_WAIT_SECS: u64 = 10;
+/// How long a window or a headless server waits for its share before it opens the database,
+/// while another start puts a restored one in place (RC-130-24): hashing and checking the file
+/// takes seconds at most.
+pub const SHARE_WAIT_SECS: u64 = 20;
 /// Inside [`UPDATE_DIR`]: the verified downloads.
 pub const DOWNLOAD_DIR: &str = "download";
 /// Inside [`UPDATE_DIR`]: the database copies written before an update.

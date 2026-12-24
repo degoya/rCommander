@@ -38,6 +38,7 @@ pub(super) fn light(accent: Color) -> Tokens {
         text,
         text_secondary,
         accent,
+        accent_text: accent,
         cursor_fill: Color { a: 0.22, ..accent },
         cursor_fill_inactive: hex(0x000000, 0.08),
         selected_fill: Color { a: 0.10, ..accent },
@@ -55,6 +56,7 @@ pub(super) fn light(accent: Color) -> Tokens {
         status: Status::LIGHT,
     };
     status::fit(&mut tokens);
+    tokens.marked = tokens.accent_text;
     tokens
 }
 
@@ -72,6 +74,7 @@ pub(super) fn dark(accent: Color) -> Tokens {
         text,
         text_secondary,
         accent,
+        accent_text: accent,
         cursor_fill: Color { a: 0.38, ..accent },
         cursor_fill_inactive: hex(0xFFFFFF, 0.10),
         selected_fill: Color { a: 0.16, ..accent },
@@ -88,5 +91,6 @@ pub(super) fn dark(accent: Color) -> Tokens {
         status: Status::DARK,
     };
     status::fit(&mut tokens);
+    tokens.marked = tokens.accent_text;
     tokens
 }

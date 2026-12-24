@@ -2,10 +2,10 @@
 //! master password is asked only for a save that stores a secret, and the engine's answer
 //! closes it or shows why not.
 
-use rc_engine::{PanelId, VaultStateKind};
+use rc_engine::{CancellationToken, PanelId, VaultStateKind};
 use rc_vault::SecretString;
 
-use super::{QuickMsg, QuickPhase};
+use super::{Attempt, QuickMsg, QuickPhase};
 use crate::{
     app::{Effect, Message, harness::Harness},
     i18n::t,
@@ -70,7 +70,10 @@ async fn connecting_without_saving_asks_no_master_password() {
             .as_ref()
             .is_some_and(|dialog| dialog.vault.is_none())
     );
-    apply(&mut harness, QuickMsg::Finished(Ok(())));
+    apply(
+        &mut harness,
+        QuickMsg::Finished(CancellationToken::new(), Ok(())),
+    );
     assert!(
         harness.app.quick.is_none(),
         "done: the panel shows the server"
@@ -133,7 +136,10 @@ async fn a_failure_is_shown_and_a_wrong_port_never_leaves_the_dialog() {
     apply(&mut harness, QuickMsg::Port("2222".to_owned()));
     assert_eq!(phase(&harness), QuickPhase::Editing);
     apply(&mut harness, QuickMsg::Confirm);
-    apply(&mut harness, QuickMsg::Finished(Err("host_key_unknown")));
+    apply(
+        &mut harness,
+        QuickMsg::Finished(CancellationToken::new(), Err("host_key_unknown")),
+    );
     let QuickPhase::Failed(text) = phase(&harness) else {
         panic!("failed");
     };
@@ -161,4 +167,35 @@ async fn tab_walks_the_fields_and_reaches_no_panel() {
         "Tab did not reach the panels"
     );
     assert!(harness.app.quick.is_some());
+}
+
+/// RC-130-38: closing the dialog gives the attempt up, and its late answer does not close or
+/// mark the dialog opened since.
+#[tokio::test]
+async fn closing_the_dialog_ends_the_attempt_and_its_late_answer_is_dropped() {
+    let (_root, mut harness) = Harness::temp().await;
+    for close in ["Escape", "X"] {
+        harness.press("Ctrl+N").await;
+        fill(&mut harness);
+        apply(&mut harness, QuickMsg::Confirm);
+        let dialog = harness.app.quick.as_ref().expect("open");
+        let Some(Attempt(token)) = &dialog.attempt else {
+            panic!("an attempt runs");
+        };
+        let token = token.clone();
+        assert!(!token.is_cancelled());
+        if close == "X" {
+            harness.send(Message::close_dialog()).await;
+        } else {
+            harness.press(close).await;
+        }
+        assert!(token.is_cancelled(), "{close} gives it up");
+
+        harness.press("Ctrl+N").await;
+        apply(&mut harness, QuickMsg::Finished(token.clone(), Ok(())));
+        assert_eq!(phase(&harness), QuickPhase::Editing, "still open");
+        apply(&mut harness, QuickMsg::Finished(token, Err("cancelled")));
+        assert_eq!(phase(&harness), QuickPhase::Editing, "no failure of it");
+        harness.press("Escape").await;
+    }
 }

@@ -141,6 +141,9 @@ fn one_of_each_own() -> Vec<EngineError> {
         }),
         EngineError::Compare(CompareError::CompareBlockNotFound { block: 3 }),
         EngineError::Compare(CompareError::SyncDeletesUnconfirmed { count: 1 }),
+        EngineError::Compare(CompareError::SyncTrashUnavailable {
+            path: "x".to_owned(),
+        }),
         EngineError::Compare(CompareError::SyncActionInvalid {
             row: 1,
             action: crate::sync::SyncAction::DeleteLeft,
@@ -256,6 +259,10 @@ fn one_of_each_own() -> Vec<EngineError> {
         EngineError::LocationInvalid {
             reason: "another host",
         },
+        EngineError::LastCopies {
+            groups: 2,
+            names: vec!["a.txt".into(), "b.txt".into()],
+        },
     ];
     for sample in &samples {
         match sample {
@@ -335,6 +342,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::Compare(CompareError::CompareToolNotFound { .. })
             | EngineError::Compare(CompareError::CompareBlockNotFound { .. })
             | EngineError::Compare(CompareError::SyncDeletesUnconfirmed { .. })
+            | EngineError::Compare(CompareError::SyncTrashUnavailable { .. })
             | EngineError::Compare(CompareError::SyncActionInvalid { .. })
             | EngineError::Compare(CompareError::SyncRowNotFound { .. })
             | EngineError::SensitivePath { .. }
@@ -376,7 +384,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::ThemeInUse { .. }
             | EngineError::ThemeNameTaken { .. }
             | EngineError::ThemeInvalid { .. } => {}
-            EngineError::LocationInvalid { .. } => {}
+            EngineError::LocationInvalid { .. } | EngineError::LastCopies { .. } => {}
             EngineError::Import(ImportError::TcIniPathRefused { .. })
             | EngineError::Import(ImportError::TcIniUnreadable { .. })
             | EngineError::Import(ImportError::TcIniTooLarge { .. })

@@ -6,7 +6,7 @@
 //! ============================================================================================
 //!
 //! The machine list of this example, standard library only. Run it with
-//! `cargo run -p rc-example-machine-list --example server`. The tests of `src/lib.rs` start it on a
+//! `cargo run -p rc-example-machine-list --example list_server`. The tests of `src/lib.rs` start it on a
 //! free port.
 
 use std::{

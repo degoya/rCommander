@@ -193,8 +193,8 @@ impl Engine {
 
     /// [`Engine::start_search`], the candidates asked of `everything` when one is given and
     /// can be asked (RC-100-93): start folders on the machine's own drives, masks it takes, no
-    /// archives searched. Everything that does not answer leaves the search to walk the folders
-    /// as without it; a stop while it is asked ends the search.
+    /// archives searched. Everything that does not answer, or holds more results than it hands
+    /// over, leaves the search to walk the folders as without it; a stop while it is asked ends the search.
     ///
     /// # Errors
     ///

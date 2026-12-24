@@ -376,6 +376,7 @@ impl App {
                 .map(|file| file.path.clone())
                 .collect(),
             groups: Vec::new(),
+            seen: Vec::new(),
         };
         vec![Effect::Dispatch(panel, vec![feed])]
     }

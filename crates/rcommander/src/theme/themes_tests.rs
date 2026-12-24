@@ -4,7 +4,12 @@ use iced::Color;
 use rc_engine::settings::themes::{BUILTIN_THEMES, Theme, ThemeAccent, ThemesState};
 
 use super::{build, current, end_preview, look, preview_owner, set_preview, set_state, tokens_of};
-use crate::theme::{dark, light, system::DEFAULT_ACCENT, terminal_palette};
+use crate::theme::{
+    colours::{MIN_CONTRAST, contrast},
+    dark, light,
+    system::DEFAULT_ACCENT,
+    terminal_palette,
+};
 
 fn own(dark: bool, tokens: &[(&str, &str)], accent: ThemeAccent) -> Theme {
     Theme {
@@ -74,15 +79,34 @@ fn the_outline_follows_the_quieter_text_unless_the_theme_sets_it() {
     assert_eq!(tokens.cursor_outline_inactive, Color::from_rgb8(0xff, 0, 0));
 }
 
-/// An own accent replaces the system's, and the cursor's tint is made of it.
+/// An own accent replaces the system's; the cursor's tint is made of it, the marks of the accent
+/// as text.
 #[test]
 fn an_own_accent_tints_the_cursor() {
     let orange = Color::from_rgb8(0xff, 0x80, 0x00);
     let theme = own(false, &[], ThemeAccent::Colour("#ff8000".into()));
     let tokens = build(&theme, DEFAULT_ACCENT.light);
     assert_eq!(tokens.accent, orange);
-    assert_eq!(tokens.marked, orange);
+    assert_eq!(tokens.marked, tokens.accent_text);
     assert_eq!(tokens.cursor_fill, light::tokens(orange).cursor_fill);
+}
+
+/// The marks of a theme that sets them are drawn as set; without them they are the accent as
+/// text, fitted to the theme's own list (RC-130-45).
+#[test]
+fn the_marks_follow_the_accent_as_text_unless_the_theme_sets_them() {
+    let accent = || ThemeAccent::Colour("#ffcc00".into());
+    let tokens = build(
+        &own(false, &[("list_fill", "#dddddd")], accent()),
+        DEFAULT_ACCENT.light,
+    );
+    assert_eq!(tokens.marked, tokens.accent_text);
+    assert!(contrast(tokens.marked, tokens.list_fill) >= MIN_CONTRAST);
+    let tokens = build(
+        &own(false, &[("marked", "#ffcc00")], accent()),
+        DEFAULT_ACCENT.light,
+    );
+    assert_eq!(tokens.marked, Color::from_rgb8(0xff, 0xcc, 0x00));
 }
 
 /// The terminal's palette is the theme's.

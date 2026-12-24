@@ -4,8 +4,8 @@
 //!
 //! A link to a folder the plan walked into (`ops.copy_links = contents`, RC-080-63) is such a
 //! directory too, with two differences: a move renames the link itself, or - copied instead -
-//! removes only the link at the source, and only when nothing below it failed or was skipped;
-//! what lies below it is copied, never renamed or removed.
+//! removes only the link at the source, and only when nothing below it failed, was skipped or
+//! left out; what lies below it is copied, never renamed or removed.
 
 use std::path::{Path, PathBuf};
 
@@ -17,6 +17,7 @@ use crate::{
     links::Mark,
     runner::{Runner, Step},
     walk::Item,
+    write_guard::Written,
 };
 
 /// How a directory of the plan was handled.
@@ -68,12 +69,12 @@ impl Runner {
     }
 
     /// Closes the links of `open` whose run of the plan ends at or before `at`: each one is
-    /// whole when nothing was skipped or failed meanwhile.
+    /// whole when nothing was skipped or failed meanwhile, nor left out by the plan.
     pub(crate) fn close_links(&self, open: &mut Vec<OpenLink>, dirs: &mut [DirDone], at: usize) {
         while let Some(link) = open.pop_if(|link| link.end <= at) {
             let whole = self.counts() == link.counts;
             if let Some(dir) = dirs.get_mut(link.dir) {
-                dir.whole = whole;
+                dir.whole = whole && !dir.mark.gap;
             }
         }
     }
@@ -122,7 +123,7 @@ impl Runner {
         to: &Path,
         mark: Mark,
     ) -> Result<DirOutcome, Step> {
-        self.admit_write(to).await?;
+        self.admit_write(to, Written::Folder).await?;
         match self.dst.stat(to).await {
             Ok(existing) if existing.is_dir_like() => self.merged(item, to, mark).await,
             Ok(_) => Err(OpsError::KindMismatch {

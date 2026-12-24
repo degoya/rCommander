@@ -224,7 +224,11 @@ impl App {
                 .align_y(iced::Alignment::Center);
             stack![columns, figures]
         });
-        let state_color = if running { tokens.accent } else { tokens.text };
+        let state_color = if running {
+            tokens.accent_text
+        } else {
+            tokens.text
+        };
         let mut cells = vec![
             fit::cell(kind_label(&job.kind), 2, false, tokens),
             fit::path_cell(route(&job.kind), 8, false, tokens),

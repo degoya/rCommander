@@ -15,8 +15,10 @@
 //! asked about too, the first three named with their server: Cancel, or "Quit and keep changes" -
 //! the copies stay for the next start, nothing is uploaded and nothing waited for.
 //!
-//! Changes in the diff window that are not saved, a line being typed included, come first: its
-//! own question - Save, Discard, Cancel (`compare/edit_keys.rs`) - with its window in front.
+//! Changes in the diff window that are not saved, a line being typed included, and those in an
+//! editor window - the own commands, the button bars, the workspaces, the associations, the login
+//! scripts - come first: the window's own question - Save, Discard, Cancel
+//! (`compare/edit_keys.rs`, `unsaved.rs`) - with that window in front, one window at a time.
 //! After Save or Discard `app.quit` runs again, so the question about jobs follows; Cancel or a
 //! save that fails quits nothing.
 //!
@@ -28,7 +30,8 @@
 //! (`startup/exit.rs`), so the window cannot stay whatever still hangs.
 //!
 //! A lost graphics device (`gpu_loss.rs`) asks in the system's message box whether to restart,
-//! unless `appearance.gpu_loss_notice` is off; yes leaves as a confirmed quit does - the queue's
+//! unless `appearance.gpu_loss_notice` is off, and says when changes not saved are lost with
+//! it; yes leaves as a confirmed quit does - the queue's
 //! jobs are kept - and the program starts again once the window has closed.
 
 pub mod remote_edit;
@@ -169,7 +172,7 @@ impl App {
         }
     }
 
-    /// `app.quit` announced: the diff window's question first when it has changes not saved, then
+    /// `app.quit` announced: the question of a window with changes not saved first, then
     /// the question when jobs run or wait or a server file's change is not on the server, else the
     /// way out.
     fn quit_wanted(&mut self, unfinished: usize) -> Vec<Effect> {
@@ -207,7 +210,7 @@ impl App {
             QuitMsg::RemoteEdit(message) => return self.on_remote_edit(message),
             // The question closes at once, so a second click cannot send it again.
             QuitMsg::Confirm if self.quit.asking.take().is_some() => {
-                // The diff window works on beside the question.
+                // The diff window and the editor windows work on beside the question.
                 return match self.unsaved_first(Then::Quit) {
                     Some(asked) => asked,
                     None => self.leave(),
@@ -224,11 +227,22 @@ impl App {
         Vec::new()
     }
 
+    /// The message box's text; it says so when the restart loses changes not saved, whose own
+    /// question nobody could see.
+    pub(super) fn gpu_loss_text(&self) -> String {
+        let text = t!("gpu_loss.text");
+        if self.any_unsaved() {
+            format!("{text}\n\n{}", t!("gpu_loss.unsaved"))
+        } else {
+            text.to_owned()
+        }
+    }
+
     /// Asks in the system's message box whether to restart, unless the setting says not to.
     fn gpu_loss_task(&self) -> Task<Message> {
         let db = self.db.clone();
         let title = t!("gpu_loss.title").to_owned();
-        let text = t!("gpu_loss.text").to_owned();
+        let text = self.gpu_loss_text();
         Task::perform(
             async move {
                 let notice = match db {

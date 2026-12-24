@@ -20,6 +20,7 @@ mod keys;
 pub mod known;
 mod list;
 mod panel_edit;
+mod unsaved;
 mod update;
 mod view;
 
@@ -36,6 +37,7 @@ use self::{
 use super::{
     App, Effect, Message,
     palette::workspaces::{WorkspaceRow, key_name},
+    unsaved::{Answer, Question, intercept as question_keys},
 };
 use crate::theme;
 
@@ -67,8 +69,8 @@ pub struct WorkspaceWindow {
     pub pending: Option<Pending>,
     /// The last outcome: a text, and whether it is an error.
     pub note: Option<(String, bool)>,
-    /// A save runs.
-    pub busy: bool,
+    /// The question before changes are dropped, while it is asked (RC-130-52).
+    pub unsaved: Option<Question<WsMsg>>,
 }
 
 /// What the window's controls and the engine's answers say.
@@ -108,6 +110,8 @@ pub enum WsMsg {
     AddKey,
     /// "Call up when rCommander starts" switched on or off for the workspace at the cursor.
     StartUp(bool),
+    /// The answer to the question before changes are dropped.
+    Unsaved(Answer),
     /// After Tab: the id of the stop of the focus ring that has the keyboard.
     Focused(Option<Id>),
 }
@@ -129,21 +133,20 @@ impl WorkspaceWindow {
     }
 
     /// `list` read anew: the cursor stays on its workspace (else the active one, else the first
-    /// shown), the form shows it - a draft with changes stays as typed.
+    /// shown), the form shows it - a draft with changes stays as typed, also while the filter
+    /// hides its workspace.
     pub fn refresh(&mut self, list: &[Workspace]) {
+        if let Some(form) = &self.form
+            && form.changed()
+            && list.iter().any(|workspace| workspace.id == form.id)
+        {
+            self.cursor = Some(form.id);
+            return;
+        }
         let rows = known::rows_of(list);
         let active = rows.iter().find(|row| row.active).map(|row| row.id);
         self.cursor = list::keep(&self.shown(&rows), self.cursor, active);
-        let keep = self
-            .form
-            .as_ref()
-            .is_some_and(|form| Some(form.id) == self.cursor && form.dirty);
-        if !keep {
-            self.form = self
-                .cursor
-                .and_then(|id| list.iter().find(|workspace| workspace.id == id))
-                .map(Form::of);
-        }
+        self.select(self.cursor, list);
     }
 
     /// The cursor to `id`, its form read as stored.
@@ -228,6 +231,11 @@ impl App {
         message: &Message,
     ) -> Option<Vec<Effect>> {
         let window = self.workspaces.as_ref()?;
+        if window.unsaved.is_some() {
+            return question_keys(message, |answer| {
+                self.unsaved_answer::<WorkspaceWindow>(answer)
+            });
+        }
         let pending = window.pending.as_ref();
         let action = KeyAction::of(message, |chord, captured| {
             keys::key(window.focus, pending, chord, captured)

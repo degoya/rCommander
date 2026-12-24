@@ -16,7 +16,8 @@
 #                                  # scripts/lib/generators.sh (licences, MCP coverage,
 #                                  # keyboard, settings and contract reference, plugin
 #                                  # manifests, symbol font; scripts/regen.sh writes
-#                                  # them); no lock
+#                                  # them); no lock. Five stages at a time, the summary
+#                                  # and the output in the stages' order all the same
 #   scripts/check.sh --rust        # clippy over the workspace (-D warnings), every test
 #                                  # (--no-fail-fast: every failing test is named), and clippy
 #                                  # for wasm32-unknown-unknown over the plugins and the crates
@@ -24,8 +25,8 @@
 #   scripts/check.sh --windows     # cargo xwin clippy for x86_64-pc-windows-msvc (-D warnings),
 #                                  # all targets, then the libraries alone with the features
 #                                  # they ship with; in target/lanes/windows
-#   scripts/check.sh --full        # all three (also the default without a mode), then the
-#                                  # stage `fuzz-check`: scripts/fuzz.sh --check, the fuzz
+#   scripts/check.sh --full        # all three (also the default without a mode), and after the
+#                                  # Windows lane's stages `fuzz-check`: scripts/fuzz.sh --check, the fuzz
 #                                  # targets of fuzz/ type-checked on their pinned nightly, not
 #                                  # built or run (RC-110-33, RC-120-36; the build and the runs
 #                                  # are scripts/nightly.sh's); a skip, named, on a machine
@@ -44,7 +45,8 @@
 # RC_CHECK_WINDOWS=parallel: 288 s against 536 s serial, 27 GiB still free at the lowest): it has a
 # target directory of its own, but the memory of a second build. The lane starts only while
 # RC_MIN_FREE_MB (scripts/lib/lock.sh) is available, else it runs after the tests, as it always
-# does with RC_CHECK_WINDOWS=serial. One summary either way, in the stages'
+# does with RC_CHECK_WINDOWS=serial. `fuzz-check` is that lane's last stage (RC-130-42), beside the
+# tests with RC_CLIPPY_JOBS jobs, after them with RC_JOBS. One summary either way, in the stages'
 # order, with the wall time and the lowest MemAvailable the run saw (scripts/lib/stages.sh).
 #
 # A green --full on a clean tree leaves a stamp, HEAD's commit in `$(git rev-parse --git-path
@@ -165,12 +167,18 @@ run_shellcheck() {
 
 # The script tests, RC_JOBS at a time (RC-110-33; 32 s one after the other): each works in a
 # scratch directory of its own, its output and exit kept per test in the run's log directory and
-# printed here in the tests' order once all have ended.
+# printed here in the tests' order once all have ended. The one that takes longest by far starts
+# first, so nothing waits for it at the end (RC-130-42).
 script_tests() {
-    local test name status=0 out="$LOGS/script-tests"
+    local test name status=0 out="$LOGS/script-tests" longest=scripts/tests/release-pipeline.sh
     mkdir -p "$out"
     # shellcheck disable=SC2016  # $1 and $2 are the inner shell's
-    printf '%s\0' scripts/tests/*.sh | xargs -0 -r -P "$JOBS" -I '{}' bash -c '
+    {
+        [[ ! -e "$longest" ]] || printf '%s\0' "$longest"
+        for test in scripts/tests/*.sh; do
+            [[ "$test" == "$longest" ]] || printf '%s\0' "$test"
+        done
+    } | xargs -0 -r -P "$JOBS" -I '{}' bash -c '
         name="$(basename "$1" .sh)"
         bash "$1" > "$2/$name.log" 2>&1
         echo "$?" > "$2/$name.exit"' _ '{}' "$out" || true
@@ -252,59 +260,64 @@ actionlint_version() {
 
 preflight() {
     echo "==> preflight"
-    stage fmt cargo fmt --all --check
-    stage syntax syntax
+    # Alone it runs five stages at a time (RC-130-42; 151 s one after the other, 67 of them one
+    # script test's), so the longest, script-tests, starts with the first ones. As --full's lane it
+    # stays one after the other: the Rust stages beside it take far longer.
+    [[ "$mode" != --preflight ]] || rc_beside_limit=5
+    rc_beside stage fmt cargo fmt --all --check
+    rc_beside stage syntax syntax
     if command -v shellcheck > /dev/null 2>&1; then
-        stage shellcheck run_shellcheck
+        rc_beside stage shellcheck run_shellcheck
         local found
         found="$(shellcheck_version)"
-        [[ "$found" == "$RC_SHELLCHECK_VERSION" ]] || missing shellcheck-version \
+        [[ "$found" == "$RC_SHELLCHECK_VERSION" ]] || rc_beside missing shellcheck-version \
             "$found installed, $RC_SHELLCHECK_VERSION pinned (docs/development.md)"
     else
-        missing shellcheck "not installed (docs/development.md)"
+        rc_beside missing shellcheck "not installed (docs/development.md)"
     fi
     # The workflows' `run:` blocks, through the same shellcheck (RC-120-35).
     if command -v actionlint > /dev/null 2>&1; then
-        stage actionlint actionlint
+        rc_beside stage actionlint actionlint
         local linter
         linter="$(actionlint_version)"
-        [[ "$linter" == "$RC_ACTIONLINT_VERSION" ]] || missing actionlint-version \
+        [[ "$linter" == "$RC_ACTIONLINT_VERSION" ]] || rc_beside missing actionlint-version \
             "$linter installed, $RC_ACTIONLINT_VERSION pinned (docs/development.md)"
     else
-        missing actionlint "not installed (docs/development.md)"
+        rc_beside missing actionlint "not installed (docs/development.md)"
     fi
-    stage script-tests script_tests
+    rc_beside stage script-tests script_tests
     local scanner
     scanner="${GITLEAKS:-$(command -v gitleaks || true)}"
     if [[ -n "$scanner" ]]; then
-        stage gitleaks secret_scan "$scanner"
+        rc_beside stage gitleaks secret_scan "$scanner"
     else
-        missing gitleaks "not installed (docs/development.md)"
+        rc_beside missing gitleaks "not installed (docs/development.md)"
     fi
-    stage diff-check diff_check
+    rc_beside stage diff-check diff_check
     if [[ -x scripts/archive-jobs.sh ]]; then
-        stage archive-jobs scripts/archive-jobs.sh --check
+        rc_beside stage archive-jobs scripts/archive-jobs.sh --check
     else
-        skip archive-jobs "scripts/archive-jobs.sh is missing"
+        rc_beside skip archive-jobs "scripts/archive-jobs.sh is missing"
     fi
-    stage file-length file_length
+    rc_beside stage file-length file_length
     if cargo deny --version > /dev/null 2>&1; then
-        stage deny cargo deny --offline check
+        rc_beside stage deny cargo deny --offline check
     else
-        missing deny "cargo-deny is not installed (docs/development.md)"
+        rc_beside missing deny "cargo-deny is not installed (docs/development.md)"
     fi
-    stage migration-pins scripts/migration-pin.sh --check
-    stage version scripts/set-version.sh --check
-    stage sdk-templates scripts/check-sdk-templates.sh
+    rc_beside stage migration-pins scripts/migration-pin.sh --check
+    rc_beside stage version scripts/set-version.sh --check
+    rc_beside stage sdk-templates scripts/check-sdk-templates.sh
     # The generated files' --check forms: the rows of scripts/lib/generators.sh, regen.sh's list.
     local row arguments
     for row in "${RC_GENERATORS[@]}"; do
         rc_generator_fields "$row"
         read -r -a arguments <<< "$gen_check"
-        stage "$gen_name" "$gen_script" "${arguments[@]}"
+        rc_beside stage "$gen_name" "$gen_script" "${arguments[@]}"
     done
     # Asks crates.io, so not under --preflight alone, which needs no network.
-    [[ "$mode" == --preflight ]] || advise outdated scripts/outdated.sh
+    [[ "$mode" == --preflight ]] || rc_beside advise outdated scripts/outdated.sh
+    rc_beside_join
 }
 
 rust() {
@@ -348,14 +361,20 @@ windows() {
         -- -D warnings
 }
 
-# The Windows lane beside the tests (RC_CHECK_WINDOWS=parallel), when the memory is there for a
-# second build; otherwise it runs after them (`windows_after`).
+# The Windows lane and, at its end, the fuzz targets' check, which is the summary's last part.
+windows_and_fuzz() {
+    LANE=3-windows windows
+    LANE=4-fuzz fuzz_check
+}
+
+# That lane beside the tests (RC_CHECK_WINDOWS=parallel), when the memory is there for a second
+# build; otherwise it runs after them (`windows_after`).
 windows_lane=0
 windows_beside() {
     [[ "$WINDOWS_LANE" == parallel ]] || return 0
     if rc_memory_enough; then
         echo "==> the windows lane runs beside the tests"
-        rc_lane_start 3-windows windows
+        fuzz_jobs="$CLIPPY_JOBS" rc_lane_start 3-windows windows_and_fuzz
         windows_lane=1
     else
         echo "==> the windows lane runs after the tests: $(rc_memory_available) MiB available," \
@@ -367,7 +386,7 @@ windows_after() {
     if [[ "$windows_lane" -eq 1 ]]; then
         rc_lane_join 3-windows
     else
-        LANE=3-windows windows
+        windows_and_fuzz
     fi
 }
 
@@ -376,13 +395,15 @@ windows_after() {
 # broke a target unseen until the nightly run. `cargo fuzz check` finds that without the
 # release build, the sanitizer and the links of `--build`. A machine without the nightly or
 # cargo-fuzz skips the stage, and the skip counts as every other one does: the run stays green
-# and says so, a --full leaves no stamp. The directory is fuzz.sh's own (target/fuzz/build).
+# and says so, a --full leaves no stamp. The directory is fuzz.sh's own (target/fuzz/build). Beside
+# the tests it gets the Windows lane's CLIPPY_JOBS, on its own the build jobs (fuzz_jobs).
+fuzz_jobs="$JOBS"
 fuzz_check() {
     echo "==> fuzz"
     local toolchain="${RC_FUZZ_TOOLCHAIN:-$RC_FUZZ_NIGHTLY}"
     if [[ "$(rustup toolchain list 2> /dev/null)" == *"$toolchain"* ]] \
         && cargo "+$toolchain" fuzz --version > /dev/null 2>&1; then
-        stage fuzz-check scripts/fuzz.sh --check
+        stage fuzz-check env RC_JOBS="$fuzz_jobs" scripts/fuzz.sh --check
     else
         skip fuzz-check "$toolchain or cargo-fuzz is not installed (docs/development.md)"
     fi
@@ -415,7 +436,6 @@ case "$mode" in
         LANE=2-rust rust
         rc_lane_join 1-preflight
         windows_after
-        LANE=4-fuzz fuzz_check
         ;;
     --stage) "$phase" ;;
 esac

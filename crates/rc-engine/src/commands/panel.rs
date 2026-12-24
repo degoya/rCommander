@@ -79,7 +79,8 @@ impl Engine {
     ) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
         let current = self.state().panel(id).path.clone();
-        let target = self.locate(&current, target).await?;
+        // A location that names only the connection asks the server where it starts.
+        let target = self.server_wait(self.locate(&current, target)).await?;
         match self.go_to(id, target.clone()).await {
             Err(error @ EngineError::Vfs(_)) if target.backend == BackendId::Local => {
                 match self.through_archive(&target).await {
@@ -105,22 +106,24 @@ impl Engine {
         if locked && path != current {
             return self.open_tab_at(id, path).await;
         }
-        let vfs = self.open_vfs(&path, self.announces_locked_vault()).await?;
+        let vfs = self.open_waiting(&path).await?;
         // Listed before the lock is taken: the state never waits on a file system. A listing
         // that runs long is shown with what arrived, the rest follows (`panel_listing.rs`).
-        let (path, (entries, arriving)) =
-            match self.first_entries(&vfs, &path, sort, show_hidden).await {
-                Ok(listed) => (path, listed),
-                // A compatibility junction that denies listing shows its target, as in Total
-                // Commander (`denied_link.rs`, RC-100-92).
-                Err(error) => match self.denied_link_target(&path, &error).await {
-                    Some(target) => {
-                        let listed = self.first_entries(&vfs, &target, sort, show_hidden).await?;
-                        (target, listed)
-                    }
-                    None => return Err(error),
-                },
-            };
+        let (path, (entries, arriving)) = match self
+            .panel_wait(&path, self.first_entries(&vfs, &path, sort, show_hidden))
+            .await
+        {
+            Ok(listed) => (path, listed),
+            // A compatibility junction that denies listing shows its target, as in Total
+            // Commander (`denied_link.rs`, RC-100-92).
+            Err(error) => match self.denied_link_target(&path, &error).await {
+                Some(target) => {
+                    let listed = self.first_entries(&vfs, &target, sort, show_hidden).await?;
+                    (target, listed)
+                }
+                None => return Err(error),
+            },
+        };
         let archive = self.archive_info(&path).await;
         // A sort chosen meanwhile, applied before the lock (RC-120-28).
         let (entries, sort) = self.in_panel_order(id, &path, entries, sort).await?;
@@ -188,6 +191,15 @@ impl Engine {
         }
     }
 
+    /// The `panel.reread` command, the window's own after a job (RC-130-35): the panel is read
+    /// again as it is, a flat view too. A busy device is refused as in
+    /// [`Engine::refresh_command`].
+    pub(crate) async fn reread(&self, panel: Option<PanelId>) -> Result<Outcome, EngineError> {
+        let id = self.resolve(panel);
+        self.refuse_busy_device(id).await?;
+        self.refresh(Some(id)).await
+    }
+
     /// `panel.refresh`: the panel's directory read again. The cursor stays on its entry, or at
     /// its place when the entry is gone; selected names that are still there stay selected. A panel
     /// that is not connected yet stays so.
@@ -213,8 +225,10 @@ impl Engine {
         }
         // A tree shows the folder's sub-folders as they are now too (RC-100-88).
         self.inner.tree.stale(&path);
-        let vfs = self.open_vfs(&path, self.announces_locked_vault()).await?;
-        let entries = list_sorted(&vfs, &path, sort, show_hidden).await?;
+        let vfs = self.open_waiting(&path).await?;
+        let entries = self
+            .panel_wait(&path, list_sorted(&vfs, &path, sort, show_hidden))
+            .await?;
         let archive = self.archive_info(&path).await;
         let (entries, sort) = self.in_panel_order(id, &path, entries, sort).await?;
         let snapshot = {

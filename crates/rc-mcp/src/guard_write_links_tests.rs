@@ -241,9 +241,147 @@ async fn no_tool_makes_a_way_around_a_protected_place() {
         assert_eq!(refused["code"], "protected_target", "{name}: {refused}");
         assert!(fs::symlink_metadata(root.join(name)).is_err(), "{name}");
     }
-    for (target, name) in [("prep", "work/lib"), ("plain.txt", "work/fish")] {
+    // A file, and nothing at all, are judged as a folder is.
+    for target in ["plain.txt", "missing"] {
+        for name in ["work/fish", "work/.vscode", "work/.git"] {
+            let refused = link(target, name).await;
+            assert_eq!(refused["code"], "protected_target", "{name}: {refused}");
+            assert!(fs::symlink_metadata(root.join(name)).is_err(), "{name}");
+        }
+    }
+    for (target, name) in [("prep", "work/lib"), ("plain.txt", "work/notes")] {
         let made = link(target, name).await;
         assert_eq!(made["kind"], "link_created", "{name}: {made}");
+    }
+    // One more name of a file leads nowhere; one more name of a link does.
+    symlink("plain.txt", root.join("to-plain")).expect("link");
+    for (target, made) in [("to-plain", false), ("plain.txt", true)] {
+        let arguments = json!({ "target": target, "link": "work/fish", "kind": "hardlink" });
+        let answer = call(&client, "files_create_link", arguments).await;
+        assert_eq!(answer["kind"] == "link_created", made, "{target}: {answer}");
+    }
+}
+
+/// A kept link is judged by its name in a copy, a move and a rename, a file or a folder behind it.
+#[tokio::test]
+async fn a_kept_link_to_a_file_is_judged_by_its_name() {
+    let built = built(
+        &["work", "proj"],
+        &[("work/lib", "../thing"), ("proj/.vscode", "../thing")],
+    )
+    .await;
+    let engine = &built.engine;
+    let thing = built.root.path().join("thing");
+    built.db.set("ops.copy_links", &"link").await.expect("set");
+    fs::write(&thing, b"a").expect("write");
+    for folder in [false, true] {
+        if folder {
+            fs::remove_file(&thing).expect("remove");
+            fs::create_dir(&thing).expect("mkdir");
+        }
+        for (from, to, refused) in [
+            ("work/lib", "out/.vscode", true),
+            ("work/lib", "out/.config", true),
+            ("work/lib", "out/lib", false),
+            ("work", "out/work", false),
+            ("proj", "out/proj", false),
+        ] {
+            let (from, to) = (at(&built, from), at(&built, to));
+            let copied = GUARD.refuse_copy(engine, &from, &to).await;
+            assert_eq!(copied.is_some(), refused, "copy to {to:?}: {copied:?}");
+            let moved = GUARD.refuse_move(engine, &from, &to).await;
+            assert_eq!(moved.is_some(), refused, "move to {to:?}: {moved:?}");
+        }
+        let dir = at(&built, "work");
+        for (to, refused) in [(".vscode", true), ("fish", true), ("notes", false)] {
+            let answer = GUARD.refuse_renamed(&dir, &[("lib", to)]).await;
+            assert_eq!(answer.is_some(), refused, "{to}: {answer:?}");
+        }
+    }
+}
+
+/// A job judges each link as it makes or renames it: one that turned up while the job waited stays
+/// where it is when its new name leads into a protected place, the others arrive - one that has
+/// such a name already among them.
+#[tokio::test]
+async fn a_job_judges_a_link_right_before_it_makes_it() {
+    let built = built(&["ops_copy", "ops_move", "xdg"], &[]).await;
+    built.db.set("ops.copy_links", &"link").await.expect("set");
+    let client = built.client().await;
+    let root = built.root.path();
+    for tool in ["ops_copy", "ops_move"] {
+        fs::write(root.join(tool).join("a.txt"), b"a").expect("write");
+        let out = root.join("out").join(tool);
+        fs::create_dir(&out).expect("mkdir");
+        built.engine.ops().pause_list(0).expect("the default list");
+        let queued = json!({
+            "sources": [tool],
+            "target": out.display().to_string(),
+            "rename_mask": ".config",
+        });
+        let queued = call(&client, tool, queued).await;
+        let id = queued["id"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("a job: {queued}"));
+        for name in ["git", "notes", ".vscode"] {
+            symlink("../xdg", root.join(tool).join(name)).expect("link");
+        }
+        built.engine.ops().start_list(0).expect("started");
+        let done = tokio::time::timeout(Duration::from_secs(20), built.engine.ops().wait(id))
+            .await
+            .expect("in time")
+            .expect("known");
+
+        let there = |name: &str| fs::symlink_metadata(out.join(".config").join(name)).is_ok();
+        assert!(!there("git"), "{tool}: {done:?}");
+        assert!(fs::symlink_metadata(root.join(tool).join("git")).is_ok());
+        for name in ["a.txt", "notes", ".vscode"] {
+            assert!(there(name), "{tool} {name}: {done:?}");
+        }
+        let codes: Vec<_> = done.failures.iter().map(|f| f.code.as_str()).collect();
+        assert_eq!(codes, ["protected_target"], "{done:?}");
+    }
+}
+
+/// A move judges a link to a file as it renames it, by the same rule; a copy brings the file
+/// itself, which leads nowhere.
+#[tokio::test]
+async fn a_job_judges_a_link_to_a_file_right_before_it_renames_it() {
+    let built = built(&["ops_copy", "ops_move"], &[]).await;
+    let client = built.client().await;
+    let root = built.root.path();
+    fs::write(root.join("plain.txt"), b"a").expect("write");
+    for (tool, refused) in [("ops_copy", false), ("ops_move", true)] {
+        let out = root.join("out").join(tool);
+        fs::create_dir(&out).expect("mkdir");
+        built.engine.ops().pause_list(0).expect("the default list");
+        let queued = json!({
+            "sources": [tool],
+            "target": out.display().to_string(),
+            "rename_mask": ".config",
+        });
+        let queued = call(&client, tool, queued).await;
+        let id = queued["id"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("a job: {queued}"));
+        for name in ["git", "notes", ".vscode"] {
+            symlink("../plain.txt", root.join(tool).join(name)).expect("link");
+        }
+        built.engine.ops().start_list(0).expect("started");
+        let done = tokio::time::timeout(Duration::from_secs(20), built.engine.ops().wait(id))
+            .await
+            .expect("in time")
+            .expect("known");
+
+        let there = |name: &str| fs::symlink_metadata(out.join(".config").join(name)).is_ok();
+        assert_eq!(there("git"), !refused, "{tool}: {done:?}");
+        assert!(fs::symlink_metadata(root.join(tool).join("git")).is_ok());
+        for name in ["notes", ".vscode"] {
+            assert!(there(name), "{tool} {name}: {done:?}");
+        }
+        let codes: Vec<_> = done.failures.iter().map(|f| f.code.as_str()).collect();
+        let expected: &[&str] = if refused { &["protected_target"] } else { &[] };
+        assert_eq!(codes, expected, "{done:?}");
     }
 }
 

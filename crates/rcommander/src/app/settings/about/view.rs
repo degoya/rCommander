@@ -156,7 +156,7 @@ fn address<'a>(link: AboutLink, tokens: &'static Tokens) -> Element<'a, Message>
     let value: Element<'a, Message> = match (link.url, link.published) {
         (Some(url), true) => {
             let [open, copy] = link_messages(&url).map(about_message);
-            let link = button(label(url.clone()).color(tokens.accent))
+            let link = button(label(url.clone()).color(tokens.accent_text))
                 .padding(0)
                 .style(button::text)
                 .on_press(open.clone());

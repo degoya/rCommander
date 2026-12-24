@@ -18,6 +18,7 @@ use super::{
     jobs::ConnJob,
     preview::{PageKey, page_key},
     sources::list_sources,
+    vault::{AfterVault, Ask},
 };
 use crate::{
     app::{Effect, Message},
@@ -41,6 +42,8 @@ pub struct SourceAccessPage {
     pub busy: bool,
     /// The running command changes the access: the sources are read again after it.
     changing: bool,
+    /// The running command is the save: a vault that is not open asks and saves again.
+    saving: bool,
     pub error: Option<String>,
 }
 
@@ -127,6 +130,7 @@ impl SourceAccessPage {
     fn request(&self) -> Option<SourceAccessRequest> {
         Some(SourceAccessRequest {
             source: self.source.clone()?,
+            plugin_key: self.access.as_ref()?.plugin_key.clone(),
             address: self.address.trim().to_owned(),
             approved: self.approved,
             secrets: self
@@ -238,6 +242,7 @@ impl ConnectionManager {
             }
             SourceAccessMsg::Save => {
                 if let (true, Some(request)) = (page.can_save(), page.request()) {
+                    page.saving = true;
                     return page.start(Command::SaveSourceAccess(request), true);
                 }
             }
@@ -251,7 +256,22 @@ impl ConnectionManager {
                     return page.start(Command::DeleteSourceAccess { source }, true);
                 }
             }
-            SourceAccessMsg::Answer(result) => return page.answered(*result),
+            SourceAccessMsg::Answer(result) => {
+                let saving = std::mem::take(&mut page.saving);
+                let refused = match &*result {
+                    Err(code) if saving => Ask::for_code(code),
+                    _ => None,
+                };
+                let effects = page.answered(*result);
+                if let Some(ask) = refused {
+                    // Nothing was stored: the page keeps what is typed and is saved again once
+                    // the vault is open.
+                    page.error = None;
+                    self.vault = Some(ask.state());
+                    return self.ask_vault(ask, AfterVault::SourceAccess);
+                }
+                return effects;
+            }
         }
         Vec::new()
     }

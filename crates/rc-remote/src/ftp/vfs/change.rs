@@ -128,7 +128,7 @@ impl FtpVfs {
                 path: path.to_path_buf(),
             },
             Ok(Some(_)) => match self.list_dir(path).await {
-                Ok(entries) if !entries.is_empty() => VfsError::DirectoryNotEmpty {
+                Ok(listed) if !listed.entries.is_empty() => VfsError::DirectoryNotEmpty {
                     path: path.to_path_buf(),
                 },
                 _ => failure.into_vfs(path),
@@ -198,7 +198,7 @@ impl TreeOps for FtpVfs {
     }
 
     async fn dir_listing(&self, dir: &Path) -> Result<Vec<Entry>> {
-        self.list_dir(dir).await
+        Ok(self.list_dir(dir).await?.entries)
     }
 
     async fn remove_one(&self, path: &Path) -> Result<()> {

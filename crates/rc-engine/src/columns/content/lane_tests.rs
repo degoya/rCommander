@@ -238,3 +238,30 @@ async fn a_plugin_that_keeps_failing_is_given_up_for_the_folder() {
     assert_eq!(seen.calls().len(), 3);
     assert_eq!(seen.opened.load(Atomic::Relaxed), 3);
 }
+
+#[tokio::test]
+async fn values_too_slow_for_the_first_pass_are_shown_by_the_second() {
+    let names = ["a.val", "b.val", "c.val", "d.val", "e.val"];
+    let files = names.map(|name| (name, "late 7"));
+    let (_root, engine) = test_support::engine(&files).await;
+    fake::attach(&engine, Duration::ZERO);
+    engine.content_screen(LEFT, Some(screen(&engine, &names)));
+    until("the last value", || shown(&engine, "e.val").is_some()).await;
+    for name in names {
+        assert_eq!(shown(&engine, name), Some(ContentValue::Integer(7)));
+    }
+}
+
+#[tokio::test]
+async fn a_file_that_could_not_be_read_is_asked_once_while_the_folder_is_shown() {
+    let (_root, engine) = test_support::engine(&[("a.val", "locked"), ("b.val", "2")]).await;
+    let seen = fake::attach(&engine, Duration::ZERO);
+    for rows in [&["a.val", "b.val"][..], &["b.val"], &["b.val", "a.val"]] {
+        engine.content_screen(LEFT, Some(screen(&engine, rows)));
+        until("the end", || !reads(&engine)).await;
+    }
+    assert_eq!(seen.calls().len(), 2, "scrolling does not ask again");
+    engine.content_screen(LEFT, None);
+    engine.content_screen(LEFT, Some(screen(&engine, &["a.val"])));
+    until("the next look", || seen.calls().len() == 3).await;
+}

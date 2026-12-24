@@ -64,6 +64,7 @@ async fn ops_delete_removes_a_file_at_a_server_s_location() {
             mode: DeleteMode::Permanent,
             on_error: ErrorPolicy::Cancel,
             queue: None,
+            delete_last_copies: false,
         }),
     )
     .await;

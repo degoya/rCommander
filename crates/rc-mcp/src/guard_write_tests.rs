@@ -413,6 +413,19 @@ async fn what_lands_below_a_harmless_target_is_judged() {
     )
     .await;
     assert_eq!(combined["code"], "protected_target", "{combined}");
+    // The same file as an older tool writes it, in Windows-1252.
+    fs::write(
+        at("q.crc"),
+        b"comment=gr\xfcn\r\nfilename=.bashrc\r\nsize=1\r\ncrc32=00000000\r\n",
+    )
+    .expect("crc");
+    let combined = call(
+        &client,
+        "files_combine",
+        json!({ "path": "q.001", "target_dir": "out" }),
+    )
+    .await;
+    assert_eq!(combined["code"], "protected_target", "{combined}");
 
     fs::create_dir_all(at(".config/autostart-off")).expect("mkdir");
     let renamed = call(

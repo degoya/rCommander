@@ -24,12 +24,13 @@ mod words;
 
 use frames::{Frame, Frames, StrKind};
 
+use rc_plugin_kit::tokens::MAX_TOKENS_PER_LINE;
+/// A string left open; its opening (prefix and quotes, `R"x(` 4, `$@"` 3) shows as `invalid`.
+pub(crate) use rc_plugin_kit::tokens::QuoteOpen;
+
 use crate::lang::Lang;
 use crate::types::{Token, TokenClass};
 
-/// The most tokens one line gets (the host's rule, `docs/plugins.md` "Validation of plugin
-/// output"); the rest of the line stays uncoloured.
-pub const MAX_TOKENS_PER_LINE: usize = 4096;
 /// The most strings remembered open at once for `invalid` at the end of the file.
 const MAX_OPENS: usize = 64;
 /// The most strings remembered that a line ended without closing them.
@@ -95,15 +96,6 @@ pub(crate) struct LineState {
     pub(crate) mode: Mode,
     pub(crate) carry: Carry,
     pub(crate) delimiter: Delimiter,
-}
-
-/// Where a string was opened that the file leaves open, or that its line ended without closing:
-/// its opening (prefix and quotes, `R"x(` 4, `$@"` 3) shows as `invalid`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct QuoteOpen {
-    pub(crate) line: u64,
-    pub(crate) col: u32,
-    pub(crate) width: u8,
 }
 
 /// What the lexer reports besides the state: tokens, and the strings it opens and closes.

@@ -203,11 +203,15 @@ impl SyncDialog {
         self.cancel.cancel();
     }
 
-    /// The comparison's answer.
+    /// The comparison's answer; a mode chosen while it ran holds for its proposals (RC-130-26).
     pub fn planned(&mut self, result: Result<Arc<SyncPlan>, &'static str>) {
         match result {
             Ok(plan) => {
+                let compared_for = plan.options.mode;
                 self.plan = Some(plan);
+                if compared_for != self.form.mode {
+                    self.set_mode(self.form.mode);
+                }
                 self.phase = Phase::Ready;
             }
             Err(code) => self.phase = Phase::Failed(code),

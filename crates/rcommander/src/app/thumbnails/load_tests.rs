@@ -8,8 +8,9 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
+        mpsc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use ::image::{ImageFormat, Rgba, RgbaImage};
@@ -80,20 +81,20 @@ async fn until(running: &AtomicUsize, count: usize) {
 #[tokio::test]
 async fn a_call_that_hangs_is_given_up_and_counted_until_it_returns() {
     static RUNNING: AtomicUsize = AtomicUsize::new(0);
-    let started = Instant::now();
-    let hung = within(Duration::from_millis(20), &RUNNING, 1, || {
-        std::thread::sleep(Duration::from_millis(400));
+    // The call hangs until the test drops `release`: given up before that, it was not waited for.
+    let (release, held) = mpsc::channel::<()>();
+    let call = within(Duration::from_millis(20), &RUNNING, 1, move || {
+        let _ = held.recv();
         Some(1)
-    })
-    .await;
+    });
+    let hung = tokio::time::timeout(Duration::from_secs(30), call)
+        .await
+        .expect("not waited for");
     assert_eq!(hung, None, "given up");
-    assert!(
-        started.elapsed() < Duration::from_millis(350),
-        "not waited for"
-    );
     assert_eq!(RUNNING.load(Ordering::Relaxed), 1, "its thread still runs");
     let refused = within(Duration::from_secs(5), &RUNNING, 1, || Some(2)).await;
     assert_eq!(refused, None, "no further call while the most hang");
+    drop(release);
     until(&RUNNING, 0).await;
     let answered = within(Duration::from_secs(5), &RUNNING, 1, || Some(3)).await;
     assert_eq!(answered, Some(3), "asked again once it came back");

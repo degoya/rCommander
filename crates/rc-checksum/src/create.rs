@@ -2,6 +2,8 @@
 //! one file per file (`foo.iso.sha256` beside `foo.iso`) or one file for all.
 
 use std::{
+    collections::{BTreeSet, hash_map::RandomState},
+    hash::BuildHasher as _,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -52,13 +54,15 @@ pub struct CreateReport {
 /// Hashes the entries `names` of `dir` - files, and the files inside folders, without following
 /// links to folders - and writes their checksum files. Nothing is written until every file is
 /// hashed, and no existing file is overwritten: a checksum file that exists already stops the
-/// run before it reads anything.
+/// run before it reads anything, and so does a folder that takes no new file - an empty one is
+/// made and removed there first.
 ///
 /// # Errors
 ///
 /// A name given or listed is not one entry of its folder, a checksum file's name breaks the one
 /// name rule ([`crate::plain_name`]), an entry cannot be read, nothing to hash, a checksum file
-/// exists already (`already_exists`), the run was cancelled.
+/// exists already (`already_exists`) or the run's write guard refuses it, its folder takes no new
+/// file, the run was cancelled.
 pub async fn create(
     vfs: &Arc<dyn Vfs>,
     dir: &Path,
@@ -72,8 +76,11 @@ pub async fn create(
     for (target, _) in &targets {
         // The folders on the way exist; the file's own name is new (RC-080-43).
         names::plain(target.rsplit('/').next().unwrap_or(target))?;
-        absent(vfs, &names::join(dir, target)).await?;
+        let path = names::join(dir, target);
+        control.admit_write(&path).await?;
+        absent(vfs, &path).await?;
     }
+    takes_new_files(vfs, dir, &targets, control).await?;
     let bytes = sizes
         .iter()
         .fold(0_u64, |sum, size| sum.saturating_add(*size));
@@ -220,6 +227,41 @@ fn targets(
             Ok(vec![(target, lines)])
         }
     }
+}
+
+/// Fails when a folder one of `targets` is written to takes no new file, seen by making an empty
+/// one there and removing it: hashing can take hours, and only then are the checksum files
+/// written. A place that never deletes files is not tried, for the empty one would stay.
+async fn takes_new_files(
+    vfs: &Arc<dyn Vfs>,
+    dir: &Path,
+    targets: &Targets,
+    control: &Control,
+) -> Result<(), ChecksumError> {
+    if vfs.tree_features().is_some_and(|tree| !tree.delete) {
+        return Ok(());
+    }
+    let name = probe_name();
+    let probes: BTreeSet<PathBuf> = targets
+        .iter()
+        .map(|(target, _)| names::join(dir, target).with_file_name(&name))
+        .collect();
+    for probe in probes {
+        control.check()?;
+        let mut pending = Pending::new(vfs);
+        let made = write_new(vfs, &mut pending, &probe, &[]).await;
+        pending.discard().await;
+        made?;
+    }
+    Ok(())
+}
+
+/// A name no other file has, with the ending of rCommander's temporary files
+/// (`rc_ops::temp_name`, which knows it by that).
+fn probe_name() -> String {
+    // Each `RandomState` hashes with keys of its own: random without a crate for it.
+    let random = RandomState::new().hash_one(std::process::id());
+    format!("rc-{:x}-{random:016x}.rcpart", std::process::id())
 }
 
 /// Fails with `already_exists` when `path` exists.

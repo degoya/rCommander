@@ -51,7 +51,7 @@ mod page_view;
 
 pub(in crate::app) use page_view::page;
 #[cfg(test)]
-use page_view::{PageAction, PageButton, manager_line, page_buttons};
+use page_view::{PageAction, PageButton, manager_line, page_buttons, up_to_date};
 
 /// How often "install when idle" looks.
 const IDLE_LOOK: Duration = Duration::from_secs(30);
@@ -112,7 +112,7 @@ impl App {
                     None => Vec::new(),
                 })
             }
-            // The diff window's question before the hand-over; saved meanwhile, it installs.
+            // The question about changes not saved before the hand-over; saved meanwhile, it installs.
             Message::Engine(EngineEvent::UpdateHeld) => Some(
                 self.unsaved_first(Then::Install)
                     .unwrap_or_else(|| self.dispatch_update(Command::InstallUpdate {})),
@@ -218,10 +218,10 @@ impl App {
     }
 
     /// Whether something open keeps the update from installing while idle: a dialog, the
-    /// settings, or changes in the diff window that are not saved, whichever window has the
-    /// keyboard.
+    /// settings, or changes in the diff window or an editor window that are not saved, whichever
+    /// window has the keyboard.
     pub(super) fn idle_update_waits(&self) -> bool {
-        self.dialog_open() || self.settings.is_some() || self.compare_unsaved()
+        self.dialog_open() || self.settings.is_some() || self.any_unsaved()
     }
 
     /// A command of the Updates page; the engine's events bring the page up to date.
@@ -284,7 +284,7 @@ pub(super) fn notice<'a>(app: &App, tokens: &'static Tokens) -> Element<'a, Mess
         button(
             label_or_glyph(caption)
                 .size(theme::STATUS_SIZE)
-                .color(tokens.accent)
+                .color(tokens.accent_text)
                 .wrapping(text::Wrapping::None),
         )
         .padding(0)
@@ -294,7 +294,7 @@ pub(super) fn notice<'a>(app: &App, tokens: &'static Tokens) -> Element<'a, Mess
     row![
         label_or_glyph(line)
             .size(theme::STATUS_SIZE)
-            .color(tokens.accent)
+            .color(tokens.accent_text)
             .wrapping(text::Wrapping::None),
         link(actions.first.0, actions.first.1),
         link(actions.away, UpdateMsg::Later),

@@ -323,7 +323,7 @@ impl Engine {
     ) -> Result<(), EngineError> {
         let to = if root { root_backend(id) } else { backend(id) };
         let vfs = self
-            .open_sftp_backend(&to, self.announces_locked_vault())
+            .server_wait(self.open_sftp_backend(&to, self.announces_locked_vault()))
             .await?;
         let path = match folder {
             Some(folder) if folder.starts_with('/') => fold(folder),

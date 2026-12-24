@@ -3,7 +3,8 @@
 //!
 //! A check fetches the manifests of the channel in force, verifies them against the compiled-in
 //! root and the stored floors, stores the floors **before** it acts on the result, and keeps the
-//! verified offer. It sends nothing but a `GET` per file, with `rCommander/<version>` as the user
+//! verified offer. A check that reached no answer leaves the offer known before as it is, its
+//! download and a requested install with it. It sends nothing but a `GET` per file, with `rCommander/<version>` as the user
 //! agent - no cookie, no query, no installation id. A refusal is quiet: its code and time.
 
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::sync::Arc;
 
 use jiff::Timestamp;
 use rc_update::{
-    Fetcher, HttpFetcher, ProxyChoice, Sources, Target,
+    CheckedAt, Fetcher, HttpFetcher, ProxyChoice, Sources, Target, UpdateError, UpdateManifest,
     install::{Journal, recover},
     manifest,
 };
@@ -85,7 +86,7 @@ impl Engine {
         let (trust, sources) = match (trust, sources) {
             (Ok(trust), Ok(sources)) => (trust, sources),
             (Err(error), _) | (_, Err(error)) => {
-                self.record_check(now, Some(error.code()), None).await;
+                self.record_check(now, &config, Some(&error), &[]).await;
                 return Ok(());
             }
         };
@@ -103,14 +104,8 @@ impl Engine {
         // The floors first: a replay must not be accepted because the result was lost.
         self.store_update_state(|stored| stored.floors = report.floors)
             .await;
-        let offer = rc_update::newest_offer(
-            RUNNING,
-            config.channel,
-            &report.manifests,
-            &Target::current(),
-        );
-        let code = report.problem.as_ref().map(rc_update::UpdateError::code);
-        self.record_check(now, code, offer).await;
+        self.record_check(now, &config, report.problem.as_ref(), &report.manifests)
+            .await;
         // With the automation on (`on_quit` by default, RC-100-84), the offer is fetched in the
         // background (RC-100-07).
         if config.auto != rc_update::auto_install::AutoMode::Off
@@ -124,16 +119,37 @@ impl Engine {
         Ok(())
     }
 
-    /// Stores the end of a check: when, its code, the offer; the notice put away is shown again.
+    /// Stores the end of a check: when, the code of its `problem`, and the newest offer of the
+    /// `verified` manifests, or the one known before while the check says nothing against it
+    /// ([`rc_update::UpdateState::offer_kept`]). The notice put away is shown again, but not for
+    /// an offer that was only kept.
     async fn record_check(
         &self,
         now: Timestamp,
-        code: Option<&'static str>,
-        offer: Option<rc_update::Offer>,
+        config: &UpdateConfig,
+        problem: Option<&UpdateError>,
+        verified: &[UpdateManifest],
     ) {
-        {
+        let found = rc_update::newest_offer(RUNNING, config.channel, verified, &Target::current());
+        let at = CheckedAt {
+            channel: config.channel,
+            source: config.source.trim().to_owned(),
+        };
+        let offer = {
             let mut state = self.desk_state();
-            state.dismissed = None;
+            let kept = state
+                .stored
+                .offer_kept(RUNNING, &at, problem, verified)
+                .filter(|known| {
+                    found
+                        .as_ref()
+                        .is_none_or(|found| rc_update::is_newer(&known.version, &found.version))
+                })
+                .cloned();
+            if kept.is_none() {
+                state.dismissed = None;
+            }
+            let offer = kept.or(found);
             // A download of another version is no longer the offer's.
             if offer.as_ref().map(|offer| &offer.version)
                 != state.stored.offer.as_ref().map(|offer| &offer.version)
@@ -142,10 +158,12 @@ impl Engine {
                 state.download = DownloadState::None;
                 state.install_requested = false;
             }
-        }
+            offer
+        };
         self.store_update_state(|stored| {
             stored.last_check = Some(now);
-            stored.last_code = code.map(str::to_owned);
+            stored.last_code = problem.map(|problem| problem.code().to_owned());
+            stored.offered_at = offer.is_some().then_some(at);
             stored.offer = offer;
         })
         .await;
@@ -265,3 +283,7 @@ impl Engine {
         EngineError::Update(refusal)
     }
 }
+
+#[cfg(test)]
+#[path = "check_tests.rs"]
+mod tests;

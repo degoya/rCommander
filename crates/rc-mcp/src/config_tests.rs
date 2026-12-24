@@ -33,3 +33,17 @@ async fn stored_values_count_and_bad_ones_fall_back() {
     assert!(enabled(&db).await, "a bad switch reads as its default");
     assert_eq!(port(&db).await, 0, "a port out of range reads as any");
 }
+
+/// RC-130-50: the refusals name the settings page as the window does.
+#[test]
+fn the_refusals_name_the_page_by_its_title() {
+    let texts: serde_json::Value =
+        serde_json::from_str(include_str!("../../rcommander/locales/en.json")).expect("json");
+    let page = format!(
+        "{} > {}",
+        texts["settings.title"].as_str().expect("a title"),
+        texts["settings.page.mcp"].as_str().expect("a page")
+    );
+    assert_eq!(SETTINGS_PAGE, page);
+    assert!(DISABLED_MESSAGE.ends_with(&page), "{DISABLED_MESSAGE}");
+}

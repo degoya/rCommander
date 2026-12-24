@@ -119,7 +119,7 @@ asks by.
 | `ops.move` | write (destructive when on_conflict overwrites) | `ops_move` | Move files and directories into a directory, as a queued job |
 | `ops.pause` | write | `ops_pause` | Pause a job between two buffers |
 | `ops.resume` | write | `ops_resume` | Resume a paused job |
-| `panel.cancel_io` | read | omitted: Escape in the window for a drive that does not answer; an MCP call ends at its time limit or when the client cancels it | Stop the calls that wait on a drive or share that does not answer; they end with cancelled |
+| `panel.cancel_io` | read | omitted: Escape in the window for a drive or server that does not answer; an MCP call ends at its time limit or when the client cancels it | Stop the calls that wait on a drive, share or server that does not answer; they end with cancelled |
 | `panel.change_drive` | read | `panel_change_drive` | Show a drive in a panel, in the directory the panel last showed on it |
 | `panel.context_menu` | read | omitted: GUI only: shell menu | Open the context menu of a panel's selection in the window |
 | `panel.cycle_separate_tree` | read | omitted: writes only panels.separate_tree; settings_set does the same | Turn the folder tree beside the panels off, to one for both, to one beside each, and off again (Ctrl+Shift+F8) |
@@ -135,6 +135,7 @@ asks by.
 | `panel.open_entry` | read | omitted: Ctrl+PageDown; file_open and navigate open a directory by its name | Open the entry under a panel's cursor: a directory is shown in the panel |
 | `panel.open_terminal_here` | exec | omitted: terminal_open takes the panel and a cwd: a shell in any panel's folder, shown by any panel | Start a shell of the default profile in a panel's folder, shown by that panel or the other one |
 | `panel.refresh` | read | omitted: navigate to the panel's own path reads it again | Read a panel's directory again, keeping cursor and selection where they can stay; a flat view (branch view, find results) returns to its folder |
+| `panel.reread` | read | omitted: the window's own reading after a file operation; navigate to the panel's own path reads it again | Read a panel again as it is, as the window does after a file operation: a flat view (branch view, find results) stays with its cursor and selection |
 | `panel.restore_selection` | read | `panel_select` | Select again what was selected before the last file operation, as far as it is still there |
 | `panel.root_files` | gui_only | omitted: GUI only: human decision | Show the SSH server's files in a panel as root over sudo, or as the login again |
 | `panel.select_all` | read | `panel_select` | Select every entry of a panel, directories included |
@@ -170,6 +171,7 @@ asks by.
 | `panel.select_and_size` | read | omitted: the Space key: toggle_selection and files_dir_size do its two halves | Space: flip the selection of the entry under the cursor and count it when it is a folder |
 | `plugin_connections.delete` | gui_only | omitted: GUI only: human decision | Remove a plugin's connection with its stored secrets; its open tabs go home |
 | `plugin_connections.list` | read | `plugin_connections_list` | The connections of connection plugins: name, plugin, location and whether each can be opened; never what was entered |
+| `plugin_connections.place` | gui_only | omitted: GUI only: human decision | Give a plugin's connection another name or folder; its address, approval and secrets stay as they are |
 | `plugin_connections.save` | gui_only | omitted: GUI only: human decision | Set up or change a plugin's connection: name, folder, address, fields and the secrets it uses |
 | `plugins.answer` | gui_only | omitted: GUI only: human decision | Answer the question an installed file-system or connection plugin asks |
 | `plugins.disable` | gui_only | omitted: GUI only: human decision | Switch an installed plugin off; it is listed but never runs |
@@ -359,7 +361,7 @@ asks by.
 | `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels |
 | `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
 
-348 commands: 223 covered, 125 omitted.
+350 commands: 223 covered, 127 omitted.
 
 ## The server's own tools
 

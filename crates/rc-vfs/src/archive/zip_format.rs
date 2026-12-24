@@ -44,7 +44,9 @@ pub(crate) fn scan(source: &Source, settings: &ArchiveSettings) -> Result<Vec<Ra
             .by_index_raw(index)
             .map_err(|error| zip_error(error, path))?;
         budget.admit(member.size(), Some(member.compressed_size()))?;
-        entries.push(describe(&member, index as u64, legacy));
+        let entry = describe(&member, index as u64, legacy);
+        budget.admit_name(&entry)?;
+        entries.push(entry);
     }
     // A link's target is its content: read now, for the few links there are.
     for entry in &mut entries {

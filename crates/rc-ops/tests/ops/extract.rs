@@ -266,6 +266,7 @@ async fn a_cancel_mid_file_leaves_no_half_file() {
                     level: 0,
                     ..PackSettings::default()
                 },
+                there: Default::default(),
             },
             options: JobOptions::default(),
         })

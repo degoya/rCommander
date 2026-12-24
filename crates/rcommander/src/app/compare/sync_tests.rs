@@ -26,6 +26,7 @@ fn row(path: &str, left: bool, right: bool, state: PairState, mode: SyncMode) ->
         state,
         action: proposed_action(state, mode),
         partial: false,
+        unsure: false,
         field: None,
     }
 }
@@ -209,4 +210,19 @@ fn the_plugin_field_is_off_by_default_and_goes_with_its_plugin() {
     assert_eq!(dialog.start(2).expect("options").by_field, Some(field));
     dialog.offer(&ContentCatalogue::default());
     assert_eq!(dialog.start(3).expect("options").by_field, None);
+}
+
+/// RC-130-26: the mode chosen while the comparison ran is the one the rows show.
+#[test]
+fn a_mode_chosen_while_comparing_holds_for_the_plan_that_comes() {
+    let mut dialog = SyncDialog::new(VfsPath::local("/l"), VfsPath::local("/r"));
+    dialog.form.mode = SyncMode::MirrorToRight;
+    dialog.start(1).expect("options");
+    dialog.set_mode(SyncMode::Both);
+    dialog.planned(Ok(plan(SyncMode::MirrorToRight)));
+    let planned = dialog.plan.as_ref().expect("a plan");
+    assert_eq!(planned.options.mode, SyncMode::Both);
+    assert_eq!(planned.rows[2].action, SyncAction::CopyToLeft, "no delete");
+    let summary = planned.summary();
+    assert_eq!((summary.delete_left, summary.delete_right), (0, 0));
 }

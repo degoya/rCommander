@@ -221,7 +221,6 @@ async fn the_button_bar_window_walks_its_ring_from_the_name() {
         name: "Default".into(),
         items: bars[0].spec.items.clone(),
         cursor: Some(0),
-        dirty: true,
         ..BarWindow::default()
     };
     let body = button_bar::window_body(&window, &bars, tokens);

@@ -1,8 +1,8 @@
 //! The samples of the plugin commands after `registry_samples_more.rs` was full (RC-110-55).
 
 use crate::{
-    Command, PluginConnectionId, PluginConnectionRequest, PluginVersionRef, REDACTED, SecretParam,
-    inventory::InventorySecret,
+    Command, PluginConnectionId, PluginConnectionPlace, PluginConnectionRequest, PluginVersionRef,
+    REDACTED, SecretParam, inventory::InventorySecret,
 };
 
 /// One sample of each later plugin command.
@@ -35,12 +35,18 @@ pub(super) fn plugins() -> Vec<Command> {
             name: "Backups".into(),
             address: "https://storage.example.net/".into(),
             fields: [("region".into(), "eu-1".into())].into(),
+            seen: None,
             approve: true,
             secrets: vec![InventorySecret {
                 slot: "access_key".into(),
                 value: SecretParam::from(REDACTED),
             }],
             clear: vec!["session_token".into()],
+        }),
+        Command::PlacePluginConnection(PluginConnectionPlace {
+            connection: PluginConnectionId(1),
+            name: "Archive".into(),
+            folder: None,
         }),
         Command::DeletePluginConnection {
             connection: PluginConnectionId(1),

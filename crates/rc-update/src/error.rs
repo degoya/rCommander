@@ -102,7 +102,7 @@ impl UpdateError {
     /// Whether this says something about the manifest's integrity rather than about reaching
     /// it: what a check reports even when another channel's manifest verified.
     #[must_use]
-    pub(crate) fn is_integrity(&self) -> bool {
+    pub fn is_integrity(&self) -> bool {
         matches!(
             self,
             Self::TooLarge

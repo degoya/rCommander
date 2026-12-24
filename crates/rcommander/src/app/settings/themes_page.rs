@@ -8,7 +8,8 @@
 //! (`editor.rs`), whose live preview recolours the window; the theme a mode draws with is not
 //! deleted. A file is read and written off the window's thread (`file.rs`) and checked whole by
 //! the engine's rules before it is saved; a name another own theme has asks whether to replace
-//! it, to take another name or to stop. What the tab reads - the themes, the chosen ones, the
+//! it, to take another name or to stop. A theme deleted and an export over a file that is there ask
+//! first (`question.rs`, RC-130-55). What the tab reads - the themes, the chosen ones, the
 //! rules - is applied to the window at the start and on every change ([`read`]); the colours of
 //! RC-100-43 become a Custom theme on the way ([`adopt_colours`]). The themes of the connections'
 //! panels and whether they apply (RC-100-51, `theme/themes/connections.rs`) are read with them,
@@ -24,6 +25,7 @@ mod file;
 mod labels;
 mod menu;
 mod menu_view;
+mod question;
 mod usage;
 mod view;
 mod wsl;
@@ -135,6 +137,10 @@ pub struct ThemesPage {
     distros: Vec<String>,
     /// The context menu of a theme's row (RC-110-09).
     menu: Option<menu::ThemeMenu>,
+    /// The question before a delete or an export over a file (RC-130-55).
+    question: Option<question::Question>,
+    /// The connections' themes as last read, for what that question says.
+    assigned: theme::themes::Assigned,
 }
 
 impl ThemesPage {
@@ -144,9 +150,11 @@ impl ThemesPage {
         state.theme(self.selected.as_deref()?)
     }
 
-    /// Closes the row's context menu: the dialog turned to another page or tab.
-    pub(super) fn close_menu(&mut self) {
+    /// Closes the row's context menu and the open question: the dialog turned to another page or
+    /// tab.
+    pub(super) fn turned(&mut self) {
         self.menu = None;
+        self.question = None;
     }
 
     /// Whether a mode draws with the theme `id`.
@@ -178,6 +186,7 @@ pub enum ThemesMsg {
     New,
     Duplicate,
     Edit,
+    /// The question before the marked theme is deleted.
     Delete,
     Rename,
     RenameText(String),
@@ -189,8 +198,10 @@ pub enum ThemesMsg {
     Export,
     /// The file read and checked; the error's code otherwise.
     Imported(Result<Box<ImportedTheme>, &'static str>),
-    /// The file written; the error's code otherwise.
-    Exported(Result<String, &'static str>),
+    /// What became of the export.
+    Exported(file::Exported),
+    /// The answer to the question before a delete or an export over a file (RC-130-55).
+    Question(question::Reply),
     Conflict(ConflictChoice),
     Answered(Box<Answer>),
     Editor(EditorMsg),
@@ -219,7 +230,7 @@ impl App {
     /// lists them.
     fn themes_read(&mut self, read: ThemesRead) -> Vec<Effect> {
         theme::themes::set_state(&read.state);
-        theme::themes::set_assigned(read.connections);
+        theme::themes::set_assigned(read.connections.clone());
         theme::colour_rules::set_rules(&read.rules);
         self.restyle_terminals();
         let distros: Vec<String> = self
@@ -234,6 +245,8 @@ impl App {
             page.distros = distros;
             // The menu's entries are of the themes before.
             page.menu = None;
+            page.assigned = read.connections;
+            question::relisted(page, &read.state);
             let keep = page
                 .selected
                 .as_ref()

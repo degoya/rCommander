@@ -1,7 +1,7 @@
 //! Machine list: an example of an inventory. rCommander keeps a folder of connections in step with
 //! the machines of a list; what the person adds to a connection is never touched.
 //!
-//! The list is invented: `examples/server.rs` is a small one to run beside the plugin. It answers
+//! The list is invented: `examples/list_server.rs` is a small one to run beside the plugin. It answers
 //! JSON, a page at a time:
 //!
 //! - `GET /v1/machines?state=<active|all>&size=100&page=1` with `Authorization: Bearer <token>`:

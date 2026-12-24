@@ -104,7 +104,7 @@ fn fold_header<'a>(
     let chevron = if folded { "\u{25b8}" } else { FOLDER_ARROW };
     let colour = match mark {
         Mark::Plain => tokens.text_secondary,
-        Mark::Lifted | Mark::Target => tokens.accent,
+        Mark::Lifted | Mark::Target => tokens.accent_text,
     };
     let label = container(small(format!("{chevron} {title}")).color(colour))
         .width(Length::Fill)

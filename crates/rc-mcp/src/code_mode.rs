@@ -24,7 +24,7 @@ use std::time::Duration;
 use rc_engine::CommandClass;
 use rmcp::model::{CallToolResult, Tool};
 
-use crate::answer::error_result;
+use crate::{answer::error_result, config::SETTINGS_PAGE};
 
 /// The tool that runs a program.
 pub(crate) const EXECUTE_TOOL: &str = "code_execute";
@@ -92,7 +92,7 @@ pub(crate) fn is_code_tool(tool: &str) -> bool {
 pub(crate) fn refuse_off() -> CallToolResult {
     error_result(
         "code_mode_off",
-        "Code Mode is switched off; the person switches it on in rCommander's settings, MCP page",
+        &format!("Code Mode is switched off; the person switches it on under {SETTINGS_PAGE}"),
     )
 }
 

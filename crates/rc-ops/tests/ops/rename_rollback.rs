@@ -12,7 +12,7 @@ use std::{
     time::SystemTime,
 };
 
-use crate::support::{Harness, exists, mem, read, write};
+use crate::support::{Harness, exists, flaky::Flaky, mem, read, write};
 use async_trait::async_trait;
 use rc_ops::{
     Backend, ErrorPolicy, JobKind, JobOptions, JobReport, JobSnapshot, JobSpec, JobState,
@@ -261,4 +261,50 @@ async fn a_name_taken_in_the_moment_before_the_rename_is_kept() {
         std::fs::read(dir.path().join("a.txt")).expect("read"),
         b"mine"
     );
+}
+
+/// `/d` with `a.txt` and `b.txt` on a server that loses the link with the answer to its first
+/// rename.
+async fn losing_an_answer(harness: &Harness) -> MemoryFs {
+    let server = Flaky::new(MemoryFs::new());
+    for name in ["a.txt", "b.txt"] {
+        write(&server.fs, &format!("/d/{name}"), name.as_bytes()).await;
+    }
+    server.link().rename_breaks = 1;
+    harness
+        .queue
+        .register(BackendId::Memory(1), Backend::new(Arc::new(server.clone())));
+    server.fs
+}
+
+/// RC-130-25: the step onto the temporary name happened, only its answer was lost: the run goes on.
+#[tokio::test]
+async fn a_step_whose_answer_is_lost_counts_when_it_happened() {
+    let harness = Harness::start();
+    let fs = losing_an_answer(&harness).await;
+    let done = run(&harness, false).await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert!(done.failures.is_empty(), "{done:?}");
+    assert_eq!(content(&fs, "a.txt").await, "b.txt");
+    assert_eq!(content(&fs, "b.txt").await, "a.txt");
+    assert!(!exists(&fs, "/d/.rc-rename-t-0").await, "nothing parked");
+}
+
+/// RC-130-25: a run that stops after such a step names the entry it left under its temporary name.
+#[tokio::test]
+async fn an_entry_parked_by_a_step_whose_answer_is_lost_is_reported() {
+    let harness = Harness::start();
+    let fs = losing_an_answer(&harness).await;
+    fs.remove_file(Path::new("/d/b.txt")).await.expect("remove");
+    let done = run(&harness, false).await;
+    assert_eq!(done.state, JobState::Failed, "{done:?}");
+    assert_eq!(done.failures[0].code, "not_found", "the second step");
+    assert_eq!(
+        done.report,
+        Some(JobReport::RenameStopped {
+            rolled_back: false,
+            parked: parked_a(),
+        })
+    );
+    assert_eq!(content(&fs, ".rc-rename-t-0").await, "a.txt");
 }

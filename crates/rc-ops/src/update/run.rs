@@ -7,7 +7,6 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
 };
 
 use rc_vfs::{
@@ -15,7 +14,10 @@ use rc_vfs::{
 };
 use tokio::sync::watch;
 
-use super::{Change, Kind, Old, Rewrite, Stats, needed_space, ops_error, prefix, rewrite, scan};
+use super::{
+    Change, Kind, Old, Rewrite, Stats, needed_space, ops_error, place::real_place, prefix, rewrite,
+    scan,
+};
 use crate::recover::LogPanic as _;
 use crate::{
     Failure, JobState, OpsError, PackFormat, PackSettings,
@@ -26,13 +28,9 @@ use crate::{
         write::{Feed, Member, MemberKind, panicked},
     },
     runner::{Runner, Step, Stop, attempt},
-    walk::Item,
+    walk::{Item, tally},
+    write_guard::Written,
 };
-
-/// How often the new archive is tried onto the old one while the old one is still open: a reading
-/// session that was let go closes its file a moment later.
-const REPLACE_TRIES: u32 = 5;
-const REPLACE_PAUSE: Duration = Duration::from_millis(100);
 
 /// The new entries that go in, and the folders that are already there (their contents merge).
 pub(super) type Settled = (Vec<(Member, Item)>, Vec<Item>);
@@ -52,15 +50,14 @@ impl Runner {
             self.plan_flat(change.add).await?
         };
         // An MCP job adds no file its read guard refuses now (RC-080-42).
-        let items = self.admitted(items).await?;
-        let files: Vec<&Item> = items.iter().filter(|item| item.is_file()).collect();
-        let (count, bytes) = (
-            files.len() as u64,
-            files.iter().map(|item| item.entry.size).sum::<u64>(),
-        );
+        let mut items = self.admitted(items).await?;
         let start = self.progress.bytes_done;
         let archive = change.archive;
+        let mut again = false;
         let added = attempt!(self, archive, {
+            if std::mem::replace(&mut again, true) {
+                self.look_again(&mut items).await?;
+            }
             self.progress.restart_file(start);
             match self.update_once(change, &items).await {
                 // The entries to remove were chosen in an archive that is no more: no further
@@ -75,6 +72,7 @@ impl Runner {
             }
         });
         self.progress.bytes_done = start;
+        let (count, bytes) = tally(items.iter());
         self.count_done(count, bytes);
         if let Some(added) = added
             && change.settings.delete_sources
@@ -93,7 +91,11 @@ impl Runner {
         let archive = change.archive;
         let path = &archive.path;
         // An MCP job changes no archive where MCP never writes (`write_guard.rs`).
-        self.admit_write_on(&archive.backend, path).await?;
+        self.admit_write_on(&archive.backend, path, Written::File)
+            .await?;
+        // Another job at this archive is waited for: this one starts from what it leaves.
+        let turns = self.live.archive_turns();
+        let _turn = self.job.control.or_cancel(turns.take(path)).await?;
         let stamp = self.stamp(archive).await?;
         // Before anything is read: `take_place` compares with this state again, so what is
         // scanned in between is the archive the entries were chosen in, or nothing is written.
@@ -179,7 +181,7 @@ impl Runner {
     }
 
     /// The archive file's size and time, refusing a folder and a read-only file.
-    async fn stamp(&self, archive: &VfsPath) -> Result<ArchiveStamp, Step> {
+    pub(super) async fn stamp(&self, archive: &VfsPath) -> Result<ArchiveStamp, Step> {
         let path = &archive.path;
         let entry = self.dst.stat(path).await?;
         if entry.is_dir_like() {
@@ -277,7 +279,7 @@ impl Runner {
             let target = VfsPath::archive(archive.clone(), format, format!("/{}", old.name));
             let source = self.src_path(&item.path);
             match self
-                .conflict((&source, &item.entry), (&target, &there), false)
+                .conflict((&source, &item.entry), (&target, &there), false, false)
                 .await?
             {
                 Decision::Overwrite => {
@@ -314,28 +316,6 @@ impl Runner {
             Err(_) => Err(panicked()),
         };
         (written, grown.take())
-    }
-
-    /// Puts the complete new archive `temp` in the place of `old`, which must still be as `stamp`
-    /// says.
-    pub(super) async fn take_place(
-        &self,
-        archive: &VfsPath,
-        stamp: ArchiveStamp,
-        temp: &Path,
-        old: &Path,
-    ) -> Result<(), OpsError> {
-        let path = &archive.path;
-        match self.stamp(archive).await {
-            Ok(now) if now == stamp => {
-                keep_rights(old, temp)
-                    .await
-                    .map_err(|error| OpsError::from_io(error, path))?;
-                self.replace(archive, temp, old).await
-            }
-            // Another job or program changed it: the new archive is thrown away.
-            _ => Err(OpsError::ArchiveChanged { path: path.clone() }),
-        }
     }
 
     /// Removes every temporary archive an earlier update or pack of `archive` left beside it
@@ -378,67 +358,6 @@ impl Runner {
             Err(_) => {}
         }
     }
-
-    /// Lets go of the archive and renames `temp` onto it (`old`, its long form); a file still
-    /// open elsewhere after a few tries is `archive_in_use`.
-    async fn replace(&self, archive: &VfsPath, temp: &Path, old: &Path) -> Result<(), OpsError> {
-        if let Some(hook) = &self.archive_release {
-            hook.release(archive);
-        }
-        let mut tries = 0;
-        loop {
-            match tokio::fs::rename(temp, old).await {
-                Ok(()) => return Ok(()),
-                Err(error) if in_use(&error) => {
-                    tries += 1;
-                    if tries >= REPLACE_TRIES {
-                        return Err(OpsError::ArchiveInUse {
-                            path: archive.path.clone(),
-                        });
-                    }
-                    tokio::time::sleep(REPLACE_PAUSE).await;
-                }
-                Err(error) => return Err(OpsError::from_io(error, &archive.path)),
-            }
-        }
-    }
-}
-
-/// Where the archive `path` lies: a link's target, else `path` itself.
-pub(super) async fn real_place(path: PathBuf) -> PathBuf {
-    match tokio::fs::symlink_metadata(&path).await {
-        Ok(found) if found.file_type().is_symlink() => {
-            tokio::fs::canonicalize(&path).await.unwrap_or(path)
-        }
-        _ => path,
-    }
-}
-
-/// Gives the new archive `temp`, written as its owner's alone, the rights of `old` (Unix;
-/// RC-120-95).
-#[cfg(unix)]
-async fn keep_rights(old: &Path, temp: &Path) -> io::Result<()> {
-    let rights = tokio::fs::metadata(old).await?.permissions();
-    tokio::fs::set_permissions(temp, rights).await
-}
-
-/// Windows gives a new file the rights of its folder.
-#[cfg(not(unix))]
-async fn keep_rights(_old: &Path, _temp: &Path) -> io::Result<()> {
-    Ok(())
-}
-
-/// Whether renaming onto a file failed because it is open elsewhere: Windows' sharing violation
-/// or access denied. Anywhere else an open file is no obstacle to a rename, and access denied
-/// means what it says (a folder that may not be written to).
-fn in_use(error: &io::Error) -> bool {
-    /// `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION`.
-    const SHARING: [i32; 2] = [32, 33];
-    cfg!(windows)
-        && (error.kind() == io::ErrorKind::PermissionDenied
-            || error
-                .raw_os_error()
-                .is_some_and(|code| SHARING.contains(&code)))
 }
 
 /// The old entries the new entry `name` meets, `by_name` holding them by their names in lower

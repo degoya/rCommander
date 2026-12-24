@@ -118,6 +118,48 @@ fn an_sftp_failure_keeps_its_code_also_inside_a_file_system_error() {
     }
 }
 
+/// Two SSH connections named alike in different folders cannot be told apart by name; an FTP
+/// connection of the name does not count.
+#[tokio::test]
+async fn a_location_needs_exactly_one_ssh_connection_of_its_name() {
+    let local = tempfile::tempdir().expect("temp dir");
+    let engine = test_support::headless_with_db(local.path()).await;
+    let current = VfsPath::local(local.path());
+    let folder = async |name: &str| match engine
+        .dispatch(Command::CreateFolder {
+            parent_id: None,
+            name: name.to_owned(),
+        })
+        .await
+        .expect("folder")
+    {
+        Outcome::Folder { folder } => Some(folder.id),
+        other => panic!("a folder, got {other:?}"),
+    };
+    let create = async |folder_id, kind| {
+        let connection = ConnectionDraft {
+            kind,
+            username: Some("anna".to_owned()),
+            ..ConnectionDraft::new("web", "example.org")
+        };
+        engine
+            .dispatch(Command::CreateConnection {
+                folder_id,
+                connection,
+            })
+            .await
+            .expect("connection");
+    };
+    create(None, ConnectionKind::Ssh).await;
+    create(folder("files").await, ConnectionKind::Ftp).await;
+    let one = engine.locate(&current, "sftp://web/srv").await;
+    assert_eq!(one.expect("the SSH one").path, Path::new("/srv"));
+
+    create(folder("old").await, ConnectionKind::Ssh).await;
+    let two = engine.locate(&current, "sftp://web/srv").await;
+    assert_eq!(two.expect_err("two").code(), "sftp_connection_ambiguous");
+}
+
 #[tokio::test]
 async fn list_dir_and_stat_read_an_sftp_location_like_a_local_one() {
     let harness = harness().await;
@@ -217,6 +259,7 @@ async fn the_drive_bar_opens_the_server_in_a_panel_where_the_queue_reaches_it() 
             mode: DeleteMode::Permanent,
             on_error: rc_ops::ErrorPolicy::default(),
             queue: None,
+            delete_last_copies: false,
         }))
         .await
         .expect("queued");

@@ -24,7 +24,7 @@ use crate::{
     JobSpec, OpsError,
     runner::{Runner, Step, Stop, attempt},
     walk::Item,
-    write_guard::{RenameGuard, RenamedAs},
+    write_guard::{RenameGuard, RenamedAs, Written},
 };
 
 /// What the queue asks about reading: whether a job submitted now runs under the guard, and the
@@ -34,9 +34,9 @@ pub trait ReadGuards: Send + Sync {
     fn applies(&self) -> bool;
     /// The guard for the files of `backend`, the job's source.
     fn guard(&self, backend: &BackendId) -> ReadGuard;
-    /// The guard for what the job writes on `backend` (`write_guard.rs`); `None` when none was
+    /// The guard for the files, or the folders, the job writes on `backend` (`write_guard.rs`); `None` when none was
     /// attached.
-    fn write_guard(&self, _backend: &BackendId) -> Option<ReadGuard> {
+    fn write_guard(&self, _backend: &BackendId, _what: Written) -> Option<ReadGuard> {
         None
     }
     /// The guard of the steps of a multi-rename (`write_guard.rs`); `None` when none was attached.
@@ -76,10 +76,10 @@ impl JobGuard {
         }
     }
 
-    /// The guard for what is written on `backend`.
-    pub(crate) fn on_write(&self, backend: &BackendId) -> Option<ReadGuard> {
+    /// The guard for the files, or the folders, written on `backend`.
+    pub(crate) fn on_write(&self, backend: &BackendId, what: Written) -> Option<ReadGuard> {
         match self {
-            Self::Guards(guards) => guards.write_guard(backend),
+            Self::Guards(guards) => guards.write_guard(backend, what),
             Self::Closed => Some(Arc::new(|_: &Path| Some(NO_GUARD))),
         }
     }

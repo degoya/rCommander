@@ -187,3 +187,53 @@ fn the_plugin_lint_reports_every_kind_of_fault() {
         found[3]
     );
 }
+
+/// The keys of a manifest's own settings (`[[settings]]`) as the codes of their labels,
+/// `<id>.setting.<key>`.
+fn setting_labels(manifest: &str) -> Vec<String> {
+    let (mut id, mut section, mut keys) = ("", "", Vec::new());
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') {
+            section = line;
+        } else if let Some((name, value)) = line.split_once('=') {
+            let value = value.trim().trim_matches('"');
+            match (section, name.trim()) {
+                ("", "id") => id = value,
+                ("[[settings]]", "key") => keys.push(value),
+                _ => {}
+            }
+        }
+    }
+    keys.into_iter()
+        .map(|key| format!("{id}.setting.{key}"))
+        .collect()
+}
+
+/// RC-130-50: the settings page shows a plugin's setting by its label; without one the raw key
+/// stands there. The other languages have English's codes, so `en.json` is enough to look at.
+#[test]
+fn every_setting_of_a_bundled_plugin_has_a_label() {
+    let sample = "id = \"x\"\n[metadata]\nkey = \"no\"\n[[settings]]\nkey = \"encoding\"\n";
+    assert_eq!(setting_labels(sample), ["x.setting.encoding"]);
+    let mut missing = Vec::new();
+    for directory in plugin_directories(&workspace_root()) {
+        let manifest = std::fs::read_to_string(directory.join("manifest.toml"))
+            .unwrap_or_else(|error| panic!("{}: {error}", directory.display()));
+        let catalogues = catalogues(&directory);
+        let english = catalogues.get(ENGLISH).map(|text| entries(text));
+        let Some(Ok(english)) = english else {
+            panic!("{}: no readable {ENGLISH}.json", directory.display());
+        };
+        missing.extend(
+            setting_labels(&manifest)
+                .into_iter()
+                .filter(|label| !english.iter().any(|(code, _)| code == label))
+                .map(|label| format!("{}: {label}", directory.display())),
+        );
+    }
+    assert!(
+        missing.is_empty(),
+        "settings without a label in en.json:\n{}",
+        missing.join("\n")
+    );
+}

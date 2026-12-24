@@ -45,6 +45,10 @@ pub struct DeleteRequest {
     /// at once, outside the queue's lists, as Total Commander's OK does.
     #[serde(default)]
     pub queue: Option<QueueListId>,
+    /// Out of a duplicate result also the last unchanged copies (RC-130-53): the person was told
+    /// what is lost. Off, such a delete is refused with `last_copies`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delete_last_copies: bool,
 }
 
 /// This group's rows, sorted by id.

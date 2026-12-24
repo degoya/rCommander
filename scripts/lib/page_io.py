@@ -1,11 +1,17 @@
-"""Write a generated page, or check it is current (RC-120-38).
+"""Write a generated page, or check it is current (RC-120-38); the anchor of a heading.
 
 The last step every page generator shares - mcp_coverage.py, keyboard_reference.py and
 settings_reference.py: the rendered page against the file, `--check` without writing.
 """
 
+import re
 import sys
 from pathlib import Path
+
+
+def anchor(heading: str) -> str:
+    """The id GitHub and GitLab give a heading of plain text."""
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
 
 
 def write_or_check(target: Path, page: str, check: bool, script: str, shown: object = None) -> int:

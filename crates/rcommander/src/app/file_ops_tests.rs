@@ -384,6 +384,7 @@ async fn f8_without_a_bin_deletes_for_good_after_the_question_when_switched_on()
     harness.press("F8").await;
     let dialog = harness.app.file_ops.dialog.clone().expect("the question");
     assert_eq!(dialog.kind, FileDialog::Delete, "off: as before");
+    assert!(dialog.no_bin, "says so before OK (RC-130-50)");
     harness.press("Escape").await;
 
     let on = Command::SetSetting {
@@ -394,6 +395,7 @@ async fn f8_without_a_bin_deletes_for_good_after_the_question_when_switched_on()
     harness.press("F8").await;
     let dialog = harness.app.file_ops.dialog.clone().expect("the question");
     assert_eq!(dialog.kind, FileDialog::DeletePermanent, "says for good");
+    assert!(!dialog.no_bin);
     assert!(root.path().join("b.txt").exists(), "nothing before OK");
     harness.press("Enter").await;
     let job = last_job(&harness);

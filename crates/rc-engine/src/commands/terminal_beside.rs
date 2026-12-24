@@ -31,7 +31,7 @@ impl Engine {
             return self.show_path(panel, path).await;
         }
         if path.backend.connection_id().is_some() {
-            self.open_vfs(&path, self.announces_locked_vault()).await?;
+            self.open_waiting(&path).await?;
             self.open_tab_at(panel, path).await?;
         } else {
             self.show_path(panel, path).await?;

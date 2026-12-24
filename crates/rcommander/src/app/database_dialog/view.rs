@@ -175,7 +175,7 @@ pub fn body<'a>(dialog: &'a DatabaseDialog, tokens: &'static Tokens) -> Element<
             };
             body = body.push(prose(running).color(tokens.text_secondary));
         }
-        Phase::Done(result) => body = body.push(prose(result.as_str()).color(tokens.accent)),
+        Phase::Done(result) => body = body.push(prose(result.as_str()).color(tokens.accent_text)),
         Phase::Failed(error) => {
             body = body.push(prose(error.as_str()).color(tokens.status.danger));
         }

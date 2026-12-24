@@ -12,8 +12,8 @@
 //! last mask; ArrowUp and ArrowDown walk the kept masks (`mru::MASKS`), and the newest
 //! ones are offered beside the field.
 //!
-//! Escape while a drive or share keeps the panel waiting stops the wait (`panel.cancel_io`,
-//! RC-080-04), before any other use of the key.
+//! Escape while a drive, a share or a server keeps the panel waiting stops the wait
+//! (`panel.cancel_io`, RC-080-04, RC-130-39), before any other use of the key.
 
 use iced::{
     Task,
@@ -74,7 +74,7 @@ impl App {
                 _ => Vec::new(),
             };
         }
-        // Escape while a drive keeps the panel waiting comes before everything else (RC-080-04).
+        // Escape while a drive or server keeps the panel waiting comes before the rest (RC-080-04).
         if !captured && let Some(effects) = self.io_escape(&chord) {
             return effects;
         }
@@ -181,7 +181,7 @@ impl App {
         vec![Effect::Dispatch(active, vec![command])]
     }
 
-    /// Escape while a call on this machine's drives has waited a while (RC-080-04):
+    /// Escape while a drive or a server has kept a panel waiting for a while (RC-080-04):
     /// `panel.cancel_io` runs at once, beside the queued commands - the next of them waits
     /// behind the one that hangs. The waiting command reports `cancelled` itself.
     fn io_escape(&self, chord: &Chord) -> Option<Vec<Effect>> {
@@ -322,3 +322,7 @@ fn focus_prompt() -> Effect {
         operation::select_all(id),
     ]))
 }
+
+#[cfg(test)]
+#[path = "keys_tests.rs"]
+mod tests;

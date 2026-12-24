@@ -28,8 +28,13 @@ pub struct EditCursor {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Field {
     pub text: String,
-    /// A new line, before the cursor's line on its side; else the cursor's line changed.
+    /// The text the field opened with.
+    pub opened_with: String,
+    /// A new line, before line `at` of the cursor's side; else line `at` changed.
     pub insert: bool,
+    /// The line's index in the file's text, which does not change while the field is open; the
+    /// rows of the diff do, when an option of the comparison is switched.
+    pub at: usize,
 }
 
 /// What follows once the changes are saved or discarded.
@@ -95,15 +100,25 @@ impl DiffWindow {
         self.session.as_ref().is_some_and(EditSession::any_dirty)
     }
 
-    /// A side was changed and not saved, or a line is being typed: what closing would lose.
+    /// The line in the field is not the one it opened with.
+    pub fn typed(&self) -> bool {
+        self.field
+            .as_ref()
+            .is_some_and(|field| field.text != field.opened_with)
+    }
+
+    /// A side was changed and not saved, or a line was typed: what closing would lose.
     pub fn unsaved(&self) -> bool {
-        self.dirty() || self.field.is_some()
+        self.dirty() || self.typed()
     }
 
     /// F6 and Alt+M: the edit mode on - the cursor on the difference shown, on the left unless
     /// only the right can change, a read-only side's reason under the paths - or off. `false`
-    /// when there is no text to edit.
+    /// when there is no text to edit, or a line typed is not in the text yet.
     pub fn toggle_edit(&mut self) -> bool {
+        if self.typed() {
+            return false;
+        }
         if self.edit.take().is_some() {
             self.field = None;
             return true;
@@ -201,9 +216,19 @@ impl DiffWindow {
                 .unwrap_or_default(),
             _ => String::new(),
         };
+        // A row without a line on this side: before the next line it has.
+        let at = line.unwrap_or_else(|| {
+            let next = diff.position(cursor.row);
+            match cursor.side {
+                CompareSide::Left => next.left - 1,
+                CompareSide::Right => next.right - 1,
+            }
+        });
         self.field = Some(Field {
+            opened_with: text.clone(),
             text,
             insert: insert || line.is_none(),
+            at,
         });
         true
     }
@@ -220,30 +245,21 @@ impl DiffWindow {
         self.field.take().is_some()
     }
 
-    /// Enter in the field: the line changed, or the new line in before the cursor's.
+    /// Enter in the field: the line it opened on changed, or the new line in before that one.
     pub fn commit_field(&mut self) -> bool {
-        let (Some(cursor), Some(diff)) = (self.edit, self.fresh()) else {
+        let (Some(cursor), Some(_)) = (self.edit, self.fresh()) else {
             return false;
         };
         let Some(field) = self.field.take() else {
             return false;
         };
-        let line = self.cursor_line(&diff);
         let Some(session) = self.session.as_mut() else {
             return false;
         };
-        match (field.insert, line) {
-            (false, Some(index)) => session.set_line(cursor.side, index, field.text),
-            (true, Some(index)) => session.insert_line(cursor.side, index, field.text),
-            (_, None) => {
-                // A row without a line on this side: before the next line it has.
-                let at = diff.position(cursor.row);
-                let at = match cursor.side {
-                    CompareSide::Left => at.left,
-                    CompareSide::Right => at.right,
-                };
-                session.insert_line(cursor.side, at - 1, field.text)
-            }
+        if field.insert {
+            session.insert_line(cursor.side, field.at, field.text)
+        } else {
+            session.set_line(cursor.side, field.at, field.text)
         }
     }
 
@@ -292,7 +308,7 @@ impl DiffWindow {
     }
 
     /// The diff computed after a change at `generation`: shown when it is of the text as it is
-    /// now; the cursor stays where it was, within the rows.
+    /// now; the cursor stays where it was, within the rows, or on the line in the field.
     pub fn computed(&mut self, generation: u64, diff: Arc<TextDiff>) -> bool {
         if self.session.as_ref().map(EditSession::generation) != Some(generation) {
             return false;
@@ -302,9 +318,23 @@ impl DiffWindow {
         self.changes = self.diff().map_or(0, TextDiff::changes);
         let len = self.len();
         self.rows.fit(self.rows.page(), len);
+        let line_in_field = self
+            .field
+            .as_ref()
+            .zip(self.edit)
+            .and_then(|(field, cursor)| {
+                let rows = &self.diff()?.rows;
+                rows.iter()
+                    .position(|row| cursor.side.line_of(row) == Some(field.at))
+            });
         if let Some(cursor) = self.edit.as_mut() {
-            cursor.row = cursor.row.min(len.saturating_sub(1));
+            cursor.row = line_in_field
+                .unwrap_or(cursor.row)
+                .min(len.saturating_sub(1));
             self.current = Some(cursor.row);
+        }
+        if let Some(row) = line_in_field {
+            self.reveal(row);
         }
         true
     }

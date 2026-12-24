@@ -25,14 +25,14 @@ fn job(id: JobId, state: JobState, batch: Option<u64>) -> JobSnapshot {
     }
 }
 
-/// The `panel.refresh` commands among `effects`.
+/// The `panel.reread` commands among `effects`.
 fn refreshes(effects: &[Effect]) -> usize {
     effects
         .iter()
         .map(|effect| match effect {
             Effect::Dispatch(_, commands) => commands
                 .iter()
-                .filter(|command| matches!(command, Command::Refresh { .. }))
+                .filter(|command| matches!(command, Command::Reread { .. }))
                 .count(),
             _ => 0,
         })
@@ -87,6 +87,7 @@ async fn a_batch_over_at_once_reads_the_panels_again_once() {
         detail: None,
         refused: None,
         asked: None,
+        last_copies: None,
     };
     let over: Vec<JobSnapshot> = (1..=50)
         .map(|id| job(1000 + id, JobState::Completed, Some(8)))
@@ -123,4 +124,93 @@ async fn a_note_is_named_not_counted_as_failed() {
         harness.app.pane(PanelId::Left).error.as_deref(),
         Some(crate::i18n::error_text("attributes_not_kept").as_str())
     );
+}
+
+/// Runs the commands of `effects` on the engine, as the window does.
+async fn perform(harness: &mut Harness, effects: Vec<Effect>) {
+    for effect in effects {
+        let Effect::Dispatch(_, commands) = effect else {
+            continue;
+        };
+        for command in commands {
+            let done = harness.app.engine().dispatch(command).await;
+            done.expect("dispatched");
+        }
+    }
+    harness.settle().await;
+}
+
+/// The left panel's state once its flat view is read.
+async fn settled(harness: &Harness) -> rc_engine::PanelState {
+    for _ in 0..500 {
+        let state = harness.app.engine().panel(PanelId::Left);
+        if state.flat.as_ref().is_none_or(|flat| !flat.loading) {
+            return state;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the flat view did not finish");
+}
+
+/// RC-130-35: a job from a hit list that is over leaves the list in the panel: the copied file
+/// is deselected, the rest of the selection and the cursor stay.
+#[tokio::test]
+async fn a_finished_job_leaves_the_hit_list_in_the_panel() {
+    let root = tempfile::tempdir().expect("temp dir");
+    std::fs::create_dir(root.path().join("sub")).expect("mkdir");
+    for name in ["a.txt", "sub/b.txt", "sub/c.txt"] {
+        std::fs::write(root.path().join(name), b"x").expect("write");
+    }
+    let mut harness = Harness::headless(root.path()).await;
+    let left = Some(PanelId::Left);
+    let feed = Command::FeedPaths {
+        panel: left,
+        root: None,
+        paths: vec!["a.txt".into(), "sub/b.txt".into(), "sub/c.txt".into()],
+        groups: Vec::new(),
+        seen: Vec::new(),
+    };
+    perform(
+        &mut harness,
+        vec![Effect::Dispatch(PanelId::Left, vec![feed])],
+    )
+    .await;
+    settled(&harness).await;
+    let nested = |name: &str| {
+        let path = std::path::Path::new("sub").join(name);
+        path.display().to_string()
+    };
+    let (b, c) = (nested("b.txt"), nested("c.txt"));
+    let choose = vec![
+        Command::ToggleSelection {
+            panel: left,
+            names: vec!["a.txt".into(), b],
+        },
+        Command::SetCursor {
+            panel: left,
+            target: rc_engine::CursorTarget::Name(c.clone()),
+        },
+    ];
+    perform(&mut harness, vec![Effect::Dispatch(PanelId::Left, choose)]).await;
+
+    let mut copy = job(906, JobState::Running, None);
+    copy.kind = JobKind::Copy {
+        sources: vec![VfsPath::local(root.path().join("sub").join("b.txt"))],
+        target: VfsPath::local("/dst"),
+    };
+    let jobs = &mut harness.app.file_ops.jobs;
+    let _ = jobs.adopt(
+        copy,
+        PanelId::Left,
+        FollowUp::Transfer { deselect: true },
+        true,
+    );
+    let effects = harness.app.on_job(906, finished());
+    perform(&mut harness, effects).await;
+    let state = settled(&harness).await;
+    assert!(state.flat.is_some(), "the hits are still shown");
+    assert_eq!(state.entries.len(), 3);
+    assert_eq!(state.cursor_entry().map(|entry| &entry.name), Some(&c));
+    let kept: Vec<String> = state.selection.iter().cloned().collect();
+    assert_eq!(kept, ["a.txt"]);
 }

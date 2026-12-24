@@ -69,6 +69,9 @@ pub struct SshConfigHost {
     /// The `LocalForward` lines as `127.0.0.1:8080 -> web:80` (RC-110-03).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub local_forwards: Vec<String>,
+    /// Those of `local_forwards` the import could not add to the connection (RC-130-44).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forwards_missing: Vec<String>,
     /// Whether the forwards are left to the window: an MCP import creates none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub forwards_gui_only: bool,
@@ -220,6 +223,7 @@ pub fn report(
             proxy_jump: host.proxy_jump.clone(),
             jump_id: None,
             local_forwards: host.local_forwards.iter().map(forward_label).collect(),
+            forwards_missing: Vec::new(),
             forwards_gui_only: !host.local_forwards.is_empty() && crate::read_guard::from_mcp(),
             ignored_options: host
                 .ignored_options
@@ -265,9 +269,9 @@ fn warning(warning: &ImportWarning) -> SshConfigWarning {
         WarningKind::TooManyHosts => Some("Host".to_owned()),
         WarningKind::MatchSkipped => Some("Match".to_owned()),
         WarningKind::InvalidPort { .. } => Some("Port".to_owned()),
-        WarningKind::InvalidForward | WarningKind::ForwardBindLowered => {
-            Some("LocalForward".to_owned())
-        }
+        WarningKind::InvalidForward
+        | WarningKind::ForwardBindLowered
+        | WarningKind::TooManyForwards => Some("LocalForward".to_owned()),
         WarningKind::OptionOutsideHost { keyword } | WarningKind::MissingArgument { keyword } => {
             plausible_keyword(keyword)
         }

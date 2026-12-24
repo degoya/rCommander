@@ -114,6 +114,7 @@ async fn on_a_folder_with_a_bin_still_deletes_into_the_bin() {
             mode: DeleteMode::Trash,
             on_error: ErrorPolicy::Ask,
             queue: None,
+            delete_last_copies: false,
         }))
         .await
         .expect("queued");
@@ -141,6 +142,7 @@ async fn on_an_ops_delete_into_a_missing_bin_is_still_refused() {
             mode: DeleteMode::Trash,
             on_error: ErrorPolicy::Ask,
             queue: None,
+            delete_last_copies: false,
         }))
         .await
         .expect_err("no bin");
@@ -157,6 +159,8 @@ async fn servers_and_shares_have_no_bin() {
         path: "/home".into(),
     };
     assert!(!engine.has_recycle_bin(&server));
+    assert!(engine.lacks_recycle_bin(&server));
+    assert!(!engine.lacks_recycle_bin(&VfsPath::local(std::env::temp_dir())));
     if cfg!(windows) {
         assert!(!engine.has_recycle_bin(&VfsPath::local(r"\\nas\share\folder")));
         assert!(!engine.has_recycle_bin(&VfsPath::local(r"\\wsl.localhost\Ubuntu\home")));

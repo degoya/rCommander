@@ -59,22 +59,12 @@ impl PluginInstaller {
         &self.verifier
     }
 
-    /// Verifies and installs a package file.
+    /// Verifies and installs package bytes.
     ///
     /// # Errors
     ///
     /// [`VerifyError::UntrustedKey`] for a key nobody confirmed yet; otherwise the refusal or the
     /// failed write.
-    pub fn install_file(&self, path: &Path) -> Result<InstalledPackage, VerifyError> {
-        let package = self.verifier.verify_file(path)?;
-        Ok(self.install_verified(&package, false)?)
-    }
-
-    /// Verifies and installs package bytes.
-    ///
-    /// # Errors
-    ///
-    /// As [`PluginInstaller::install_file`].
     pub fn install_bytes(&self, bytes: &[u8]) -> Result<InstalledPackage, VerifyError> {
         let package = self.verifier.verify_bytes(bytes)?;
         Ok(self.install_verified(&package, false)?)

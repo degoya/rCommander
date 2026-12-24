@@ -48,7 +48,7 @@ pub fn tree_list<'a>(
             Sign::Failed => "!",
         };
         // focus-ring: pointer only (a row's sign, which Right and Left work from the keyboard)
-        let sign = mouse_area(fit::line(glyph).width(16).color(tokens.accent))
+        let sign = mouse_area(fit::line(glyph).width(16).color(tokens.accent_text))
             .on_press(wrap(TreeMsg::Toggle(id, index)));
         let label = if shown.truncated {
             format!("{} {}", shown.name, t!("tree.truncated"))

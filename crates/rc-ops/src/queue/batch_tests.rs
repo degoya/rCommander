@@ -82,6 +82,7 @@ fn one_source_and_an_archive_of_several_stay_one_job() {
                 format: PackFormat::Zip,
                 ..PackSettings::default()
             },
+            there: Default::default(),
         },
         options: JobOptions::default(),
     };

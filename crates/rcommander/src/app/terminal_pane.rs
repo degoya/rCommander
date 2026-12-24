@@ -280,10 +280,7 @@ impl App {
                 self.login_script_changed(terminal);
                 Vec::new()
             }
-            TerminalChange::Opened
-            | TerminalChange::Title
-            | TerminalChange::Resized
-            | TerminalChange::Folder => Vec::new(),
+            TerminalChange::Opened | TerminalChange::Title | TerminalChange::Folder => Vec::new(),
         }
     }
 

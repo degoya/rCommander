@@ -66,6 +66,8 @@ pub struct DragUi {
     names: Vec<String>,
     /// Files dropped onto the window, gathered until the drop settles.
     dropped: Vec<PathBuf>,
+    /// How many more came than are taken from one drop ([`dropped::MAX_PATHS`]).
+    dropped_over: usize,
     /// The fetch waiting for the person's answer (above the size limit).
     question: Option<Fetch>,
     /// The fetch waiting for the session folder, or running as a job.
@@ -277,8 +279,11 @@ impl App {
                 let first = self.drag.dropped.is_empty();
                 if self.drag.dropped.len() < dropped::MAX_PATHS {
                     self.drag.dropped.push(path);
+                } else {
+                    self.drag.dropped_over += 1;
                 }
                 if first {
+                    self.drag.dropped_over = 0;
                     let settle = Task::future(tokio::time::sleep(SETTLE))
                         .then(|()| drag_out::pointer())
                         .map(|pointer| wrap(DragMsg::Settled(pointer)));
@@ -294,6 +299,7 @@ impl App {
                 return self.on_drag(DragMsg::Landed { paths, pointer });
             }
             DragMsg::Landed { paths, pointer } => {
+                let over = std::mem::take(&mut self.drag.dropped_over);
                 if let Some(effects) = self.own_dropped(&paths, pointer) {
                     return effects;
                 }
@@ -302,7 +308,7 @@ impl App {
                 let panel = dropped::target_panel(across, share, self.maximized())
                     .unwrap_or_else(|| self.hovered.unwrap_or(self.active));
                 let moving = pointer.map_or(self.modifiers_held().shift, |pointer| pointer.shift);
-                return self.copy_in(panel, paths, moving);
+                return self.copy_in(panel, paths, over, moving);
             }
             DragMsg::Fetch(yes) => {
                 if let Some(fetch) = self.drag.question.take()
@@ -378,7 +384,7 @@ impl App {
                 }
                 return vec![Effect::Dispatch(
                     panel,
-                    vec![Command::Refresh { panel: Some(panel) }],
+                    vec![Command::Reread { panel: Some(panel) }],
                 )];
             }
             // The button came up during the fetch; the copies wait for the next drag.
@@ -400,8 +406,15 @@ impl App {
     }
 
     /// Files from another program into the folder of `panel`: the queue copies them (moves them
-    /// with `moving`), with its progress window and conflict questions.
-    fn copy_in(&mut self, panel: PanelId, paths: Vec<PathBuf>, moving: bool) -> Vec<Effect> {
+    /// with `moving`), with its progress window and conflict questions. `over` more were left out
+    /// before, past the limit of one drop.
+    fn copy_in(
+        &mut self,
+        panel: PanelId,
+        paths: Vec<PathBuf>,
+        over: usize,
+        moving: bool,
+    ) -> Vec<Effect> {
         if self.file_ops.modal() || self.drag.question.is_some() {
             self.pane_mut(panel).error = Some(t!("drop.busy").to_owned());
             return Vec::new();
@@ -411,6 +424,7 @@ impl App {
             return Vec::new();
         }
         let (paths, refused) = dropped::accept(paths, cfg!(windows));
+        let refused = refused + over;
         if refused > 0 {
             self.info = Some(t!("drop.refused", count = refused));
         }

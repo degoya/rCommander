@@ -49,6 +49,7 @@ use crate::{
     stream_pair::Streams,
     temp_name::part_path,
     walk::{Item, Subtrees},
+    write_guard::Written,
 };
 
 /// How a file reached its target.
@@ -387,8 +388,12 @@ impl Runner {
         dest: &Path,
         mode: WriteMode,
     ) -> Result<Moved, Step> {
-        self.admit_write(dest).await?;
+        self.admit_write(dest, Written::File).await?;
         if self.rename_ok {
+            // Renamed, a link stays one; copied, it is the file it leads to.
+            if matches!(item.entry.kind, EntryKind::Symlink { .. }) {
+                self.admit_link(&item.path, dest).await?;
+            }
             let renamed = match mode {
                 WriteMode::CreateNew => self.src.rename_no_replace(&item.path, dest).await,
                 WriteMode::Truncate => self.rename_over(item, dest).await?,

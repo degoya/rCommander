@@ -14,10 +14,16 @@ use iced::{
 
 use super::{NameFor, Pending, Shown, WorkspaceWindow, WsMsg, keys::Focus, list};
 use crate::{
-    app::{Message, palette::workspaces::WorkspaceRow},
+    app::{
+        Message,
+        palette::workspaces::WorkspaceRow,
+        unsaved::{self, Editing as _},
+    },
     i18n::t,
     theme::{self, Tokens, fit, focus, icon::Icon, layout},
 };
+
+pub use self::form::FORM_NAME_FIELD;
 
 /// The list's filter: the keyboard starts here.
 pub const FILTER_FIELD: &str = "rcommander.workspaces.filter";
@@ -67,38 +73,42 @@ pub fn body<'a>(
         form::side(window, &shown, key, tokens),
     );
     let chosen = window.cursor.is_some();
-    let idle = !window.busy;
+    let idle = !window.saving();
     let capture = layout::secondary_icon_button(
         Icon::Save,
         t!("workspaces.capture"),
         (chosen && idle).then(|| wrap(WsMsg::Capture)),
     );
-    let buttons = layout::editor_buttons(
-        Some(capture),
-        window.note.as_ref(),
-        [
-            layout::primary_icon_button(
-                Icon::Confirm,
-                t!("workspaces.apply"),
-                (chosen && idle).then(|| wrap(WsMsg::Apply)),
-            ),
-            layout::secondary_icon_button(
-                Icon::Save,
-                t!("workspaces.save"),
-                window
-                    .form
-                    .as_ref()
-                    .filter(|form| form.dirty && idle)
-                    .map(|_| wrap(WsMsg::Save)),
-            ),
-            layout::secondary_icon_button(
-                Icon::Close,
-                t!("workspaces.close"),
-                Some(wrap(WsMsg::Close)),
-            ),
-        ],
-        tokens,
-    );
+    let buttons = match &window.unsaved {
+        // The question before changes are dropped takes the buttons' place (RC-130-52).
+        Some(question) => unsaved::view(question, |answer| wrap(WsMsg::Unsaved(answer)), tokens),
+        None => layout::editor_buttons(
+            Some(capture),
+            window.note.as_ref(),
+            [
+                layout::primary_icon_button(
+                    Icon::Confirm,
+                    t!("workspaces.apply"),
+                    (chosen && idle).then(|| wrap(WsMsg::Apply)),
+                ),
+                layout::secondary_icon_button(
+                    Icon::Save,
+                    t!("workspaces.save"),
+                    window
+                        .form
+                        .as_ref()
+                        .filter(|form| form.changed() && idle)
+                        .map(|_| wrap(WsMsg::Save)),
+                ),
+                layout::secondary_icon_button(
+                    Icon::Close,
+                    t!("workspaces.close"),
+                    Some(wrap(WsMsg::Close)),
+                ),
+            ],
+            tokens,
+        ),
+    };
     layout::editor_frame(None, main, buttons)
 }
 
@@ -215,7 +225,7 @@ fn row_view<'a>(
     let (cursor, active, alternate) = state;
     let mark = if workspace.active { "\u{25CF}" } else { "" };
     let line = row![
-        fit::label(mark).width(16).color(tokens.accent),
+        fit::label(mark).width(16).color(tokens.accent_text),
         fit::cut(workspace.name.clone(), theme::UI_FONT, None, 1, tokens),
     ]
     .spacing(4)

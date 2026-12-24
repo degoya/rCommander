@@ -5,8 +5,8 @@
 //! Pure, so both directions are tested on every system.
 //!
 //! What the clipboard holds is another program's: [`decode`] reads it bounded - a header that
-//! points outside the block, an ANSI list, an unterminated or overlong path or too many paths
-//! give nothing.
+//! points outside the block, an ANSI list or an unterminated or overlong path give nothing, and
+//! of too many paths it reads one more than [`MAX_PATHS`], so the window can say so.
 
 #![cfg_attr(
     not(windows),
@@ -15,7 +15,7 @@
 
 /// `sizeof(DROPFILES)`: `pFiles`, `pt.x`, `pt.y`, `fNC` and `fWide`, four bytes each.
 pub const HEADER_LEN: usize = 20;
-/// The most paths read from one list; a longer one is hostile or a mistake.
+/// The most paths taken from one list; a longer one is hostile or a mistake.
 pub const MAX_PATHS: usize = 10_000;
 /// The longest path read, in UTF-16 units: the longest path Windows has (`\\?\` paths).
 pub const MAX_PATH_UNITS: usize = 32_767;
@@ -46,7 +46,8 @@ pub fn encode(paths: &[Vec<u16>]) -> Vec<u8> {
 }
 
 /// The paths of a `CF_HDROP` block, as UTF-16 without their NULs; `None` for a block that is no
-/// complete wide list within the limits.
+/// complete wide list within the limits. More than [`MAX_PATHS`] of them mean that the list is
+/// longer than what is taken; the rest is not read.
 pub fn decode(bytes: &[u8]) -> Option<Vec<Vec<u16>>> {
     let word = |at: usize| {
         let field = bytes.get(at..at + 4)?;
@@ -71,8 +72,11 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Vec<u16>>> {
         if path.is_empty() {
             return Some(paths);
         }
-        if paths.len() == MAX_PATHS || path.len() > MAX_PATH_UNITS {
+        if path.len() > MAX_PATH_UNITS {
             return None;
+        }
+        if paths.len() > MAX_PATHS {
+            return Some(paths);
         }
         paths.push(path.to_vec());
     }

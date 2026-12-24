@@ -18,12 +18,14 @@ use rc_plugin_api::filesystem;
 use rc_plugin_host::{Asker, NobodyAsks};
 use rc_plugin_types::Failure;
 use rc_vfs::{
-    Capabilities, Entry, EntryKind, FileVersions, PropertyCapabilities, PropertyChange, ReadStream,
-    Result, SeekStream, SetAttributes, TreeFeatures, Vfs, VfsError, WriteMode, WriteStream,
+    Capabilities, Entry, EntryKind, FileVersions, Listed, PropertyCapabilities, PropertyChange,
+    ReadStream, Result, SeekStream, SetAttributes, TreeFeatures, Vfs, VfsError, WriteMode,
+    WriteStream,
 };
 use tokio::sync::mpsc::{self, Sender};
 
 use super::{
+    super::PLUGIN_FAILED,
     attributes::Bits,
     call::{self, Call},
     errors::{told_error, tree_error, unsupported, wire_path},
@@ -157,11 +159,21 @@ impl TreeVfs {
 
     async fn drop_dir(&self, path: &Path) -> Result<()> {
         let wire = wire_path(path)?;
-        self.call(Urgency::Short, move |store, asker| {
+        let removed = self.call(Urgency::Short, move |store, asker| {
             Box::pin(async move { store.remove_dir(asker, &wire).await })
-        })
-        .await
-        .map_err(|failure| tree_error(&failure, path))
+        });
+        let Err(failure) = removed.await else {
+            return Ok(());
+        };
+        let error = tree_error(&failure, path);
+        // The contract has no kind for a folder with something in it; the listing tells.
+        let vague = matches!(&error, VfsError::Plugin { code, .. } if *code == PLUGIN_FAILED);
+        if vague && self.shows_entries(path).await {
+            return Err(VfsError::DirectoryNotEmpty {
+                path: path.to_path_buf(),
+            });
+        }
+        Err(error)
     }
 
     /// The folder `top` with everything in it: files as they are met, folders from the last found
@@ -279,6 +291,10 @@ impl Vfs for TreeVfs {
     }
 
     async fn list(&self, dir: &Path) -> Result<Vec<Entry>> {
+        Ok(self.list_counted(dir).await?.entries)
+    }
+
+    async fn list_counted(&self, dir: &Path) -> Result<Listed> {
         let (sender, mut receiver) = mpsc::channel(BATCHES_AHEAD);
         let mut entries = Vec::new();
         let list = async move {
@@ -292,11 +308,11 @@ impl Vfs for TreeVfs {
             }
         };
         let (listed, ()) = tokio::join!(list, collect);
-        listed.map(|()| entries)
+        listed.map(|left_out| Listed { entries, left_out })
     }
 
     async fn list_batches(&self, dir: &Path, batches: Sender<Vec<Entry>>) -> Result<()> {
-        self.list_into(dir, &batches).await
+        self.list_into(dir, &batches).await.map(|_| ())
     }
 
     async fn stat(&self, path: &Path) -> Result<Entry> {

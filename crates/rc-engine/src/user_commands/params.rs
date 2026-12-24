@@ -17,6 +17,7 @@
 use rc_rename::split_extension;
 
 use super::{UserCommandError, list_files::ListKind};
+use crate::{Drive, commands::elevate::unc_folder};
 
 /// Which panel a placeholder reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +47,17 @@ pub struct ParamContext {
 }
 
 impl ParamContext {
+    /// Both folders as an elevated program can reach them: on a mapped network drive of `drives`
+    /// as its UNC path, since the program does not see the session's letters (RC-130-51).
+    pub(super) fn reach_elevated(&mut self, drives: &[Drive]) {
+        for dir in [&mut self.source_dir, &mut self.target_dir]
+            .into_iter()
+            .flatten()
+        {
+            *dir = unc_folder(dir, drives);
+        }
+    }
+
     /// The folder of `side`, ending in the separator.
     fn dir(&self, side: PanelSide) -> Result<String, UserCommandError> {
         let dir = match side {

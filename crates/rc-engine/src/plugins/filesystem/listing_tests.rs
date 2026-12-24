@@ -93,3 +93,29 @@ async fn a_cursor_that_stays_the_same_ends_the_listing() {
     let error = vfs.list(Path::new("/")).await.expect_err("no end");
     assert_eq!(error.code(), "plugin_bad_output");
 }
+
+/// RC-130-26: what a listing leaves out is told beside its entries, over all its batches and
+/// through the time limits every plugin tree runs under.
+#[tokio::test]
+async fn a_listing_tells_how_many_names_it_left_out() {
+    let fake = FakeTree::new();
+    let vfs = rc_vfs::TimeoutFs::new(
+        std::sync::Arc::new(backend(&fake, FULL, 1)),
+        rc_vfs::Timeouts::default(),
+    );
+    fake.script(Listing {
+        entries: files(&["a", "x\u{202e}y"]),
+        next: Some("more".to_owned()),
+    });
+    fake.script(Listing {
+        entries: files(&["", "b"]),
+        next: None,
+    });
+    let listed = vfs.list_counted(Path::new("/")).await.expect("listed");
+    let names: Vec<_> = listed
+        .entries
+        .iter()
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert_eq!((names, listed.left_out), (vec!["a", "b"], 2));
+}

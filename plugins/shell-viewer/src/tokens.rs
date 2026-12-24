@@ -5,9 +5,10 @@
 //! has its opening marked `invalid`. Every span starts and ends on a character of the text
 //! written, so it sits on character boundaries whatever the line holds.
 
+use rc_plugin_kit::lookahead::Reader;
+
 use crate::lexer::{Lexeme, Lexer, QuoteOpen};
 use crate::lines::LineIndex;
-use crate::reader::Reader;
 use crate::types::{Failure, Source, Token, TokenClass};
 
 /// The most tokens one line gets (the host's rule, `docs/plugins.md` "Validation of plugin

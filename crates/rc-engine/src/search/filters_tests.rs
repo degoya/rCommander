@@ -114,6 +114,7 @@ fn attributes_are_three_state() {
             system: true,
             archive: false,
         }),
+        ..Attributes::default()
     };
     let plain = file("b", 0, 0);
     let want = |filters: Filters| {

@@ -161,6 +161,11 @@ remote_edit.open_programs
 remote_edit.upload
 rename.selection_dialog
 rename.undo_on_failure
+scan.after_download
+scan.after_extract
+scan.clamd_address
+scan.enabled
+scan.max_file_mib
 search.archives_default
 search.everything
 selection.include_folders

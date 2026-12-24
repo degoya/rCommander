@@ -4,6 +4,7 @@
 //! queue's named lists, which start and stop on their own (`lists.rs`, RC-010-15). The jobs of one
 //! operation of several sources are submitted as a batch, one job per source (`batch.rs`).
 
+mod backends;
 mod batch;
 mod bulk;
 mod config;
@@ -12,6 +13,7 @@ mod lists;
 mod order;
 mod placement;
 mod restore;
+mod scans;
 mod setup;
 mod shared;
 mod submit;
@@ -25,7 +27,7 @@ use std::{
     },
 };
 
-use rc_vfs::{ArchivePassword, BackendId, VfsError};
+use rc_vfs::{ArchivePassword, BackendId};
 use tokio::sync::oneshot;
 
 pub use batch::{BatchId, per_item};
@@ -38,7 +40,6 @@ use lanes::{Lanes, Turn};
 pub use lists::{AT_ONCE, DEFAULT_LIST, MAX_LIST_NAME, QueueList, QueueListId, check_list_name};
 pub use order::QueueEntry;
 pub(crate) use placement::fold;
-use placement::{check_placement, check_placement_as};
 pub(crate) use placement::{one_backend, same_files};
 pub use restore::is_saveable;
 pub(crate) use setup::LiveJobs;
@@ -47,9 +48,8 @@ use submit::Carried;
 
 use crate::recover::LockOrRecover as _;
 use crate::{
-    Answer, DeleteMode, EventSink, JobChange, JobId, JobKind, JobSnapshot, JobSpec, OpsError,
-    journal::StepJournal, pack::check_own_archives, pack::plugin::check_sources,
-    persist::TransferStore, resume::Reconnect,
+    Answer, EventSink, JobChange, JobId, JobKind, JobSnapshot, JobSpec, OpsError,
+    journal::StepJournal, persist::TransferStore, resume::Reconnect,
 };
 
 /// The job queue. Clones share it. Must be used inside a Tokio runtime: every job is a task.
@@ -82,6 +82,10 @@ struct Hooks {
     archive_release: Option<Arc<dyn crate::ArchiveRelease>>,
     /// The panels' ignore list while it is on (RC-100-92, `ignore.rs`).
     ignore: Option<Arc<dyn crate::IgnoreRule>>,
+    /// What the virus checks work with (`scan.rs`, RC-130-62).
+    scans: Option<crate::scan::Scanning>,
+    /// Who wants to know of the files new on this computer (`arrivals.rs`, RC-130-66).
+    new_files: Option<Arc<dyn crate::NewFiles>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -241,122 +245,6 @@ impl Queue {
             Scheduling::PerTargetBackend => kind
                 .lane()
                 .map(|path| self.inner.lanes.enter(&path.backend, Arc::clone(job))),
-        }
-    }
-
-    /// The source backend (with its id) and the target backend of a job that can work.
-    fn check(&self, kind: &JobKind) -> Result<((BackendId, Backend), Backend), OpsError> {
-        match kind {
-            JobKind::Move { sources, .. }
-                if sources
-                    .first()
-                    .is_some_and(|source| matches!(source.backend, BackendId::Archive { .. })) =>
-            {
-                // An archive is read-only: F6 out of it is refused (RC-030-03), F5 copies.
-                Err(OpsError::Vfs(VfsError::Unsupported {
-                    path: sources[0].path.clone(),
-                    operation: "moving out of an archive",
-                }))
-            }
-            JobKind::Copy { sources, target } | JobKind::Move { sources, target } => {
-                let source_id = one_backend(sources)?;
-                let source = self.backend(&source_id)?;
-                let destination = self.backend(&target.backend)?;
-                if same_files(&source_id, &target.backend) {
-                    let case_sensitive = source.vfs.capabilities().case_sensitive;
-                    for source in sources {
-                        check_placement(&source.path, &target.path, case_sensitive)?;
-                    }
-                }
-                Ok(((source_id, source), destination))
-            }
-            JobKind::Delete { sources, mode } => {
-                let source_id = one_backend(sources)?;
-                let source = self.backend(&source_id)?;
-                if *mode == DeleteMode::Trash && source.trash.is_none() {
-                    return Err(OpsError::TrashUnavailable {
-                        path: sources[0].path.clone(),
-                    });
-                }
-                Ok(((source_id, source.clone()), source))
-            }
-            JobKind::Rename { dir, steps, .. } => {
-                crate::rename::check_steps(steps)?;
-                let backend = self.backend(&dir.backend)?;
-                Ok(((dir.backend.clone(), backend.clone()), backend))
-            }
-            JobKind::Mkdir { path: dir }
-            | JobKind::TestArchive { archive: dir }
-            | JobKind::ChecksumCreate { dir, .. }
-            | JobKind::ChecksumVerify { file: dir } => {
-                let backend = self.backend(&dir.backend)?;
-                Ok(((dir.backend.clone(), backend.clone()), backend))
-            }
-            JobKind::CopyAs { source, target } | JobKind::MoveAs { source, target } => {
-                let name = target
-                    .path
-                    .file_name()
-                    .filter(|_| target.path.parent().is_some())
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                crate::check_name(&name)?;
-                let source_backend = self.backend(&source.backend)?;
-                let destination = self.backend(&target.backend)?;
-                if same_files(&source.backend, &target.backend) {
-                    let case_sensitive = source_backend.vfs.capabilities().case_sensitive;
-                    let moving = matches!(kind, JobKind::MoveAs { .. });
-                    check_placement_as(&source.path, &target.path, case_sensitive, moving)?;
-                }
-                Ok(((source.backend.clone(), source_backend), destination))
-            }
-            JobKind::Extract {
-                archives: sources,
-                target,
-                ..
-            } => {
-                let source_id = one_backend(sources)?;
-                let source = self.backend(&source_id)?;
-                Ok(((source_id, source), self.backend(&target.backend)?))
-            }
-            JobKind::Pack {
-                sources,
-                target,
-                settings,
-                ..
-            } => {
-                let source_id = one_backend(sources)?;
-                check_sources(settings.format, &source_id, &target.path)?;
-                let source = self.backend(&source_id)?;
-                // The archive writers need a local file (a 7z is written with seeks).
-                if target.backend != BackendId::Local {
-                    return Err(OpsError::Vfs(VfsError::Unsupported {
-                        path: target.path.clone(),
-                        operation: "packing onto this file system",
-                    }));
-                }
-                let destination = self.backend(&target.backend)?;
-                let case_sensitive = destination.vfs.capabilities().case_sensitive;
-                check_own_archives(sources, target, settings, case_sensitive)?;
-                Ok(((source_id, source), destination))
-            }
-            JobKind::ArchiveUpdate {
-                archive,
-                add,
-                remove,
-                ..
-            } => crate::update::check(self, archive, add, remove),
-            JobKind::Split { source, target, .. }
-            | JobKind::Combine {
-                first: source,
-                target,
-                ..
-            } => {
-                let source_backend = self.backend(&source.backend)?;
-                Ok((
-                    (source.backend.clone(), source_backend),
-                    self.backend(&target.backend)?,
-                ))
-            }
         }
     }
 

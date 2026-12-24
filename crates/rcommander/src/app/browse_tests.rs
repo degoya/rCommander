@@ -58,6 +58,7 @@ fn fields() -> Vec<(PathField, Kind, Vec<&'static str>)> {
         (PathField::Wincmd, Kind::Open, vec!["wincmd.ini", "*.*"]),
         (PathField::WcxFtp, Kind::Open, vec!["wcx_ftp.ini", "*.*"]),
         (PathField::RdmExport, Kind::Open, vec!["*.rdm", "*.*"]),
+        (PathField::ScanReport, Kind::Save, vec!["*.txt", "*.*"]),
         (PathField::RenameLog, Kind::Save, vec!["*.log;*.txt", "*.*"]),
         (PathField::ChecksumTarget, Kind::Folder, Vec::new()),
         (
@@ -175,6 +176,11 @@ fn the_path_chosen_is_the_fields_own_input() {
         Message::UserCommands(crate::app::user_commands::UcMsg::Own(
             crate::app::user_commands::OwnMsg::IconPath(path)
         )) if path == "chosen"
+    ));
+    assert!(matches!(
+        typed(PathField::ScanReport),
+        Message::Tools(crate::app::tools::ToolsMsg::Scan(crate::app::scan::ScanMsg::SavePath(path)))
+            if path == "chosen"
     ));
     assert!(matches!(
         typed(PathField::ChecksumTarget),

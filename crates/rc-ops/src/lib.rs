@@ -39,6 +39,12 @@
 //! work is `rc-checksum`'s, the queue gives it pause, cancel and progress, and what it found is
 //! the snapshot's [`JobReport`].
 //!
+//! A virus check (`scan.rs`, RC-130-62) reads files into memory, one at a time, and asks this
+//! computer's scanner (`rc-scan`), which the engine hands over with [`Queue::set_scans`]. It writes
+//! and deletes nothing. Before it loads files of a server or a plugin's drive it asks with their
+//! number and size ([`Question::ScanVolume`], RC-130-65). The files a job unpacks or gets from a
+//! server can be checked once it is over (`arrivals.rs`, [`NewFiles`], RC-130-66).
+//!
 //! Changing an archive (`update/`, RC-110-05) is a job as well: entries added to and removed
 //! from a local zip, 7z or plain tar by writing a new archive beside the old one, checking it,
 //! and renaming it onto the old one only then.
@@ -48,6 +54,7 @@
 //! internet's zone for a file from a server. A stream that cannot be written fails no copy.
 
 mod archive_test;
+mod arrivals;
 mod attributes;
 mod case_rename;
 mod checksum;
@@ -77,6 +84,7 @@ mod rename;
 mod resume;
 mod runner;
 mod same_place;
+mod scan;
 mod seen;
 mod servers;
 mod staging;
@@ -92,6 +100,7 @@ mod write_guard;
 pub mod zone;
 mod zone_keep;
 
+pub use arrivals::{Arrival, Arrived, NewFiles, WrittenFiles};
 pub use attributes::{
     ApplyTo, AttributeFailure, AttributeReport, MAX_LISTED_FAILURES, set_properties_tree,
 };
@@ -123,6 +132,10 @@ pub use rename::ParkedName;
 pub use resume::{
     DEFAULT_RETRY_ATTEMPTS, DEFAULT_RETRY_DELAY, Reconnect, RetryPolicy, TAIL_CHECK,
     is_backend_lost, is_connection_lost,
+};
+pub use scan::{
+    FoundBy, ReasonCount, ScanCounts, ScanLine, ScanReport, ScanResult, ScanVolume, ScannerTrial,
+    Scans,
 };
 pub use seen::SeenFiles;
 pub use servers::JobServers;

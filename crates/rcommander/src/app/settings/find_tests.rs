@@ -41,6 +41,8 @@ fn a_setting_is_found_by_its_name_its_key_its_help_and_its_choices() {
 #[tokio::test]
 async fn every_hit_opens_its_page_and_tab() {
     let (_root, mut harness) = settings_open().await;
+    // Switched off, the virus check shows its switch alone (RC-130-64).
+    crate::app::scan::known::set_on(true);
     for spec in SETTINGS.iter().filter(|spec| here(spec.key)) {
         if spec.key == rc_engine::settings::KEYMAP_KEY {
             continue;
@@ -83,4 +85,20 @@ async fn enter_takes_the_first_hit_and_escape_ends_the_search() {
     assert!(!dialog.find.searching());
     harness.press("Escape").await;
     assert!(harness.app.settings.is_none());
+}
+
+/// The virus check is found while it is off, by its name and the words of its help, and the hit
+/// leads to its switch; the rows below it wait for it to be on (RC-130-64).
+#[tokio::test]
+async fn the_switch_of_the_virus_check_is_found_while_it_is_off() {
+    let (_root, mut harness) = settings_open().await;
+    let switch = Target::Row("scan.enabled");
+    for word in ["virus", "virus protection", "ClamAV"] {
+        let targets: Vec<Target> = hits(word).iter().map(|hit| hit.target).collect();
+        assert!(targets.contains(&switch), "{word}: {targets:?}");
+        assert!(!targets.contains(&Target::Row("scan.max_file_mib")));
+    }
+    harness.send(find(FindMsg::Go(switch))).await;
+    let chosen = harness.app.settings_tabs.chosen(Page::Programs);
+    assert_eq!(chosen, Some(Tab::VirusCheck));
 }

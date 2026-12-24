@@ -485,6 +485,7 @@ impl Runner {
             }
             return Err(step);
         }
+        self.has_arrived(dest);
         self.keep_zone(item, dest).await;
         self.preserve(item, dest).await;
         Ok(Moved::Copied)

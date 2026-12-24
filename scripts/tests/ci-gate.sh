@@ -83,6 +83,11 @@ expect_true "and the run says so" 'grep -q "::warning::ci-gate" "$SCRATCH/err"'
 expect "a dispatch with codegen-units only measures" \
     "platforms=[] plugins=false codegen-units=[1,4,16] " \
     "$(GITHUB_EVENT_NAME=workflow_dispatch CODEGEN_UNITS='[1,4,16]' gate)"
+expect "a dispatch with scan-measure only measures" \
+    "platforms=[] plugins=false codegen-units=[] " \
+    "$(GITHUB_EVENT_NAME=workflow_dispatch SCAN_MEASURE=true gate)"
+expect "a dispatch without it is checked in full" "$all" \
+    "$(GITHUB_EVENT_NAME=workflow_dispatch SCAN_MEASURE=false gate)"
 for bad in '[]' '"windows-2025"' 'windows-2025' '["a b"]' '[1]'; do
     PLATFORMS="$bad" run_status "$ROOT/scripts/ci-gate.sh"
     expect_status "platforms $bad is refused" 1

@@ -14,6 +14,8 @@ use crate::{
     SaveConnectionRequest, SaveFields, SecretChange, SecretKind, SecretParam, TabView,
 };
 
+pub(crate) mod server_scan;
+
 /// A temporary folder holding `entries`, in order: a name ending in `/` is a folder, any other
 /// a file with the text beside it; missing parents are created.
 pub(crate) fn tree(entries: &[(&str, &str)]) -> TempDir {

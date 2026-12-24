@@ -271,6 +271,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::Connection(_)
             | EngineError::Ops(_)
             | EngineError::Agent(_)
+            | EngineError::Scan(_)
             | EngineError::Checksum(_)
             | EngineError::Backup(_)
             | EngineError::Exchange(_)

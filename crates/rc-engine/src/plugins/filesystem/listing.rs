@@ -50,13 +50,13 @@ pub(super) fn entry_of(listed: &filesystem::Entry, name: String) -> Entry {
         .unwrap_or(0),
         modified: listed.modified.as_deref().and_then(time_of),
         attributes: Attributes {
-            mode: None,
             readonly: set(READ_ONLY),
             windows: Some(WindowsFlags {
                 hidden: set(HIDDEN),
                 system: set(SYSTEM),
                 archive: set(ARCHIVE),
             }),
+            ..Attributes::default()
         },
         hidden: set(HIDDEN) || name.starts_with('.'),
         ..Entry::new(name, kind)

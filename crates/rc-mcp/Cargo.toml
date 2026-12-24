@@ -44,6 +44,8 @@ rc-vfs = { path = "../rc-vfs", features = ["memory"] }
 rc-plugin-host = { path = "../rc-plugin-host", features = ["test-support"] }
 # The in-process SSH server for the session tools' tests.
 rc-remote = { path = "../rc-remote", features = ["testkit"] }
+# The virus check's scripted scanner (RC-130-63).
+rc-scan = { path = "../rc-scan", features = ["testing"] }
 sqlx.workspace = true
 tempfile.workspace = true
 tracing-subscriber.workspace = true

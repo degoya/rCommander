@@ -75,6 +75,7 @@ pub(super) fn attributes(meta: &Metadata) -> Attributes {
             system: flags & FILE_ATTRIBUTE_SYSTEM != 0,
             archive: flags & FILE_ATTRIBUTE_ARCHIVE != 0,
         }),
+        cloud_only: super::cloud::fetched_when_read(meta),
     }
 }
 

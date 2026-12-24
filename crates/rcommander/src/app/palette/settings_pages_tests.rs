@@ -13,6 +13,7 @@ use crate::app::{
 #[tokio::test]
 async fn every_page_and_tab_has_one_row_that_opens_it() {
     let (_root, mut harness) = Harness::temp_with_db().await;
+    crate::app::scan::known::set_on(true);
     let mut rows = Vec::new();
     add_rows(&mut rows);
     let names: HashSet<_> = rows.iter().map(|row| row.name.clone()).collect();

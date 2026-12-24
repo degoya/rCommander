@@ -6,7 +6,9 @@
 
 pub mod flaky;
 pub mod jobs_on_tree;
+pub mod odd;
 pub mod packer;
+pub mod scans;
 pub mod servers;
 pub mod slow;
 pub mod versioned;

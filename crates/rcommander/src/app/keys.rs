@@ -149,6 +149,10 @@ impl App {
             Command::SetFileFilter { filter: None, .. } => {
                 return self.open_file_filter(active);
             }
+            // The virus check: off, it says where its switch is (RC-130-64).
+            Command::ScanFiles { ref paths, .. } if paths.is_empty() => {
+                return self.start_scan(active);
+            }
             // Alt+F5 and Alt+F9 ask in their dialog first (RC-030-03, RC-030-04).
             Command::ArchivePack { target: None, .. }
             | Command::ArchiveExtract { target: None, .. } => {

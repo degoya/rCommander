@@ -2,7 +2,7 @@
 
 use std::sync::{
     Arc, Mutex, MutexGuard,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use rc_vfs::ArchivePassword;
@@ -22,6 +22,8 @@ pub(crate) struct JobShared {
     list: AtomicU64,
     /// The other jobs of its operation, when it is one of several (`batch.rs`, RC-010-14).
     pub(crate) batch: Option<Arc<Batch>>,
+    /// The virus check was switched off while the job, one of its checks, was not over.
+    switched_off: AtomicBool,
     state: Mutex<Held>,
     done: watch::Sender<bool>,
     sink: EventSink,
@@ -47,6 +49,7 @@ impl JobShared {
             control: Control::default(),
             list: AtomicU64::new(crate::DEFAULT_LIST),
             batch: batch.cloned(),
+            switched_off: AtomicBool::new(false),
             state: Mutex::new(Held {
                 snapshot: JobSnapshot {
                     id,
@@ -75,6 +78,20 @@ impl JobShared {
 
     pub(crate) fn set_list(&self, list: crate::QueueListId) {
         self.list.store(list, Ordering::Relaxed);
+    }
+
+    /// Notes that the job ends because the virus check was switched off (`scan.rs`).
+    pub(crate) fn switch_off(&self) {
+        self.switched_off.store(true, Ordering::SeqCst);
+    }
+
+    /// Why a check that was stopped left files out.
+    pub(crate) fn stopped_by(&self) -> rc_scan::Reason {
+        if self.switched_off.load(Ordering::SeqCst) {
+            rc_scan::Reason::SwitchedOff
+        } else {
+            rc_scan::Reason::Cancelled
+        }
     }
 
     fn held(&self) -> MutexGuard<'_, Held> {

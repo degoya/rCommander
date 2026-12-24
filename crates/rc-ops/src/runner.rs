@@ -2,7 +2,7 @@
 //!
 //! The work itself is in `walk.rs` (counting), `copy.rs` (copy and move) with `stream_pair.rs`
 //! (a file's two streams at once), `delete.rs` (delete and mkdir), `rename.rs` (the steps of a
-//! multi-rename), `archive_test.rs` (the test of an archive) and `checksum.rs` (checksum files,
+//! multi-rename), `archive_test.rs` (the test of an archive), `scan.rs` (the virus check) and `checksum.rs` (checksum files,
 //! split, combine), each an `impl Runner` block. Every step that can fail goes through
 //! [`attempt!`]: on failure the job asks (or follows `on_error`) and retries, skips or stops.
 
@@ -112,6 +112,10 @@ pub(crate) struct Setup {
     pub(crate) archive_release: Option<Arc<dyn crate::ArchiveRelease>>,
     /// The panels' ignore list, while it is on (RC-100-92).
     pub(crate) ignore: Option<Arc<dyn crate::IgnoreRule>>,
+    /// What a virus check works with (RC-130-62).
+    pub(crate) scans: Option<crate::scan::Scanning>,
+    /// Who wants to know of the files new on this computer (RC-130-66).
+    pub(crate) new_files: Option<Arc<dyn crate::NewFiles>>,
     pub(crate) live: LiveJobs,
 }
 
@@ -184,6 +188,12 @@ pub(crate) struct Runner {
     pub(crate) live: LiveJobs,
     /// What a copy's or a move's walk leaves out (`ignore.rs`); `None` for every other job.
     pub(crate) ignore: Option<Arc<dyn crate::IgnoreRule>>,
+    /// What a virus check works with (`scan.rs`).
+    pub(crate) scans: Option<crate::scan::Scanning>,
+    /// Who wants to know of new files, and those of this job (`arrivals.rs`); `None` while nobody
+    /// does.
+    pub(crate) new_files: Option<Arc<dyn crate::NewFiles>>,
+    pub(crate) arrived: Option<crate::Arrived>,
     /// The walk lists the names a folder's listing left out (`walk.rs`, RC-130-26).
     pub(crate) tells_left_out: bool,
     /// The Mark-of-the-Web the files written carry on (`zone_keep.rs`, RC-110-56).
@@ -240,6 +250,9 @@ impl Runner {
             archive_release: setup.archive_release,
             live: setup.live,
             ignore: setup.ignore,
+            scans: setup.scans,
+            new_files: setup.new_files,
+            arrived: None,
             tells_left_out: true,
             zone: crate::zone_keep::ZoneState::default(),
             attributes_listed: false,
@@ -268,6 +281,7 @@ impl Runner {
             self.ignore = None;
         }
         self.tells_left_out = !matches!(kind, JobKind::Delete { .. });
+        self.note_arrivals(kind).await;
         match kind {
             JobKind::Copy { sources, target } => self.transfer(sources, target, false).await,
             JobKind::Move { sources, target } => self.transfer(sources, target, true).await,
@@ -285,6 +299,15 @@ impl Runner {
             }
             JobKind::MoveAs { source, target } => self.transfer_as(source, target, true).await,
             JobKind::TestArchive { archive } => self.test_archive(archive).await,
+            JobKind::Scan {
+                sources,
+                archives,
+                written,
+            } => match written {
+                // The new files alone, not the folder they lie in (RC-130-66).
+                Some(written) => self.scan(&written.sources(), *archives).await,
+                None => self.scan(sources, *archives).await,
+            },
             JobKind::Extract {
                 archives,
                 target,

@@ -145,6 +145,7 @@ fn an_answer_fits_its_question_only() {
         message: "m".to_owned(),
         target: None,
         said: None,
+        reason: None,
     };
     let error = Question::Error(failure);
     let conflict = Answer::Conflict {
@@ -228,6 +229,7 @@ fn a_typed_name_and_compare_fit_a_conflict_only() {
         message: "m".to_owned(),
         target: None,
         said: None,
+        reason: None,
     });
     assert!(!typed.fits(&error));
     assert!(!Answer::Compare.fits(&error));

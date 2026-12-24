@@ -7,6 +7,7 @@
 //! and every entry asked of it by index ([`serve`]).
 
 use std::{
+    collections::HashMap,
     io::{Read, Seek},
     path::Path,
     time::SystemTime,
@@ -15,6 +16,7 @@ use std::{
 use encoding_rs::Encoding;
 use zip::{
     HasZipMetadata, System, ZipArchive, extra_fields::ExtraField, read::ZipFile, result::ZipError,
+    unstable::read::ZipIterable,
 };
 
 use super::{
@@ -24,7 +26,7 @@ use super::{
     safety::Budget,
     session::{Feed, Request},
     source::{Source, io_error},
-    tree::{RawEntry, RawKind, file_time, permission_bits, readonly_mode},
+    tree::{LeftOut, RawEntry, RawKind, file_time, permission_bits, readonly_mode},
 };
 use crate::{Result, VfsError, dos_time, unix_time};
 
@@ -57,6 +59,28 @@ pub(crate) fn scan(source: &Source, settings: &ArchiveSettings) -> Result<Vec<Ra
         }
     }
     Ok(entries)
+}
+
+/// The entries [`scan`] cannot know of: the zip reader keeps one entry per name, the last. A second
+/// pass over the central directory, for the caller that must not miss any. It uses the zip crate's
+/// `unstable` module, which may change with any of its versions; the lock file holds the one built.
+pub(crate) fn same_named(source: &Source) -> Result<LeftOut> {
+    let path = source.path();
+    let failed = |error| zip_error(error, path);
+    let mut archive =
+        ZipIterable::try_new(source.seekable()?, zip::read::Config::default()).map_err(failed)?;
+    // By name whether the last of them is encrypted.
+    let mut last: HashMap<Box<[u8]>, bool> = HashMap::new();
+    let mut left_out = LeftOut::default();
+    for entry in archive.files().map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let name = entry.name_raw();
+        let is_dir = matches!(name.last(), Some(b'/' | b'\\'));
+        if let Some(encrypted) = last.insert(name.into(), entry.encrypted()) {
+            left_out.add(is_dir, encrypted);
+        }
+    }
+    Ok(left_out)
 }
 
 /// Serves `first` and every request after it from one opened zip; an encrypted entry is read

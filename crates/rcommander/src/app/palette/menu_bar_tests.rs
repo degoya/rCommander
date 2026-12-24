@@ -14,6 +14,7 @@ use crate::{
 
 /// The palette's rows where network drives are mapped (Windows).
 fn standard() -> Vec<Entry> {
+    crate::app::scan::known::set_on(true);
     entries(&Keymap::standard(), &reach::standard(), true)
 }
 
@@ -402,4 +403,31 @@ async fn the_application_menus_quit_asks_as_the_windows_x_does() {
         .send(Message::Palette(PaletteMsg::MenuBar(chosen)))
         .await;
     assert!(harness.app.quit.leaving, "app.quit ran");
+}
+
+/// "Check for viruses" comes and goes with its switch (RC-130-64) in the menu rCommander draws and in
+/// what the system's menu is filled with; the menus stay as many, as the system's are filled by
+/// their place.
+#[tokio::test]
+async fn the_virus_checks_entry_comes_and_goes_with_its_switch() {
+    use crate::app::scan::{ScanMsg, known, wrap};
+
+    let (_root, mut harness) = Harness::temp_with_db().await;
+    known::set_on(false);
+    let shown = MenuBarMsg::Shown(true);
+    harness
+        .send(Message::Palette(PaletteMsg::MenuBar(shown)))
+        .await;
+    for on in [false, true, false] {
+        harness.send(wrap(ScanMsg::Enabled(on))).await;
+        let app = &harness.app;
+        let rows = entries(&app.keymap, &reach::standard(), app.drive_bar.network);
+        let system = build(&app.keymap, &rows);
+        assert_eq!(text_of(&system, rc_engine::SCAN_ROW).is_some(), on);
+        assert_eq!(system.len(), MENUS.len());
+        if app.drawn_bar_shown() {
+            let drawn = &app.dialog_windows.menu_bar.menus;
+            assert_eq!(text_of(drawn, rc_engine::SCAN_ROW).is_some(), on, "drawn");
+        }
+    }
 }

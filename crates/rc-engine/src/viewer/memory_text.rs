@@ -94,9 +94,8 @@ impl Vfs for MemoryText {
             size: self.bytes.len() as u64,
             modified: Some(self.made),
             attributes: Attributes {
-                mode: None,
                 readonly: true,
-                windows: None,
+                ..Attributes::default()
             },
             ..Entry::new(
                 path.file_name()

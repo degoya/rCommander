@@ -2,15 +2,17 @@
 //! (RC-060-06): a source that makes its bytes as they are read and a server that counts and drops
 //! them, so nothing but the copy itself can hold memory. The peak resident size of the process
 //! (`VmHWM`, Linux) may grow by at most [`LIMIT`] over the whole copy - a sixty-fourth of the
-//! file. Alone in its test binary, and the two copies one after the other ([`ONE_AT_A_TIME`]), so
+//! file. The virus check of an archive bomb (RC-130-65) is measured the same way.
+//!
+//! Alone in its test binary, and its tests one after the other ([`ONE_AT_A_TIME`]), so
 //! no other test raises the peak.
 
 use std::{
-    io,
+    io::{self, Write as _},
     path::{Path, PathBuf},
     pin::Pin,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     task::{Context, Poll},
@@ -18,12 +20,17 @@ use std::{
 };
 
 use async_trait::async_trait;
-use rc_ops::{Backend, EventSink, JobKind, JobOptions, JobSpec, JobState, Queue, QueueConfig};
+use rc_ops::{
+    Backend, EventSink, JobKind, JobOptions, JobReport, JobSpec, JobState, Queue, QueueConfig,
+    Scans,
+};
+use rc_scan::{Info, Reason, Sample, Scanned, Scanner};
 use rc_vfs::{
-    BackendId, Capabilities, Entry, EntryKind, ReadStream, SetAttributes, Vfs, VfsError, VfsPath,
-    WriteMode, WriteStream,
+    BackendId, Capabilities, Entry, EntryKind, MemoryFs, ReadStream, SetAttributes, Vfs, VfsError,
+    VfsPath, WriteMode, WriteStream, conformance,
 };
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const FILE: u64 = 4 << 30;
 /// How far the peak resident size may grow while the file is copied.
@@ -196,7 +203,7 @@ fn peak_resident() -> Option<u64> {
     Some(kib * 1024)
 }
 
-/// The copies of this binary, one after the other even where its tests share a process.
+/// The tests of this binary, one after the other even where its tests share a process.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Copies the 4 GiB file from `source` to `server` and checks how far the peak grew.
@@ -254,4 +261,121 @@ async fn a_4_gib_file_goes_to_a_server_with_constant_memory() {
 #[tokio::test]
 async fn a_4_gib_file_goes_from_one_server_to_another_with_constant_memory() {
     copy_4_gib(BackendId::sftp(1), BackendId::sftp(2)).await;
+}
+
+/// The largest file the scanner of the virus check takes.
+const SCAN_LIMIT: usize = 8 << 20;
+/// Entries of exactly that size in the archive bomb.
+const FULL_ENTRIES: usize = 12;
+/// How far the peak may grow while the bomb is checked: one entry, and room for the decoder, its
+/// buffers and what the allocator keeps.
+const SCAN_PEAK: u64 = SCAN_LIMIT as u64 + (24 << 20);
+
+/// A few KiB per entry, [`FULL_ENTRIES`] times [`SCAN_LIMIT`] and once twice that, all zeros.
+fn bomb() -> Vec<u8> {
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let zeros = vec![0_u8; 64 << 10];
+    let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
+    let mut add = |name: &str, size: usize| {
+        zip.start_file(name, options).expect("an entry");
+        for _ in 0..size / zeros.len() {
+            zip.write_all(&zeros).expect("writes");
+        }
+    };
+    for at in 0..FULL_ENTRIES {
+        add(&format!("{at:02}.bin"), SCAN_LIMIT);
+    }
+    add("over.bin", 2 * SCAN_LIMIT);
+    zip.finish().expect("a zip").into_inner()
+}
+
+/// A scanner that keeps the size of what it was shown and nothing else.
+#[derive(Default)]
+struct Sizes(Mutex<Vec<usize>>);
+
+#[async_trait]
+impl Scanner for Sizes {
+    async fn info(&self) -> Result<Info, Reason> {
+        Ok(Info {
+            name: "Sizes".to_owned(),
+            version: None,
+            signatures: None,
+            limit: SCAN_LIMIT as u64,
+            silent_limits: false,
+        })
+    }
+
+    async fn scan(&self, sample: Sample) -> Scanned {
+        self.0.lock().expect("sizes").push(sample.bytes.len());
+        Scanned::Clear
+    }
+}
+
+/// The virus check switched on, with that scanner.
+struct On(Arc<Sizes>);
+
+#[async_trait]
+impl Scans for On {
+    async fn enabled(&self) -> bool {
+        true
+    }
+
+    async fn scanner(&self) -> Arc<dyn Scanner> {
+        Arc::clone(&self.0) as Arc<dyn Scanner>
+    }
+}
+
+/// RC-130-65: the entries of an archive bomb are checked one by one, and one of them at most is in
+/// memory. The one over the scanner's limit is not unpacked.
+#[tokio::test]
+async fn an_archive_bomb_is_checked_with_one_entry_in_memory() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let packed = bomb();
+    assert!(packed.len() < 1 << 20, "{} bytes packed", packed.len());
+    let fs = MemoryFs::new();
+    conformance::write_file(&fs, Path::new("/bomb.zip"), WriteMode::Truncate, &packed).await;
+    let sink: EventSink = Arc::new(|_| {});
+    let queue = Queue::new(QueueConfig::default(), sink);
+    queue.register(BackendId::Memory(1), Backend::new(Arc::new(fs)));
+    let sizes = Arc::new(Sizes::default());
+    queue.set_scans(Arc::new(On(Arc::clone(&sizes))));
+    let spec = JobSpec {
+        kind: JobKind::Scan {
+            sources: vec![VfsPath {
+                backend: BackendId::Memory(1),
+                path: PathBuf::from("/bomb.zip"),
+            }],
+            archives: true,
+            written: None,
+        },
+        options: JobOptions::default(),
+    };
+
+    let before = peak_resident();
+    let id = queue.submit(spec).expect("accepted").id;
+    let done = tokio::time::timeout(Duration::from_secs(600), queue.wait(id))
+        .await
+        .expect("the check ends in time")
+        .expect("known");
+    let after = peak_resident();
+
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    let Some(JobReport::Scanned { report }) = &done.report else {
+        panic!("no report of a virus check: {done:?}");
+    };
+    // The archive itself and its entries.
+    assert_eq!(report.counts.clear, FULL_ENTRIES as u64 + 1);
+    assert_eq!(report.counts.of(Reason::TooLarge), 1);
+    let mut shown = vec![packed.len()];
+    shown.extend([SCAN_LIMIT; FULL_ENTRIES]);
+    assert_eq!(*sizes.0.lock().expect("sizes"), shown);
+    if let (Some(before), Some(after)) = (before, after) {
+        let grown = after.saturating_sub(before);
+        assert!(
+            grown <= SCAN_PEAK,
+            "the peak grew by {} MiB (limit {} MiB)",
+            grown >> 20,
+            SCAN_PEAK >> 20
+        );
+    }
 }

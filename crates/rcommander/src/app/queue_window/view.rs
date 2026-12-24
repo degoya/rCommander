@@ -362,12 +362,27 @@ fn kind_label(kind: &JobKind) -> &'static str {
         JobKind::Extract { .. } => t!("queue.kind.extract"),
         JobKind::Pack { .. } => t!("queue.kind.pack"),
         JobKind::ArchiveUpdate { .. } => t!("queue.kind.archive_update"),
+        JobKind::Scan { .. } => t!("queue.kind.scan"),
         _ => t!("queue.kind.other"),
     }
 }
 
 /// The first source, how many more, and the target: `a.txt and 2 more -> D:\out`.
 fn route(kind: &JobKind) -> String {
+    let shown = |path: &VfsPath| rc_engine::shown_path(path).display().to_string();
+    if let JobKind::Scan {
+        sources,
+        written: Some(written),
+        ..
+    } = kind
+    {
+        // The check after unpacking or copying: its source is the folder they share.
+        return t!(
+            "queue.new_files",
+            count = written.count,
+            folder = sources.first().map(shown).unwrap_or_default()
+        );
+    }
     let (first, count, target) = match kind {
         JobKind::Copy { sources, target }
         | JobKind::Move { sources, target }
@@ -377,14 +392,15 @@ fn route(kind: &JobKind) -> String {
         JobKind::Extract {
             archives, target, ..
         } => (archives.first(), archives.len(), Some(target)),
-        JobKind::Delete { sources, .. } => (sources.first(), sources.len(), None),
+        JobKind::Delete { sources, .. } | JobKind::Scan { sources, .. } => {
+            (sources.first(), sources.len(), None)
+        }
         JobKind::CopyAs { source, target } | JobKind::MoveAs { source, target } => {
             (Some(source), 1, Some(target))
         }
         JobKind::Rename { dir, .. } => (Some(dir), 1, None),
         _ => (None, 0, kind.lane()),
     };
-    let shown = |path: &VfsPath| rc_engine::shown_path(path).display().to_string();
     let from = first.map(shown).unwrap_or_default();
     let from = if count > 1 {
         t!("queue.sources", first = from, count = count - 1)

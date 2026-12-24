@@ -61,7 +61,7 @@ pub use safety::{ArchiveLimits, UnsafeName};
 /// The 7z checks of the decoder memory, for the writer that decodes a block of an archive it
 /// changes (RC-110-05) under the same limit as a read.
 pub use sevenz_memory::{check_block as check_sevenz_block, check_header as check_sevenz_header};
-pub use tree::{ArchiveEntryInfo, ArchiveItem};
+pub use tree::{ArchiveEntryInfo, ArchiveItem, LeftOut};
 
 use self::{
     cache::Cached,
@@ -299,6 +299,24 @@ impl ArchiveFs {
             .children(node)
             .map(|child| (child.item(), child.index))
             .collect())
+    }
+
+    /// The entries the archive stores and no listing shows, for the reader that must not miss any
+    /// (RC-130-65). A zip is looked through once more for it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Vfs::list`].
+    pub async fn left_out(&self) -> Result<LeftOut> {
+        let mut left_out = self.tree().await?.left_out();
+        if self.format == ArchiveFormat::Zip {
+            let source = Source::new(Arc::clone(&self.outer), &self.archive)?;
+            let same =
+                blocking(WORK, &self.archive, move || zip_format::same_named(&source)).await?;
+            left_out.entries += same.entries;
+            left_out.encrypted |= same.encrypted;
+        }
+        Ok(left_out)
     }
 
     /// The entry at `path` with what the archive says about it.

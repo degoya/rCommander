@@ -22,6 +22,8 @@ lzma-rust2.workspace = true
 rc-recover = { path = "../rc-recover" }
 # The steps of a multi-rename job (`JobKind::Rename`).
 rc-rename = { path = "../rc-rename" }
+# The virus check (`scan.rs`, RC-130-62): the scanner's interface and its answers.
+rc-scan = { path = "../rc-scan" }
 rc-vfs = { path = "../rc-vfs" }
 ruzstd.workspace = true
 serde.workspace = true
@@ -41,6 +43,8 @@ trash = { version = "5.2", default-features = false, features = ["coinit_apartme
 [dev-dependencies]
 # The in-process SSH server with SFTP: transfers to and from a server end to end (RC-060-05).
 rc-remote = { path = "../rc-remote", features = ["testkit"] }
+# The scripted scanner of the virus check's tests.
+rc-scan = { path = "../rc-scan", features = ["testing"] }
 rc-vfs = { path = "../rc-vfs", features = ["conformance", "memory"] }
 # The tests' archive and server passwords; `ArchivePassword` itself comes from rc-vfs.
 secrecy.workspace = true

@@ -47,6 +47,7 @@ pub(super) mod properties;
 pub(super) mod queue;
 pub(super) mod remote;
 pub(super) mod remote_edit;
+pub(super) mod scan;
 pub(super) mod search;
 pub(super) mod secrets;
 pub(super) mod sessions;

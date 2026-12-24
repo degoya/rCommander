@@ -23,6 +23,7 @@
 //! menu entry as `start:<id>` (RC-100-86, `user_command_keys.rs`).
 
 mod edit;
+mod keyless;
 mod overrides;
 mod physical;
 mod theme_keys;
@@ -35,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use self::edit::{KeymapRow, Lock, Refusal};
+pub use self::keyless::{SCAN_ROW, keyless_row};
 pub use self::overrides::{MAX_OVERRIDE_TEXT, MAX_OVERRIDES, Override, Overrides};
 pub use self::physical::{PHYSICAL_KEYS, physical_code};
 pub use self::theme_keys::{MAX_THEME_KEY_ID, THEME_KEY_PREFIX, theme_key, theme_key_name};

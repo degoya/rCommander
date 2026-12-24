@@ -71,6 +71,7 @@ mod quit;
 mod rdm_import;
 mod recycle_bin;
 mod remote;
+mod scan;
 pub(crate) mod search;
 mod secrets;
 mod selection;

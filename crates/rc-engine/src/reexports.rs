@@ -75,6 +75,7 @@ pub use crate::certs::{
 };
 pub use crate::hotlist::HotlistEntry;
 // The workspaces (RC-100-68).
+pub use crate::keymap::{SCAN_ROW, keyless_row};
 pub use crate::keymap::{workspace_key, workspace_key_name};
 pub use crate::registry::{CreateWorkspaceRequest, UpdateWorkspaceRequest};
 pub use crate::workspaces::{
@@ -86,6 +87,12 @@ pub use crate::connections::{Forward, ForwardDraft, LOOPBACK, MAX_FORWARDS, MAX_
 pub use crate::forwards::{ForwardChange, ForwardError, ForwardView, ForwardsOutcome, is_loopback};
 pub use crate::hostkeys::HopLabel;
 pub use crate::registry::SaveForwardRequest;
+// The virus check (RC-130-63): a job's report, and what the window's commands answer.
+pub use crate::scans::{ScanError, ScanOutcome, ScannerTest};
+pub use rc_ops::{
+    FoundBy, ReasonCount, ScanCounts, ScanLine, ScanReport, ScanResult, ScanVolume, ScannerTrial,
+};
+pub use rc_scan::{Info as ScannerInfo, Reason as ScanReason, Signatures};
 // The column sets and the comments view (RC-100-90).
 pub use crate::columns::{
     Align, AutoDefault, Column, ColumnSet, ColumnSetError, ColumnSetId, ColumnSetSpec,

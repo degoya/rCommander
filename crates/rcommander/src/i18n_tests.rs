@@ -117,6 +117,7 @@ fn every_error_code_has_a_message() {
         .chain(rc_engine::search::SearchFieldError::ALL_CODES)
         .chain(rc_engine::UserCommandError::ALL_CODES)
         .chain(rc_engine::RemoteEditError::ALL_CODES)
+        .chain(rc_engine::ScanError::ALL_CODES)
         .chain(rc_engine::ButtonBarError::ALL_CODES)
         .chain(rc_engine::inventory::InventorySourceError::ALL_CODES)
         .chain(rc_engine::ForwardError::ALL_CODES)

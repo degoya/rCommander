@@ -19,7 +19,7 @@ description = "Example: keeps a folder of connections in step with the invented 
 author = "rCommander SDK"
 license = "MIT"
 # The release this SDK came with (scripts/set-version.sh).
-min_app_version = "0.49.0"
+min_app_version = "0.50.0"
 
 [limits]
 # A page of 100 machines is some 30 KB. A server that answers more than 1 MiB is not this one.

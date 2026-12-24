@@ -183,6 +183,7 @@ impl Runner {
             if let Some(length) = renaming.take()
                 && self.took_its_name(&part, &placement.dest, length).await
             {
+                self.has_arrived(&placement.dest);
                 self.keep_zone(item, &placement.dest).await;
                 self.preserve(item, &placement.dest).await;
                 return Ok(Moved::Copied);
@@ -205,6 +206,7 @@ impl Runner {
             };
             match attempt {
                 Ok(()) => {
+                    self.has_arrived(&placement.dest);
                     self.keep_zone(item, &placement.dest).await;
                     self.preserve(item, &placement.dest).await;
                     return Ok(Moved::Copied);

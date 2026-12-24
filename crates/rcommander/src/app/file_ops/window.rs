@@ -92,6 +92,7 @@ impl App {
                     }
                     Some(Question::Conflict { .. }) => t!("ops.conflict.title"),
                     Some(Question::Error(_)) => t!("ops.error.title"),
+                    Some(Question::ScanVolume(_)) => crate::app::scan::volume_view::title(),
                     Some(Question::Password { .. }) | None => "",
                 }
             }

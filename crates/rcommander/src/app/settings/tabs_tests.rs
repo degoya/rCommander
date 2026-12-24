@@ -57,7 +57,7 @@ fn the_settings_are_those_from_before_the_tabs() {
     for key in &before {
         assert!(setting(key).is_some(), "{key} is gone");
     }
-    assert_eq!(before.len(), 239);
+    assert_eq!(before.len(), 244);
 }
 
 /// Each page keeps its own tab; a page without tabs has none and shows every row.
@@ -155,6 +155,10 @@ fn two_rows_are_drawn_on_windows_only() {
         assert!(!here_on(key, false));
         assert_eq!(here(key), cfg!(windows));
     }
+    // ClamAV is asked on Linux and macOS alone (RC-130-63).
+    assert!(here_on("scan.clamd_address", false));
+    assert!(!here_on("scan.clamd_address", true));
+    assert!(here_on("scan.enabled", true));
     assert!(here_on("appearance.menu_bar", false));
     assert!(here_on("thumbnails.size", false));
 }

@@ -50,7 +50,7 @@ impl App {
         }
         match self.file_ops.jobs.asking()?.snapshot.question.as_ref()? {
             Question::Conflict { .. } => Some(DialogWindow::Conflict),
-            Question::Error(_) => Some(DialogWindow::JobError),
+            Question::Error(_) | Question::ScanVolume(_) => Some(DialogWindow::JobError),
             Question::Password { .. } => None,
         }
     }

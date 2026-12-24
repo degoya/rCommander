@@ -49,6 +49,7 @@ mod queue;
 mod rdm_import;
 mod remote;
 mod remote_edit;
+mod scan;
 mod secret_args;
 mod secret_sources;
 mod sessions;

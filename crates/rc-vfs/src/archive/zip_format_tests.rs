@@ -7,7 +7,7 @@ use crate::{
     Vfs,
     archive::{
         ArchiveSettings,
-        test_support::{code, list, mtime, names, open, open_with, read},
+        test_support::{code, fixture, list, mtime, names, open, open_path, open_with, read},
     },
 };
 
@@ -85,4 +85,29 @@ fn a_dos_time_is_local_time() {
         dos_time(stamp),
         SystemTime::try_from(local.timestamp()).ok()
     );
+}
+
+/// The zip reader keeps the last of two entries with one name; the other is counted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_second_entry_of_one_name_is_counted() {
+    let mut bytes = std::fs::read(fixture("tree.zip")).expect("the fixture");
+    // Names of one length, so nothing else has to change.
+    let (from, to) = (b"conformance/a.txt", b"conformance/b.bin");
+    let mut at = 0;
+    while at + from.len() <= bytes.len() {
+        if &bytes[at..at + from.len()] == from {
+            bytes[at..at + to.len()].copy_from_slice(to);
+        }
+        at += 1;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("twice.zip");
+    std::fs::write(&path, bytes).expect("write");
+    let fs = open_path(path, ArchiveSettings::default()).await;
+    let left_out = fs.left_out().await.expect("read");
+    assert_eq!((left_out.entries, left_out.encrypted), (1, false));
+    let whole = open("tree.zip").await.left_out().await.expect("read");
+    assert_eq!(whole.entries, 0);
+    let shadowed = open("unsafe.zip").await.left_out().await.expect("read");
+    assert_eq!(shadowed.entries, 1, "`../safe.txt` beside `safe.txt`");
 }

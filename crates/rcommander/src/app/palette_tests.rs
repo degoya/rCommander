@@ -8,6 +8,7 @@ use crate::app::harness::chord;
 
 /// The rows where network drives are mapped (Windows).
 fn standard() -> Vec<Entry> {
+    crate::app::scan::known::set_on(true);
     entries(&Keymap::standard(), &reach::standard(), true)
 }
 

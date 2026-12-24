@@ -34,8 +34,8 @@ use super::{
 };
 use crate::recover::LockOrRecover as _;
 use crate::{
-    Answer, ConflictChoice, JobId, JobKind, JobSnapshot, JobSpec, OpsError, Question, SavedJob,
-    SeenFiles, runner::Resumption,
+    Answer, Arrived, ConflictChoice, JobId, JobKind, JobSnapshot, JobSpec, JobState, OpsError,
+    Question, SavedJob, SeenFiles, runner::Resumption,
 };
 
 /// The number of a batch, unique for the life of the process.
@@ -54,6 +54,8 @@ pub(crate) struct Batch {
 struct Siblings {
     /// An answer "for all" one of them was given.
     remembered: Option<ConflictChoice>,
+    /// The new files of those that are over, until the last one is (`arrivals.rs`).
+    arrived: Option<Arrived>,
     /// Weak: a job holds its batch, not the other way round.
     members: Vec<Weak<JobShared>>,
 }
@@ -71,6 +73,7 @@ impl Batch {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
             state: Mutex::new(Siblings {
                 remembered: None,
+                arrived: None,
                 members: Vec::new(),
             }),
             turns: at_once.then(|| Arc::new(Lanes::new(ONE_AT_A_TIME))),
@@ -93,6 +96,27 @@ impl Batch {
             .filter_map(Weak::upgrade)
             .filter(|member| member.id != job)
             .collect()
+    }
+
+    /// The job `job` is over and brought `mine`: the files of the whole operation when no other of
+    /// its jobs is at work or will be by itself. A paused one, or one in a stopped list, is not
+    /// waited for: its files come with its own end.
+    pub(super) fn gather(&self, job: JobId, mine: Option<Arrived>) -> Option<Arrived> {
+        let others = self.others(job);
+        let mut state = self.lock();
+        if let Some(mine) = mine {
+            match &mut state.arrived {
+                Some(arrived) => arrived.join(mine),
+                none => *none = Some(mine),
+            }
+        }
+        // Looked at under the lock: a job that ends after this look finds the files here.
+        let over = others.iter().all(|other| match other.progress().0 {
+            JobState::Paused => true,
+            JobState::Queued => other.control.is_held(),
+            state => state.is_finished(),
+        });
+        if over { state.arrived.take() } else { None }
     }
 }
 

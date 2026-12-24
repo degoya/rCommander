@@ -10,14 +10,17 @@ mod store;
 use iced::Element;
 use rc_engine::{
     SETTINGS,
-    settings::{MENU_BAR_STYLE_KEY, SettingKind, SettingSpec, THUMBNAIL_EXPLORER_KEY, setting},
+    settings::{
+        MENU_BAR_STYLE_KEY, SCAN_CLAMD_ADDRESS_KEY, SCAN_ENABLED_KEY, SettingKind, SettingSpec,
+        THUMBNAIL_EXPLORER_KEY, setting,
+    },
 };
 
 pub use self::groups::{Group, PAGES};
 pub use self::store::{Stored, load};
 use super::{Page, SettingsMessage, view::schema_page, wrap};
 use crate::{
-    app::Message,
+    app::{Message, scan},
     i18n::t,
     theme::{Tokens, page_tabs},
 };
@@ -54,6 +57,8 @@ pub enum Tab {
     /// Folders: when the panels read their folders again.
     Refresh,
     FoldersAdvanced,
+    /// The virus check's switch, its rows and the scanner's test (RC-130-64).
+    VirusCheck,
     /// Keyboard: F10, the access keys, the menus' keys.
     Keys,
     /// Keyboard: every key in a table, to change (RC-100-21).
@@ -119,6 +124,7 @@ pub fn title(tab: Tab) -> &'static str {
         Tab::Drives => t!("settings.tab.drives"),
         Tab::Refresh => t!("settings.tab.refresh"),
         Tab::FoldersAdvanced => t!("settings.tab.folders_advanced"),
+        Tab::VirusCheck => t!("settings.tab.virus_check"),
         Tab::Keys => t!("settings.tab.keys"),
         Tab::Shortcuts => t!("settings.tab.shortcuts"),
         Tab::Shell => t!("settings.tab.shell"),
@@ -159,6 +165,7 @@ pub const fn name(tab: Tab) -> &'static str {
         Tab::Drives => "drives",
         Tab::Refresh => "refresh",
         Tab::FoldersAdvanced => "folders_advanced",
+        Tab::VirusCheck => "virus_check",
         Tab::Keys => "keys",
         Tab::Shortcuts => "shortcuts",
         Tab::Shell => "shell",
@@ -254,12 +261,22 @@ pub fn place(key: &str) -> Option<(Page, Option<Tab>)> {
 }
 
 /// Whether the schema row `key` is drawn on this system: the menu bar's style (RC-100-66) and
-/// Explorer's thumbnails (RC-100-89) only on Windows, the one system where they choose anything.
+/// Explorer's thumbnails (RC-100-89) only on Windows, the one system where they choose anything;
+/// ClamAV's address (RC-130-63) everywhere but there.
 pub fn here(key: &str) -> bool {
     here_on(key, cfg!(windows))
 }
 
+/// Whether the row `key` is drawn now: of the virus check only its switch while that is off - as
+/// the engine has it, or as `drafted` in the open dialog (RC-130-64).
+pub fn shown_now(key: &str, drafted: bool) -> bool {
+    !key.starts_with("scan.") || key == SCAN_ENABLED_KEY || drafted || scan::known::on()
+}
+
 fn here_on(key: &str, windows: bool) -> bool {
+    if key == SCAN_CLAMD_ADDRESS_KEY {
+        return !windows;
+    }
     ![MENU_BAR_STYLE_KEY, THUMBNAIL_EXPLORER_KEY].contains(&key) || windows
 }
 

@@ -1,7 +1,7 @@
 //! The demo data of `--screenshots`: a folder tree of made-up files, an archive, drawn photos
 //! (`photos.rs`) and a git repository (`repo.rs`) among them, connections to `example.com` hosts
 //! (RFC 2606) without a secret - one behind a jump host with two port forwards -, an own colour
-//! theme and the server files being edited the list shows - nothing of the person's own, and
+//! theme and the server files being edited the list shows and a virus check's results - nothing of the person's own, and
 //! nothing a picture could leak.
 //!
 //! The tree is made in a folder of its own that did not exist or was empty, and is removed
@@ -17,8 +17,9 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use rc_engine::{
     AuthMethod, BackendId, Command, ConnectionDraft, ConnectionId, ConnectionKind, Engine,
-    ForwardDraft, Outcome, RemoteEditId, RemoteEditInfo, RemoteEditState, SaveConnectionRequest,
-    SaveFields, SaveForwardRequest, VfsPath, settings::themes::ThemeDraft,
+    ForwardDraft, FoundBy, Outcome, RemoteEditId, RemoteEditInfo, RemoteEditState,
+    SaveConnectionRequest, SaveFields, SaveForwardRequest, ScanCounts, ScanLine, ScanReason,
+    ScanReport, ScanResult, ScannerInfo, VfsPath, settings::themes::ThemeDraft,
 };
 
 use super::photos;
@@ -308,6 +309,48 @@ async fn save_connection(
         Ok(Outcome::Connection { connection }) => Ok(connection.id),
         Ok(_) => anyhow::bail!("the demo connection '{name}' was not saved"),
         Err(error) => anyhow::bail!("the demo connection '{name}': {}", error.code()),
+    }
+}
+
+/// A virus check of files in `folder`: a finding, one not checked and three without a finding, by
+/// a scanner of a made-up name.
+pub fn scan_report(folder: &VfsPath) -> ScanReport {
+    let at = SystemTime::UNIX_EPOCH + Duration::from_secs(BASE_TIME);
+    let line = |name: &str, result: ScanResult| ScanLine {
+        path: folder.join(name),
+        size: 1024,
+        modified: Some(at),
+        result,
+    };
+    let found = ScanResult::Found {
+        name: Some("Demo-Finding".to_owned()),
+        by: FoundBy::Scanner,
+    };
+    let locked = ScanResult::Unchecked {
+        reason: ScanReason::Locked,
+    };
+    ScanReport {
+        scanner: Some(ScannerInfo {
+            name: "Demo scanner".to_owned(),
+            version: None,
+            signatures: None,
+            limit: u64::MAX,
+            silent_limits: true,
+        }),
+        counts: ScanCounts {
+            found: 1,
+            clear: 3,
+            unchecked: 1,
+            reasons: Vec::new(),
+        },
+        lines: vec![
+            line("Downloads/free-game.exe", found),
+            line("Documents/Budget 2026.csv", locked),
+            line("Downloads/notes.txt", ScanResult::Clear),
+            line("Projects/config.toml", ScanResult::Clear),
+            line("Projects/website/index.html", ScanResult::Clear),
+        ],
+        ..ScanReport::default()
     }
 }
 

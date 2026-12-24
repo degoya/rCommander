@@ -125,6 +125,12 @@ impl App {
         {
             return Some(effects);
         }
+        // The virus check's results, as the disk-usage window (RC-130-64).
+        if self.reaches(DialogWindow::Scan, message)
+            && let Some(effects) = self.scan_intercept(message)
+        {
+            return Some(effects);
+        }
         // The button bars' window, as the own commands' (RC-100-87).
         if self.reaches(DialogWindow::ButtonBar, message)
             && let Some(effects) = self.button_bar_window_intercept(message)

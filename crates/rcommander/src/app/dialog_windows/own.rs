@@ -86,6 +86,7 @@ impl App {
             DialogWindow::Commands => self.user_commands_intercept(message),
             DialogWindow::Associations => self.associations_intercept(message),
             DialogWindow::DiskUsage => self.tools_intercept(message),
+            DialogWindow::Scan => self.scan_intercept(message),
             DialogWindow::ButtonBar => self.button_bar_window_intercept(message),
             DialogWindow::Settings
             | DialogWindow::Queue
@@ -107,6 +108,7 @@ impl App {
             | DialogWindow::Tree
             | DialogWindow::SelectDuplicates
             | DialogWindow::FileFilter
+            | DialogWindow::ScanStart
             // A question's window takes its input before (`questions.rs`).
             | DialogWindow::Question(_) => None,
         };

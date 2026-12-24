@@ -51,10 +51,11 @@ export RC_LIVE_SFTP_PASSWORD=rc-live-dummy
 
 # Optimised like a release (`release-test`): the tests print the times a person gets (the
 # 100 000-entry listing, the transfers). `live_mcp` starts the `rcommander` binary as
-# `rcommander mcp`, headless.
-echo "==> cargo nextest run --locked --cargo-profile release-test -p rc-engine -p rcommander --test live_sftp --test live_mcp --run-ignored only (jobs $JOBS, threads $TEST_THREADS)"
+# `rcommander mcp`, headless. `test-support`: the scripted scanner of the virus check's test.
+echo "==> cargo nextest run --locked --cargo-profile release-test -p rc-engine -p rcommander --features rc-engine/test-support --test live_sftp --test live_mcp --run-ignored only (jobs $JOBS, threads $TEST_THREADS)"
 status=0
 CARGO_BUILD_JOBS="$JOBS" cargo nextest run --locked --cargo-profile release-test -p rc-engine \
-    -p rcommander --test live_sftp --test live_mcp --run-ignored only \
+    -p rcommander --features rc-engine/test-support --test live_sftp --test live_mcp \
+    --run-ignored only \
     --no-fail-fast --success-output final --test-threads "$TEST_THREADS" "$@" || status=$?
 exit "$status"

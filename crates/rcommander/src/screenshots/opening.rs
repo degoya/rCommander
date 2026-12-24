@@ -4,7 +4,8 @@
 //! `GuiOnly` `workspaces.manager` (RC-100-68) -, and the own commands' window - `{ "open":
 //! "commands" }`, as `usercmd.manager` opens it (RC-100-86) -, and the list "Server files being
 //! edited" - `{ "open": "remote_edits" }`, filled with the demo's made-up edits (`demo.rs`), since
-//! no server is reached here (RC-110-01). A page or a tab the settings do not have, a tab of
+//! no server is reached here (RC-110-01) -, and the virus check's results - `{ "open":
+//! "scan_results" }`, a made-up report, since no scanner is asked (RC-130-64). A page or a tab the settings do not have, a tab of
 //! another page, a tab without its page, a page or tab that is no name, or a page or tab given to
 //! any other window ends the run before a window opens.
 
@@ -22,6 +23,7 @@ pub enum RawOpening {
     Workspaces,
     Commands,
     RemoteEdits,
+    ScanResults,
 }
 
 /// A dialog a step opens, checked.
@@ -39,6 +41,8 @@ pub enum Opening {
     /// The list "Server files being edited", as the status bar's "N server files open" opens
     /// it, with made-up edits that go again after the shot.
     RemoteEdits,
+    /// The virus check's results with a made-up report, which go again after the shot.
+    ScanResults,
 }
 
 /// The settings' pages by the name a scene gives them.
@@ -72,6 +76,7 @@ pub fn check(opening: RawOpening, page: Option<&Value>, tab: Option<&Value>) -> 
         RawOpening::Workspaces => Some(("workspaces'", Opening::Workspaces)),
         RawOpening::Commands => Some(("own commands'", Opening::Commands)),
         RawOpening::RemoteEdits => Some(("remote edits'", Opening::RemoteEdits)),
+        RawOpening::ScanResults => Some(("virus check's", Opening::ScanResults)),
         RawOpening::Settings => None,
     };
     if let Some((name, window)) = window {

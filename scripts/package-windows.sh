@@ -73,6 +73,7 @@ CARGO_BUILD_JOBS="$JOBS" cargo "${build[@]}" --locked --profile "$profile" --tar
 
 binary="${CARGO_TARGET_DIR:-$ROOT/target}/$TARGET/$profile/rcommander.exe"
 [[ -f "$binary" ]] || { echo "!! the build left no $binary" >&2; exit 1; }
+rc_package_quiet "$binary"
 
 echo "==> assembling $STAGE"
 rm -rf "$STAGE" "$ZIP"

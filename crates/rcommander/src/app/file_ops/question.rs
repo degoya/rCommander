@@ -1,6 +1,7 @@
 //! The questions a job asks in its dialog: a target that exists (both files side by side, the
 //! answers of the conflict protocol, "rename to" with an editable proposal) and a failing file
-//! (retry, skip, skip all, cancel).
+//! (retry, skip, skip all, cancel); and before a virus check loads files over a network, how much
+//! that is (`scan/volume_view.rs`).
 
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -12,7 +13,10 @@ use rc_engine::{ConflictChoice, EntryInfo, ErrorChoice, Question};
 
 use super::{FileOpsMsg, PROPOSAL_ID, SAFE_ID, jobs::Tracked, wrap};
 use crate::{
-    app::Message,
+    app::{
+        Message,
+        scan::{self, ScanMsg, volume_view},
+    },
     format,
     i18n::{error_text, said::failure_text, t},
     theme::{
@@ -36,19 +40,20 @@ fn button<'a>(label: &'static str, message: FileOpsMsg) -> Element<'a, Message> 
 
 /// The Cancel of `job`'s question, which Escape and the card's X answer with; `None` for a
 /// question the archive dialogs ask.
-pub(super) fn cancel(job: &Tracked) -> Option<FileOpsMsg> {
+pub(super) fn cancel(job: &Tracked) -> Option<Message> {
     let id = job.id();
     match job.snapshot.question.as_ref()? {
-        Question::Conflict { .. } => Some(FileOpsMsg::Conflict {
+        Question::Conflict { .. } => Some(wrap(FileOpsMsg::Conflict {
             job: id,
             choice: ConflictChoice::Cancel,
             for_all: false,
-        }),
-        Question::Error(_) => Some(FileOpsMsg::Error {
+        })),
+        Question::Error(_) => Some(wrap(FileOpsMsg::Error {
             job: id,
             choice: ErrorChoice::Cancel,
             all: false,
-        }),
+        })),
+        Question::ScanVolume(_) => Some(scan::wrap(ScanMsg::Load(id, false))),
         Question::Password { .. } => None,
     }
 }
@@ -110,6 +115,11 @@ pub(super) fn card<'a>(job: &'a Tracked, tokens: &'static Tokens) -> Card<'a> {
                 .push(buttons);
             let title = line(t!("ops.error.title")).font(theme::UI_FONT_STRONG);
             (title.into(), body.into())
+        }
+        // How much a virus check would load over a network (RC-130-65).
+        Some(Question::ScanVolume(volume)) => {
+            let title = line(volume_view::title()).font(theme::UI_FONT_STRONG);
+            (title.into(), volume_view::body(id, volume, tokens))
         }
         // An archive's password is asked by the archive dialogs (`archive_ops`).
         Some(Question::Password { .. }) | None => (Space::new().into(), Space::new().into()),

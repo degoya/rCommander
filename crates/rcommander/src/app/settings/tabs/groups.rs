@@ -357,6 +357,16 @@ pub const PAGES: &[(Page, &[Group])] = &[
                     "remote_edit.open_programs",
                 ],
             ),
+            (
+                Tab::VirusCheck,
+                &[
+                    "scan.enabled",
+                    "scan.max_file_mib",
+                    "scan.clamd_address",
+                    "scan.after_extract",
+                    "scan.after_download",
+                ],
+            ),
         ],
     ),
     (

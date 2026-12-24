@@ -146,6 +146,7 @@ async fn the_questions_and_the_progress_window_of_a_job_walk_their_buttons() {
         message: String::new(),
         target: None,
         said: None,
+        reason: None,
     };
     let tracked = harness.app.file_ops.jobs.get_mut(job).expect("followed");
     tracked.snapshot.question = Some(Question::Error(failure));
@@ -166,6 +167,33 @@ async fn the_questions_and_the_progress_window_of_a_job_walk_their_buttons() {
                 all: false,
                 ..
             })]
+        ));
+    }
+    let tracked = harness.app.file_ops.jobs.get_mut(job).expect("followed");
+    tracked.snapshot.question = Some(Question::ScanVolume(rc_engine::ScanVolume {
+        place: VfsPath::local(root.path()),
+        files: 3,
+        bytes: 5 * 1024 * 1024,
+        unsized_files: 1,
+        limit: 100 * 1024 * 1024,
+        archives: true,
+        larger_files: 1,
+        larger_bytes: 200 * 1024 * 1024,
+    }));
+    {
+        let mut screen = Screen::new(file_ops_layer(&harness)).await;
+        let stops = walk_round(&mut screen, "virus check volume");
+        assert_eq!(
+            kinds(&stops),
+            [Some(Kind::Button); 2],
+            "Load and check, Cancel"
+        );
+        let load = press_on(&mut screen, "Load and check", Named::Enter);
+        assert!(matches!(
+            load[..],
+            [Message::Tools(crate::app::tools::ToolsMsg::Scan(
+                crate::app::scan::ScanMsg::Load(_, true)
+            ))]
         ));
     }
     let tracked = harness.app.file_ops.jobs.get_mut(job).expect("followed");

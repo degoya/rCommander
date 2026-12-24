@@ -34,9 +34,11 @@ pub const ALL_CODES: &[&str] = &[
     "code_limit_result",
     "code_limit_memory",
     "code_error",
-    // Engine codes a tool answers before the engine is asked: an archive test without archives
+    // Engine codes a tool answers before the engine is asked: the virus check switched off
+    // (`ScanError`), an archive test without archives
     // (`OpsError`), a property argument the tool cannot take, an archive no panel shows any more
     // (`EngineError`).
+    "scan_off",
     "no_sources",
     "panel_changed",
     "property_invalid",

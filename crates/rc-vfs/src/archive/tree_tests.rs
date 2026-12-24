@@ -198,3 +198,26 @@ fn made_up_directories_count_as_entries() {
         Some("entry count")
     );
 }
+
+/// What no listing shows is counted: a second entry of a name, one behind a file, one without a
+/// name inside. A folder stated twice hides nothing.
+#[test]
+fn an_entry_that_is_not_shown_is_counted() {
+    let mut locked = file("a.txt", 3);
+    locked.encrypted = true;
+    let tree = build(vec![
+        file("a.txt", 0),
+        file("../a.txt", 1),
+        file("a.txt/below", 2),
+        locked,
+        file("a.txt", 4),
+        file("..", 5),
+        dir("d/", 6),
+        dir("d/", 7),
+    ]);
+    let left_out = tree.left_out();
+    assert_eq!((left_out.entries, left_out.encrypted), (5, true));
+    assert_eq!(index_at(&tree, "/a.txt"), Some(4));
+    let plain = build(vec![dir("d/", 0), file("d/x", 1)]);
+    assert_eq!(plain.left_out(), crate::LeftOut::default());
+}

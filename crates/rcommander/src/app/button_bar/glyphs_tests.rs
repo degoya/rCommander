@@ -35,7 +35,8 @@ fn every_row_with_a_glyph_is_a_row_of_the_standard_keymap() {
     let keymap = Keymap::standard();
     for (row, _) in ROWS {
         assert!(
-            keymap.bindings().iter().any(|binding| binding.name == *row),
+            keymap.bindings().iter().any(|binding| binding.name == *row)
+                || rc_engine::keyless_row(row).is_some(),
             "{row}"
         );
     }

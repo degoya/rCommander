@@ -54,6 +54,7 @@ const ROWS: &[(&str, Icon)] = &[
     ("hotlist.list", Icon::Star),
     ("panel.select_all", Icon::SelectAll),
     ("archive.test", Icon::Test),
+    ("scan.files", Icon::Test),
     ("connections.manager", Icon::Connect),
     ("connections.quick_connect", Icon::Connect),
     ("queue.window", Icon::Queue),

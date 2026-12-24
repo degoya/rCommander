@@ -109,6 +109,28 @@ async fn exchange(database: &Path, data: &Path, wait: Duration) -> Restored {
     restored
 }
 
+/// Removes the old database a restore left behind when the program ended before its last step
+/// (RC-130-69), now that `db` is open. Under a share of the instance lock, so never while another
+/// start exchanges the database; without one it stays for a later start, and so it does after a
+/// restore that failed in this one. The private database of a start that could not open its own
+/// has no file beside it.
+pub(super) fn remove_previous(db: &Db, restored: &Restored) {
+    let Some(data) = db.path().and_then(Path::parent) else {
+        return;
+    };
+    if matches!(restored, Restored::Failed(_)) {
+        return;
+    }
+    let Ok(Some(share)) = InstanceLock::share(data) else {
+        return;
+    };
+    if let Err(error) = db.remove_restore_previous() {
+        // The kind alone: no path and no name in the log.
+        tracing::warn!(kind = ?error.kind(), "the database kept by an earlier restore was not removed");
+    }
+    drop(share);
+}
+
 /// The locks cannot be taken at all: whether somebody has the database open is unknown, so the
 /// restore stays staged.
 fn not_put_in_place(error: anyhow::Error) -> Restored {

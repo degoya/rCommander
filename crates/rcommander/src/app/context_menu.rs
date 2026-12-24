@@ -24,8 +24,8 @@ use std::collections::HashSet;
 use iced::{Rectangle, Task, advanced::widget::Id};
 use rc_engine::{Algorithm, Chord, Command, CursorTarget, PanelId, PanelView, VfsPath};
 
-pub use self::menu::ContextMenu;
-use self::menu::{Choice, MenuAction, Target};
+pub use self::menu::{Choice, ContextMenu};
+use self::menu::{MenuAction, Target};
 pub(super) use self::view::with_menu;
 use super::{
     App, Effect, Message,
@@ -176,6 +176,7 @@ impl App {
         items.extend(menu::items(target, over_shell, checksums, |chord| {
             self.keymap.moved_key(chord).cloned()
         }));
+        items.extend(menu::scan_item(target));
         items
     }
 
@@ -316,6 +317,7 @@ impl App {
                 };
                 self.properties_command(panel, &copy).unwrap_or_default()
             }
+            Choice::Scan => self.start_scan(panel),
             Choice::Association { name, verb } => {
                 let run = Command::RunAssociation {
                     panel: Some(panel),

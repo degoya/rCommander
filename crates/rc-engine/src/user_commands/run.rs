@@ -443,7 +443,8 @@ enum RowCommand {
 }
 
 /// The standard keymap's row `name`, or a bar's palette row (`toggle_bar.button_bar`), which no
-/// key runs (RC-110-15).
+/// key runs (RC-110-15). The virus check, which has no standard key, is the window's: it says so
+/// while the check is off and shows the progress (RC-130-64).
 fn row_command(name: &str) -> Option<RowCommand> {
     let standard = Keymap::shared_standard();
     if let Some(binding) = standard.bindings().iter().find(|b| b.name == name) {
@@ -451,6 +452,9 @@ fn row_command(name: &str) -> Option<RowCommand> {
     }
     if let Some(bar) = crate::BarKind::of_toggle_row(name) {
         return Some(RowCommand::Binding(Box::new(bar.toggle_command())));
+    }
+    if name == crate::SCAN_ROW {
+        return Some(RowCommand::Window(name.to_owned()));
     }
     standard
         .window()

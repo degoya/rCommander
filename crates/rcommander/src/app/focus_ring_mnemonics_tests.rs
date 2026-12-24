@@ -156,6 +156,7 @@ async fn the_questions_and_the_progress_window_answer_to_their_letters() {
         message: String::new(),
         target: None,
         said: None,
+        reason: None,
     };
     let tracked = harness.app.file_ops.jobs.get_mut(job).expect("followed");
     tracked.snapshot.question = Some(Question::Error(failure));

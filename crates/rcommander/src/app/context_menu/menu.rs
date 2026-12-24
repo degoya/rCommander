@@ -23,6 +23,7 @@ use crate::{
     app::{
         panel::Pane,
         popup::{self, Key, Menu},
+        scan,
     },
     i18n::t,
     theme,
@@ -122,6 +123,8 @@ pub enum Choice {
     CopyNames(NameFormat),
     /// The command `verb` of the internal association of the file `name` (RC-100-91).
     Association { name: String, verb: String },
+    /// The virus check of the selection, or of the entry under the cursor (RC-130-64).
+    Scan,
 }
 
 /// One of rCommander's entries: its label and what it runs.
@@ -142,7 +145,7 @@ impl Item {
     pub fn key(&self) -> Option<&Chord> {
         match &self.choice {
             Choice::Key(chord) => Some(chord),
-            Choice::CopyNames(_) | Choice::Association { .. } => None,
+            Choice::CopyNames(_) | Choice::Association { .. } | Choice::Scan => None,
         }
     }
 }
@@ -160,6 +163,15 @@ pub fn association_items(name: &str, verbs: &[String]) -> Vec<Item> {
             },
         })
         .collect()
+}
+
+/// "Check for viruses", for entries only and while the check is switched on (RC-130-64); over the
+/// Explorer's menu too, which has none that names what it found.
+pub fn scan_item(target: &Target) -> Option<Item> {
+    (matches!(target, Target::Entries(_)) && scan::known::on()).then(|| Item {
+        label: t!("context_menu.scan").to_owned(),
+        choice: Choice::Scan,
+    })
 }
 
 /// The clipboard entries under the keys' entries, for entries only.

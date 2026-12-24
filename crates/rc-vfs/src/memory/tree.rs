@@ -43,9 +43,8 @@ impl Node {
             size: self.data.as_ref().map_or(0, |data| data.len() as u64),
             modified: Some(self.modified),
             attributes: Attributes {
-                mode: None,
                 readonly: self.readonly,
-                windows: None,
+                ..Attributes::default()
             },
             hidden: name.starts_with('.'),
             ..Entry::new(

@@ -65,6 +65,20 @@ pub enum JobKind {
     /// its end, so the format checks its CRCs and stream checksums; writes nothing. A damaged
     /// or encrypted entry is a failure with its code, links and special entries are skipped.
     TestArchive { archive: VfsPath },
+    /// Reads every file under the sources and asks this computer's virus scanner about it
+    /// (`scan.rs`, RC-130-62); writes nothing, and nothing is deleted. The result per file is the
+    /// snapshot's `report`. `archives`: the entries of archives one by one too, one level deep
+    /// (RC-130-65). Files of a server or a plugin's drive are loaded only after the answer to
+    /// [`crate::Question::ScanVolume`]. Not kept across a restart.
+    Scan {
+        sources: Vec<VfsPath>,
+        #[serde(default)]
+        archives: bool,
+        /// Set for the check of the files a job has just brought to this computer (RC-130-66):
+        /// these are checked, and `sources` is the folder they share.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        written: Option<crate::WrittenFiles>,
+    },
     /// Unpacks every archive into the directory `target` (RC-030-03).
     Extract {
         archives: Vec<VfsPath>,
@@ -174,7 +188,7 @@ impl JobKind {
                 Some(transfer_lane(Some(source), target))
             }
             // Reads only: it waits for no writer.
-            Self::TestArchive { .. } => None,
+            Self::TestArchive { .. } | Self::Scan { .. } => None,
             Self::Extract { target, .. } | Self::Pack { target, .. } => Some(target),
             Self::ChecksumCreate { dir, .. } => Some(dir),
             Self::ChecksumVerify { .. } => None,
@@ -314,6 +328,9 @@ pub struct Failure {
     /// What the plugin of a tree says of it, in its own words (RC-120-41); shown with its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<Box<PluginWords>>,
+    /// Why the virus scanner could not be asked (`scan_no_scanner`, RC-130-63).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<rc_scan::Reason>,
 }
 
 impl Failure {
@@ -327,6 +344,7 @@ impl Failure {
                 OpsError::Vfs(error) => error.plugin_words().cloned().map(Box::new),
                 _ => None,
             },
+            reason: error.scan_reason(),
         }
     }
 }
@@ -345,7 +363,8 @@ pub struct JobSnapshot {
     pub skipped: u64,
     /// Files that failed and were skipped, and for a failed job the error that stopped it.
     pub failures: Vec<Failure>,
-    /// What a checksum, split or combine job found and wrote, once it completed.
+    /// What a checksum, split or combine job found and wrote, once it completed; what a virus check
+    /// found out, once it is over, a cancelled one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<JobReport>,
     /// A paused transfer that continues where it stopped once resumed (RC-060-07): put back

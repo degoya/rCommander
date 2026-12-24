@@ -17,7 +17,8 @@ Three suites run:
 - the plugin's own, natively: `curl --aws-sigv4` signs its requests;
 - rCommander's signature: `crates/rc-plugin-host/src/http/signed_live_tests.rs`;
 - the built plugin in the engine, set up with its form and used by jobs:
-  `crates/rc-engine/src/plugin_connections_live_tests.rs`.
+  `crates/rc-engine/src/plugin_connections_live_tests.rs`, and beside it a folder of the bucket
+  checked for viruses by a scripted scanner (`plugin_connections_live_scan_tests.rs`, RC-130-65).
 
 | File | What it is |
 | --- | --- |

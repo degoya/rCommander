@@ -159,6 +159,7 @@ pub(super) fn setting_row<'a>(
         | SettingKind::Proxy { .. }
         | SettingKind::Arguments { .. }
         | SettingKind::Drives { .. }
+        | SettingKind::ScannerAddress { .. }
         | SettingKind::Keymap { .. } => layout::keyed(
             focus::Stop::field(
                 text_input("", text)

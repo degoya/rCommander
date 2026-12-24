@@ -18,7 +18,10 @@ pub use self::{
     file_filter::{FileFilterDialog, FilterMsg},
     select_duplicates::{SelMsg, SelectDuplicates},
 };
-use super::{App, Effect, Message};
+use super::{
+    App, Effect, Message,
+    scan::{ScanMsg, ScanUi},
+};
 
 /// The windows' state.
 #[derive(Debug, Default)]
@@ -29,6 +32,8 @@ pub struct ToolsUi {
     pub usage: Option<DiskUsageWindow>,
     /// Ctrl+F12's dialog, while it is open.
     pub filter: Option<FileFilterDialog>,
+    /// The virus check's results and its question before the start (RC-130-64, `app/scan/`).
+    pub scan: ScanUi,
     /// The number of the last disk-usage walk asked for, over every window of the session.
     usage_generation: u64,
 }
@@ -53,6 +58,7 @@ pub enum ToolsMsg {
     Select(SelMsg),
     Usage(UsageMsg),
     Filter(FilterMsg),
+    Scan(ScanMsg),
 }
 
 impl App {
@@ -61,6 +67,7 @@ impl App {
             ToolsMsg::Select(message) => self.on_select_duplicates(message),
             ToolsMsg::Usage(message) => self.on_disk_usage(message),
             ToolsMsg::Filter(message) => self.on_file_filter(message),
+            ToolsMsg::Scan(message) => self.on_scan(message),
         }
     }
 

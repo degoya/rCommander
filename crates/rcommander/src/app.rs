@@ -9,8 +9,7 @@
 //! [`App::apply`] is the one place state changes. It returns [`Effect`]s rather than running them,
 //! so the tests drive the app through a real engine without a window; [`App::update`] runs them
 //! (`effects.rs`); the messages and effects themselves are `message.rs`, drawing is `view.rs`, the
-//! windows and their dialog layers `dialog_windows.rs`, the start `startup.rs`. Each dialog, bar
-//! and window has a module of its own below, named after it.
+//! windows and their dialogs `dialog_windows.rs`, the start `startup.rs`; the rest is named below.
 
 mod access;
 mod archive_ops;
@@ -61,6 +60,7 @@ mod quick_connect;
 mod quit;
 mod refocus;
 mod resize;
+mod scan;
 mod scroll;
 mod search;
 mod settings;

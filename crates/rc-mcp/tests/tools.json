@@ -3429,6 +3429,48 @@
       "type": "object"
     }
   },
+  "files_scan": {
+    "class": "read",
+    "input_schema": {
+      "$defs": {
+        "PanelArg": {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "archives": {
+          "default": false,
+          "type": "boolean"
+        },
+        "panel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PanelArg"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "type": "object"
+    }
+  },
   "files_search": {
     "class": "read",
     "input_schema": {

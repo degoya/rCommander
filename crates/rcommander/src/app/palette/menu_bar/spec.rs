@@ -33,6 +33,7 @@ pub const MENUS: &[Menu] = &[
             Entry("archive.pack"),
             Entry("archive.extract"),
             Entry("archive.test"),
+            Entry("scan.files"),
             Separator,
             Entry("file.properties"),
             Entry("file.create_link"),

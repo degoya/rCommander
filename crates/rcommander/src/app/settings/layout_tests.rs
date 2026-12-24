@@ -162,8 +162,9 @@ async fn every_tab_holds_its_texts(language: &str) {
                 let measure = drawn(settings_window(&harness), size, picture.as_deref()).await;
                 if size == OPENS {
                     let lines = strip_lines(&measure, page);
-                    // Six tabs may need a second line in a wide font.
-                    let most = if tabs::of(page).len() > 4 { 2 } else { 1 };
+                    // Six tabs may need a second line in a wide font, and Programs' four long names.
+                    let two = tabs::of(page).len() > 4 || page == Page::Programs;
+                    let most = if two { 2 } else { 1 };
                     assert!(
                         lines <= most,
                         "{page:?} {name}: the tabs stand in {lines} lines"

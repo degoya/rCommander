@@ -49,6 +49,7 @@ mod root_ask;
 mod roots;
 mod server;
 mod stdio;
+mod switched;
 #[cfg(test)]
 mod test_support;
 mod token;

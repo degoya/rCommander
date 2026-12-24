@@ -203,7 +203,7 @@ impl App {
         if let Some(job) = ops.jobs.asking().filter(|_| self.job_question_has_keys()) {
             // A question waits for one of its buttons; Escape is its Cancel (RC-080-15).
             return Some(match question::cancel(job).filter(|_| key("Escape")) {
-                Some(cancel) => self.on_file_ops(cancel),
+                Some(cancel) => self.apply(cancel),
                 None => Vec::new(),
             });
         }
@@ -396,7 +396,7 @@ impl App {
     }
 
     /// Answers the question job `job` waits on.
-    fn answer(&self, job: JobId, answer: Answer) -> Vec<Effect> {
+    pub(super) fn answer(&self, job: JobId, answer: Answer) -> Vec<Effect> {
         self.steer(job, Command::OpsAnswer { job, answer })
     }
 

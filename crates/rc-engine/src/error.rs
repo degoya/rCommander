@@ -406,6 +406,9 @@ pub enum EngineError {
     /// A server file was not opened or uploaded for editing (RC-110-01); keeps its error's code.
     #[error(transparent)]
     RemoteEdit(crate::RemoteEditError),
+    /// A command of the virus check did nothing (RC-130-63); keeps its error's code.
+    #[error(transparent)]
+    Scan(crate::ScanError),
 }
 
 /// `names` for an error's text: quoted, control characters spelled out.
@@ -422,6 +425,15 @@ impl EngineError {
             Self::Vfs(error) | Self::Ops(OpsError::Vfs(error)) => error.plugin_words(),
             Self::SecretSource(error) => error.plugin_words(),
             Self::Hop { source, .. } => source.plugin_words(),
+            _ => None,
+        }
+    }
+
+    /// Why the virus scanner could not be asked, beside the code `scan_no_scanner` (RC-130-63).
+    #[must_use]
+    pub fn scan_reason(&self) -> Option<rc_scan::Reason> {
+        match self {
+            Self::Ops(error) => error.scan_reason(),
             _ => None,
         }
     }

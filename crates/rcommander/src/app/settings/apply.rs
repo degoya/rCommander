@@ -67,6 +67,10 @@ impl App {
         if crate::app::associations::concerns(key) {
             return vec![Effect::Task(self.associations_task())];
         }
+        // The virus check's switch and the scanner's address (RC-130-64).
+        if crate::app::scan::concerns(key) {
+            return self.scan_setting_changed();
+        }
         // The start switch in the workspaces' window shows the same setting (RC-120-79).
         if key == rc_engine::workspaces::ON_START_KEY {
             return vec![Effect::Task(self.workspaces_task())];

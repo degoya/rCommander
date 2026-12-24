@@ -234,7 +234,7 @@ fn view(outcome: Outcome) -> View {
 }
 
 impl RcMcpServer {
-    async fn queue(&self, command: rc_engine::Command) -> ToolResult {
+    pub(super) async fn queue(&self, command: rc_engine::Command) -> ToolResult {
         self.dispatch_as(command, view).await
     }
 

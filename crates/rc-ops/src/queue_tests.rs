@@ -2,7 +2,10 @@ use std::path::Path;
 
 use rc_vfs::VfsPath;
 
-use super::{check_placement, check_placement_as, one_backend};
+use super::{
+    one_backend,
+    placement::{check_placement, check_placement_as},
+};
 
 #[test]
 fn a_copy_onto_itself_or_into_itself_is_refused() {

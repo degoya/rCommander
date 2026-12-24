@@ -115,6 +115,7 @@ mod reexports;
 mod registry;
 mod remote;
 mod remote_edit;
+mod scans;
 pub mod search;
 pub mod secret_sources;
 mod secrets;
@@ -251,6 +252,8 @@ struct Inner {
     watch: watch::WatchDesk,
     /// The server files edited through watched copies (RC-110-01).
     remote_edits: remote_edit::RemoteEdits,
+    /// The virus check: which scanner is asked, and what a person's trial of it showed.
+    scans: scans::ScanDesk,
 }
 
 struct State {
@@ -366,6 +369,7 @@ impl Engine {
                 trees: plugins::TreeDesk::default(),
                 watch: watch::WatchDesk::default(),
                 remote_edits: remote_edit::RemoteEdits::default(),
+                scans: scans::ScanDesk::default(),
             }),
         };
         engine.install_transfer_hooks();

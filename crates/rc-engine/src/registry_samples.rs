@@ -404,6 +404,7 @@ pub(super) fn one_of_each() -> Vec<Command> {
     .chain(super::samples_plugins::plugins())
     .chain(super::samples_root::root())
     .chain(super::samples_access::access())
+    .chain(super::samples_scan::scan())
     .chain(crate::tabs::one_of_each())
     .chain(crate::workspaces::one_of_each())
     .chain(crate::user_commands::one_of_each())

@@ -14,7 +14,8 @@
 # such a run did not take, and no pull request, whose run checks the merge with main and not its
 # head commit. When GitHub does not answer, everything runs: the safe side is the full run.
 #
-# A dispatch with CODEGEN_UNITS only measures: no image, no plugins.
+# A dispatch with CODEGEN_UNITS or with SCAN_MEASURE=true (ci.yml's `scan-measure`, RC-130-61) only
+# measures: no image, no plugins.
 #
 # Usage, in ci.yml with GH_TOKEN (`actions: read`):
 #   PLATFORMS='["ubuntu-24.04"]' CODEGEN_UNITS= scripts/ci-gate.sh >> "$GITHUB_OUTPUT"
@@ -73,6 +74,9 @@ plugins=true
 if [[ -n "$units" ]]; then
     items "$units" units > /dev/null \
         || { echo "::error::windows-codegen-units is no JSON list of numbers from 1 to 256: $units" >&2; exit 1; }
+    platforms="[]"
+    plugins=false
+elif [[ "${SCAN_MEASURE:-}" == true ]]; then
     platforms="[]"
     plugins=false
 elif [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REF:-}" == refs/heads/main ]]; then

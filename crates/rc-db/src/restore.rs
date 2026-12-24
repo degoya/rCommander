@@ -14,12 +14,12 @@
 //! (compared in constant time) that passes the same check again (RC-080-09). A write tool can
 //! put a file beside the database, never a row into it: a file of that name someone else put
 //! there - an agent, another program - is set aside as `<database>.restore-rejected` and the
-//! current database stays. Then the old WAL files go and the staged file is renamed over the
-//! database, which is kept until the last check passed (`restore/swap.rs`, RC-130-24); the
-//! migrations run as on every start. The caller makes sure that no other process has the
-//! database open. The digest is read through the handle of the
-//! file that is renamed, before and after the rename, and the name must still be that file's:
-//! a file swapped in under the name after its check is never the database (RC-080-68).
+//! current database stays. Then the old WAL is taken into the database, its files go
+//! (RC-130-68) and the staged file is renamed over the database, which is kept until the last
+//! check passed (`restore/swap.rs`, RC-130-24); the migrations run as on every start. The caller
+//! makes sure that no other process has the database open. The digest is read through the handle of
+//! the file that is renamed, before and after the rename, and the name must still be that file's: a
+//! file swapped in under the name after its check is never the database (RC-080-68).
 
 use std::{
     fs,
@@ -170,10 +170,11 @@ impl Db {
 /// current database and pass that check again; otherwise it is set aside
 /// ([`rejected_restore_path`]) and the database is unchanged. The digest is cleared either way.
 /// The old WAL files go before the swap: SQLite would otherwise replay them into the restored
-/// file. The state they held is in the safety backup. The digest is read through one handle,
-/// and the staged name - before the rename - and the database's - after it - must still be that
-/// handle's unchanged file (RC-080-68); a file swapped in after the rename is set aside too, and
-/// the old database put back (RC-130-24). A swap an earlier start did not finish is undone first.
+/// file. What they held is written into the old database first (RC-130-68). The digest is read
+/// through one handle, and the staged name - before the rename - and the database's - after it -
+/// must still be that handle's unchanged file (RC-080-68); a file swapped in after the rename is
+/// set aside too, and the old database put back (RC-130-24). A swap an earlier start did not finish
+/// is undone first.
 ///
 /// No other process may have the database open: on Unix it would go on writing into the file
 /// this replaces.
@@ -181,8 +182,9 @@ impl Db {
 /// # Errors
 ///
 /// [`BackupError::RestoreRejected`] when the staged file was set aside;
-/// [`BackupError::RestoreSwap`] when a file cannot be removed or renamed - on Windows while
-/// another program has the database open. The staged file then waits for the next start.
+/// [`BackupError::RestoreSwap`] when the old WAL cannot be taken in or a file cannot be removed or
+/// renamed - while another program has the database open, or on a full disk. The staged file
+/// then waits for the next start.
 pub async fn apply_pending_restore(database: &Path) -> Result<bool, BackupError> {
     swap::undo_interrupted(database).map_err(|source| BackupError::RestoreSwap { source })?;
     let staged = staged_restore_path(database);
@@ -229,7 +231,7 @@ async fn stored_digest(database: &Path) -> Option<blake3::Hash> {
             .bind(RESTORE_DIGEST_KEY)
             .fetch_optional(&mut connection)
             .await;
-    // A failed close loses nothing: the connection only read.
+    // The connection only read; what the close leaves of the WAL is the exchange's to judge.
     let _ = connection.close().await;
     let text: String = serde_json::from_str(&stored.ok()??).ok()?;
     blake3::Hash::from_hex(text).ok()

@@ -183,6 +183,17 @@ impl App {
             Some(usage) => stack![window, disk_usage_view::overlay(usage, tokens)].into(),
             None => window,
         };
+        // The virus check's results and its question before the start (RC-130-64) as cards.
+        let results = self.tools.scan.results.as_ref();
+        let window = match results.filter(|_| !self.windowed(DialogWindow::Scan)) {
+            Some(results) => stack![window, super::scan::view::overlay(results, tokens)].into(),
+            None => window,
+        };
+        let start = self.tools.scan.start.as_ref();
+        let window = match start.filter(|_| !self.windowed(DialogWindow::ScanStart)) {
+            Some(dialog) => stack![window, super::scan::start_view::overlay(dialog, tokens)].into(),
+            None => window,
+        };
         match &self.palette {
             Some(palette) => stack![window, super::palette::overlay(palette, tokens)].into(),
             None => window,

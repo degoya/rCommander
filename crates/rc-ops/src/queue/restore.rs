@@ -19,7 +19,7 @@ use super::{
     batch::Batch,
     lock,
     submit::Carried,
-    task::{take_turn, work},
+    task::{hand_over, take_turn, work},
 };
 use crate::{
     Failure, JobChange, JobKind, JobSnapshot, JobSpec, OpsError,
@@ -229,6 +229,7 @@ impl Queue {
             store.forget(record).await;
         }
         job.finish(Err(Stop::Cancelled), None);
+        hand_over(job, self.hooks().new_files, None).await;
     }
 }
 

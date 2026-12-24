@@ -8,6 +8,9 @@ use rc_vfs::{BackendId, Vfs, VfsError, VfsPath, WriteMode};
 use super::*;
 use crate::{DeleteRequest, TransferRequest, test_support::expect_jobs};
 
+#[path = "plugin_connections_live_scan_tests.rs"]
+mod scan;
+
 const S3: &str = "01a2a06f-2ecc-7a82-9e77-36c7a1aa139f";
 const MANIFEST: &str = include_str!("../../../plugins/s3-storage/manifest.toml");
 
@@ -77,10 +80,16 @@ async fn names(engine: &Engine, path: &str) -> Vec<String> {
 
 /// The plugin installed and a connection to the server saved; `None` without a server.
 async fn connected() -> Option<(tempfile::TempDir, Engine, PluginConnectionId)> {
-    let (Some(address), Some(component)) = (var("URL"), var("COMPONENT")) else {
+    let Some(address) = var("URL") else {
         eprintln!("skipped: no server (scripts/live-servers/s3/run.sh starts one)");
         return None;
     };
+    Some(connected_at(&address).await)
+}
+
+/// [`connected`] by way of `address`.
+async fn connected_at(address: &str) -> (tempfile::TempDir, Engine, PluginConnectionId) {
+    let component = var("COMPONENT").expect("RC_LIVE_S3_COMPONENT");
     let read = |name: &str| var(name).expect(name);
     let (root, engine) = setup().await;
     let bytes = package(&std::fs::read(component).expect("the component"));
@@ -103,10 +112,10 @@ async fn connected() -> Option<(tempfile::TempDir, Engine, PluginConnectionId)> 
             secret("access_key", &read("KEY")),
             secret("secret_key", &read("SECRET")),
         ],
-        ..backups(&address)
+        ..backups(address)
     };
     let id = save(&engine, request).await.expect("saved");
-    Some((root, engine, id))
+    (root, engine, id)
 }
 
 #[tokio::test]

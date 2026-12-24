@@ -49,6 +49,7 @@ mod plugins_tree;
 mod plugins_view;
 mod save;
 mod saving;
+mod scan_page;
 mod shortcuts;
 mod shortcuts_view;
 pub(crate) mod tabs;

@@ -23,6 +23,7 @@ fn report(mode: Option<u32>) -> PropertiesReport {
                         system: false,
                         archive: true,
                     }),
+                    ..Attributes::default()
                 },
                 ..Entry::new("a.txt", EntryKind::File)
             },

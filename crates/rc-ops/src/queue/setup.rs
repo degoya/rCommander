@@ -88,6 +88,8 @@ impl Queue {
             read_guard,
             archive_release: hooks.archive_release,
             ignore: hooks.ignore,
+            scans: hooks.scans,
+            new_files: hooks.new_files,
             live: LiveJobs(Arc::downgrade(&self.inner)),
         }
     }

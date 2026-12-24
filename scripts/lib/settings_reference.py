@@ -93,6 +93,7 @@ KINDS = {
     "FileAssociations": "The internal associations as a JSON list of rules, edited in the window *Internal associations...*; empty for none",
     "Drives": "Drive letters such as `DE`; a backslash stands for every network share (UNC path); empty for none",
     "MaskLines": "Lines, one entry each: a name or a mask (`*.bak`), a path (`%USERPROFILE%\\AppData`), `\\Path` on every drive, a `\\` at the end for folders only; at most 1000 lines",
+    "ScannerAddress": "A socket's absolute path (`/run/clamav/clamd.ctl`) or a port of this computer (`127.0.0.1:3310`, `[::1]:3310`); empty to look for it",
 }
 
 PLUGINS_NOTE = """

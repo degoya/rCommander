@@ -56,6 +56,7 @@ mod properties;
 mod queue;
 mod remote;
 mod remote_edit;
+mod scan;
 mod search;
 mod secrets;
 mod sessions;
@@ -159,6 +160,7 @@ macro_rules! command_groups {
             remote_edit,
             panel_lists,
             button_bars,
+            scan,
         ] }
     };
 }
@@ -255,3 +257,7 @@ mod samples_root;
 #[cfg(test)]
 #[path = "registry_samples_access.rs"]
 mod samples_access;
+
+#[cfg(test)]
+#[path = "registry_samples_scan.rs"]
+mod samples_scan;

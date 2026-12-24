@@ -6,7 +6,8 @@
 # package of the same version from another commit or a dirty tree, an empty version and a
 # failing scripts/set-version.sh --check stop the run before it; RC_REPACK=1 replaces the package.
 # A stage that carries the portable mode's marker or a data folder beside the program is never
-# packaged (RC-100-95). The plugins a package carries are the bundled ones, none of the SDK's
+# packaged (RC-100-95), nor a program with the virus test pattern or amsi.dll among its imports
+# (RC-130-67). The plugins a package carries are the bundled ones, none of the SDK's
 # examples (RC-130-17).
 #
 # Pure bash and python3, a second.
@@ -157,6 +158,28 @@ mv "$STAGES/stage/rcommander.exe" "$STAGES/stage/rcommander"
 run_status bash -c 'source "$1/scripts/lib/package.sh" && rc_package_unportable "$2"' \
     _ "$ROOT" "$STAGES/stage"
 expect_status "linux: data beside rcommander is refused before the tarball" 1
+
+# --- what a virus protection would report (RC-130-61, RC-130-67) ----------------------------
+quiet() {
+    run_status bash -c 'source "$1/scripts/lib/package.sh" && rc_package_quiet "$2"' _ "$ROOT" "$STAGES/program"
+}
+printf 'MZ\0amsi.dll could not be loaded\0a\0m\0s\0i\0.\0d\0l\0l\0\0\0KERNEL32.dll\0' > "$STAGES/program"
+quiet
+expect_status "amsi.dll in a message and as the name to load passes" 0
+printf 'MZ\0KERNEL32.dll\0AMSI.dll\0' > "$STAGES/program"
+quiet
+expect_status "amsi.dll in the import table stops the package" 1
+expect_output "and is named" "imports amsi.dll"
+printf 'MZ\0xEICAR-STANDARD-%s!' 'ANTIVIRUS-TEST-FILE' > "$STAGES/program"
+quiet
+expect_status "the test pattern stops the package" 1
+expect_output "and is named" "virus test pattern"
+printf 'MZ\0no imports' > "$STAGES/program"
+quiet
+expect_status "a program whose imports cannot be read is not packaged" 1
+rm -f "$STAGES/program"
+quiet
+expect_status "a missing program is refused" 1
 
 # --- the plugins of a package ---------------------------------------------------------------
 # The checkout's own list: a stand-in package for every plugin and every example in one folder,

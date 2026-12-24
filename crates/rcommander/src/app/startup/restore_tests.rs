@@ -124,3 +124,99 @@ async fn a_start_without_a_data_folder_makes_none() {
     assert!(!opening.refused);
     assert!(!data.exists());
 }
+
+/// Where an exchange keeps the old database.
+fn kept(path: &Path) -> PathBuf {
+    path.with_file_name(format!("{DB_FILE}.restore-previous"))
+}
+
+/// A database in `dir`, and beside it the one an exchange left behind.
+async fn with_a_kept_one(dir: &Path) -> (Db, PathBuf) {
+    let path = dir.join(DB_FILE);
+    let db = Db::open(&path).await.expect("open");
+    let kept = kept(&path);
+    std::fs::write(&kept, "the old database").expect("write");
+    (db, kept)
+}
+
+/// RC-130-69: a start whose database opened removes it, but not after a restore that failed.
+#[tokio::test]
+async fn a_good_start_removes_the_kept_database() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (db, kept) = with_a_kept_one(dir.path()).await;
+    let failed = Restored::Failed(BackupError::RestoreSwap {
+        source: std::io::Error::other("no swap"),
+    });
+    remove_previous(&db, &failed);
+    assert!(kept.is_file());
+    remove_previous(&db, &Restored::Nothing);
+    assert!(!kept.exists());
+    db.close().await;
+}
+
+/// RC-130-69: while another start exchanges the database, the kept one is what it may put back.
+#[tokio::test]
+async fn the_kept_database_stays_during_an_exchange() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (db, kept) = with_a_kept_one(dir.path()).await;
+    let exchange = DatabaseAlone::acquire(dir.path(), NOW)
+        .expect("lock")
+        .expect("free");
+    remove_previous(&db, &Restored::Nothing);
+    assert!(kept.is_file());
+    drop(exchange);
+    remove_previous(&db, &Restored::Nothing);
+    assert!(!kept.exists());
+    db.close().await;
+}
+
+/// RC-130-69: a database that does not open never costs the kept one. The start runs on a private
+/// database in memory then.
+#[tokio::test]
+async fn the_kept_database_stays_when_the_database_does_not_open() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join(DB_FILE);
+    let kept = kept(&path);
+    std::fs::write(&path, "no database, only text that is long enough for one").expect("write");
+    std::fs::write(&kept, "the old database").expect("write");
+    let opening = before_open(&path, None, NOW, NOW).await;
+    assert!(!opening.refused);
+    assert!(Db::open(&path).await.is_err());
+    let private = Db::open_in_memory().await.expect("in memory");
+    remove_previous(&private, &opening.restored);
+    assert!(kept.is_file());
+}
+
+/// RC-130-69: an interrupted exchange still wins. While it cannot be undone the database is not
+/// opened and the kept one stays; then the kept one is the database again.
+#[tokio::test]
+async fn an_interrupted_exchange_is_undone_and_not_tidied_away() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join(DB_FILE);
+    let kept = kept(&path);
+    let db = Db::open(&path).await.expect("open");
+    db.set("state", "current").await.expect("set");
+    db.close().await;
+    std::fs::rename(&path, &kept).expect("interrupt");
+
+    let window = InstanceLock::share(dir.path()).expect("lock");
+    assert!(window.is_some());
+    let opening = before_open(&path, None, NOW, NOW).await;
+    assert!(opening.refused, "nothing opens the database");
+    let private = Db::open_in_memory().await.expect("in memory");
+    remove_previous(&private, &opening.restored);
+    assert!(kept.is_file());
+    drop(opening);
+    drop(window);
+
+    let opening = before_open(&path, None, NOW, NOW).await;
+    assert!(!opening.refused);
+    let db = Db::open(&path).await.expect("open");
+    remove_previous(&db, &opening.restored);
+    assert!(!kept.exists());
+    assert_eq!(
+        db.get::<String>("state").await.expect("get").as_deref(),
+        Some("current")
+    );
+    db.close().await;
+}

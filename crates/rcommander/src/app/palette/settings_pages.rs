@@ -5,7 +5,10 @@
 
 use super::{Action, Entry, Surface};
 use crate::{
-    app::settings::{Page, Tab, place_of, tabs},
+    app::{
+        scan,
+        settings::{Page, Tab, place_of, tabs},
+    },
     i18n::t,
 };
 
@@ -24,7 +27,11 @@ pub fn add_rows(entries: &mut Vec<Entry>) {
         if tabs.is_empty() {
             entries.push(row(page, None));
         }
-        entries.extend(tabs.into_iter().map(|tab| row(page, Some(tab))));
+        // The settings alone show a virus check that is switched off (RC-130-64).
+        let tabs = tabs
+            .into_iter()
+            .filter(|tab| *tab != Tab::VirusCheck || scan::known::on());
+        entries.extend(tabs.map(|tab| row(page, Some(tab))));
     }
 }
 

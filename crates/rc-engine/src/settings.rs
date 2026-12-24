@@ -11,6 +11,7 @@
 //! The colour themes of each mode and their commands are `themes.rs` (RC-100-50).
 
 mod keymap;
+mod queue;
 mod schema;
 pub mod themes;
 
@@ -50,6 +51,10 @@ pub use schema::layout::{
 pub use schema::login_scripts::WARN_SECRET_PROMPT_KEY;
 pub use schema::remote_edit::{
     REMOTE_EDIT_CHECK_KEY, REMOTE_EDIT_PROGRAMS_KEY, REMOTE_EDIT_UPLOAD_KEY,
+};
+pub use schema::scan::{
+    DEFAULT_SCAN_MAX_FILE_MIB, SCAN_AFTER_DOWNLOAD_KEY, SCAN_AFTER_EXTRACT_KEY,
+    SCAN_CLAMD_ADDRESS_KEY, SCAN_ENABLED_KEY, SCAN_MAX_FILE_KEY,
 };
 pub use schema::search::{SEARCH_ARCHIVES_DEFAULT_KEY, SEARCH_EVERYTHING_KEY};
 pub use schema::sftp::{SFTP_CASE_KEY, SFTP_UPLOAD_RIGHTS_KEY};
@@ -412,6 +417,10 @@ impl Engine {
                 .forwards
                 .show(value.as_bool().unwrap_or(true));
         }
+        // The virus check follows its switch at once, whatever runs (RC-130-63).
+        if [SCAN_ENABLED_KEY, SCAN_CLAMD_ADDRESS_KEY].contains(&spec.key) {
+            self.scan_setting_changed().await;
+        }
         // The panels' git marks follow a changed `panels.git_*` switch at once (RC-100-97).
         if spec.key.starts_with("panels.git_") {
             self.git_follow_both();
@@ -430,51 +439,6 @@ impl Engine {
             Err(_) => None,
         };
         pick_shell(shells, wanted.as_ref().and_then(Value::as_str))
-    }
-
-    /// Hands the `transfers.*` settings to the operations queue (RC-060-05, the retries of
-    /// RC-060-07). Read before each copy or move is submitted, so a change counts from the next
-    /// one; without a database the queue keeps its defaults.
-    pub(crate) async fn apply_transfer_settings(&self) {
-        let Ok(db) = self.db() else {
-            return;
-        };
-        let mut numbers = [0_usize; 5];
-        for (number, key) in numbers.iter_mut().zip([
-            TRANSFER_BUFFER_KEY,
-            TRANSFER_PER_CONNECTION_KEY,
-            TRANSFER_TOTAL_KEY,
-            TRANSFER_RETRY_COUNT_KEY,
-            TRANSFER_RETRY_DELAY_KEY,
-        ]) {
-            *number = stored_setting(db, key)
-                .await
-                .as_ref()
-                .and_then(Value::as_u64)
-                .and_then(|value| usize::try_from(value).ok())
-                .unwrap_or(1);
-        }
-        let [buffer_kib, per_connection, total, attempts, delay_secs] = numbers;
-        self.inner
-            .ops
-            .set_transfer_limits(buffer_kib.saturating_mul(1024), per_connection, total);
-        self.inner.ops.set_retry(rc_ops::RetryPolicy {
-            attempts: u32::try_from(attempts).unwrap_or(u32::MAX),
-            delay: std::time::Duration::from_secs(u64::try_from(delay_secs).unwrap_or(1)),
-        });
-    }
-
-    /// What a copy or a move does with a link to a folder (`ops.copy_links`, RC-080-63): stored,
-    /// or the default when nothing valid is stored or no database is attached.
-    pub async fn copy_links(&self) -> rc_ops::CopyLinks {
-        let value = match self.db() {
-            Ok(db) => stored_setting(db, COPY_LINKS_KEY).await,
-            Err(_) => setting(COPY_LINKS_KEY).map(SettingSpec::default_value),
-        };
-        value
-            .as_ref()
-            .and_then(Value::as_str)
-            .map_or_else(rc_ops::CopyLinks::default, rc_ops::CopyLinks::from_setting)
     }
 
     /// The value of the switch `key` (a `Bool` row): stored, or its default when nothing is

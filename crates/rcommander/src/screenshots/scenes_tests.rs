@@ -73,6 +73,8 @@ fn the_repository_scenes_parse_and_each_has_an_alt_text() {
         "remote-edit",
         "ssh-jump",
         "settings-fonts",
+        "virus-check",
+        "settings-virus-check",
     ] {
         assert!(names.contains(&wanted), "the scene {wanted} is missing");
     }

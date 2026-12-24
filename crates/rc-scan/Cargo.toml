@@ -1,0 +1,44 @@
+[package]
+name = "rc-scan"
+description = "Asks this computer's virus scanner about bytes in memory, and says honestly what it knows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# The scripted scanner (`rc_scan::testing`) for the tests of crates that take a `Scanner`; never on
+# in the program.
+testing = []
+
+[dependencies]
+async-trait.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+# AMSI (`amsi/windows.rs`, RC-130-61): the registered protections out of the registry, amsi.dll loaded
+# when it is needed; of `Win32_System_Antimalware` only the types.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Antimalware",
+    "Win32_System_LibraryLoader",
+] }
+winreg.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+# The encrypted archive of the live tests (`clamd/live_tests.rs`), the large ones of the measurement
+# on Windows (`amsi/measure_tests.rs`). zip names no backend for flate2; the workspace's brings one.
+flate2.workspace = true
+zip.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+# Whether amsi.dll is in the process (`amsi/windows_tests.rs`), without `unsafe`.
+winsafe.workspace = true
+
+[lints]
+workspace = true

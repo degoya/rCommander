@@ -42,6 +42,24 @@ pub struct ArchiveItem {
     pub info: ArchiveEntryInfo,
 }
 
+/// Entries an archive stores and its tree does not show: of two with one name only one is, and none
+/// whose name is no path or leads through a file. A reader that must not miss any asks for them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LeftOut {
+    pub entries: u64,
+    /// One of them is encrypted.
+    pub encrypted: bool,
+}
+
+impl LeftOut {
+    pub(crate) fn add(&mut self, is_dir: bool, encrypted: bool) {
+        if !is_dir {
+            self.entries += 1;
+            self.encrypted |= encrypted;
+        }
+    }
+}
+
 /// The kind of a stored entry, as a format reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RawKind {
@@ -135,7 +153,7 @@ impl Node {
                 attributes: Attributes {
                     mode: raw.mode,
                     readonly: raw.readonly,
-                    windows: None,
+                    ..Attributes::default()
                 },
                 hidden,
                 ..Entry::new(name, kind)
@@ -168,6 +186,7 @@ impl Node {
 #[derive(Debug, Clone)]
 pub(crate) struct Tree {
     nodes: Vec<Node>,
+    left_out: LeftOut,
 }
 
 impl Tree {
@@ -177,11 +196,14 @@ impl Tree {
     pub(crate) fn build(raws: Vec<RawEntry>, limits: &ArchiveLimits, path: &Path) -> Result<Self> {
         let mut tree = Self {
             nodes: vec![Node::implied_dir(String::new())],
+            left_out: LeftOut::default(),
         };
         for raw in raws {
+            let (is_dir, encrypted) = (matches!(raw.kind, RawKind::Dir), raw.encrypted);
             let clean = clean_name_here(&raw.name);
             let Some((leaf, parents)) = clean.parts.split_last() else {
                 // `./`, `/` or `..`: nothing to show.
+                tree.left_out.add(is_dir, encrypted);
                 continue;
             };
             if clean.parts.len() as u64 > limits.max_depth {
@@ -189,6 +211,7 @@ impl Tree {
             }
             let Some(parent) = tree.parent_dir(parents) else {
                 // A file stands where a directory of this path would be.
+                tree.left_out.add(is_dir, encrypted);
                 continue;
             };
             let node = Node::from_raw(leaf.clone(), raw, clean.issue);
@@ -241,10 +264,17 @@ impl Tree {
         }
         let keeps_contents = old.is_dir() && !old.children.is_empty();
         if keeps_contents || (old_safe && new_unsafe) {
+            self.left_out.add(node.is_dir(), node.info.encrypted);
             return;
         }
+        self.left_out.add(old.is_dir(), old.info.encrypted);
         // The node replaced stays in the vector, unreachable.
         self.nodes[existing] = node;
+    }
+
+    /// The stored entries that are not in the tree.
+    pub(crate) fn left_out(&self) -> LeftOut {
+        self.left_out
     }
 
     /// The node at `path` (`/` or empty is the root).

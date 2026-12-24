@@ -360,8 +360,11 @@ asks by.
 | `view.toggle_bar` | read | omitted: agents switch a bar with settings_set | Show or hide a bar of the window: the button bar, the vertical one, the drive bar, the command line, the status bar or the function-key bar |
 | `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels |
 | `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
+| `scan.files` | read | `files_scan` | Check files and folders for viruses with this computer's virus scanner; nothing is changed or deleted |
+| `scan.save_report` | gui_only | omitted: GUI only: human decision | Save the report of a virus check as a new text file |
+| `scan.test_scanner` | gui_only | omitted: GUI only: human decision | Try the virus scanner with the harmless test pattern and a harmless text |
 
-350 commands: 223 covered, 127 omitted.
+353 commands: 224 covered, 129 omitted.
 
 ## The server's own tools
 

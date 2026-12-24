@@ -23,6 +23,21 @@ fn a_route_names_the_first_source_how_many_more_and_the_target() {
     assert_eq!(kind_label(&copy), "Copy");
 }
 
+/// The check after unpacking or copying (RC-130-66) names how many new files it is about and where
+/// they lie: it is not a check of that folder.
+#[test]
+fn a_check_of_new_files_is_told_from_one_of_their_folder() {
+    let mut new = rc_ops::WrittenFiles::default();
+    new.count = 3;
+    let check = |written| JobKind::Scan {
+        sources: vec![VfsPath::local("/a/out")],
+        archives: false,
+        written,
+    };
+    assert_eq!(route(&check(Some(new))), "3 new files in /a/out");
+    assert_eq!(route(&check(None)), "/a/out");
+}
+
 fn running(progress: Progress) -> JobSnapshot {
     JobSnapshot {
         id: 1,

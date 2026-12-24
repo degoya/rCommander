@@ -125,6 +125,11 @@ pub enum SettingKind {
     MaskLines {
         default: &'static str,
     },
+    /// Where this computer's clamd listens: a socket's absolute path, or a port of `127.0.0.1` or
+    /// `[::1]` (RC-130-63, `schema/scan.rs`); empty to look for it.
+    ScannerAddress {
+        default: &'static str,
+    },
 }
 
 /// One setting.

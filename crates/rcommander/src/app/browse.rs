@@ -21,6 +21,7 @@ use super::{
     multi_rename::{Field, MrMsg, NamesMsg},
     palette::lists::ListDialog,
     quick_connect::QuickMsg,
+    scan::{self, ScanMsg},
     settings::{PluginsMsg, SettingsMessage, ThemesMsg},
     user_commands::{CmdMsg, OwnMsg, UcMsg},
 };
@@ -53,6 +54,8 @@ pub enum PathField {
     WcxFtp,
     /// The export of the import from Remote Desktop Manager.
     RdmExport,
+    /// The text file the virus check's report goes to (RC-130-64).
+    ScanReport,
     /// The multi-rename log file.
     RenameLog,
     /// The folder split and combine write into.
@@ -243,6 +246,17 @@ impl PathField {
                 ],
                 Fallback::Dialog,
             ),
+            Self::ScanReport => (
+                Kind::Save,
+                vec![
+                    Filter {
+                        label: t!("browse.filter.text"),
+                        spec: "*.txt",
+                    },
+                    all,
+                ],
+                Fallback::Dialog,
+            ),
             Self::RenameLog => (
                 Kind::Save,
                 vec![
@@ -276,6 +290,7 @@ impl PathField {
             Self::Wincmd => Message::Connections(ConnMsg::TcImport(TcImportMsg::Wincmd(path))),
             Self::WcxFtp => Message::Connections(ConnMsg::TcImport(TcImportMsg::Ftp(path))),
             Self::RdmExport => Message::Connections(ConnMsg::RdmImport(RdmImportMsg::Path(path))),
+            Self::ScanReport => scan::wrap(ScanMsg::SavePath(path)),
             Self::RenameLog => Message::MultiRename(MrMsg::Text(Field::LogPath, path)),
             Self::RenameNames => Message::MultiRename(MrMsg::Names(NamesMsg::File(path))),
             Self::ChecksumTarget => Message::Checksum(ChecksumMsg::Target(path)),

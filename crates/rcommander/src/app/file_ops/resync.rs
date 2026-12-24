@@ -10,6 +10,7 @@
 //!   the queue's state, progress and open question, so a conflict or a failing file asked
 //!   unheard is asked now;
 //! - the multi-rename dialog's run, should the window follow it no longer;
+//! - the results of the virus checks that ended (`scan/waiting.rs`);
 //! - an archive's password asked unheard.
 //!
 //! The stream goes on behind the gap, so the `Finished` of a job ended here may still arrive: it
@@ -34,8 +35,13 @@ impl App {
         self.checksum_result(job, &change);
         let renamed = self.multi_rename_job(job, &change);
         let mut effects = self.drag_job(job, &change);
+        let ended = matches!(change, JobChange::Finished { .. });
         effects.extend(self.on_job(job, change));
         effects.extend(renamed);
+        // After the progress window let go, so the results do not wait behind it (RC-130-64).
+        if ended {
+            effects.extend(self.scan_job_ended(job));
+        }
         effects
     }
 
@@ -79,6 +85,7 @@ impl App {
         for job in running {
             effects.extend(self.skip_if_asked(job));
         }
+        effects.extend(self.resync_scans());
         self.show_device_hints();
         effects.extend(self.multi_rename_resync());
         // An archive's password asked unheard, unless an archive dialog is open: then it waits

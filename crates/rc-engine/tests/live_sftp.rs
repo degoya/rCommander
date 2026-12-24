@@ -4,11 +4,12 @@
 //! after a restart, the `sudo -i` login script, `ssh.exec`, a locked vault; full-screen programs
 //! in the SSH terminal (RC-060-03), keepalive and reconnect (RC-060-01), a folder of 100 000
 //! entries (RC-060-02), servers that hang, drop or die mid-work (RC-080-04), a server file edited
-//! through a watched copy and uploaded again (RC-110-01), a server's files as root (RC-120-78).
+//! through a watched copy and uploaded again (RC-110-01), a server's files as root (RC-120-78), a
+//! folder of a server checked for viruses (RC-130-65).
 //!
 //! Every test is `#[ignore]` and needs the servers: `scripts/live-servers/sftp/run.sh` starts
-//! them, runs `cargo nextest run --cargo-profile release-test -p rc-engine --test live_sftp
-//! --run-ignored only` and removes them.
+//! them, runs `cargo nextest run --cargo-profile release-test -p rc-engine --features
+//! rc-engine/test-support --test live_sftp --run-ignored only` and removes them.
 
 mod live;
 
@@ -30,6 +31,10 @@ mod remote_edit;
 mod resume;
 #[path = "live/root.rs"]
 mod root;
+// The scripted scanner needs the engine's `test-support`, which the script switches on.
+#[cfg(feature = "test-support")]
+#[path = "live/scan.rs"]
+mod scan;
 #[path = "live/session.rs"]
 mod session;
 #[path = "live/shell.rs"]

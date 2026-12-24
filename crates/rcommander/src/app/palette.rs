@@ -162,7 +162,14 @@ pub fn entries(keymap: &Keymap, rows: &[ReachRow], network: bool) -> Vec<Entry> 
         let command = Box::new(binding.command.clone());
         entries.push(entry(&binding.name, String::new(), Action::Bound(command)));
     }
+    // A key a person gave it lists its row already (RC-130-64).
+    let bound = entries
+        .iter()
+        .any(|entry| entry.name == rc_engine::SCAN_ROW);
     for row in rows.iter().filter(|row| row.reach == Reach::Palette) {
+        if bound && row.command == rc_engine::SCAN_ROW {
+            continue;
+        }
         if let Some(command) = reach::palette_command(&row.command) {
             entries.push(entry(
                 &row.command,
@@ -170,6 +177,10 @@ pub fn entries(keymap: &Keymap, rows: &[ReachRow], network: bool) -> Vec<Entry> 
                 Action::Run(Box::new(command)),
             ));
         }
+    }
+    // Switched off, the virus check has no row, in the menus neither.
+    if !super::scan::known::on() {
+        entries.retain(|entry| entry.name != rc_engine::SCAN_ROW);
     }
     entries.push(entry(
         "settings",
@@ -303,7 +314,7 @@ impl Palette {
     }
 
     /// The action of shown row `index`.
-    fn action(&self, index: usize) -> Option<Action> {
+    pub(in crate::app) fn action(&self, index: usize) -> Option<Action> {
         let entry = self.shown.get(index)?;
         self.entries.get(*entry).map(|entry| entry.action.clone())
     }
@@ -419,6 +430,7 @@ impl App {
                 Command::ApplyWorkspace { id } => self.apply_workspace_now(id),
                 // "Close all tabs" asks first (RC-100-92).
                 Command::CloseAllTabs { .. } => self.close_all_tabs(self.active),
+                Command::ScanFiles { .. } => self.start_scan(self.active),
                 command => vec![Effect::Dispatch(self.active, vec![command])],
             },
             Action::Bound(command) => self.run_bound(*command),

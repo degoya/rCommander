@@ -7,7 +7,7 @@ the SSH terminal through `terminal.send_input`/`read_screen` (RC-060-03), keepal
 reconnect after a hang and a restart (RC-060-01), a folder of 100 000 entries (RC-060-02; its times and memory for `docs/performance.md`), and
 servers paused, killed or stopped mid-listing, mid-upload and mid-terminal (RC-080-04), a file
 opened with F4, saved in its copy and uploaded again - its mode kept, a link to it still a link
-(RC-110-01). Beside
+(RC-110-01), and a folder checked for viruses by a scripted scanner (RC-130-65). Beside
 them `crates/rcommander/tests/live_mcp.rs` starts the binary as `rcommander mcp`, headless, with a
 data folder of its own: the connection tree, a listing of the server, a copy up and one down byte
 for byte, `ssh_exec` refused without a person and run with a confirmation code, a server whose
@@ -22,9 +22,9 @@ scripts/live-servers/sftp/run.sh resume      # only the tests whose name contain
 ```
 
 `run.sh` takes the build lock like every heavy script, builds the image, starts the servers,
-runs `cargo nextest run --locked --cargo-profile release-test -p rc-engine -p rcommander --test live_sftp
---test live_mcp --run-ignored only` and removes every container and the network on its way out, after a failure
-or Ctrl+C too (`RC_LIVE_SFTP_KEEP=1` leaves them running). Optimised, because the tests print
+runs `cargo nextest run --locked --cargo-profile release-test -p rc-engine -p rcommander
+--features rc-engine/test-support --test live_sftp --test live_mcp --run-ignored only` and removes
+every container and the network on its way out, after a failure or Ctrl+C too (`RC_LIVE_SFTP_KEEP=1` leaves them running). Optimised, because the tests print
 the times a person gets.
 
 | File | What it is |

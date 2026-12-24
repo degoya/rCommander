@@ -75,6 +75,7 @@ async fn asking_after(
                 message: String::new(),
                 target: None,
                 said: None,
+                reason: None,
             }));
         }
         _ => {

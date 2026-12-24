@@ -194,6 +194,11 @@ impl Draft {
         self.fields.get(key)
     }
 
+    /// Whether the switch `key` is on in the dialog, applied or not.
+    pub fn on(&self, key: &str) -> bool {
+        self.field(key) == Some(&Field::Bool(true))
+    }
+
     pub fn shells(&self) -> &[String] {
         &self.loaded.shells
     }

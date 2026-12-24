@@ -7,7 +7,7 @@ use rc_engine::{
 
 use super::{FollowUp, RENAME_ID, focus, last_copies::LastCopies};
 use crate::{
-    app::{App, Effect, cert_trust},
+    app::{App, Effect, cert_trust, scan},
     i18n::{error_text, said::shown, t},
 };
 
@@ -162,7 +162,8 @@ impl App {
     }
 }
 
-/// The message of a rename mask's refusal that names its entries.
+/// The message of a refusal that says more than its code: the entries of a rename mask, and why the
+/// virus scanner could not be asked.
 pub(super) fn named(error: &EngineError) -> Option<String> {
     match error {
         EngineError::Rename(RenameError::MaskCollision {
@@ -178,7 +179,7 @@ pub(super) fn named(error: &EngineError) -> Option<String> {
         EngineError::Rename(RenameError::MaskChain { entry, name }) => {
             Some(t!("error.mask_chain", entry = entry, name = name))
         }
-        _ => None,
+        error => error.scan_reason().map(scan::texts::not_started),
     }
 }
 

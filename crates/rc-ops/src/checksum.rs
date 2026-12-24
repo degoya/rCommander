@@ -28,7 +28,7 @@ const POLL: Duration = Duration::from_millis(100);
 /// The most lines (files hashed, lines checked) a report keeps.
 pub const MAX_REPORT_LINES: usize = 10_000;
 
-/// What a checksum, split or combine job found and wrote; and where a multi-rename stopped with
+/// What a checksum, split or combine job found and wrote; what a virus check found out; and where a multi-rename stopped with
 /// entries under temporary names (RC-080-64).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -52,6 +52,10 @@ pub enum JobReport {
     },
     Combined {
         report: CombineReport,
+    },
+    /// What a virus check knows about each file (`scan.rs`).
+    Scanned {
+        report: Box<crate::ScanReport>,
     },
     /// A rename job stopped at a failing step while entries were under temporary names: with
     /// `rolled_back` every step done is reversed and each name is as before the run; else the
@@ -152,6 +156,7 @@ impl Runner {
                 path: at.clone(),
                 target: None,
                 said: None,
+                reason: None,
                 code: error.code().to_owned(),
                 message: error.to_string(),
             }))),

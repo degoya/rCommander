@@ -5,6 +5,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-24
+
+### Added
+
+- **The virus check's scanner module** (RC-130-60): the crate `rc-scan` asks ClamAV on Linux and macOS about
+  contents in memory. It reads clamd's own limits, so what clamd would leave out counts as not checked, and it
+  sends nothing to a socket another user could have put there.
+- **The virus check as a job of the queue** (RC-130-62): marked files and folders are read one at a time and
+  given to the scanner whole; the report keeps every finding and says for each other file why it was not
+  checked, also after a cancel. Links, pipes, files over the limit and files that lie only in the cloud are
+  not opened, and nothing is written or deleted.
+- **The virus check asks Windows' virus protection** (RC-130-61): on Windows `rc-scan` hands a content whole to
+  the protection registered with AMSI. `amsi.dll` is loaded at the first question only; no registered
+  protection, an error or no answer within 150 seconds is "not checked", never "no finding".
+- **The virus check's commands, settings and MCP tool** (RC-130-63): `scan.files`, `scan.test_scanner` and
+  `scan.save_report`, and five settings only a person changes. `scan.enabled` is off as delivered: until then no
+  scanner is loaded or contacted, the commands answer `scan_off` and `files_scan` is not in the tool list. An
+  agent checks files of this computer only, and never keys or rCommander's own data. The scanner is tried only
+  when a person asks for it. A check that does not start says why: no scanner, refused, no answer in time or an
+  answer that is none (`scan_no_scanner` with its `reason`).
+- **"Check for viruses" in the window** (RC-130-64): once switched on (Settings, Programs, Virus check) it stands
+  in the File menu, the right click and the command palette, and takes a key and a button. A window lists the
+  findings, what was not checked and why, and what had no finding, which it does not call clean. From it a
+  person goes to a file, moves marked ones to the recycle bin after a question - a file that changed since
+  stays - and saves the report. Results that come while a dialog or other results are open wait and are shown
+  after them. Switched off, nothing of it shows but the switch.
+- **The virus check on servers, on plugin drives and in archives** (RC-130-65): before a job loads anything over
+  a network it asks a person with the number of files and bytes; "No", or switching the check off, loads nothing.
+  A file whose connection breaks off is read again from its start or stays unchecked. An archive with encrypted
+  entries, one past the archive limits and one whose list cannot be read is "not checked", never "no finding"; so is a RAR
+  archive without UnRAR set up, and on a drive that tells no size a file whose end is not certain. On
+  request every entry of an archive has a line of its own (`archives`, also of `files_scan`), read in memory and
+  one level deep. Agents still check files of this computer only, archives that lie there included.
+- **The virus check after unpacking and after copying from a server** (RC-130-66): two switches, both off as
+  delivered and without effect while the virus check is off. The files that were just written, and nothing beside
+  them, are checked in a job of their own once the copy is over; a finding or a scanner that is missing changes
+  nothing of the copy. The results open only for a finding or a file that was not checked (empty and tiny ones
+  aside), after an agent's copy only for a finding; otherwise the status line has the counts. The check of an
+  agent's copy reads what agents may read, and an agent sees the counts of a person's checks, running or finished,
+  and no name.
+
+### Fixed
+
+- **A restore that fails keeps the last changes of the current database** (RC-130-68): what an earlier crash
+  left in its write-ahead log is written into the database before anything is moved. Where that fails, the
+  restore waits for the next start.
+- **The copy of the old database that an interrupted restore left behind is removed** (RC-130-69) by a later
+  start, once the current database has opened.
+
 ## [0.49.0] - 2026-12-24
 
 ### Added

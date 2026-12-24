@@ -129,9 +129,13 @@ fn store(draft: &mut Draft, keymap: &Keymap) {
 pub fn shown(keymap: &Keymap, search: &str) -> Vec<KeymapRow> {
     let search = search.to_lowercase();
     let words: Vec<&str> = search.split_whitespace().collect();
-    keymap
-        .rows()
-        .into_iter()
+    let mut rows = keymap.rows();
+    // The virus check has no key as delivered; while it is on it waits here for one (RC-130-64).
+    let bound = rows.iter().any(|row| row.name == rc_engine::SCAN_ROW);
+    if !bound && crate::app::scan::known::on() {
+        rows.extend(rc_engine::keyless_row(rc_engine::SCAN_ROW));
+    }
+    rows.into_iter()
         .filter(|row| {
             let shown = crate::keymap::label_text(&row.keys);
             let text = format!("{} {} {shown}", label(&row.name), row.keys).to_lowercase();

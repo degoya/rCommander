@@ -149,7 +149,7 @@ async fn prepare() -> Result<Setup, EngineError> {
     if let Some(db) = &db {
         choose_language(db).await;
     }
-    match restored {
+    match &restored {
         Restored::Applied => info = Some(t!("db.restore_applied").to_owned()),
         Restored::Waiting => notice = notice.or_else(|| Some(t!("db.restore_waiting").to_owned())),
         Restored::Failed(error) => notice = notice.or_else(|| Some(error_text(error.code()))),
@@ -159,6 +159,8 @@ async fn prepare() -> Result<Setup, EngineError> {
         // Warn and error lines into the error log, the console on stderr; the watch for a lost
         // graphics device beside them.
         rc_db::install_diagnostics_with(db, crate::gpu_loss::layer());
+        // After the error log is there: a failure leaves its line.
+        restore::remove_previous(db, &restored);
     }
     // A portable marker this start passed over (RC-100-95): the data stays in the profile.
     if let Some(code) = crate::portable::refusal() {
@@ -415,6 +417,8 @@ impl App {
         let user_commands = app.user_commands_task();
         // The internal associations the context menu offers (RC-100-91).
         let associations = app.associations_task();
+        // Whether the virus check is switched on, and with it its entries (RC-130-64).
+        let scan = app.scan_enabled_task();
         // The button bars and their settings (RC-100-87).
         let button_bar = app.button_bar_task();
         let start = setup
@@ -469,6 +473,7 @@ impl App {
                 workspaces,
                 user_commands,
                 associations,
+                scan,
                 button_bar,
                 start,
             ]),

@@ -34,7 +34,10 @@ pub(super) fn hidden(name: &str, _meta: &Metadata, _in_wsl: bool) -> bool {
 }
 
 pub(super) fn attributes(meta: &Metadata) -> Attributes {
-    Attributes::from_mode(meta.permissions().mode() & 0o7777)
+    Attributes {
+        cloud_only: super::cloud::fetched_when_read(meta),
+        ..Attributes::from_mode(meta.permissions().mode() & 0o7777)
+    }
 }
 
 /// The owners' names of one listing, each user and group looked up once: a folder of 100 000

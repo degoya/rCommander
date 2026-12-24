@@ -201,6 +201,9 @@ pub enum OpsError {
     /// get the same archive (RC-130-51). Refused before anything is written.
     #[error("{}: more than one source of this name; each would need the same archive", path.display())]
     SameArchiveName { path: PathBuf },
+    /// This computer has no virus scanner that can be asked, or it does not answer (RC-130-62).
+    #[error("no virus scanner of this computer can be asked ({})", reason.code())]
+    ScanNoScanner { reason: rc_scan::Reason },
 }
 
 impl OpsError {
@@ -257,6 +260,7 @@ impl OpsError {
         "source_changed",
         "packer_same_format",
         "same_archive_name",
+        "scan_no_scanner",
     ];
 
     /// The stable code.
@@ -314,6 +318,17 @@ impl OpsError {
             Self::SourceChanged { .. } => "source_changed",
             Self::PackerSameFormat { .. } => "packer_same_format",
             Self::SameArchiveName { .. } => "same_archive_name",
+            Self::ScanNoScanner { .. } => "scan_no_scanner",
+        }
+    }
+
+    /// Why the virus scanner could not be asked: nobody answers, it refuses, it is too slow or it
+    /// is no scanner. The code is the same for all of them.
+    #[must_use]
+    pub fn scan_reason(&self) -> Option<rc_scan::Reason> {
+        match self {
+            Self::ScanNoScanner { reason } => Some(*reason),
+            _ => None,
         }
     }
 

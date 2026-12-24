@@ -12,6 +12,7 @@ use rc_ops::JobSpec;
 use crate::{
     Command, CommandClass, Engine, EngineError, McpJudged, Outcome, RetentionRequest,
     registry::{escalation, overwrites},
+    scans::without_persons_files,
 };
 
 impl Engine {
@@ -23,7 +24,8 @@ impl Engine {
     /// locked vault (no unlock dialog for an agent's call: `vault_locked`). `rc-mcp` calls only
     /// this. A call the person allowed in the window runs with the panels it was asked about
     /// pinned (`mcp_pins.rs`, RC-080-34): one standing in another folder now refuses the command
-    /// with `panel_changed`.
+    /// with `panel_changed`. A person's virus check comes with its state and counts, without a
+    /// name.
     ///
     /// # Errors
     ///
@@ -44,8 +46,9 @@ impl Engine {
         // build's stack, and the futures of the MCP server around it nest deep for the compiler.
         let run: Pin<Box<dyn Future<Output = _> + Send + '_>> =
             Box::pin(self.dispatch_judged(command, judge));
-        let outcome = run.await?;
+        let mut outcome = run.await?;
         self.root_in_answer(&outcome)?;
+        without_persons_files(&mut outcome);
         Ok(outcome)
     }
 

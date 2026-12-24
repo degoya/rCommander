@@ -11,8 +11,9 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Binding, Chord, KeyContext, Keymap, Override, Overrides, theme_keys::theme_binding,
-    user_command_keys::user_command_binding, workspace_keys::workspace_binding,
+    Binding, Chord, KeyContext, Keymap, Override, Overrides, keyless::keyless_binding,
+    theme_keys::theme_binding, user_command_keys::user_command_binding,
+    workspace_keys::workspace_binding,
 };
 use crate::Command;
 
@@ -135,7 +136,7 @@ impl Keymap {
 
     /// `chord` runs the standard binding `name` from now on - or the theme key (RC-100-55), the
     /// workspace key (RC-100-68), the own command or the Start menu entry (RC-100-86) `name`
-    /// names -, beside its other keys; whatever ran on it before no longer does, and a
+    /// names, or a row without a standard key (`keyless.rs`) -, beside its other keys; whatever ran on it before no longer does, and a
     /// reservation of it ends.
     ///
     /// # Errors
@@ -157,7 +158,8 @@ impl Keymap {
             },
             None => theme_binding(chord.clone(), name)
                 .or_else(|| workspace_binding(chord.clone(), name))
-                .or_else(|| user_command_binding(chord, name))
+                .or_else(|| user_command_binding(chord.clone(), name))
+                .or_else(|| keyless_binding(chord, name))
                 .ok_or(Refusal::UnknownName)?,
         };
         self.place(binding);

@@ -401,6 +401,10 @@ mod live_s2s_tests;
 mod live_edit_tests;
 
 #[cfg(test)]
+#[path = "ftp_live_scan_tests.rs"]
+mod live_scan_tests;
+
+#[cfg(test)]
 #[path = "ftp_race_tests.rs"]
 mod race_tests;
 

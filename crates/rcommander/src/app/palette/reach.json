@@ -283,6 +283,9 @@
   { "command": "button_bar.manager", "palette": true },
   { "command": "view.toggle_bar", "listed": "a row per bar of the window, such as Show/hide the button bar - also the View menu" },
   { "command": "panel.thumbnail_zoom", "via": "panel.set_view", "how": "Ctrl and the mouse wheel over the thumbnails view (Ctrl+Shift+F1) zoom its tiles" },
+  { "command": "scan.files", "palette": true },
+  { "command": "scan.save_report", "via": "scan.files", "how": "Save report... in the results window, which opens when the check ends" },
+  { "command": "scan.test_scanner", "via": "window:settings", "how": "Test scanner on the Virus check tab of the page Programs, also in the results window" },
   { "command": "view.toggle_button_bar", "listed": "the row Show/hide the button bar - also the View menu's Button bar, the bar's context menu, and cm_VisButtonBar in an own command or a button, which a key of the Shortcuts tab can run" },
   { "command": "view.toggle_vertical_button_bar", "listed": "the row Show/hide the vertical button bar - also the View menu's Vertical button bar, the bar's context menu, and cm_VisButtonBar2 in an own command or a button" }
 ]

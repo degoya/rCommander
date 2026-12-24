@@ -19,7 +19,10 @@ pub(crate) fn json_result(value: &impl Serialize) -> ToolResult {
 /// A failure the model can read and act on: `{"error": ..., "code": ...}`. The code is the
 /// stable one, the same i18n key the GUI shows the message under.
 pub(crate) fn error_result(code: &str, message: &str) -> CallToolResult {
-    let body = serde_json::json!({ "error": message, "code": code });
+    coded(&serde_json::json!({ "error": message, "code": code }))
+}
+
+fn coded(body: &serde_json::Value) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(body.to_string())])
 }
 
@@ -32,7 +35,7 @@ pub(crate) fn respond<T: Serialize>(result: Result<T, EngineError>) -> ToolResul
 }
 
 /// `error` as a tool's answer: the stable code, and a plugin's own words for it behind the
-/// message, marked as the plugin's.
+/// message, marked as the plugin's. Where the virus scanner could not be asked, `reason` says why.
 pub(crate) fn refused(error: &EngineError) -> CallToolResult {
     let mut message = error.to_string();
     if let Some(said) = error.plugin_words() {
@@ -42,7 +45,12 @@ pub(crate) fn refused(error: &EngineError) -> CallToolResult {
             message = format!("{message}; {marked}");
         }
     }
-    error_result(error.code(), &message)
+    match error.scan_reason() {
+        Some(reason) => coded(
+            &serde_json::json!({ "error": message, "code": error.code(), "reason": reason.code() }),
+        ),
+        None => error_result(error.code(), &message),
+    }
 }
 
 #[cfg(test)]

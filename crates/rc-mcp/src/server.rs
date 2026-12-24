@@ -180,6 +180,7 @@ impl RcMcpServer {
             + Self::panel_lists_router()
             + Self::button_bars_router()
             + Self::code_router()
+            + Self::scan_router()
     }
 
     /// Every tool, sorted by name, with its schema and hints, whatever the policy: what the
@@ -312,9 +313,9 @@ impl RcMcpServer {
                 }
             };
             audit.enabled = Some(settings.audit_log);
-            // Code Mode's tools exist only while the person switched it on (RC-120-10).
-            if crate::code_mode::is_code_tool(&tool) && !settings.code_mode {
-                return Ok(crate::code_mode::refuse_off().into());
+            // Code Mode's tools and the virus check's exist only while switched on.
+            if let Some(refusal) = crate::switched::refuse_off(&tool, &settings) {
+                return Ok(refusal.into());
             }
             let mut rule = settings.policy.decide(class);
             // Inside a program: only read tools, never another program, nobody asked first.
@@ -447,8 +448,8 @@ impl ServerHandler for RcMcpServer {
     }
 
     /// The tools the policy in force allows, read anew with each request (RC-110-60); an
-    /// unreadable policy lists them all, and the gate refuses as it does with every call. Code
-    /// Mode's tools only while `mcp.code_mode` is on (RC-120-10), never with an unreadable one.
+    /// unreadable policy lists them all, and the gate refuses as it does with every call. What
+    /// has a switch only while that is on (`switched.rs`), never with an unreadable one.
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
@@ -456,13 +457,13 @@ impl ServerHandler for RcMcpServer {
     ) -> Result<ListToolsResult, rmcp::ErrorData> {
         let tools = self.tool_router.list_all();
         let tools = match GateSettings::load(&self.context.db).await {
-            Ok(settings) => crate::code_mode::listed(
+            Ok(settings) => crate::switched::listed(
                 crate::tool_list::listed(tools, &self.context.classes, &settings.policy),
-                settings.code_mode,
+                Some(&settings),
             ),
             Err(error) => {
                 tracing::warn!(%error, "the MCP policy cannot be read");
-                crate::code_mode::listed(tools, false)
+                crate::switched::listed(tools, None)
             }
         };
         let mut listed = ListToolsResult::with_all_items(tools);

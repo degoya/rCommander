@@ -23,7 +23,7 @@ use tokio::{
 };
 
 use crate::{
-    Capabilities, CopyWatch, Entry, FileVersions, Listed, LocalFs, ReadStream, Result,
+    Capabilities, CopyWatch, Entry, FileVersions, Listed, LocalFs, ReadStream, Result, SeekStream,
     SetAttributes, TreeFeatures, Vfs, VfsError, WriteMode, WriteStream,
 };
 
@@ -32,7 +32,7 @@ use crate::{
 ///
 /// Only the calls a backend must implement forward, with [`Vfs::list_batches`],
 /// [`Vfs::list_counted`],
-/// [`Vfs::open_read_at`], [`Vfs::open_write_sized`], [`Vfs::rename_replacing`] and
+/// [`Vfs::open_read_at`], [`Vfs::open_read_seekable`], [`Vfs::open_write_sized`], [`Vfs::rename_replacing`] and
 /// [`Vfs::copy_file`] overridable on top; each defaults to what
 /// [`Vfs`]'s default does, over this backend's own `list`, `open_read` and `open_write`. Every other provided call keeps [`Vfs`]'s default
 /// - a wrapper is exactly the hand-written forward it replaces. So a wrapper streams its files,
@@ -84,6 +84,12 @@ pub trait Forward: Send + Sync {
         Err(VfsError::Unsupported {
             path: path.to_path_buf(),
             operation: "reading from an offset",
+        })
+    }
+    async fn open_read_seekable(&self, path: &Path) -> Result<SeekStream> {
+        Err(VfsError::Unsupported {
+            path: path.to_path_buf(),
+            operation: "seeking in a file",
         })
     }
     async fn open_write(&self, path: &Path, mode: WriteMode) -> Result<WriteStream> {
@@ -162,6 +168,9 @@ impl<T: Forward> Vfs for T {
     }
     async fn open_read_at(&self, path: &Path, offset: u64) -> Result<ReadStream> {
         Forward::open_read_at(self, path, offset).await
+    }
+    async fn open_read_seekable(&self, path: &Path) -> Result<SeekStream> {
+        Forward::open_read_seekable(self, path).await
     }
     async fn open_write(&self, path: &Path, mode: WriteMode) -> Result<WriteStream> {
         Forward::open_write(self, path, mode).await

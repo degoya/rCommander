@@ -47,6 +47,7 @@ mod queue;
 mod remote;
 mod remote_edit;
 mod render;
+mod scan;
 mod search;
 mod secrets;
 mod server;

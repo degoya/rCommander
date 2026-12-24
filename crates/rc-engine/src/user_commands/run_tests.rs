@@ -197,7 +197,7 @@ async fn internal_rows_run_through_the_registry_or_the_window() {
     save(
         &engine,
         "em_rows",
-        rows("panel.refresh,cm_SrcFull,cm_AddPathToCmdline"),
+        rows("panel.refresh,cm_SrcFull,cm_AddPathToCmdline,scan.files"),
     )
     .await;
     let mut events = engine.subscribe();
@@ -208,7 +208,7 @@ async fn internal_rows_run_through_the_registry_or_the_window() {
             window_rows.push(name);
         }
     }
-    assert_eq!(window_rows, ["cmdline_insert_folder"]);
+    assert_eq!(window_rows, ["cmdline_insert_folder", "scan.files"]);
     save(&engine, "em_unknown", rows("panel.refresh,cm_NoSuchThing")).await;
     assert_eq!(
         run(&engine, "em_unknown")

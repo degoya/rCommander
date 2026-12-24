@@ -27,7 +27,7 @@ use rc_vfs::{Entry, Vfs, VfsError, VfsPath, WriteMode};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Failure, OpsError,
+    Failure, OpsError, ScanVolume,
     control::Control,
     resume::Placement,
     runner::{Runner, Step, Stop},
@@ -134,6 +134,9 @@ pub enum Question {
     /// An archive to unpack is encrypted; answered only with [`crate::Queue::answer_password`],
     /// never with an [`Answer`] (RC-030-03). `wrong`: the password given before did not fit.
     Password { archive: VfsPath, wrong: bool },
+    /// A virus check would load files over a network; answer with [`Answer::ScanVolume`]. Nothing of
+    /// a file was read so far (RC-130-65).
+    ScanVolume(ScanVolume),
 }
 
 /// The caller's answer to a [`Question`].
@@ -156,6 +159,10 @@ pub enum Answer {
     Error {
         choice: ErrorChoice,
     },
+    /// Load the files of a virus check, or end it as cancelled.
+    ScanVolume {
+        load: bool,
+    },
 }
 
 impl Answer {
@@ -167,6 +174,7 @@ impl Answer {
                 Self::Conflict { .. } | Self::RenameTo { .. } | Self::Compare,
                 Question::Conflict { .. }
             ) | (Self::Error { .. }, Question::Error(_))
+                | (Self::ScanVolume { .. }, Question::ScanVolume(_))
         )
     }
 }
@@ -288,7 +296,9 @@ impl Runner {
                     // Checked by `Queue::answer` (`crate::name::check_name`).
                     Answer::RenameTo { name } => return Ok(Decision::RenameTo(name)),
                     // `Compare` keeps the question open and never reaches the job.
-                    Answer::Compare | Answer::Error { .. } => ConflictChoice::Cancel,
+                    Answer::Compare | Answer::Error { .. } | Answer::ScanVolume { .. } => {
+                        ConflictChoice::Cancel
+                    }
                 }
             }
         };

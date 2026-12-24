@@ -1002,6 +1002,61 @@
       ]
     },
     {
+      "name": "virus-check",
+      "theme": "dark",
+      "settle_ms": 1500,
+      "steps": [
+        {
+          "key": "Escape"
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "left",
+              "path": "{demo}"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.navigate",
+            "params": {
+              "panel": "right",
+              "path": "{demo}\\Downloads"
+            }
+          }
+        },
+        {
+          "command": {
+            "command": "panel.switch_active",
+            "params": {
+              "panel": "left"
+            }
+          }
+        },
+        {
+          "open": "scan_results"
+        }
+      ]
+    },
+    {
+      "name": "settings-virus-check",
+      "theme": "light",
+      "capture": "settings",
+      "settle_ms": 1500,
+      "steps": [
+        {
+          "key": "Escape"
+        },
+        {
+          "open": "settings",
+          "page": "programs",
+          "tab": "virus_check"
+        }
+      ]
+    },
+    {
       "name": "settings-fonts",
       "theme": "dark",
       "capture": "settings",

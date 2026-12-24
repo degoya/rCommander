@@ -147,7 +147,7 @@ impl Engine {
     /// `sftp://<connection>/<path>` or `ftp://...`), else the selection, else the entry under
     /// the cursor. A panel an MCP call was asked about is read only in the folder the question
     /// showed.
-    async fn located_sources(
+    pub(super) async fn located_sources(
         &self,
         id: PanelId,
         named: &[String],

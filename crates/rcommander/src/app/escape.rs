@@ -63,6 +63,8 @@ impl App {
             || self.tools.select_open()
             || self.tools.filter.is_some()
             || (self.tools.usage.is_some() && self.has_keys(DialogWindow::DiskUsage))
+            || (self.tools.scan.results.is_some() && self.has_keys(DialogWindow::Scan))
+            || self.tools.scan.start.is_some()
             || self.palette.is_some()
             || self.queue_has_keys()
             || self.context_menu.is_some()

@@ -383,6 +383,10 @@ impl App {
     /// A row of an own command that only the window runs (a `"window"` row of the keymap, such
     /// as the command line's): run as its key would be; a row without a key says so.
     pub(in crate::app) fn window_row(&mut self, name: &str) -> Vec<Effect> {
+        // Runs from a button without a key of its own (RC-130-64).
+        if name == rc_engine::SCAN_ROW {
+            return self.start_scan(self.active);
+        }
         let chord = self
             .keymap
             .window()

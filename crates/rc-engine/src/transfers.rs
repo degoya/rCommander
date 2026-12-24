@@ -26,8 +26,8 @@ use std::{
 use async_trait::async_trait;
 use rc_db::StoredTransfer;
 use rc_ops::{
-    BatchId, FileMark, JobKind, JobServers, JobSnapshot, JobSpec, OpsError, Reconnect, SavedJob,
-    TransferStore, is_kept,
+    BatchId, FileMark, JobKind, JobServers, JobSnapshot, JobSpec, NewFiles, OpsError, Reconnect,
+    SavedJob, TransferStore, is_kept,
 };
 use rc_vfs::{BackendId, Vfs, VfsError, VfsPath};
 use serde::Deserialize;
@@ -45,14 +45,19 @@ impl Hooks {
 }
 
 impl Engine {
-    /// Gives the operations queue its store and its reconnect hook - and the hook that lets go of
-    /// an archive before an update replaces it (`archives.rs`).
+    /// Gives the operations queue its store and its reconnect hook - the hook that lets go of
+    /// an archive before an update replaces it (`archives.rs`), and the virus check's (`scans.rs`).
     pub(crate) fn install_transfer_hooks(&self) {
         let hooks = Arc::new(Hooks(Arc::downgrade(&self.inner)));
         self.inner
             .ops
             .set_store(Arc::clone(&hooks) as Arc<dyn TransferStore>);
         self.inner.ops.set_reconnect(hooks as Arc<dyn Reconnect>);
+        let scans = Arc::new(crate::scans::ScanHooks(Arc::downgrade(&self.inner)));
+        self.inner
+            .ops
+            .set_scans(Arc::clone(&scans) as Arc<dyn rc_ops::Scans>);
+        self.inner.ops.set_new_files(scans as Arc<dyn NewFiles>);
         self.install_archive_release();
     }
 

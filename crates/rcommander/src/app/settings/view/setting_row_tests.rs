@@ -37,6 +37,7 @@ fn own_buttons(page: Page, tab: Option<Tab>) -> &'static [&'static str] {
         (Page::Mcp, Some(Tab::McpServer)) => {
             &["settings.mcp.copy_token", "settings.mcp.rotate_token"]
         }
+        (Page::Programs, Some(Tab::VirusCheck)) => &["scan.test"],
         (Page::Import, _) => &[
             "tc_import.open",
             "settings.import.export",

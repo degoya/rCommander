@@ -64,11 +64,15 @@ pub enum DialogWindow {
     ButtonBar,
     /// Ctrl+F12's user-defined file filter (RC-100-92).
     FileFilter,
+    /// What a virus check found out (RC-130-64), and the question before one of server files or
+    /// of an archive.
+    Scan,
+    ScanStart,
 }
 
 impl DialogWindow {
     /// Every kept place once: `Lister(0)` stands for every Lister, which share one.
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 46] = [
         Self::Settings,
         Self::Queue,
         Self::Connections,
@@ -113,6 +117,8 @@ impl DialogWindow {
         Self::FileFilter,
         Self::Question(Question::VaultPassword),
         Self::Question(Question::PluginAsk),
+        Self::Scan,
+        Self::ScanStart,
     ];
 
     /// Whether the main window takes no input while it is open: the settings, as Total
@@ -143,7 +149,8 @@ impl DialogWindow {
             | Self::Progress
             | Self::Tree
             | Self::SelectDuplicates
-            | Self::FileFilter => true,
+            | Self::FileFilter
+            | Self::ScanStart => true,
             Self::Queue
             | Self::Connections
             | Self::Search
@@ -155,6 +162,7 @@ impl DialogWindow {
             | Self::Commands
             | Self::Associations
             | Self::DiskUsage
+            | Self::Scan
             | Self::ButtonBar => false,
             Self::Question(question) => question.modal(),
         }
@@ -196,7 +204,7 @@ impl DialogWindow {
     /// Whether its height follows its content, as a small card's does (RC-120-15): a form with
     /// no list - a new folder or text file, a delete, a copy, a question of the queue, the
     /// properties, a quick connection, a network drive, packing or unpacking, a checksum form,
-    /// "Run command" (RC-120-23). Its window is fitted at each opening and whenever the content
+    /// "Run command" (RC-120-23), the virus check's question. Its window is fitted at each opening and whenever the content
     /// grows or shrinks (an error line, a wrap), at most the screen, where the form scrolls.
     pub fn fits_content(self) -> bool {
         matches!(
@@ -213,6 +221,7 @@ impl DialogWindow {
                 | Self::Archive
                 | Self::ChecksumForm
                 | Self::SshExec
+                | Self::ScanStart
         )
     }
 
@@ -279,6 +288,8 @@ impl DialogWindow {
             Self::DiskUsage => "window.dialog.disk_usage",
             Self::ButtonBar => "window.dialog.button_bar",
             Self::FileFilter => "window.dialog.file_filter",
+            Self::Scan => "window.dialog.scan",
+            Self::ScanStart => "window.dialog.scan_start",
         }
     }
 
@@ -318,6 +329,8 @@ impl DialogWindow {
             Self::DiskUsage => Size::new(900.0, 640.0),
             Self::ButtonBar => Size::new(1000.0, 680.0),
             Self::FileFilter => Size::new(680.0, 480.0),
+            Self::Scan => Size::new(900.0, 640.0),
+            Self::ScanStart => Size::new(720.0, 300.0),
         }
     }
 
@@ -367,6 +380,8 @@ impl DialogWindow {
             Self::DiskUsage => Size::new(620.0, 420.0),
             Self::ButtonBar => Size::new(760.0, 480.0),
             Self::FileFilter => Size::new(520.0, 380.0),
+            Self::Scan => Size::new(640.0, 520.0),
+            Self::ScanStart => Size::new(520.0, 220.0),
         }
     }
 }

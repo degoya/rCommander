@@ -306,3 +306,24 @@ async fn the_search_finds_by_name_or_key_and_the_arrows_select() {
         })
     );
 }
+
+/// The virus check waits in the table for a key while it is on; switched off, only a key it has
+/// keeps its row (RC-130-64).
+#[test]
+fn the_virus_check_has_its_row_while_it_is_on_or_has_a_key() {
+    let rows = |keymap: &Keymap| {
+        let rows = shown(keymap, "");
+        let named = rows.iter().filter(|row| row.name == rc_engine::SCAN_ROW);
+        named.count()
+    };
+    let mut keymap = Keymap::standard();
+    assert_eq!(rows(&keymap), 0);
+    crate::app::scan::known::set_on(true);
+    assert_eq!(rows(&keymap), 1);
+    keymap
+        .assign("Ctrl+Alt+V".parse().expect("a chord"), rc_engine::SCAN_ROW)
+        .expect("a free key");
+    assert_eq!(rows(&keymap), 1, "once");
+    crate::app::scan::known::set_on(false);
+    assert_eq!(rows(&keymap), 1, "the key stays");
+}

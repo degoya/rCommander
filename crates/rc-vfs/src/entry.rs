@@ -157,6 +157,10 @@ pub struct Attributes {
     pub readonly: bool,
     /// The Windows attribute flags beyond read-only; `None` off Windows.
     pub windows: Option<WindowsFlags>,
+    /// The contents lie elsewhere - a sync client's file on Windows, a dataless one on macOS - and
+    /// are fetched when they are read; for a folder, when it is listed (RC-130-62).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cloud_only: bool,
 }
 
 impl Attributes {
@@ -168,7 +172,7 @@ impl Attributes {
         Self {
             mode: Some(mode),
             readonly: mode & 0o222 == 0,
-            windows: None,
+            ..Self::default()
         }
     }
 }

@@ -89,6 +89,9 @@ fn one_of_each_own() -> Vec<OpsError> {
         OpsError::SourceChanged { path: path() },
         OpsError::PackerSameFormat { path: path() },
         OpsError::SameArchiveName { path: path() },
+        OpsError::ScanNoScanner {
+            reason: rc_scan::Reason::NoScanner,
+        },
     ];
     for sample in &samples {
         match sample {
@@ -142,7 +145,8 @@ fn one_of_each_own() -> Vec<OpsError> {
             | OpsError::ArchiveUnchecked { .. }
             | OpsError::SourceChanged { .. }
             | OpsError::PackerSameFormat { .. }
-            | OpsError::SameArchiveName { .. } => {}
+            | OpsError::SameArchiveName { .. }
+            | OpsError::ScanNoScanner { .. } => {}
         }
     }
     samples

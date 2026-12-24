@@ -52,6 +52,8 @@ rc-process = { path = "../rc-process" }
 rc-recover = { path = "../rc-recover" }
 rc-remote = { path = "../rc-remote" }
 rc-rename = { path = "../rc-rename" }
+# The virus scanner of this computer (`scans.rs`, RC-130-63).
+rc-scan = { path = "../rc-scan" }
 rc-term = { path = "../rc-term" }
 # The self-update (RC-100-04 ... RC-100-07): the check, the download, the hand-over to the updater.
 rc-update = { path = "../rc-update" }
@@ -115,6 +117,8 @@ windows-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+# The virus check's scripted scanner (RC-130-63).
+rc-scan = { path = "../rc-scan", features = ["testing"] }
 # A working viewer component and signed packages of it (`plugin_admin` tests, RC-100-09); the
 # viewer adapter's tests run the host's test-bed components (`plugins/`, RC-100-13).
 rc-plugin-host = { path = "../rc-plugin-host", features = ["test-support", "testbed"] }

@@ -189,6 +189,28 @@ rc_package_unportable() {
     fi
 }
 
+# Fails when the Windows program $1 would trouble a virus protection by itself (RC-130-61,
+# RC-130-67): the harmless test pattern in one piece, which is put together at run time only, or
+# amsi.dll in the import table, where a name ends with a zero byte - the program loads it when the
+# virus check first asks, never at its start.
+rc_package_quiet() {
+    local program="$1"
+    [[ -s "$program" ]] || { echo "!! no program $program" >&2; return 1; }
+    if LC_ALL=C grep -aqF "EICAR-STANDARD-""ANTIVIRUS-TEST-FILE" "$program"; then
+        echo "!! $program carries the virus test pattern; nothing was packaged" >&2
+        return 1
+    fi
+    # Every Windows program imports kernel32.dll: not found, the search itself does not work here.
+    if ! LC_ALL=C grep -aqiP 'kernel32\.dll\x00' "$program"; then
+        echo "!! the imports of $program cannot be read; nothing was packaged" >&2
+        return 1
+    fi
+    if LC_ALL=C grep -aqiP 'amsi\.dll\x00' "$program"; then
+        echo "!! $program imports amsi.dll; nothing was packaged" >&2
+        return 1
+    fi
+}
+
 # Zips the folder $2 of directory $1 into $3 (an absolute path), the folder at the top: with
 # `zip` where it is installed, else with Python's zipfile, which keeps the files' modes - the
 # Windows runner's Git Bash has no `zip` (RC-100-31). A folder that carries the portable mode's

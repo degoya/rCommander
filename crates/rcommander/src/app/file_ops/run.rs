@@ -17,7 +17,7 @@ use super::{
     jobs::{self, Tracked},
 };
 use crate::{
-    app::{App, Effect, cert_trust::Again},
+    app::{App, Effect, cert_trust::Again, scan},
     i18n::{error_text, said::failure_text, t},
 };
 
@@ -232,7 +232,10 @@ impl App {
             self.pane_mut(panel).error = Some(if completed && !notes {
                 t!("ops.failed_files", count = snapshot.failures.len())
             } else {
-                failure_text(&failure.code, failure.said.as_deref())
+                failure.reason.map_or_else(
+                    || failure_text(&failure.code, failure.said.as_deref()),
+                    scan::texts::not_started,
+                )
             });
         }
         let mut commands = Vec::new();

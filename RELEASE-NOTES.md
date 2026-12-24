@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.50.0
+
+- New: check selected files and folders with your computer's own virus scanner. It is off until you tick Virus check under Settings > Programs > Virus check.
+- Windows asks the virus protection registered there, Linux and macOS ask ClamAV. You see findings, and files that were not checked with the reason. Nothing is deleted by itself.
+- "No finding" means only that your scanner reported nothing, not that a file is harmless. Test scanner shows with a harmless test file whether it works.
+- Files on servers and plugin drives and in archives can be checked too. Before anything is loaded from a server or plugin drive, you see how many files there are and how much is loaded.
+- If you wish, files are checked after unpacking and after copying from a server. Both are off at first. The files are there before the check ends.
+- The size limit is 100 MiB a file and can be raised to 1 GiB. An AI assistant can check only files on this computer, and only while the virus check is on.
+- A restore that cannot be completed keeps the latest changes of your current database, even after an earlier crash. A copy of the old one left by an interrupted restore is removed at a later start.
+- Not tried on Windows 10 or 11, with other protection than Microsoft Defender, with files only in OneDrive, or with ClamAV on macOS.
+
 ## 0.49.0
 
 - Synchronizing folders acts only on what the comparison showed: files changed since then are not deleted, and folders that could not be read are left alone. Updating is recommended.

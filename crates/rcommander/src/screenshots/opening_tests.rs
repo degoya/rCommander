@@ -103,6 +103,15 @@ fn the_own_commands_window_opens_without_a_page_or_a_tab() {
 /// RC-110-01: the list of server files being edited opens like the other windows, without a page
 /// or a tab.
 #[test]
+fn the_virus_checks_results_open_without_a_page_or_a_tab() {
+    assert_eq!(
+        check(RawOpening::ScanResults, None, None).expect("the results"),
+        Opening::ScanResults
+    );
+    check(RawOpening::ScanResults, Some(&json!("about")), None).expect_err("no pages or tabs");
+}
+
+#[test]
 fn the_remote_edits_list_opens_without_a_page_or_a_tab() {
     assert_eq!(
         check(RawOpening::RemoteEdits, None, None).expect("the list"),

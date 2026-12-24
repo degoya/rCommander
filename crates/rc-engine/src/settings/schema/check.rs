@@ -35,7 +35,8 @@ impl SettingSpec {
             | SettingKind::Arguments { default }
             | SettingKind::FileAssociations { default }
             | SettingKind::Drives { default }
-            | SettingKind::MaskLines { default } => Value::from(default),
+            | SettingKind::MaskLines { default }
+            | SettingKind::ScannerAddress { default } => Value::from(default),
         }
     }
 
@@ -238,6 +239,14 @@ impl SettingSpec {
                 let text = value.as_str().ok_or_else(|| "expected a text".to_owned())?;
                 crate::ignore_list::checked_lines(text).map(Value::from)
             }
+            SettingKind::ScannerAddress { .. } => {
+                let text = value.as_str().ok_or_else(|| "expected a text".to_owned())?;
+                super::scan::address(text).map(Value::from).ok_or_else(|| {
+                    "expected a socket's absolute path or a port of 127.0.0.1 or [::1], where \
+                     ClamAV is asked (Linux and macOS)"
+                        .to_owned()
+                })
+            }
             // Written as the keymap writes it, so the same deviations read as one value.
             SettingKind::Keymap { .. } => {
                 let text = value.as_str().ok_or_else(|| "expected a text".to_owned())?;
@@ -277,6 +286,7 @@ impl SettingSpec {
             SettingKind::FileAssociations { .. } => "file_associations",
             SettingKind::Drives { .. } => "drives",
             SettingKind::MaskLines { .. } => "mask_lines",
+            SettingKind::ScannerAddress { .. } => "scanner_address",
         }
     }
 }

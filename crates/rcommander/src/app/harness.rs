@@ -194,7 +194,10 @@ impl Harness {
     async fn run(&mut self, message: Message) {
         let mut queue = VecDeque::from([message]);
         while let Some(message) = queue.pop_front() {
-            for effect in self.app.apply(message) {
+            let effects = self.app.apply(message);
+            // As `App::update` does.
+            self.app.show_waiting_scan();
+            for effect in effects {
                 match effect {
                     Effect::Dispatch(panel, commands) => {
                         let job = Job { panel, commands };

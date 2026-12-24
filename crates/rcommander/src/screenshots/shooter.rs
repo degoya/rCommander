@@ -26,7 +26,7 @@ use crate::recover::LogPanic as _;
 use crate::{
     app::{
         App, Effect, Message, dialog_windows::DialogWindow, file_ops::FileOpsMsg,
-        settings::SettingsMessage,
+        scan::ResultsWindow, settings::SettingsMessage,
     },
     theme::{self, ThemeChoice},
 };
@@ -74,7 +74,8 @@ pub struct Shooter {
     /// The questions shown in this scene, closed after its shot.
     raised: Vec<u64>,
     asked: u64,
-    /// The demo's server files being edited are shown in this scene, emptied after its shot.
+    /// The demo's server files being edited or its virus check are shown in this scene, emptied
+    /// after its shot.
     staged: bool,
     report: Arc<Mutex<Report>>,
     done: bool,
@@ -243,6 +244,14 @@ impl Shooter {
                 let remote = &mut self.app.quit.remote;
                 remote.edits = demo::remote_edits();
                 remote.list = Some(0);
+                self.staged = true;
+                self.perform(Vec::new())
+            }
+            // No scanner is asked here: a made-up report (RC-130-64).
+            Step::Open(Opening::ScanResults) => {
+                let folder = &self.app.pane(self.app.active).state.path;
+                let report = demo::scan_report(folder);
+                self.app.tools.scan.results = Some(ResultsWindow::new(0, report));
                 self.staged = true;
                 self.perform(Vec::new())
             }
@@ -416,6 +425,7 @@ impl Shooter {
             let remote = &mut self.app.quit.remote;
             remote.edits.clear();
             remote.list = None;
+            self.app.tools.scan.results = None;
         }
         self.at += 1;
         self.step = 0;

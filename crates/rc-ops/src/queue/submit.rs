@@ -22,7 +22,16 @@ impl Queue {
         carried: Carried,
         list: QueueListId,
     ) -> Result<JobSnapshot, OpsError> {
-        let spec = self.marked(spec);
+        self.submit_marked(self.marked(spec), carried, list)
+    }
+
+    /// [`Queue::submit_with`] for a `spec` whose read guard is decided already.
+    pub(super) fn submit_marked(
+        &self,
+        spec: JobSpec,
+        carried: Carried,
+        list: QueueListId,
+    ) -> Result<JobSnapshot, OpsError> {
         let (setup_src, setup_dst) = self.check(&spec.kind)?;
         let job = self.accept(&spec, list, None)?;
         self.forget_finished();

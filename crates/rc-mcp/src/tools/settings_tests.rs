@@ -225,3 +225,30 @@ async fn an_agent_may_not_set_the_terminal_clipboard_switches() {
         assert_eq!(read["settings"][0]["setting"], key, "{key}: {read}");
     }
 }
+
+/// RC-130-63: whoever switches the virus check on or names its scanner sends the files' contents
+/// there: a person's choice.
+#[tokio::test]
+async fn an_agent_may_not_set_the_virus_check() {
+    let setup = setup().await;
+    for (key, value) in [
+        ("scan.enabled", json!(true)),
+        ("scan.max_file_mib", json!(1)),
+        ("scan.clamd_address", json!("127.0.0.1:3310")),
+        ("scan.after_extract", json!(true)),
+        ("scan.after_download", json!(true)),
+    ] {
+        let refused = call(
+            &setup,
+            "settings_set",
+            json!({ "key": key, "value": value }),
+        )
+        .await;
+        assert_eq!(refused["code"], "setting_protected", "{key}: {refused}");
+        assert_eq!(
+            setup.db.get::<Value>(key).await.expect("read"),
+            None,
+            "{key}"
+        );
+    }
+}

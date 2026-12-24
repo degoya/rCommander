@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 
 use super::{JobShared, lanes::Turn};
 use crate::{
-    JobChange, JobKind, JobSpec, JobState,
+    Arrived, JobChange, JobKind, JobSpec, JobState, NewFiles,
     persist::is_kept,
     runner::{Runner, Setup, Stop},
 };
@@ -45,7 +45,9 @@ pub(super) async fn run(
         if let (Some(store), Some(record)) = (&setup.resume.store, setup.resume.record) {
             store.forget(record).await;
         }
+        crate::scan::never_began(&job);
         job.finish(Err(Stop::Cancelled), None);
+        hand_over(&job, setup.new_files, None).await;
         return;
     };
     work(job, kind, turn, setup).await;
@@ -68,12 +70,7 @@ pub(super) async fn keep(kind: &JobKind, setup: &mut Setup) {
 }
 
 /// The work of a job whose turn has come; a kept transfer's record goes once it is over.
-pub(super) async fn work(
-    job: Arc<JobShared>,
-    kind: JobKind,
-    _turn: Option<Turn>,
-    mut setup: Setup,
-) {
+pub(super) async fn work(job: Arc<JobShared>, kind: JobKind, turn: Option<Turn>, mut setup: Setup) {
     job.update(|snapshot| snapshot.state = JobState::Counting);
     job.emit(JobChange::Started);
     keep(&kind, &mut setup).await;
@@ -85,4 +82,25 @@ pub(super) async fn work(
         store.forget(record).await;
     }
     job.finish(outcome, Some(runner.progress));
+    drop(turn);
+    hand_over(&job, runner.new_files, runner.arrived).await;
+}
+
+/// The job is over: what its operation brought to this computer goes to `hook`, once the last of
+/// its jobs is over too (`arrivals.rs`). Every end of a job comes here, one without files as well:
+/// it may be the last of its operation.
+pub(super) async fn hand_over(
+    job: &JobShared,
+    hook: Option<Arc<dyn NewFiles>>,
+    mine: Option<Arrived>,
+) {
+    let all = match &job.batch {
+        Some(batch) => batch.gather(job.id, mine),
+        None => mine,
+    };
+    if let (Some(hook), Some(all)) = (hook, all)
+        && !all.is_empty()
+    {
+        hook.arrived(all).await;
+    }
 }

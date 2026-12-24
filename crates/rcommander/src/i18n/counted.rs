@@ -138,6 +138,17 @@ impl Counted {
         )
     }
 
+    /// What a virus check found out: its findings, what was not checked, what had no finding
+    /// (RC-130-64).
+    pub fn scan_summary(self, found: u64, unchecked: u64, clear: u64) -> String {
+        let lang = self.0;
+        t!(in lang; "scan.summary",
+            found = t!(in lang; "scan.summary.found", count = self.n(found)),
+            unchecked = t!(in lang; "scan.summary.unchecked", count = self.n(unchecked)),
+            clear = t!(in lang; "scan.summary.clear", count = self.n(clear)),
+        )
+    }
+
     /// The note a host key import leaves: `[added, unchanged, conflicts, skipped]`.
     pub fn host_keys_imported(self, path: &str, keys: [u64; 4]) -> String {
         let lang = self.0;

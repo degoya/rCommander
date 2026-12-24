@@ -192,8 +192,11 @@ fn key_row<'a>(
     let gone_workspace = workspaces::missing(&row.name, spaces);
     // An own command's or a Start menu entry's key whose command or entry is gone (RC-100-86).
     let gone_command = user_commands::missing(&row.name, &lists.0, &lists.1);
+    // A key of the virus check stays while that is switched off (RC-130-64).
+    let off = row.name == rc_engine::SCAN_ROW && !crate::app::scan::known::on();
     let mark = match (row.locked, row.changed) {
         (Some(_), _) => t!("settings.shortcuts.locked"),
+        (None, _) if off => t!("settings.shortcuts.switched_off"),
         (None, _) if gone => t!("settings.shortcuts.theme_missing"),
         (None, _) if gone_workspace => t!("settings.shortcuts.workspace_missing"),
         (None, _) if gone_command => t!("settings.shortcuts.user_command_missing"),

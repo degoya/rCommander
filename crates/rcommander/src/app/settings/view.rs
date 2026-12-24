@@ -8,13 +8,13 @@ use iced::{
     Alignment, Background, Border, Color, Element, Length,
     widget::{Column, Space, button, column, container, row, scrollable, text_input},
 };
-use rc_engine::settings::SettingPage;
+use rc_engine::settings::{SCAN_ENABLED_KEY, SettingPage};
 
 use self::setting_row::setting_row;
 use super::{
     Page, SettingsDialog, SettingsMessage, columns_page,
     draft::{Draft, Limit},
-    find, host_keys_view, mcp_log_view, mcp_page, plugins_view, shortcuts_view,
+    find, host_keys_view, mcp_log_view, mcp_page, plugins_view, scan_page, shortcuts_view,
     tabs::{self, Tab, Tabs},
     themes_page, wrap,
 };
@@ -128,6 +128,14 @@ impl SettingsDialog {
                 ]
                 .spacing(16)
                 .padding([0, 12]),
+            ),
+            // The virus check's rows, then what the scanner does with a file and its test, once
+            // the check is switched on (RC-130-64).
+            Some(draft) if tab == Some(Tab::VirusCheck) => form(
+                column![page_view(self.page, tab, found, draft, tokens)]
+                    .extend(scan_page::block(draft.on(SCAN_ENABLED_KEY), tokens))
+                    .spacing(16)
+                    .padding([0, 12]),
             ),
             // The log's switch, then the agents' calls (RC-080-66).
             Some(draft) if tab == Some(Tab::McpLog) => scrollable(
@@ -278,7 +286,7 @@ pub(super) fn page_view<'a>(
 ) -> Column<'a, Message> {
     let mut rows = Column::new().spacing(16);
     for spec in tabs::rows(page, tab) {
-        if !tabs::here(spec.key) {
+        if !tabs::here(spec.key) || !tabs::shown_now(spec.key, draft.on(SCAN_ENABLED_KEY)) {
             continue;
         }
         let row = setting_row(spec, draft, tokens);

@@ -22,7 +22,7 @@ pub(crate) mod run;
 use std::time::Duration;
 
 use rc_engine::CommandClass;
-use rmcp::model::{CallToolResult, Tool};
+use rmcp::model::CallToolResult;
 
 use crate::{answer::error_result, config::SETTINGS_PAGE};
 
@@ -116,15 +116,4 @@ pub(crate) fn refuse_inner(tool: &str, class: CommandClass) -> Option<CallToolRe
             ),
         )
     })
-}
-
-/// `tools` without the Code Mode tools while `code_mode` is off.
-pub(crate) fn listed(tools: Vec<Tool>, code_mode: bool) -> Vec<Tool> {
-    if code_mode {
-        return tools;
-    }
-    tools
-        .into_iter()
-        .filter(|tool| !is_code_tool(tool.name.as_ref()))
-        .collect()
 }

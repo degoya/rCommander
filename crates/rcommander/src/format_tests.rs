@@ -206,6 +206,7 @@ fn attributes_read_as_flags_on_windows_and_as_rights_elsewhere() {
             mode,
             readonly,
             windows,
+            ..rc_vfs::Attributes::default()
         },
         ..rc_vfs::Entry::new("a", EntryKind::File)
     };

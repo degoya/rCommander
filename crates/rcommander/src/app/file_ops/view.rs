@@ -299,6 +299,7 @@ pub(super) fn kind_title(kind: &JobKind) -> &'static str {
         JobKind::Pack { .. } => t!("ops.title.pack"),
         JobKind::Extract { .. } => t!("ops.title.extract"),
         JobKind::ArchiveUpdate { .. } => t!("ops.title.archive_update"),
+        JobKind::Scan { .. } => t!("ops.title.scan"),
         _ => t!("ops.title.other"),
     }
 }

@@ -158,7 +158,7 @@ pub fn hits(text: &str) -> Vec<Hit> {
         for tab in shown {
             let place = place_of(page, tab);
             for spec in tabs::rows(page, tab) {
-                if tabs::here(spec.key) {
+                if tabs::here(spec.key) && tabs::shown_now(spec.key, false) {
                     let name = plain(lookup(spec.label));
                     take(Target::Row(spec.key), name, place.clone(), &words_of(spec));
                 }

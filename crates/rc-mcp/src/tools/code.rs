@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::{
     RcMcpServer,
     answer::{ToolResult, json_result},
+    gate_settings::GateSettings,
 };
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -43,8 +44,9 @@ impl RcMcpServer {
         description = "Code Mode: how a code_execute program calls a tool, and every read tool it can call as one compact line - name({argument: type, optional?: type}) - first sentence of its description. Written from the tools' own schemas when called. Errors: code_mode_off."
     )]
     pub(crate) async fn code_api(&self) -> ToolResult {
+        let settings = GateSettings::load(&self.context.db).await.ok();
         json_result(&crate::code_mode::api::describe(
-            &self.served_tools(),
+            &crate::switched::listed(self.served_tools(), settings.as_ref()),
             &self.context.classes,
         ))
     }

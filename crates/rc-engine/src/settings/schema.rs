@@ -39,6 +39,7 @@ mod path_bar;
 mod plugins;
 mod quick_search;
 pub(super) mod remote_edit;
+pub(super) mod scan;
 pub(super) mod search;
 pub(super) mod sftp;
 pub(super) mod sort;
@@ -273,6 +274,11 @@ pub const SETTINGS: &[SettingSpec] = &[
     archive::ENTER_OPENS,
     archive::DECODER_MEMORY,
     archive::VERIFY_UPDATE,
+    scan::ENABLED,
+    scan::MAX_FILE,
+    scan::CLAMD_ADDRESS,
+    scan::AFTER_EXTRACT,
+    scan::AFTER_DOWNLOAD,
     checksum::ENTER_VERIFIES,
     SettingSpec {
         key: SELECT_FOLDERS_KEY,

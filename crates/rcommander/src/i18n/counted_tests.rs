@@ -28,6 +28,7 @@ fn every_text(words: Counted, n: u64) -> Vec<(&'static str, String)> {
             "host_keys_imported",
             words.host_keys_imported("known_hosts", [n; 4]),
         ),
+        ("scan_summary", words.scan_summary(n, n, n)),
         ("selection_loaded", words.selection_loaded(n, n)),
         ("archive_test", words.archive_test("a.zip", "done", [n; 3])),
         ("sync_found", words.sync_found([n; 4])),

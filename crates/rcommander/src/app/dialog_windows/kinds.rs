@@ -13,7 +13,7 @@ use crate::{
         App, Message, archive_ops, associations, button_bar,
         checksum::{self, ChecksumWindow},
         connections, database_dialog, drive_bar, file_ops, multi_rename, properties, quick_connect,
-        search, settings, ssh_exec, tabs,
+        scan, search, settings, ssh_exec, tabs,
         tools::{disk_usage_view, file_filter_view, select_duplicates_view},
         tree, user_commands, workspaces,
     },
@@ -96,6 +96,11 @@ impl App {
             ),
             (DialogWindow::DiskUsage, own && self.tools.usage.is_some()),
             (DialogWindow::FileFilter, own && self.tools.filter.is_some()),
+            (DialogWindow::Scan, own && self.tools.scan.results.is_some()),
+            (
+                DialogWindow::ScanStart,
+                own && self.tools.scan.start.is_some(),
+            ),
             (
                 DialogWindow::ButtonBar,
                 own && self.button_bar.window.is_some(),
@@ -238,6 +243,18 @@ impl App {
                 .filter
                 .as_ref()
                 .map(|dialog| file_filter_view::body(dialog, tokens)),
+            DialogWindow::Scan => self
+                .tools
+                .scan
+                .results
+                .as_ref()
+                .map(|window| scan::view::body(window, tokens)),
+            DialogWindow::ScanStart => self
+                .tools
+                .scan
+                .start
+                .as_ref()
+                .map(|dialog| scan::start_view::body(dialog, tokens)),
             DialogWindow::ButtonBar => self
                 .button_bar
                 .window
@@ -295,6 +312,8 @@ impl App {
             DialogWindow::SelectDuplicates => select_duplicates_view::title(),
             DialogWindow::DiskUsage => disk_usage_view::title(),
             DialogWindow::FileFilter => file_filter_view::title(),
+            DialogWindow::Scan => scan::view::title(),
+            DialogWindow::ScanStart => scan::start_view::title(),
             DialogWindow::ButtonBar => t!("button_bar.title"),
         };
         title.to_owned()
@@ -339,7 +358,9 @@ pub(in crate::app) fn first_field(kind: DialogWindow) -> Option<&'static str> {
         | DialogWindow::Progress
         | DialogWindow::Tree
         | DialogWindow::SelectDuplicates
-        | DialogWindow::DiskUsage => None,
+        | DialogWindow::DiskUsage
+        | DialogWindow::Scan
+        | DialogWindow::ScanStart => None,
     }
 }
 

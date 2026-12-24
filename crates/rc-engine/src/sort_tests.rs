@@ -201,19 +201,20 @@ fn linux_order_is_byte_order_with_numbers_by_value_on_request() {
     let mut names = ["b", "_x", "B", "--- in", "a10", "a2", "$R"];
     let linux = Names {
         linux: true,
-        numbers: true,
+        ..Names::WINDOWS
     };
     names.sort_by(|a, b| compare_names(a, b, linux));
     assert_eq!(names, ["$R", "--- in", "B", "_x", "a2", "a10", "b"]);
     let strict = Names {
         linux: true,
         numbers: false,
+        ..Names::WINDOWS
     };
     names.sort_by(|a, b| compare_names(a, b, strict));
     assert_eq!(names, ["$R", "--- in", "B", "_x", "a10", "a2", "b"]);
     let windows_strict = Names {
-        linux: false,
         numbers: false,
+        ..Names::WINDOWS
     };
     assert_eq!(compare_names("a10", "a2", windows_strict), Ordering::Less);
     assert_eq!(
@@ -244,8 +245,8 @@ fn by_target_takes_the_order_of_the_system_the_panel_shows() {
     assert_eq!(
         names_for(&server),
         Names {
-            linux: false,
-            numbers: false
+            numbers: false,
+            ..Names::WINDOWS
         }
     );
     set_names(NameOrder::Windows, true);
@@ -390,7 +391,7 @@ fn accented_letters_sort_at_their_base_letter() {
     );
     let linux = Names {
         linux: true,
-        numbers: true,
+        ..Names::WINDOWS
     };
     assert_eq!(
         compare_names("\u{C4}pfel", "Zebra", linux),

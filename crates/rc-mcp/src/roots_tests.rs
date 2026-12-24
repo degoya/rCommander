@@ -46,3 +46,25 @@ async fn outside_the_panels_a_read_asks_first() {
         assert_eq!(answer["code"], "headless_ask_denied", "{answer}");
     }
 }
+
+/// A closed tab's folder is none of the panels' and no argument names it (RC-130-74).
+#[tokio::test]
+async fn a_closed_tab_is_asked_about() {
+    let fixture = Fixture::new();
+    std::fs::create_dir(fixture.root().join("a")).expect("dir");
+    let built = fixture.build().await;
+    let client = built.client().await;
+    call(&client, "tab_open", json!({ "path": "a" })).await;
+    call(&client, "tab_close", json!({})).await;
+    let unasked = call(&client, "tab_reopen", json!({})).await;
+    assert_eq!(unasked["tabs"][1]["title"], "a", "{unasked}");
+
+    call(&client, "tab_close", json!({})).await;
+    built
+        .db
+        .set(MCP_ASK_OUTSIDE_PANELS_KEY, &true)
+        .await
+        .expect("switched on");
+    let asked = call(&client, "tab_reopen", json!({})).await;
+    assert_eq!(asked["code"], "headless_ask_denied", "{asked}");
+}

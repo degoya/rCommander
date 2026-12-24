@@ -182,6 +182,7 @@ GROUPS = [
             "tab_open_cursor",
             "tab_open_cursor_other",
             "tabs.close",
+            "tabs.reopen",
             "tabs.next",
             "tab_previous",
             "tab_list",

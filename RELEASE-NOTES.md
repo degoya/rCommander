@@ -12,6 +12,15 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.51.0
+
+- New: folders can stay in alphabetical order while files follow the sorting you chose, dates included. Switch on Always sort folders by name under Settings > File lists > Rows. It is off at first.
+- New: Ctrl+Shift+T opens the last closed tab again, at its place and with its history. Each panel remembers 20 tabs until you quit.
+- Uploads to S3 storage wait when the connection breaks and are sent again. If that fails, the job pauses until you resume it. Your old file stays until the new one is complete.
+- Saving a workspace tells you how many tabs it left out, such as those on plugin drives and phones.
+- Installing a plugin on Windows no longer fails when a virus scanner is still looking at the new files.
+- A folder no longer stays at counting when its drive is gone, and changing a tar archive refuses extreme entries as opening it does.
+
 ## 0.50.0
 
 - New: check selected files and folders with your computer's own virus scanner. It is off until you tick Virus check under Settings > Programs > Virus check.

@@ -60,6 +60,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "Give a tab its own name, kept in every folder it shows; a blank name shows the folder's again",
     },
     CommandSpec {
+        id: "tabs.reopen",
+        class: CommandClass::Read,
+        summary: "Open a panel's last closed tab again at its place, with its folder, history, sort order and name",
+    },
+    CommandSpec {
         id: "tabs.select",
         class: CommandClass::Read,
         summary: "Show a tab of a panel by its id",
@@ -74,6 +79,9 @@ macro_rules! commands {
             "tabs.list" => ListTabs(PanelRequest),
             "tabs.open" => OpenTab(OpenTabRequest),
             "tabs.close" => CloseTab(TabRequest),
+            /// The last closed tab, called again the one before: at most 20 per panel, kept until
+            /// the program ends (RC-130-74).
+            "tabs.reopen" => ReopenTab(PanelRequest),
             "tabs.select" => SelectTab(SelectTabRequest),
             "tabs.next" => NextTab(NextTabRequest),
             "tabs.lock" => LockTab(LockTabRequest),

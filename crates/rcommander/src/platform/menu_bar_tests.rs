@@ -116,6 +116,7 @@ fn the_native_menu_shows_only_when_not_drawn() {
         enabled: true,
         alt_letters: true,
         drawn: false,
+        reopens: true,
     };
     assert!(look.native());
     assert!(

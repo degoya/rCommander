@@ -118,6 +118,8 @@ struct State {
     /// Batches answered instead of the folder's.
     scripted: VecDeque<Listing>,
     fail: Option<Failure>,
+    /// How the calls that start so fail, one after another.
+    failing: VecDeque<(String, Failure)>,
     calls: Vec<String>,
 }
 
@@ -258,6 +260,12 @@ impl FakeTree {
     /// The next call fails so.
     pub fn fail(&self, failure: Failure) {
         self.state().fail = Some(failure);
+    }
+
+    /// The next call that starts with `call` fails so, once per time this is said.
+    pub fn fail_at(&self, call: &str, failure: Failure) {
+        let failing = (call.to_owned(), failure);
+        self.state().failing.push_back(failing);
     }
 
     /// Every call so far: its name and path.

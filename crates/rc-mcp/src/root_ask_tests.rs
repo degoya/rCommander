@@ -9,7 +9,7 @@ use std::{
 
 use rc_engine::{
     Command, CommandClass, ConnectionDraft, ConnectionId, EngineEvent, McpAnswer, McpQuestion,
-    OpenTabRequest, Outcome, PanelId, SecretKind, SecretParam,
+    OpenTabRequest, Outcome, PanelId, PanelRequest, SecretKind, SecretParam, TabRequest,
     settings::{MCP_CODE_MODE_KEY, MCP_HEADLESS_CODE_KEY},
 };
 use rc_ops::{ConflictChoice, JobKind, JobOptions, JobSpec, JobState};
@@ -322,6 +322,44 @@ async fn a_tab_behind_another_one_is_asked_about_too() {
         .await;
     assert_eq!(shown["code"], "denied_by_user", "{shown}");
     assert_eq!(setup.asked(), [READ, READ]);
+}
+
+/// A closed tab on root's files needs the person's word as an open one does (RC-130-74), and with
+/// the files as root switched off nobody opens it; it is not lost either way.
+#[tokio::test]
+async fn a_closed_tab_on_roots_files_is_asked_about_too() {
+    let setup = setup(SOON).await;
+    setup.root_behind().await;
+    let engine = &setup.built.engine;
+    let tab = engine.tabs(PanelId::Left)[0].id;
+    setup
+        .person(Command::CloseTab(TabRequest {
+            panel: Some(PanelId::Left),
+            tab: Some(tab),
+        }))
+        .await;
+    setup.window(McpAnswer::Deny);
+    let refused = setup.agent("tab_reopen", json!({ "panel": "left" })).await;
+    assert_eq!(refused["code"], "denied_by_user", "{refused}");
+    assert_eq!(setup.asked(), [READ]);
+    assert!(engine.can_reopen_tab(PanelId::Left) && !engine.shows_root());
+
+    setup.option(false).await;
+    let refused = setup.agent("tab_reopen", json!({ "panel": "left" })).await;
+    assert_eq!(refused["code"], "root_files_off", "{refused}");
+    let reopen = || {
+        Command::ReopenTab(PanelRequest {
+            panel: Some(PanelId::Left),
+        })
+    };
+    let refused = engine.dispatch(reopen()).await.expect_err("switched off");
+    assert_eq!(refused.code(), "root_files_off");
+    assert!(engine.can_reopen_tab(PanelId::Left));
+
+    setup.option(true).await;
+    setup.person(reopen()).await;
+    assert!(engine.shows_root(), "the person opens it");
+    assert!(!engine.can_reopen_tab(PanelId::Left));
 }
 
 #[tokio::test]

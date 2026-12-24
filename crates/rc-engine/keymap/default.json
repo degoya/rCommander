@@ -72,6 +72,7 @@
   { "keys": "Ctrl+ArrowUp", "command": "tabs.open", "name": "tab_open_cursor", "params": {"cursor": true} },
   { "keys": "Ctrl+Shift+ArrowUp", "command": "tabs.open", "name": "tab_open_cursor_other", "params": {"cursor": true, "other": true} },
   { "keys": "Ctrl+W", "command": "tabs.close" },
+  { "keys": "Ctrl+Shift+T", "command": "tabs.reopen" },
   { "keys": "Ctrl+Tab", "command": "tabs.next" },
   { "keys": "Ctrl+Shift+Tab", "command": "tabs.next", "name": "tab_previous", "params": {"backwards": true} },
   { "keys": "Ctrl+Shift+A", "window": "tab_list", "when": "always" },

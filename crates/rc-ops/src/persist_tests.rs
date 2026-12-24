@@ -70,6 +70,17 @@ fn transfers_to_or_from_a_server_and_from_disk_to_disk_are_kept() {
         )],
         target: VfsPath::local("/b"),
     };
+    // RC-130-72: its plugin may be gone by then, so such a job pauses for this run only.
+    let onto_a_plugin_drive = JobKind::Copy {
+        sources: vec![VfsPath::local("/a")],
+        target: VfsPath {
+            backend: BackendId::Plugin {
+                plugin: "test-drive".to_owned(),
+                connection_id: Some(1),
+            },
+            path: "/b".into(),
+        },
+    };
     let delete = JobKind::Delete {
         sources: vec![server("/srv/a")],
         mode: crate::DeleteMode::Permanent,
@@ -78,5 +89,6 @@ fn transfers_to_or_from_a_server_and_from_disk_to_disk_are_kept() {
     assert!(is_kept(&download));
     assert!(is_kept(&local));
     assert!(!is_kept(&out_of_an_archive));
+    assert!(!is_kept(&onto_a_plugin_drive));
     assert!(!is_kept(&delete));
 }

@@ -20,7 +20,7 @@ const BLOCK: u64 = 512;
 /// Where the reader of a tar is and how far it may read; shared with the [`Metered`] reader the
 /// archive owns.
 #[derive(Clone)]
-pub(super) struct HeaderRoom {
+pub struct HeaderRoom {
     /// Bytes headers may take between two contents.
     most: u64,
     position: Rc<Cell<u64>>,
@@ -29,7 +29,8 @@ pub(super) struct HeaderRoom {
 
 impl HeaderRoom {
     /// Room for the headers of the first entry.
-    pub(super) fn new(most: u64) -> Self {
+    #[must_use]
+    pub fn new(most: u64) -> Self {
         Self {
             most,
             position: Rc::new(Cell::new(0)),
@@ -39,7 +40,7 @@ impl HeaderRoom {
 
     /// The headers of an entry are read, its `stored` bytes of contents come next: room for
     /// those and for the headers after them.
-    pub(super) fn passed(&self, stored: u64) {
+    pub fn passed(&self, stored: u64) {
         let contents = stored.checked_next_multiple_of(BLOCK).unwrap_or(u64::MAX);
         let until = self.position.get().saturating_add(contents);
         self.until.set(until.saturating_add(self.most));
@@ -47,14 +48,15 @@ impl HeaderRoom {
 }
 
 /// The bytes of a tar, as far as its [`HeaderRoom`] goes.
-pub(super) struct Metered<R> {
+pub struct Metered<R> {
     inner: R,
     room: HeaderRoom,
     path: PathBuf,
 }
 
 impl<R> Metered<R> {
-    pub(super) fn new(inner: R, room: &HeaderRoom, path: &Path) -> Self {
+    #[must_use]
+    pub fn new(inner: R, room: &HeaderRoom, path: &Path) -> Self {
         Self {
             inner,
             room: room.clone(),

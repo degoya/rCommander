@@ -60,6 +60,9 @@
 # --preflight and a failure under --full, the gate. ~/.local/bin, where the pinned ShellCheck is
 # installed, is put on PATH here (rc_user_tools_path), whatever the caller's shell had.
 #
+# RC_ARCHIVE_DUE_OK=1 names finished job files that are not archived yet without failing: the
+# release chain sets it for its preflight, its archive-jobs step moves them (RC-130-71).
+#
 # Logs: one directory per run, $RC_CHECK_LOGS/<time>-<pid>/ (default RC_CHECK_LOGS is
 # /tmp/claude-<uid>/check-<checkout>), one log per stage plus `failures` and `summary`.
 # Parallelism: scripts/lib/jobs.sh (RC_JOBS, RC_CLIPPY_JOBS, RC_TEST_THREADS); RC_CHECK_WINDOWS
@@ -295,7 +298,9 @@ preflight() {
     fi
     rc_beside stage diff-check diff_check
     if [[ -x scripts/archive-jobs.sh ]]; then
-        rc_beside stage archive-jobs scripts/archive-jobs.sh --check
+        local -a due_ok=()
+        [[ "${RC_ARCHIVE_DUE_OK:-0}" == 1 ]] && due_ok=(--due-ok)
+        rc_beside stage archive-jobs scripts/archive-jobs.sh --check "${due_ok[@]}"
     else
         rc_beside skip archive-jobs "scripts/archive-jobs.sh is missing"
     fi

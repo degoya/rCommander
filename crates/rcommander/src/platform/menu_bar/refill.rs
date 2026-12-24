@@ -76,6 +76,15 @@ pub(super) fn append(submenu: &Submenu, item: &BarItem) -> muda::Result<()> {
     }
 }
 
+/// Greys the entry `id` of the bar's own menus out, or back.
+pub(super) fn enable(submenus: &[Submenu], id: &str, enabled: bool) {
+    for item in submenus.iter().flat_map(Submenu::items) {
+        if let Some(item) = item.as_menuitem().filter(|item| item.id().0 == id) {
+            item.set_enabled(enabled);
+        }
+    }
+}
+
 /// Gives each entry of `items`, in their submenus too, the text `menus` has for its id: the keys
 /// of a changed keymap (RC-100-21). An entry `menus` does not name keeps its text.
 pub(super) fn relabel_items(items: &[MenuItemKind], menus: &[BarMenu]) {

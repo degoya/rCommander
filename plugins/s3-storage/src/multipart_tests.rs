@@ -1,5 +1,5 @@
 use super::*;
-use crate::errors::exists;
+use crate::errors::{HTTP_FAILED, exists};
 use crate::test_support::{Conditions, Fake, Fault, SRC, error_body};
 use crate::types::WriteMode;
 use crate::write::{MIB, Onto, PART, write};
@@ -92,15 +92,26 @@ fn an_internal_error_inside_the_good_answer_is_tried_again() {
     assert!(fake.object("a").is_some());
 }
 
+/// The file is there and the server's last word is not: a lost connection, which rCommander waits for
+/// and then compares the file.
 #[test]
-fn a_lost_answer_to_the_end_is_unconfirmed() {
+fn a_lost_answer_to_the_end_is_a_lost_connection() {
     let mut fake = large();
     fake.fail("POST /box/a?uploadId=", Fault::LostAnswer);
-    assert_eq!(failed(&mut fake).code(), Some(codes::UNCONFIRMED));
+    assert_eq!(failed(&mut fake).code(), Some(HTTP_FAILED));
     assert!(
         fake.object("a").is_some(),
         "the file is not taken away again"
     );
+}
+
+/// The server answered, and not whether the file is made: no connection brings that.
+#[test]
+fn an_end_the_server_leaves_open_is_unconfirmed() {
+    let mut fake = large();
+    let told = Fault::Answer(200, "<Other/>".to_owned());
+    fake.fail("POST /box/a?uploadId=", told);
+    assert_eq!(failed(&mut fake).code(), Some(codes::UNCONFIRMED));
 }
 
 #[test]
@@ -128,7 +139,7 @@ fn a_new_large_file_replaces_nothing() {
 /// The end of an upload over a version or a free name, its answer lost: the file is there, and nobody
 /// can say whose it is. It is neither sent again over it nor called another program's.
 #[test]
-fn a_lost_answer_to_a_guarded_end_is_unconfirmed() {
+fn a_lost_answer_to_a_guarded_end_is_a_lost_connection() {
     for conditions in [Conditions::Kept, Conditions::Ignored, Conditions::Refused] {
         for new in [true, false] {
             let mut fake = large();
@@ -149,7 +160,7 @@ fn a_lost_answer_to_a_guarded_end_is_unconfirmed() {
             };
             let failure = sent.expect_err("nobody knows");
             let what = format!("{conditions:?} {new}");
-            assert_eq!(failure.code(), Some(codes::UNCONFIRMED), "{what}");
+            assert_eq!(failure.code(), Some(HTTP_FAILED), "{what}");
             let there = fake.object("a").expect("written");
             assert!(there.size > 3, "{what}: the new file");
         }

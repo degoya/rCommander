@@ -79,8 +79,8 @@ pub use crate::keymap::{SCAN_ROW, keyless_row};
 pub use crate::keymap::{workspace_key, workspace_key_name};
 pub use crate::registry::{CreateWorkspaceRequest, UpdateWorkspaceRequest};
 pub use crate::workspaces::{
-    ApplyMode, PanelSpec, TabSpec, TermSpec, Workspace, WorkspaceError, WorkspaceId, WorkspaceSpec,
-    WorkspacesOutcome,
+    ApplyMode, LeftOut, PanelSpec, TabSpec, TermSpec, Workspace, WorkspaceError, WorkspaceId,
+    WorkspaceSpec, WorkspacesOutcome,
 };
 // Jump hosts and local port forwards of SSH connections (RC-110-03).
 pub use crate::connections::{Forward, ForwardDraft, LOOPBACK, MAX_FORWARDS, MAX_JUMPS};

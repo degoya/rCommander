@@ -96,3 +96,28 @@ fn a_changed_file_is_no_longer_known() {
     assert!(!order.knows(&grown));
     assert!(!order.knows(&entry("b")));
 }
+
+/// Folders are in name order here in both directions, with `sort.folders_by_name` or without.
+#[test]
+fn folders_kept_by_name_change_nothing_by_a_plugins_value() {
+    let entries = vec![
+        entry("a"),
+        Entry::new("z", EntryKind::Dir),
+        entry("b"),
+        Entry::new("m", EntryKind::Dir),
+    ];
+    let mut order = ContentOrder::new(field());
+    order.set(&entries[0], Some(Value::Integer(2)));
+    order.set(&entries[2], Some(Value::Integer(1)));
+    let kept = Names {
+        folders_by_name: true,
+        ..Names::WINDOWS
+    };
+    for (descending, wanted) in [(false, ["m", "z", "b", "a"]), (true, ["m", "z", "a", "b"])] {
+        for names in [Names::WINDOWS, kept] {
+            let sorted = sort_by_content(entries.clone(), descending, names, &order);
+            let sorted: Vec<&str> = sorted.iter().map(|entry| entry.name.as_str()).collect();
+            assert_eq!(sorted, wanted, "{names:?}");
+        }
+    }
+}

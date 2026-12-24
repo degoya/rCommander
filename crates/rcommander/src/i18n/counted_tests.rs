@@ -1,3 +1,5 @@
+use rc_engine::LeftOut;
+
 use super::{super::english, Counted};
 use crate::locale::Lang;
 
@@ -434,5 +436,49 @@ fn the_texts_read_right_at_zero_one_and_two() {
                 .map(|(_, text)| text);
             assert_eq!(text.as_deref(), Some(*wanted), "{lang:?} {name} {n}");
         }
+    }
+}
+
+/// RC-130-73: only the reasons that apply are named, each with its own number's form.
+#[test]
+fn a_workspaces_left_out_tabs_read_right_in_every_language() {
+    let reads = [
+        (
+            Lang::En,
+            "Workspace saved without: 1 tab on a plugin drive or portable device, 2 tabs over the limit of 32 per panel",
+            "Workspace saved without: 1 tab over the limit of 32 per panel",
+        ),
+        (
+            Lang::De,
+            "Arbeitsbereich gespeichert ohne: 1 Tab auf einem Plugin-Laufwerk oder tragbaren Ger\u{e4}t, 2 Tabs \u{fc}ber der Grenze von 32 pro Fenster",
+            "Arbeitsbereich gespeichert ohne: 1 Tab \u{fc}ber der Grenze von 32 pro Fenster",
+        ),
+        (
+            Lang::Fr,
+            "Espace de travail enregistr\u{e9} sans\u{a0}: 1 onglet sur un lecteur de plugin ou un appareil portable, 2 onglets au-del\u{e0} de la limite de 32 par panneau",
+            "Espace de travail enregistr\u{e9} sans\u{a0}: 1 onglet au-del\u{e0} de la limite de 32 par panneau",
+        ),
+        (
+            Lang::Es,
+            "Espacio de trabajo guardado sin: 1 pesta\u{f1}a en una unidad de plugin o un dispositivo port\u{e1}til, 2 pesta\u{f1}as por encima del l\u{ed}mite de 32 por panel",
+            "Espacio de trabajo guardado sin: 1 pesta\u{f1}a por encima del l\u{ed}mite de 32 por panel",
+        ),
+    ];
+    for (lang, both, one) in reads {
+        let text = |unsupported, over_limit| {
+            Counted(lang).workspace_left_out(LeftOut {
+                unsupported,
+                over_limit,
+            })
+        };
+        assert_eq!(text(1, 2).as_deref(), Some(both));
+        assert_eq!(text(0, 1).as_deref(), Some(one));
+        assert_eq!(text(0, 0), None, "{lang:?}");
+        let several = text(2, 0).expect("a text");
+        assert_ne!(
+            several.replace('2', "1"),
+            text(1, 0).expect("a text"),
+            "{lang:?}: the plural form"
+        );
     }
 }

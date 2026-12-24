@@ -320,6 +320,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     tree::OPEN_ON_ENTER,
     sort::SORT_NAMES,
     sort::SORT_NUMBERS,
+    sort::SORT_FOLDERS,
     SettingSpec {
         key: SHELL_KEY,
         page: SettingPage::Terminal,

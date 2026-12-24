@@ -39,6 +39,7 @@ use super::{
 use crate::{
     PluginInstaller, PluginVerifier, VerifiedPackage,
     package::{MAX_PACKAGE_BYTES, PACKAGE_EXTENSION, read_archive},
+    release_wait::rename_folder,
     verifier::KEY_OTHER_ID,
 };
 use seen::{FileStamp, Seen};
@@ -307,13 +308,13 @@ fn replace(
     let mut aside = staging.clone().into_os_string();
     aside.push("-replaced");
     let aside = PathBuf::from(aside);
-    if let Err(error) = std::fs::rename(destination, &aside) {
+    if let Err(error) = rename_folder(destination, &aside) {
         remove_quietly(&staging);
         return Err(error).with_context(|| format!("move {} aside", destination.display()));
     }
     if let Err(error) = PluginInstaller::promote(&staging, destination) {
         // The old version back: no worse than before.
-        if let Err(back) = std::fs::rename(&aside, destination) {
+        if let Err(back) = rename_folder(&aside, destination) {
             tracing::warn!(error = %back, folder = %destination.display(), "a replaced plugin version could not be put back");
         }
         return Err(error);

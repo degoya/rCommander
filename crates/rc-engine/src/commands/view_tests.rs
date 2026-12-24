@@ -196,3 +196,49 @@ async fn a_changed_name_order_sorts_the_panels_again() {
     engine.dispatch(set("windows")).await.expect("stored");
     assert_eq!(names(&engine, PanelId::Left), ["alpha", "Beta"]);
 }
+
+/// RC-130-70: `sort.folders_by_name` switched over `settings.set` sorts both panels again at once,
+/// the cursor on its entry; off by default, and kept for the next start.
+#[tokio::test]
+async fn folders_kept_by_name_sort_both_panels_again_and_keep_the_cursor() {
+    let root = test_support::tree(&[("a/x", "x"), ("b/x", "x"), ("c.txt", "x"), ("d.txt", "x")]);
+    let engine = test_support::headless(root.path()).await;
+    let db = rc_db::Db::open_in_memory().await.expect("db");
+    assert!(engine.attach_db(db.clone()));
+    for panel in PanelId::BOTH {
+        let descending = Command::Sort {
+            panel: Some(panel),
+            key: SortKey::Name,
+            descending: Some(true),
+        };
+        run_panel(&engine, descending).await;
+        let cursor = Command::SetCursor {
+            panel: Some(panel),
+            target: crate::CursorTarget::Name("b".into()),
+        };
+        run_panel(&engine, cursor).await;
+    }
+    let all = |wanted: [&str; 4], cursor: usize| {
+        for panel in PanelId::BOTH {
+            assert_eq!(names(&engine, panel), wanted, "{panel:?}");
+            assert_eq!(engine.panel(panel).cursor, cursor, "{panel:?}: still on b");
+        }
+    };
+    let set = |on: bool| Command::SetSetting {
+        key: crate::settings::SORT_FOLDERS_KEY.to_owned(),
+        value: serde_json::json!(on),
+    };
+    all(["b", "a", "d.txt", "c.txt"], 0);
+    engine.dispatch(set(true)).await.expect("stored");
+    all(["a", "b", "d.txt", "c.txt"], 1);
+
+    // The next start reads it from the database.
+    crate::sort::set_folders_by_name(false);
+    let next_run = test_support::headless(root.path()).await;
+    assert!(next_run.attach_db(db));
+    next_run.restore_settings().await;
+    assert!(crate::sort::names_for(&next_run.panel(PanelId::Left).path).folders_by_name);
+
+    engine.dispatch(set(false)).await.expect("stored");
+    all(["b", "a", "d.txt", "c.txt"], 0);
+}

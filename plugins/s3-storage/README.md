@@ -31,8 +31,11 @@ addresses and sees neither a key nor a signature.
 - **Moving and overwriting**: the original is removed, and a target replaced, only while it is the
   version rCommander saw. The request says so with `If-Match`, after a last look. One that got no
   answer is sent again after another look. When the file is another one then, it may be the one just
-  written or somebody else's, and an `ETag` does not prove which: the call ends with "not
-  confirmed", and nothing is written over it.
+  written or somebody else's, and an `ETag` does not prove which: nothing is written over it. A
+  renaming ends with "not confirmed" then, an upload with the lost connection.
+- **A lost connection**: rCommander waits and sends the file again from its start. When every byte was
+  sent and only the answer is missing, it reads both files first and compares them: the same one is
+  not sent again, another one is not replaced.
 - **Folders**: an empty object `name/`. Only an empty one is removed.
 - A request is repeated at most twice, and only when it may run twice, the server says that it did
   nothing, or a look shows that it did nothing.

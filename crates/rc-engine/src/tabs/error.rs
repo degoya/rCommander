@@ -16,6 +16,12 @@ pub enum TabsError {
     /// A panel keeps at least one tab.
     #[error("the last tab of a panel stays open")]
     LastTab,
+    /// The panel remembers no closed tab (RC-130-74).
+    #[error("this panel has no closed tab to open again")]
+    NoClosedTab,
+    /// The last closed tab is on a network share and an MCP call asked for it (RC-130-74).
+    #[error("the last closed tab is on a network share; a person can open it again in the window")]
+    ClosedTabOnNetwork,
     /// Nothing lies back or ahead in the tab's folder history.
     #[error("the folder history has nothing further in this direction")]
     HistoryEnd,
@@ -66,6 +72,8 @@ impl TabsError {
     pub const ALL_CODES: &[&str] = &[
         "tab_not_found",
         "last_tab",
+        "no_closed_tab",
+        "closed_tab_on_network",
         "history_end",
         "history_out_of_range",
         "hotlist_not_found",
@@ -90,6 +98,8 @@ impl TabsError {
         match self {
             Self::TabNotFound { .. } => "tab_not_found",
             Self::LastTab => "last_tab",
+            Self::NoClosedTab => "no_closed_tab",
+            Self::ClosedTabOnNetwork => "closed_tab_on_network",
             Self::HistoryEnd => "history_end",
             Self::HistoryOutOfRange { .. } => "history_out_of_range",
             Self::HotlistNotFound { .. } => "hotlist_not_found",

@@ -101,6 +101,7 @@ pub const PAGES: &[(Page, &[Group])] = &[
                     "panels.git_branch",
                     "sort.names",
                     "sort.numbers_by_value",
+                    "sort.folders_by_name",
                 ],
             ),
             (

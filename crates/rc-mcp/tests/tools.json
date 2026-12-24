@@ -8456,6 +8456,35 @@
       "type": "object"
     }
   },
+  "tab_reopen": {
+    "class": "read",
+    "input_schema": {
+      "$defs": {
+        "PanelArg": {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "panel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PanelArg"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
   "tab_select": {
     "class": "read",
     "input_schema": {

@@ -65,8 +65,13 @@ impl FakeStore {
                 }
                 state.put(&path, bytes);
             }
+            let mut failure = state.fail.take();
+            let next = state.failing.front();
+            if next.is_some_and(|(starts, _)| line.starts_with(starts.as_str())) {
+                failure = state.failing.pop_front().map(|(_, failure)| failure);
+            }
             state.calls.push(line);
-            state.fail.take()
+            failure
         };
         if self.tree.silent.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;

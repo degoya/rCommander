@@ -2,7 +2,7 @@
   "alloc-stdlib@0.2.4": {"texts_from": "alloc-no-stdlib@2.0.4", "source": "the same repository (dropbox/rust-alloc-no-stdlib); its sibling's archive carries the licence"},
   "block2@0.5.1": {"standard": "MIT", "source": "no licence file in the archive; MIT, the standard text with the authors Cargo.toml names"},
   "block@0.1.6": {"standard": "MIT", "source": "no licence file in the archive; MIT, the standard text with the authors Cargo.toml names"},
-  "clipboard-win@5.5.0": {"standard": "BSL-1.0", "source": "no licence file in the archive; BSL-1.0, the standard text"},
+  "clipboard-win@5.5.1": {"standard": "BSL-1.0", "source": "no licence file in the archive; BSL-1.0, the standard text"},
   "cranelift-assembler-x64@0.139.1": {"texts_from": "cranelift-codegen@0.139.1", "source": "the same repository (bytecodealliance/wasmtime), Apache-2.0 WITH LLVM-exception"},
   "cranelift-bitset@0.139.1": {"texts_from": "cranelift-codegen@0.139.1", "source": "the same repository (bytecodealliance/wasmtime), Apache-2.0 WITH LLVM-exception"},
   "dispatch@0.2.0": {"standard": "MIT", "source": "no licence file in the archive; MIT, the standard text with the authors Cargo.toml names"},

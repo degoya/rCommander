@@ -156,6 +156,16 @@ impl RcMcpServer {
     }
 
     #[tool(
+        description = "Open the last tab closed in a panel again, at its place and shown, with its folder, history, sort order, view, name, lock, file filter and cursor; called again, the one closed before. The last 20 of each panel are kept until the program ends, those of tab_close_all too. A tab on a server connects; a folder that is gone gives way to the nearest one above. A tab that cannot be opened stays the next one. Errors: no_closed_tab when nothing is left to open again; closed_tab_on_network for a tab on a network share, which only a person can open again."
+    )]
+    pub(crate) async fn tab_reopen(
+        &self,
+        Parameters(params): Parameters<PanelParams>,
+    ) -> ToolResult {
+        self.run(Command::ReopenTab(panel_request(params))).await
+    }
+
+    #[tool(
         description = "Show a tab of a panel by its id: the panel returns to the tab's folder, sort, view mode and cursor; a folder that is gone shows the nearest folder above it. A tab with unconnected true is connected, the shown one too; when that fails it stays as it was. Answers the panel's tabs. Errors: tab_not_found."
     )]
     pub(crate) async fn tab_select(

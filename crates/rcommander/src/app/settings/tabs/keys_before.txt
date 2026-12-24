@@ -172,6 +172,7 @@ selection.include_folders
 selection.space_moves_down
 sftp.case_sensitivity
 sftp.upload_rights
+sort.folders_by_name
 sort.names
 sort.numbers_by_value
 ssh.agent_max_keys

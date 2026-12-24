@@ -252,6 +252,7 @@ asks by.
 | `tabs.next` | read | omitted: Ctrl+Tab, a keyboard step; tab_select names the tab | Show the next tab of a panel, or the previous one (Ctrl+Tab, Ctrl+Shift+Tab) |
 | `tabs.open` | read | `tab_open` | Open a folder in a new tab: the panel's own, the one under the cursor, or a path; in this or the other panel |
 | `tabs.rename` | read | `tab_rename` | Give a tab its own name, kept in every folder it shows; a blank name shows the folder's again |
+| `tabs.reopen` | read | `tab_reopen` | Open a panel's last closed tab again at its place, with its folder, history, sort order and name |
 | `tabs.select` | read | `tab_select` | Show a tab of a panel by its id |
 | `history.back` | read | `history_back` | Show the folder before the current one in the tab's history (Alt+Left) |
 | `history.forward` | read | `history_forward` | Show the folder after the current one in the tab's history (Alt+Right) |
@@ -364,7 +365,7 @@ asks by.
 | `scan.save_report` | gui_only | omitted: GUI only: human decision | Save the report of a virus check as a new text file |
 | `scan.test_scanner` | gui_only | omitted: GUI only: human decision | Try the virus scanner with the harmless test pattern and a harmless text |
 
-353 commands: 224 covered, 129 omitted.
+354 commands: 225 covered, 129 omitted.
 
 ## The server's own tools
 

@@ -6,7 +6,7 @@ plugin_type = "connection"
 api_version = "0.10.0"
 id = "01a2a06f-2ecc-7a82-9e77-36c7a1aa139f"
 name = "S3 storage"
-version = "0.2.1"
+version = "0.2.2"
 
 [filesystem]
 scheme = "s3"

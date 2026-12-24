@@ -6,6 +6,7 @@
   { "keys": "Ctrl+[Quote]", "kind": "own", "why": "the active terminal over the whole window width and back, on the key beside the toggle's: Ctrl+Ä on a German keyboard (owner 2026-10-18), Ctrl+' on a US one" },
   { "keys": "Ctrl+Shift+C", "kind": "own", "why": "copies the full paths of the selection; TC has the command (cm_CopyFullNamesToClip) without a default key" },
   { "keys": "Ctrl+Shift+P", "kind": "own", "why": "the command palette, as VS Code: every command by name, also the ones without a key" },
+  { "keys": "Ctrl+Shift+T", "kind": "own", "why": "opens the last closed tab again, as web browsers do, beside Ctrl+T (owner 2026-12-24, RC-130-74)" },
   { "keys": "Ctrl+Shift+L", "kind": "own", "why": "the disk-usage window (RC-100-98): folders by size with their share, as ncdu and TreeSize show them; Total Commander has no such window" },
   { "keys": "Ctrl+F", "kind": "differs", "tc": "connect to an FTP server", "why": "the connection manager keeps SSH, SFTP and FTP servers in one tree" },
   { "keys": "Ctrl+Shift+F", "kind": "differs", "tc": "disconnect from the FTP server", "why": "closes whatever connection the active panel shows, SSH or FTP" },

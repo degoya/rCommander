@@ -89,8 +89,8 @@ fn an_empty_hotlist_still_offers_to_add_the_folder() {
 }
 
 #[test]
-fn a_tab_menu_offers_lock_copy_and_close() {
-    let popup = Popup::tab_menu(PanelId::Left, TabId(4), true, None, |_| None);
+fn a_tab_menu_offers_lock_copy_close_and_reopen() {
+    let popup = Popup::tab_menu(PanelId::Left, TabId(4), true, None, true, |_| None);
     let actions: Vec<Option<PopupAction>> = popup
         .rows
         .entries
@@ -103,11 +103,29 @@ fn a_tab_menu_offers_lock_copy_and_close() {
             Some(PopupAction::LockTab(TabId(4))),
             Some(PopupAction::CopyTab(TabId(4))),
             Some(PopupAction::CloseTab(TabId(4))),
+            Some(PopupAction::ReopenTab),
             Some(PopupAction::RenameTab(TabId(4))),
             Some(PopupAction::CloseAllTabs),
         ]
     );
     assert!(popup.rows.entries.iter().all(|row| row.key.is_none()));
+}
+
+/// With nothing to open again the entry is grey (RC-130-74): the cursor passes it and a click does
+/// nothing.
+#[test]
+fn a_tab_menu_greys_the_reopening_of_no_tab() {
+    let mut popup = Popup::tab_menu(PanelId::Left, TabId(4), true, None, false, |_| None);
+    let at = popup
+        .rows
+        .entries
+        .iter()
+        .position(|row| row.label == t!("tabs.menu_reopen"))
+        .expect("the entry stays");
+    assert_eq!(popup.take(at), PopupKey::Stay);
+    popup.rows.cursor = at - 1;
+    popup.key(&key("ArrowDown"));
+    assert_eq!(popup.rows.cursor, at + 1);
 }
 
 /// A tab on an SSH server turns to the other user's files (RC-120-78); another has no such entry.
@@ -117,7 +135,7 @@ fn a_tab_menu_turns_a_servers_files_to_root_and_back() {
         (false, t!("tabs.menu_root"), true),
         (true, t!("tabs.menu_login"), false),
     ] {
-        let popup = Popup::tab_menu(PanelId::Left, TabId(4), false, Some(root), |_| None);
+        let popup = Popup::tab_menu(PanelId::Left, TabId(4), false, Some(root), true, |_| None);
         let last = popup.rows.entries.last().expect("a row");
         assert_eq!(last.label, label);
         assert_eq!(last.action, Some(PopupAction::RootFiles(TabId(4), turn)));
@@ -127,7 +145,7 @@ fn a_tab_menu_turns_a_servers_files_to_root_and_back() {
 /// Each entry asks for the key of the command it runs; one without a key shows none (RC-010-24).
 #[test]
 fn a_tab_menus_entries_show_their_commands_keys() {
-    let popup = Popup::tab_menu(PanelId::Left, TabId(4), false, None, |command| {
+    let popup = Popup::tab_menu(PanelId::Left, TabId(4), false, None, true, |command| {
         (command == "tabs.close").then(|| "Ctrl+W".to_owned())
     });
     let keys: Vec<Option<&str>> = popup
@@ -136,7 +154,7 @@ fn a_tab_menus_entries_show_their_commands_keys() {
         .iter()
         .map(|row| row.key.as_deref())
         .collect();
-    assert_eq!(keys, [None, None, Some("Ctrl+W"), None, None]);
+    assert_eq!(keys, [None, None, Some("Ctrl+W"), None, None, None]);
 }
 
 fn tab(id: u64, title: &str, locked: bool, active: bool) -> TabView {

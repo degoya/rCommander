@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.2
+
+- An upload whose last answer got lost ends as a lost connection, not as "not confirmed". rCommander
+  waits for the connection, compares the file that is there and sends it again if it has to.
+
 ## 0.2.1
 
 - Keys that are no path in rCommander are still not shown, but rCommander is told how many there are, so a

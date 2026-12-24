@@ -23,7 +23,9 @@
 //! A copy to or from a server resumes (RC-060-07, `resume.rs`): a lost connection keeps its part
 //! file, is retried with a growing wait on a backend the [`Reconnect`] hook opens again, and the
 //! file continues from where the part ends once that is safe; a [`TransferStore`] keeps the job
-//! across a restart, and [`Queue::restore`] puts it back, paused.
+//! across a restart, and [`Queue::restore`] puts it back, paused. A file onto a plugin's drive that
+//! takes it whole is retried the same way, from its start (`start_over.rs`, RC-130-72); such a job is
+//! not kept across a restart.
 //!
 //! The queue holds several named lists (RC-010-15, `queue/lists.rs`), each started and stopped on
 //! its own while the lanes and limits stay shared; a list's copies and moves are taken out as
@@ -88,6 +90,7 @@ mod scan;
 mod seen;
 mod servers;
 mod staging;
+mod start_over;
 mod stream_pair;
 mod system_copy;
 pub mod temp_name;

@@ -347,6 +347,26 @@ fn the_last_flush_hands_the_entries_over_and_keeps_no_copy() {
     );
 }
 
+/// RC-130-70: `sort.folders_by_name` switched while a listing arrives sorts what is there anew.
+#[test]
+fn folders_kept_by_name_meanwhile_sort_what_arrived_anew() {
+    let order = SortOrder {
+        key: SortKey::Name,
+        descending: true,
+    };
+    let mut sorting = Sorting {
+        found: vec![entry("c", EntryKind::Dir), entry("a", EntryKind::Dir)],
+        sorted_as: Some((order, Names::WINDOWS)),
+        fresh: vec![entry("f", EntryKind::File), entry("b", EntryKind::Dir)],
+    };
+    let names = Names {
+        folders_by_name: true,
+        ..Names::WINDOWS
+    };
+    let shown = sorting.sorted(order, names, false);
+    assert_eq!(names_of(&shown), ["a", "b", "c", "f"]);
+}
+
 /// RC-110-93: the batches are kept in the order they came, hidden entries left out unless shown.
 #[test]
 fn batches_are_kept_in_order_without_the_hidden_entries() {

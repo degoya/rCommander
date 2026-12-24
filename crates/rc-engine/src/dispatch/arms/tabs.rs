@@ -7,6 +7,7 @@ macro_rules! arms {
             Command::ListTabs(request) => Ok($self.list_tabs(request.panel)),
             Command::OpenTab(request) => on_heap(|| $self.open_tab(request)).await,
             Command::CloseTab(request) => on_heap(|| $self.close_tab(request)).await,
+            Command::ReopenTab(request) => on_heap(|| $self.reopen_tab(request.panel)).await,
             Command::SelectTab(request) => {
                 on_heap(|| $self.select_tab(request.panel, request.tab)).await
             }

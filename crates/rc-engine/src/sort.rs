@@ -11,8 +11,10 @@
 //! `sort.names` chooses another order (owner, 2026-10-19): the byte order of Linux' `ls` in the C
 //! locale (case counts, symbols by their code), or each by the panel's target - Windows' on the
 //! drives of this Windows machine, Linux' on SSH, FTP and inside WSL ([`names_for`]).
-//! `sort.numbers_by_value` switches the natural order of digits off for both. The engine holds
-//! both for the process ([`set_names`]), as it reads them from the settings.
+//! `sort.numbers_by_value` switches the natural order of digits off for both, and
+//! `sort.folders_by_name` keeps the folders from A to Z whatever the files are sorted by
+//! (RC-130-70). The engine holds them for the process ([`set_names`], [`set_folders_by_name`]), as
+//! it reads them from the settings.
 
 use std::{
     cmp::Ordering,
@@ -112,13 +114,16 @@ impl NameOrder {
     }
 }
 
-/// How names compare in one panel: [`NameOrder`] resolved for its target.
+/// How names compare in one panel: [`NameOrder`] resolved for its target - and whether its
+/// folders follow the names alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Names {
     /// Linux' byte order, else Windows' word sort.
     pub linux: bool,
     /// Runs of digits by their value.
     pub numbers: bool,
+    /// The folders from A to Z, whatever the key and its direction (`sort.folders_by_name`).
+    pub folders_by_name: bool,
 }
 
 impl Names {
@@ -126,11 +131,13 @@ impl Names {
     pub const WINDOWS: Self = Self {
         linux: false,
         numbers: true,
+        folders_by_name: false,
     };
 }
 
 static ORDER: AtomicU8 = AtomicU8::new(0);
 static NUMBERS: AtomicBool = AtomicBool::new(true);
+static FOLDERS_BY_NAME: AtomicBool = AtomicBool::new(false);
 
 /// The order names follow from now on, for the whole process.
 pub fn set_names(order: NameOrder, numbers: bool) {
@@ -141,6 +148,11 @@ pub fn set_names(order: NameOrder, numbers: bool) {
     };
     ORDER.store(order, Atomic::Relaxed);
     NUMBERS.store(numbers, Atomic::Relaxed);
+}
+
+/// Whether folders keep to their names from now on, for the whole process.
+pub fn set_folders_by_name(on: bool) {
+    FOLDERS_BY_NAME.store(on, Atomic::Relaxed);
 }
 
 /// How names compare in a panel showing `path`.
@@ -154,6 +166,7 @@ pub fn names_for(path: &VfsPath) -> Names {
     Names {
         linux,
         numbers: NUMBERS.load(Atomic::Relaxed),
+        folders_by_name: FOLDERS_BY_NAME.load(Atomic::Relaxed),
     }
 }
 
@@ -343,7 +356,8 @@ fn split_digits(text: &str) -> (&str, &str) {
 
 /// Sorts `entries` in panel order: directories (and links to them) first, then by `order`, names
 /// as `names` compares them. Directories have no extension and no size of their own, so by those
-/// keys they stay in name order; equal keys fall back to the name, so the order is total.
+/// keys they stay in name order - by every key with `names.folders_by_name`; equal keys fall back
+/// to the name, so the order is total.
 pub fn sort_entries(entries: &mut [Entry], order: SortOrder, names: Names) {
     entries.sort_unstable_by(|a, b| panel_cmp(a, b, order, names));
 }
@@ -379,7 +393,8 @@ pub(crate) fn dirs_by_size(
 
 /// `entries` in panel order by their comments in `comments` (the key [`SortKey::Comment`]):
 /// directories first, then by comment as names compare - an entry without one as an empty text,
-/// first - and equal comments by name. Each comment is looked up once, not per comparison.
+/// first - and equal comments by name; the directories by name alone with
+/// `names.folders_by_name`. Each comment is looked up once, not per comparison.
 pub(crate) fn sort_by_comments(
     entries: Vec<Entry>,
     descending: bool,
@@ -393,6 +408,9 @@ pub(crate) fn sort_by_comments(
     keyed.sort_by(|(a_comment, a), (b_comment, b)| {
         let (a_dir, b_dir) = (a.is_dir_like(), b.is_dir_like());
         b_dir.cmp(&a_dir).then_with(|| {
+            if a_dir && names.folders_by_name {
+                return by_names(a, b, names);
+            }
             let by_comment =
                 compare_names(a_comment, b_comment, names).then_with(|| by_names(a, b, names));
             if descending {
@@ -409,7 +427,9 @@ pub(crate) fn sort_by_comments(
 pub(crate) fn panel_cmp(a: &Entry, b: &Entry, order: SortOrder, names: Names) -> Ordering {
     let (a_dir, b_dir) = (a.is_dir_like(), b.is_dir_like());
     b_dir.cmp(&a_dir).then_with(|| {
-        let by_name = matches!(order.key, SortKey::Ext | SortKey::Size) && a_dir && b_dir;
+        let by_name = a_dir
+            && b_dir
+            && (names.folders_by_name || matches!(order.key, SortKey::Ext | SortKey::Size));
         if by_name {
             by_names(a, b, names)
         } else if order.descending {
@@ -468,6 +488,8 @@ pub(crate) fn by_names(a: &Entry, b: &Entry, names: Names) -> Ordering {
     compare_names(&a.name, &b.name, names).then_with(|| a.name.cmp(&b.name))
 }
 
+#[cfg(test)]
+mod folders_tests;
 #[cfg(test)]
 #[path = "sort_tests.rs"]
 mod tests;

@@ -251,7 +251,8 @@ do, `multi_rename_apply` carries it out as a job - never with a conflict, never 
 `multi_rename_preset_save` keep rules under a name, as the dialog's presets.
 
 Each panel has folder tabs (`tab_list`, `tab_open`, `tab_select`, `tab_close`, `tab_lock`,
-`tab_move`; a locked tab opens a new folder in a new tab) and each tab a folder history
+`tab_move`; `tab_reopen` brings the last closed one back; a locked tab opens a new folder in a new
+tab) and each tab a folder history
 (`history_list`, `history_back`, `history_forward`, `history_jump`); `hotlist_list` and
 `hotlist_open` reach the person's favourite folders.
 

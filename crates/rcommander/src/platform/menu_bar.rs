@@ -70,6 +70,8 @@ pub struct Look {
     pub alt_letters: bool,
     /// rCommander draws the bar (`drawn::active`): no system menu on the window (RC-100-66).
     pub drawn: bool,
+    /// Whether the entry that opens a closed tab again runs; else it is grey (RC-130-74).
+    pub reopens: bool,
 }
 
 #[cfg_attr(
@@ -168,8 +170,9 @@ thread_local! {
 /// [`events`] sets anew (muda 0.22 replaces it, RC-110-94), sends through whichever stream runs.
 static CHOSEN: Mutex<Option<UnboundedSender<String>>> = Mutex::new(None);
 
-/// Builds `menus` and attaches them to the main window `id` with `look`; once.
-pub fn attach(id: window::Id, menus: Vec<BarMenu>, look: Look) -> Task<()> {
+/// Builds `menus` and attaches them to the main window `id` with `look`, whose `reopens` is about
+/// the entry `reopen`; once.
+pub fn attach(id: window::Id, menus: Vec<BarMenu>, reopen: &'static str, look: Look) -> Task<()> {
     window::run(id, move |window| {
         if BAR.with_borrow(Option::is_some) {
             return;
@@ -188,6 +191,7 @@ pub fn attach(id: window::Id, menus: Vec<BarMenu>, look: Look) -> Task<()> {
         for submenu in &submenus {
             submenu.set_enabled(look.enabled);
         }
+        refill::enable(&submenus, reopen, look.reopens);
         BAR.set(Some(Attached {
             menu,
             submenus,
@@ -196,8 +200,8 @@ pub fn attach(id: window::Id, menus: Vec<BarMenu>, look: Look) -> Task<()> {
     })
 }
 
-/// Brings the attached bar of the main window `id` to `look`.
-pub fn apply(id: window::Id, look: Look) -> Task<()> {
+/// Brings the attached bar of the main window `id` to `look`, as [`attach`] takes it.
+pub fn apply(id: window::Id, reopen: &'static str, look: Look) -> Task<()> {
     window::run(id, move |window| {
         BAR.with_borrow_mut(|bar| {
             let Some(bar) = bar else {
@@ -207,6 +211,9 @@ pub fn apply(id: window::Id, look: Look) -> Task<()> {
                 for submenu in &bar.submenus {
                     submenu.set_enabled(look.enabled);
                 }
+            }
+            if bar.look.reopens != look.reopens {
+                refill::enable(&bar.submenus, reopen, look.reopens);
             }
             apply_to(window, &bar.menu, bar.look, look);
             bar.look = look;

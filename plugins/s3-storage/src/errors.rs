@@ -83,7 +83,7 @@ pub(crate) fn unconfirmed() -> Failure {
     Failure::coded(FailureKind::Io, codes::UNCONFIRMED)
 }
 
-/// A body that ended before all of it was there: a broken connection.
+/// A body that ended before all of it was there, or no answer at all: a broken connection.
 pub(crate) fn cut_short() -> Failure {
     Failure::coded(FailureKind::Io, HTTP_FAILED)
 }
@@ -169,6 +169,8 @@ fn wrong_region(region: Option<&str>) -> Failure {
 
 /// The host's code for a server that did not answer or a connection that broke.
 pub(crate) const HTTP_FAILED: &str = "plugin_http_failed";
+/// The host's code for a call whose requests took too long together.
+pub(crate) const HTTP_TIME_BUDGET: &str = "plugin_http_time_budget";
 
 #[cfg(test)]
 #[path = "errors_tests.rs"]

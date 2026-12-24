@@ -967,9 +967,9 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clipboard-win"
-version = "5.5.0"
+version = "5.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b76efc7832e7f5d7c01ab24ca5cd8041a47dd58e2f6054bfb53a815a2b4bf6f"
+checksum = "6972a9d60fcd316c19fb3fd476a164a844692b6941f705552e4787a66217f44c"
 dependencies = [
  "error-code",
 ]
@@ -5510,7 +5510,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5520,7 +5520,7 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5543,7 +5543,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5561,7 +5561,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5636,7 +5636,7 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5670,7 +5670,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5702,7 +5702,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5779,7 +5779,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5834,7 +5834,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-kit"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "rc-plugin-text",
 ]
@@ -5924,7 +5924,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-s3-storage"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "quick-xml 0.43.0",
  "wit-bindgen",
@@ -5993,11 +5993,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.50.0"
+version = "0.51.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6030,14 +6030,14 @@ dependencies = [
 
 [[package]]
 name = "rc-process"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -6046,7 +6046,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -6081,7 +6081,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -6095,7 +6095,7 @@ dependencies = [
 
 [[package]]
 name = "rc-scan"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "async-trait",
  "flate2",
@@ -6112,7 +6112,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6124,7 +6124,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6149,7 +6149,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6161,7 +6161,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6192,7 +6192,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6212,7 +6212,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vfs"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6256,7 +6256,7 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -7364,9 +7364,9 @@ dependencies = [
 
 [[package]]
 name = "siphasher"
-version = "1.0.5"
+version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
+checksum = "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5"
 
 [[package]]
 name = "skrifa"

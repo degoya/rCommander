@@ -140,7 +140,7 @@ async fn a_captured_workspace_with_a_locked_tab_does_not_grow_in_either_replace_
             name: Some("Captured".into()),
         };
         let captured = match outcome(engine.dispatch(named).await) {
-            WorkspacesOutcome::Saved { id } => id,
+            WorkspacesOutcome::Saved { id, .. } => id,
             other => panic!("saved, got {other:?}"),
         };
         let mut other = two_panels(root.path());

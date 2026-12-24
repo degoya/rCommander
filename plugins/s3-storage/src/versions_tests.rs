@@ -1,5 +1,6 @@
 use super::*;
 use crate::S3;
+use crate::errors::HTTP_FAILED;
 use crate::test_support::{Conditions, Fake, Fault, OUT, SRC, error_body};
 
 const SERVERS: [Conditions; 3] = [Conditions::Kept, Conditions::Ignored, Conditions::Refused];
@@ -217,10 +218,10 @@ fn a_removal_without_an_answer_is_looked_after() {
 }
 
 /// A write over a version is sent again with its condition: one that never arrived goes through, and
-/// after one that did nobody can tell it from another program's.
+/// after one that did nobody can tell it from another program's here - for a write rCommander can, once
+/// the connection it lost is back.
 #[test]
 fn a_write_without_an_answer_is_tried_again_or_left_open() {
-    let unconfirmed = Some(crate::codes::UNCONFIRMED);
     for server in [Conditions::Kept, Conditions::Ignored] {
         for fault in [Fault::Lost, Fault::Answer(503, error_body("SlowDown"))] {
             let (mut s3, mut fake) = on(server, "a", b"data");
@@ -241,7 +242,7 @@ fn a_write_without_an_answer_is_tried_again_or_left_open() {
         let failure = s3
             .write_version(&mut fake, ("/a", &version), SRC)
             .expect_err("nobody knows");
-        assert_eq!(failure.code(), unconfirmed, "{server:?}");
+        assert_eq!(failure.code(), Some(HTTP_FAILED), "{server:?}");
         assert_eq!(fake.count("PUT"), 1, "not over what is there now");
         assert_eq!(fake.data("a"), Some(&b"new"[..]));
     }
@@ -253,7 +254,7 @@ fn a_write_without_an_answer_is_tried_again_or_left_open() {
     let failure = s3
         .rename_version(&mut fake, "/new", ("/a", &version))
         .expect_err("nobody knows");
-    assert_eq!(failure.code(), unconfirmed);
+    assert_eq!(failure.code(), Some(crate::codes::UNCONFIRMED));
     assert!(fake.object("new").is_some());
 }
 

@@ -194,6 +194,7 @@ fn the_books_attach_once_and_then_follow_the_look() {
         enabled: true,
         alt_letters: true,
         drawn: false,
+        reopens: true,
     };
     let mut bar = MenuBar::default();
     let hidden = Look {
@@ -208,6 +209,11 @@ fn the_books_attach_once_and_then_follow_the_look() {
     assert_eq!(bar.step(look), Step::Attach);
     assert_eq!(bar.step(look), Step::Nothing);
     assert_eq!(bar.step(Look { dark: true, ..look }), Step::Apply);
+    let grey = Look {
+        reopens: false,
+        ..look
+    };
+    assert_eq!(bar.step(grey), Step::Apply, "an entry greyed out");
     assert_eq!(bar.step(hidden), Step::Apply);
     assert_eq!(bar.step(hidden), Step::Nothing);
 }
@@ -222,6 +228,7 @@ fn the_books_detach_for_the_drawn_bar_and_attach_again() {
         enabled: true,
         alt_letters: true,
         drawn: false,
+        reopens: true,
     };
     let drawn = Look {
         drawn: true,

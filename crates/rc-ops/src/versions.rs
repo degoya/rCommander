@@ -21,6 +21,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::SystemTime,
 };
 
 use rc_vfs::{Entry, FileVersion, FileVersions, ReadStream, Vfs, VfsError, WriteMode, WriteStream};
@@ -96,11 +97,30 @@ impl SourceVersions {
     }
 }
 
-/// The version of the file at a path that the job was told to replace.
+/// The file at a path that the job was told to replace.
 #[derive(Debug)]
 pub(crate) struct Replaces {
     path: PathBuf,
-    version: FileVersion,
+    size: u64,
+    modified: Option<SystemTime>,
+    /// `None` where the target knows no versions.
+    pub(crate) version: Option<FileVersion>,
+}
+
+impl Replaces {
+    fn new(path: &Path, shown: &Entry, version: Option<FileVersion>) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            size: shown.size,
+            modified: shown.modified,
+            version,
+        }
+    }
+
+    /// Whether `now` is a file of the same size and time.
+    pub(crate) fn looks_like(&self, now: &Entry) -> bool {
+        !now.is_dir_like() && (now.size, now.modified) == (self.size, self.modified)
+    }
 }
 
 /// What is at a target that is to be overwritten.
@@ -118,6 +138,8 @@ pub(crate) enum Ending {
     /// They are there, as far as they came.
     #[default]
     Written,
+    /// All of them were handed over. Unless the target answered, nobody knows whether they are there.
+    Whole,
     /// None was handed over.
     Unsent,
     /// The target refused the file as it was closed.
@@ -177,7 +199,7 @@ impl Runner {
     /// decided of the file `shown`. The version is asked for before the look that compares the two: a
     /// file replaced between them is not taken for the one decided about.
     pub(crate) async fn agree(&mut self, path: &Path, shown: &Entry) -> Result<Met, Step> {
-        self.replaces = None;
+        self.replaces = Some(Replaces::new(path, shown, None));
         let Some(versions) = self.dst.versions() else {
             return Ok(Met::Same);
         };
@@ -195,10 +217,7 @@ impl Runner {
         if now.is_dir_like() || (now.size, now.modified) != (shown.size, shown.modified) {
             return Ok(Met::Another(Box::new(now)));
         }
-        self.replaces = Some(Replaces {
-            path: path.to_path_buf(),
-            version,
-        });
+        self.replaces = Some(Replaces::new(path, shown, Some(version)));
         Ok(Met::Same)
     }
 
@@ -213,13 +232,12 @@ impl Runner {
     /// tells versions apart nothing at all: no answer says which version our write made, so a file
     /// there may be another program's by now, and is left to the person with the job's failure.
     pub(crate) async fn clear_target(&mut self, dest: &Path, mode: WriteMode, step: &Step) {
-        let ending = std::mem::take(&mut self.ending);
         let in_tree = self.dst.tree_features().is_some();
         // A copy that failed its check was written whole: the old file is gone.
         if !matches!(step, Step::Fail(OpsError::VerifyFailed { .. })) {
             let untouched = self.writes_whole() && (in_tree || mode == WriteMode::Truncate);
-            let refused = match &ending {
-                Ending::Written => false,
+            let refused = match &self.ending {
+                Ending::Written | Ending::Whole => false,
                 Ending::Unsent => true,
                 Ending::Refused(error) => in_tree && self.taken(dest, mode, error).await,
             };
@@ -246,8 +264,14 @@ impl Runner {
     /// The version of `dest` the job was told to replace; `None` for a new file and where none is
     /// known.
     pub(crate) fn replaced(&self, dest: &Path, mode: WriteMode) -> Option<&FileVersion> {
-        let replaces = self.replaces.as_ref()?;
-        (mode == WriteMode::Truncate && replaces.path == dest).then_some(&replaces.version)
+        let replaces = self.agreed(dest).filter(|_| mode == WriteMode::Truncate)?;
+        replaces.version.as_ref()
+    }
+
+    /// The file at `dest` the job was told to replace.
+    pub(crate) fn agreed(&self, dest: &Path) -> Option<&Replaces> {
+        let replaces = self.replaces.as_ref();
+        replaces.filter(|replaces| replaces.path == dest)
     }
 
     /// `path` opened to be written in place, over the version agreed to where there is one.

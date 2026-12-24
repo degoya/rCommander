@@ -7,7 +7,7 @@
 //! that stops a bomb. The headers of an entry are read into memory whole, so what they may take is
 //! counted beneath the reader ([`headers`]).
 
-mod headers;
+pub(super) mod headers;
 
 use std::{io::Read, path::Path};
 

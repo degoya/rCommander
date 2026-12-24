@@ -66,6 +66,7 @@ mod server_delete;
 mod server_requests;
 mod sftp_case;
 mod sftp_transfer;
+mod start_over;
 mod sync_before_remove;
 mod system_copy;
 mod transfer;

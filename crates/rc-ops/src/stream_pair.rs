@@ -286,10 +286,13 @@ impl Runner {
             .pump(&mut reader, &mut writer, &item.path, to, hasher)
             .await
         {
-            Ok(pumped) => match writer.shutdown().await {
-                Ok(()) => Ok(pumped),
-                Err(error) => Err(self.target_failed(error, to)),
-            },
+            Ok(pumped) => {
+                self.ending = Ending::Whole;
+                match writer.shutdown().await {
+                    Ok(()) => Ok(pumped),
+                    Err(error) => Err(self.target_failed(error, to)),
+                }
+            }
             // Only let go: shut down, one that kept the file on this machine would still hand
             // what it has to the device or the tree, whole, to be removed after (RC-110-16).
             // Dropped, either kind stops and keeps nothing.

@@ -24,7 +24,8 @@
 //! [`Reconnect`] hook opened again; then the job pauses as resumable, the lost connection in
 //! its failures while it waits, and `ops.resume` tries again. A cancel, or any other failure,
 //! removes the part, as a cancelled copy always did; a part that cannot be removed is logged.
-//! A complete part whose old target is gone already stays (`staging.rs`, RC-110-25).
+//! A complete part whose old target is gone already stays (`staging.rs`, RC-110-25). Onto a plugin's
+//! drive that takes a file whole the same retries start it over (`start_over.rs`).
 
 use std::{io, path::Path, sync::Arc, time::Duration};
 
@@ -387,7 +388,7 @@ impl Runner {
     /// After a lost connection (`why`): a growing wait and a new backend, or - the retries
     /// spent - a pause until the job is resumed, with `why` among its failures while it waits.
     /// A cancel meanwhile stops the job.
-    async fn recover(&mut self, retries: &mut u32, why: Failure) -> Result<(), Step> {
+    pub(crate) async fn recover(&mut self, retries: &mut u32, why: Failure) -> Result<(), Step> {
         if *retries >= self.retry.attempts {
             *retries = 0;
             self.job.update(|snapshot| {

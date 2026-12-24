@@ -34,6 +34,8 @@ pub enum PopupAction {
     LockTab(TabId),
     CopyTab(TabId),
     CloseTab(TabId),
+    /// Open the panel's last closed tab again (RC-130-74).
+    ReopenTab,
     /// Show a terminal session (the list of sessions).
     ShowTerminal(TermId),
     CloseTerminal(TermId),
@@ -173,12 +175,14 @@ impl Popup {
 
     /// The menu of tab `tab` of `panel`, each entry with the key `key_of` gives its registry
     /// command (RC-010-24). `root` is whether a tab on an SSH server shows its files as root
-    /// (RC-120-78); `None` for every other tab.
+    /// (RC-120-78); `None` for every other tab. With nothing to open again (`reopens`, RC-130-74)
+    /// that entry is grey.
     pub fn tab_menu(
         panel: PanelId,
         tab: TabId,
         locked: bool,
         root: Option<bool>,
+        reopens: bool,
         key_of: impl Fn(&str) -> Option<String>,
     ) -> Self {
         let lock = if locked {
@@ -197,6 +201,11 @@ impl Popup {
                 t!("tabs.menu_close"),
                 "tabs.close",
                 PopupAction::CloseTab(tab),
+            ),
+            (
+                t!("tabs.menu_reopen"),
+                "tabs.reopen",
+                PopupAction::ReopenTab,
             ),
             // RC-100-92: Total Commander's "Rename tab..." and "Close all tabs".
             (
@@ -227,7 +236,11 @@ impl Popup {
             .chain(turn)
             .map(|(label, command, action)| PopupRow {
                 key: key_of(command),
-                ..row(label.to_owned(), 0, Some(action))
+                ..row(
+                    label.to_owned(),
+                    0,
+                    Some(action).filter(|action| reopens || *action != PopupAction::ReopenTab),
+                )
             })
             .collect();
         Self {

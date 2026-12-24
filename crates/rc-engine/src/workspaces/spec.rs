@@ -149,6 +149,24 @@ impl ApplyMode {
     }
 }
 
+/// The tabs of both panels `workspaces.capture` left out, each counted under one reason
+/// (RC-130-73).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOut {
+    /// On a drive a workspace cannot name: a plugin's or a portable device.
+    pub unsupported: u64,
+    /// On a drive it can name, after the panel's first [`MAX_TABS`] such tabs.
+    pub over_limit: u64,
+}
+
+impl LeftOut {
+    /// Whether every tab is in the workspace.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// What the `workspaces.*` commands answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "answer", rename_all = "snake_case")]
@@ -157,8 +175,13 @@ pub enum WorkspacesOutcome {
     List { workspaces: Vec<Workspace> },
     /// `workspaces.get`; boxed, it is far larger than the other answers.
     Workspace(Box<Workspace>),
-    /// `workspaces.create` and `workspaces.capture`: the workspace saved.
-    Saved { id: WorkspaceId },
+    /// `workspaces.create` and `workspaces.capture`: the workspace saved, and how many of the
+    /// panels' tabs a capture left out; without that field when it holds them all.
+    Saved {
+        id: WorkspaceId,
+        #[serde(default, skip_serializing_if = "LeftOut::is_empty")]
+        left_out: LeftOut,
+    },
     /// `workspaces.update`, `.rename`, `.move`, `.delete`.
     Done {},
     /// `workspaces.apply`: the parts left out, each `<error code>:<what>` - the code the

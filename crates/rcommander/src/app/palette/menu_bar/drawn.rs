@@ -13,7 +13,7 @@
 
 use rc_engine::Chord;
 
-use super::{MenuBarMsg, build, reach};
+use super::{MenuBarMsg, REOPEN_TAB, build, reach};
 use crate::{
     app::{App, Effect},
     platform::menu_bar::{BarItem, BarMenu},
@@ -212,6 +212,20 @@ pub fn flatten(menus: Vec<BarMenu>) -> Vec<BarMenu> {
         .collect()
 }
 
+/// The entry `id` of `menus` greyed out: a heading with its words, which no key or click chooses.
+pub fn grey(menus: &mut [BarMenu], id: &str) {
+    for item in menus.iter_mut().flat_map(|menu| &mut menu.items) {
+        if let BarItem::Entry { id: at, text } = item
+            && *at == id
+        {
+            *item = BarItem::Submenu {
+                text: std::mem::take(text),
+                items: Vec::new(),
+            };
+        }
+    }
+}
+
 fn flat(items: Vec<BarItem>, depth: usize) -> Vec<BarItem> {
     // An em space a level: the entry's own text keeps its access key.
     let indent = |text: String| format!("{}{text}", "\u{2003}".repeat(depth));
@@ -241,7 +255,23 @@ impl App {
     pub(in crate::app) fn rebuild_drawn_menus(&mut self) {
         let entries =
             super::super::entries(&self.keymap, &reach::standard(), self.drive_bar.network);
-        self.dialog_windows.menu_bar.menus = flatten(build(&self.keymap, &entries));
+        let mut menus = flatten(build(&self.keymap, &entries));
+        let reopens = self.engine.can_reopen_tab(self.active);
+        if !reopens {
+            grey(&mut menus, REOPEN_TAB);
+        }
+        let bar = &mut self.dialog_windows.menu_bar;
+        bar.menus = menus;
+        bar.reopens = reopens;
+    }
+
+    /// The menus again when the active panel got a closed tab to open again, or has none any more
+    /// (RC-130-74): after every update, and before a menu opens.
+    pub(super) fn refresh_drawn_menus(&mut self) {
+        let reopens = self.engine.can_reopen_tab(self.active);
+        if self.dialog_windows.menu_bar.reopens != reopens && self.drawn_bar_shown() {
+            self.rebuild_drawn_menus();
+        }
     }
 
     /// Whether the drawn bar shows.
@@ -262,6 +292,7 @@ impl App {
     }
 
     pub(in crate::app) fn drawn_bar_key(&mut self, chord: &Chord) -> Vec<Effect> {
+        self.refresh_drawn_menus();
         let bar = &mut self.dialog_windows.menu_bar;
         let mut open = match bar.open {
             Some(open) => open,
@@ -292,6 +323,7 @@ impl App {
     /// A click on the title of `menu`: opens it, or closes it when it is open. Nothing while a
     /// dialog is open.
     pub(super) fn on_drawn_title(&mut self, menu: usize) {
+        self.refresh_drawn_menus();
         let bar = &self.dialog_windows.menu_bar;
         if bar.open.is_none() && self.dialog_open() {
             return;

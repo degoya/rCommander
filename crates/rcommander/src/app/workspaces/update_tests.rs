@@ -24,3 +24,39 @@ async fn a_start_workspace_set_elsewhere_is_read_again() {
     });
     assert!(matches!(harness.app.apply(changed)[..], [Effect::Task(_)]));
 }
+
+/// RC-130-73: both ways to save the panels name the tabs left out; when none is, a new workspace
+/// has no note and Take current state its text of before.
+#[tokio::test]
+async fn saving_the_panels_names_the_tabs_left_out() {
+    use rc_engine::WorkspacesOutcome;
+
+    use crate::app::{Message, harness::Harness};
+
+    let (_root, mut harness) = Harness::temp().await;
+    let missing = LeftOut {
+        unsupported: 1,
+        over_limit: 2,
+    };
+    let told = Counted::now().workspace_left_out(missing);
+    assert!(told.is_some());
+    for (then, whole) in [
+        (Then::Created, None),
+        (Then::Captured, Some(t!("workspaces.captured").to_owned())),
+    ] {
+        for (left_out, wanted) in [(missing, told.clone()), (LeftOut::default(), whole)] {
+            harness.app.workspaces = Some(WorkspaceWindow::default());
+            let saved = WorkspacesOutcome::Saved { id: 7, left_out };
+            let answer = Box::new(Ok(Outcome::Workspaces(Box::new(saved))));
+            harness
+                .send(Message::Workspaces(WsMsg::Answer(then, answer)))
+                .await;
+            let window = harness.app.workspaces.as_ref().expect("open");
+            assert_eq!(
+                window.note,
+                wanted.map(|note| (note, false)),
+                "{then:?} {left_out:?}"
+            );
+        }
+    }
+}

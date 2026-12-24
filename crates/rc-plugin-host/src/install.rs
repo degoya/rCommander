@@ -24,6 +24,7 @@ use crate::{
     },
     package::{COMPONENT_MEMBER, MANIFEST_MEMBER, SIGNATURE_MEMBER, VerifyError},
     package_digest,
+    release_wait::rename_folder,
     verifier::{PluginVerifier, Refusal},
 };
 
@@ -121,7 +122,7 @@ impl PluginInstaller {
     /// The rename that makes a staged version an installed one; the staging folder goes when it
     /// fails.
     pub(crate) fn promote(staging: &Path, destination: &Path) -> Result<()> {
-        if let Err(error) = std::fs::rename(staging, destination) {
+        if let Err(error) = rename_folder(staging, destination) {
             remove_quietly(staging);
             return Err(error).with_context(|| format!("install {}", destination.display()));
         }

@@ -78,6 +78,8 @@ impl Runner {
         }
         let moved = if self.resumable {
             self.copy_resuming(item, placement).await?
+        } else if self.starts_over() {
+            self.copy_starting_over(item, placement).await?
         } else {
             self.copy_one(item, &placement.dest, placement.mode).await?
         };

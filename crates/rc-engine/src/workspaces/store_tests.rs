@@ -34,7 +34,7 @@ fn create(name: &str, spec: WorkspaceSpec) -> Command {
 
 async fn created(engine: &Engine, name: &str) -> WorkspaceId {
     match outcome(engine.dispatch(create(name, sample())).await) {
-        WorkspacesOutcome::Saved { id } => id,
+        WorkspacesOutcome::Saved { id, .. } => id,
         other => panic!("saved, got {other:?}"),
     }
 }

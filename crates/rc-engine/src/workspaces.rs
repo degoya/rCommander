@@ -26,9 +26,9 @@ use std::sync::Mutex;
 
 pub use error::WorkspaceError;
 pub use spec::{
-    ApplyMode, MAX_NAME_CHARS, MAX_SPEC_BYTES, MAX_TABS, MAX_TEXT, PanelSpec, SPEC_VERSION,
-    SpecContext, TabSpec, TermSpec, Workspace, WorkspaceId, WorkspaceSpec, WorkspacesOutcome,
-    clean_name,
+    ApplyMode, LeftOut, MAX_NAME_CHARS, MAX_SPEC_BYTES, MAX_TABS, MAX_TEXT, PanelSpec,
+    SPEC_VERSION, SpecContext, TabSpec, TermSpec, Workspace, WorkspaceId, WorkspaceSpec,
+    WorkspacesOutcome, clean_name,
 };
 
 use crate::recover::LockOrRecover as _;

@@ -145,11 +145,7 @@ impl Engine {
                     shown.mode = ListMode::Full;
                     shown.columns.comments = None;
                 }
-                for tab in state.tabs.set_mut(panel).tabs_mut() {
-                    if tab.mode == gone {
-                        tab.mode = ListMode::Full;
-                    }
-                }
+                state.tabs.forget_mode(panel, gone);
             }
         }
         self.publish(EngineEvent::ColumnSetsChanged);

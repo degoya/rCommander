@@ -4,7 +4,7 @@
 
 use crate::S3;
 use crate::answers;
-use crate::errors::{codes, unconfirmed};
+use crate::errors::{codes, cut_short, unconfirmed};
 use crate::path::{Place, encode_value};
 use crate::request::{Body, Guard, Refusal, Repeat, Request, call, guarded};
 use crate::types::{Failure, FailureKind, Host};
@@ -126,8 +126,12 @@ fn complete(
     });
     match answer {
         Ok(answer) => answers::completed(&answer.body).map_err(|_| unconfirmed()),
-        Err(refusal) if refusal.unsure && open(guard, &refusal) => Err(unconfirmed()),
-        Err(refusal) => Err(guard.failure(refusal)),
+        // A broken connection is called one (`Guard::failure_of_write`).
+        Err(refusal) if refusal.unsure && open(guard, &refusal) => Err(match refusal.lost {
+            true => cut_short(),
+            false => unconfirmed(),
+        }),
+        Err(refusal) => Err(guard.failure_of_write(refusal)),
     }
 }
 

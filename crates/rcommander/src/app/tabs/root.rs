@@ -169,7 +169,8 @@ impl App {
         let root = self.tab_root(panel, tab);
         let keymap = &self.keymap;
         let key_of = |id: &str| crate::app::context_menu::keys::of_command(keymap, id);
-        self.tabs.popup = Some(Popup::tab_menu(panel, tab, locked, root, key_of));
+        let reopens = self.engine.can_reopen_tab(panel);
+        self.tabs.popup = Some(Popup::tab_menu(panel, tab, locked, root, reopens, key_of));
         Vec::new()
     }
 

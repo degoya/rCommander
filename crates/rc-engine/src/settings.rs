@@ -58,7 +58,7 @@ pub use schema::scan::{
 };
 pub use schema::search::{SEARCH_ARCHIVES_DEFAULT_KEY, SEARCH_EVERYTHING_KEY};
 pub use schema::sftp::{SFTP_CASE_KEY, SFTP_UPLOAD_RIGHTS_KEY};
-pub use schema::sort::{SORT_NAMES_KEY, SORT_NUMBERS_KEY};
+pub use schema::sort::{SORT_FOLDERS_KEY, SORT_NAMES_KEY, SORT_NUMBERS_KEY};
 pub use schema::ssh_certificates::SSH_CERTIFICATES_KEY;
 pub use schema::ssh_forwards::{
     FORWARD_RECONNECT_KEY, FORWARDS_IN_STATUS_BAR_KEY, FORWARDS_LAN_KEY,
@@ -394,7 +394,7 @@ impl Engine {
             })?,
             None => db.set(spec.key, &value).await?,
         }
-        if [SORT_NAMES_KEY, SORT_NUMBERS_KEY].contains(&spec.key) {
+        if [SORT_NAMES_KEY, SORT_NUMBERS_KEY, SORT_FOLDERS_KEY].contains(&spec.key) {
             self.name_order_changed().await;
         }
         // Archives open from now on under the new decoder memory (RC-080-35).

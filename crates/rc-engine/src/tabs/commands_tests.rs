@@ -356,6 +356,7 @@ fn the_total_commander_keys_run_the_tab_commands() {
         ("Ctrl+ArrowUp", "tabs.open"),
         ("Ctrl+Shift+ArrowUp", "tabs.open"),
         ("Ctrl+W", "tabs.close"),
+        ("Ctrl+Shift+T", "tabs.reopen"),
         ("Ctrl+Tab", "tabs.next"),
         ("Ctrl+Shift+Tab", "tabs.next"),
         ("Alt+ArrowLeft", "history.back"),
@@ -368,5 +369,10 @@ fn the_total_commander_keys_run_the_tab_commands() {
         ("Ctrl+ArrowRight", "panel.transfer"),
     ] {
         assert_eq!(files(keys), Some(id), "{keys}");
+    }
+    // In a terminal the shell gets both keys.
+    for keys in ["Ctrl+T", "Ctrl+Shift+T"] {
+        let chord: Chord = keys.parse().expect("chord");
+        assert_eq!(keymap.lookup(&chord, PanelView::Terminal), None, "{keys}");
     }
 }

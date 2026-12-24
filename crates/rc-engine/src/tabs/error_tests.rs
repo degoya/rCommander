@@ -4,6 +4,8 @@ fn every_refusal() -> Vec<TabsError> {
     vec![
         TabsError::TabNotFound { tab: TabId(7) },
         TabsError::LastTab,
+        TabsError::NoClosedTab,
+        TabsError::ClosedTabOnNetwork,
         TabsError::HistoryEnd,
         TabsError::HistoryOutOfRange { index: 3, len: 2 },
         TabsError::HotlistNotFound { id: 1 },

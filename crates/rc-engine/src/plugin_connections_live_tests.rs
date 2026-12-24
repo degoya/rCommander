@@ -8,6 +8,8 @@ use rc_vfs::{BackendId, Vfs, VfsError, VfsPath, WriteMode};
 use super::*;
 use crate::{DeleteRequest, TransferRequest, test_support::expect_jobs};
 
+#[path = "plugin_connections_live_lost_tests.rs"]
+mod lost;
 #[path = "plugin_connections_live_scan_tests.rs"]
 mod scan;
 

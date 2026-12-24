@@ -1,7 +1,8 @@
 //! Folder tabs, the folder history and the moves between panels (RC-010-03), after Total
 //! Commander: each panel has a row of tabs (Ctrl+T, Ctrl+W, Ctrl+Tab), a tab can be locked so a
 //! new folder opens in a new tab, each tab keeps its folder history (Alt+Left, Alt+Right,
-//! Alt+Down), and the panels swap (Ctrl+U) or take each other's folder (Ctrl+Left, Ctrl+Right).
+//! Alt+Down), and the panels swap (Ctrl+U) or take each other's folder (Ctrl+Left, Ctrl+Right). A
+//! closed tab opens again with Ctrl+Shift+T (RC-130-74).
 //!
 //! The panel's [`crate::PanelState`] is always the active tab's state, so every other command
 //! works on the active tab unchanged. `panel.navigate` and everything else that shows a folder
@@ -10,6 +11,7 @@
 //! back at the next start ([`crate::Engine::save_tabs`], [`crate::Engine::restore_tabs`]). The
 //! hotlist is `crate::hotlist`.
 
+mod closed;
 mod commands;
 mod error;
 pub(crate) mod frequent;
@@ -55,6 +57,7 @@ pub(crate) fn one_of_each() -> Vec<crate::Command> {
             panel: None,
             tab: Some(TabId(2)),
         }),
+        Command::ReopenTab(left.clone()),
         Command::SelectTab(SelectTabRequest {
             panel: None,
             tab: TabId(1),

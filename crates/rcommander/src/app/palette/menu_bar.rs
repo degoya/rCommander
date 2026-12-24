@@ -45,6 +45,9 @@ use crate::{
     },
 };
 
+/// The entry that is grey while the active panel has no closed tab to open again (RC-130-74).
+const REOPEN_TAB: &str = "tabs.reopen";
+
 /// One menu of the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Menu {
@@ -112,6 +115,8 @@ pub struct MenuBar {
     pub style: Style,
     /// The menus the drawn bar shows, built when it is shown and after the keymap changed.
     pub menus: Vec<BarMenu>,
+    /// Whether [`REOPEN_TAB`] ran when they were built.
+    reopens: bool,
     /// The drawn bar's open menu.
     pub open: Option<OpenMenu>,
     /// The look handed to the platform last; `None` until the bar is attached or the drawn bar
@@ -393,6 +398,7 @@ impl App {
     /// Attaches the bar, or brings it and the popup menus in step with the app; after every
     /// update.
     pub(in crate::app) fn sync_menu_bar(&mut self) -> Task<Message> {
+        self.refresh_drawn_menus();
         let Some(main) = self.dialog_windows.main() else {
             return Task::none();
         };
@@ -404,21 +410,24 @@ impl App {
         let Some(shown) = self.dialog_windows.menu_bar.shown else {
             return popups;
         };
+        let drawn = active(self.dialog_windows.menu_bar.style);
         let wanted = Look {
             shown,
             dark: self.dark,
             enabled: !self.dialog_open(),
             alt_letters: self.alt_letters_free(),
-            drawn: active(self.dialog_windows.menu_bar.style),
+            drawn,
+            reopens: drawn || self.engine.can_reopen_tab(self.active),
         };
         let bar = match self.dialog_windows.menu_bar.step(wanted) {
             Step::Nothing => Task::none(),
             Step::Attach => {
                 let entries =
                     super::entries(&self.keymap, &reach::standard(), self.drive_bar.network);
-                platform::attach(main, build(&self.keymap, &entries), wanted).discard()
+                let menus = build(&self.keymap, &entries);
+                platform::attach(main, menus, REOPEN_TAB, wanted).discard()
             }
-            Step::Apply => platform::apply(main, wanted).discard(),
+            Step::Apply => platform::apply(main, REOPEN_TAB, wanted).discard(),
             Step::Detach => platform::detach(main, wanted).discard(),
         };
         Task::batch([popups, bar])

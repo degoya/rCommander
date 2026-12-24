@@ -11,7 +11,7 @@ use rc_db::{DbError, StoredWorkspace, WorkspacePatch, connections::ConnectionErr
 use serde_json::Value;
 
 use super::{
-    SpecContext, Workspace, WorkspaceError, WorkspaceId, WorkspaceSpec, WorkspacesOutcome,
+    LeftOut, SpecContext, Workspace, WorkspaceError, WorkspaceId, WorkspaceSpec, WorkspacesOutcome,
     clean_name,
 };
 use crate::{
@@ -101,6 +101,16 @@ impl Engine {
         &self,
         request: CreateWorkspaceRequest,
     ) -> Result<Outcome, EngineError> {
+        let id = self.store_workspace(request).await?;
+        let left_out = LeftOut::default();
+        Ok(answer(WorkspacesOutcome::Saved { id, left_out }))
+    }
+
+    /// The new workspace of `request` checked and stored after the last one: its id.
+    pub(super) async fn store_workspace(
+        &self,
+        request: CreateWorkspaceRequest,
+    ) -> Result<WorkspaceId, EngineError> {
         let name = clean_name(&request.name)?;
         let spec = self.checked_spec(&request.spec).await?;
         let light = theme_id(request.theme_light);
@@ -113,7 +123,7 @@ impl Engine {
             .await
             .map_err(|error| write_error(error, &name))?;
         self.publish(EngineEvent::WorkspacesChanged);
-        Ok(answer(WorkspacesOutcome::Saved { id: stored.id }))
+        Ok(stored.id)
     }
 
     /// `workspaces.update`: what the request names changes, the rest stays.

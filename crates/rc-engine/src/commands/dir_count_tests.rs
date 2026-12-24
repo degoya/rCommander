@@ -245,3 +245,39 @@ async fn counted_folders_take_their_place_by_size() {
         "a sort keeps the counts"
     );
 }
+
+/// A folder whose drive is gone is not marked: nobody would take "counting" off it again.
+#[tokio::test]
+async fn a_panel_whose_drive_is_gone_counts_nothing() {
+    let (_root, engine) = engine().await;
+    engine.state().panel_mut(PanelId::Left).path.backend = rc_vfs::BackendId::sftp(4711);
+    engine
+        .dispatch(Command::SelectAndSize { panel: None })
+        .await
+        .expect("space");
+    let panel = engine.panel(PanelId::Left);
+    assert!(panel.selection.contains("big"), "the selection still works");
+    assert!(panel.dir_sizes.is_empty());
+}
+
+/// RC-130-70: with `sort.folders_by_name` on, what was counted moves no folder; the sizes stay.
+#[tokio::test]
+async fn counted_folders_stay_by_name_with_the_switch_on() {
+    let (_root, engine) = engine().await;
+    crate::sort::set_folders_by_name(true);
+    engine.dispatch(sort_by_size(false)).await.expect("sort");
+    engine
+        .dispatch(Command::CountDirContent { panel: None })
+        .await
+        .expect("count");
+    let sizes = settled(&engine).await;
+    let ascending = names(&engine);
+    engine.dispatch(sort_by_size(true)).await.expect("sort");
+    let descending = names(&engine);
+    crate::sort::set_folders_by_name(false);
+    assert_eq!(sizes.len(), 2, "both counted");
+    assert_eq!(ascending, ["big", "small", "z.txt"]);
+    assert_eq!(descending, ["big", "small", "z.txt"]);
+    engine.dispatch(sort_by_size(false)).await.expect("sort");
+    assert_eq!(names(&engine), ["small", "big", "z.txt"], "off: by size");
+}

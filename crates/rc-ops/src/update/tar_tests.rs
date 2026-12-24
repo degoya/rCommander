@@ -1,10 +1,10 @@
 use std::{fs, io::Read, path::Path, sync::Arc};
 
-use rc_vfs::{ArchiveFs, ArchiveSettings, LocalFs, Vfs};
+use rc_vfs::{ArchiveFs, ArchiveLimits, ArchiveSettings, LocalFs, Vfs};
 use tar::{Archive, Builder, EntryType, Header};
 
 use super::super::{
-    Kind,
+    Kind, ops_error, scan,
     test_support::{job, member, payload, run},
 };
 use super::walk;
@@ -52,7 +52,7 @@ fn write_tar(path: &Path) {
 /// The bytes of each entry as it lies in the tar, extension headers included, by name.
 fn raw(path: &Path) -> Vec<(String, Vec<u8>)> {
     let bytes = fs::read(path).expect("read");
-    walk(path)
+    walk(path, &ArchiveLimits::default())
         .expect("a tar")
         .into_iter()
         .map(|(old, span)| {
@@ -123,9 +123,35 @@ async fn positions_are_those_the_archive_backend_lists() {
         .await
         .expect("open")
         .expect("a tar");
-    for (old, _) in walk(&old).expect("a tar") {
+    for (old, _) in walk(&old, &ArchiveLimits::default()).expect("a tar") {
         let path = Path::new("/").join(&old.name);
         let (listed, _) = fs.entry_indices(&[path.as_path()]).await.expect("listed");
         assert_eq!(listed, [old.index], "{}", old.name);
     }
+}
+
+/// The headers of one entry may take so many bytes and no more, as in the listing; the contents
+/// before them do not count.
+#[test]
+fn the_headers_of_an_entry_have_a_limit() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let old = dir.path().join("a.tar");
+    let mut builder = Builder::new(fs::File::create(&old).expect("create"));
+    let first = payload(10_000, 3);
+    builder
+        .append_data(&mut header(10_000), "first.bin", first.as_slice())
+        .expect("append");
+    // A header block for the long name, four blocks of it, the entry's own header.
+    builder
+        .append_data(&mut header(1), "n".repeat(2000), b"x".as_slice())
+        .expect("append");
+    builder.finish().expect("finish");
+    let within = |max_header_bytes| ArchiveLimits {
+        max_header_bytes,
+        ..ArchiveLimits::default()
+    };
+    let olds = scan(Kind::Tar, &old, &within(3072)).expect("just enough room");
+    assert_eq!(olds.len(), 2);
+    let refused = scan(Kind::Tar, &old, &within(3071)).expect_err("one byte too few");
+    assert_eq!(ops_error(refused, &old).code(), "archive_limit");
 }

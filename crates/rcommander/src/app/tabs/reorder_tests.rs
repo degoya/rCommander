@@ -200,7 +200,8 @@ async fn with_dragging_off_a_press_only_shows_the_tab() {
     assert_eq!(shown(&harness), titles(&harness)[0]);
 }
 
-/// The tab's menu shows each entry's key from the keymap - Close tab Ctrl+W, the others none -
+/// The tab's menu shows each entry's key from the keymap - Close tab Ctrl+W, Reopen closed tab Ctrl+Shift+T,
+/// the others none -
 /// and none with `keys.context_menu_shortcuts` off.
 #[tokio::test]
 async fn the_tab_menu_shows_the_keymaps_keys() {
@@ -224,6 +225,7 @@ async fn the_tab_menu_shows_the_keymaps_keys() {
             None,
             None,
             Some(crate::keymap::label_text("Ctrl+W")),
+            Some(crate::keymap::label_text("Ctrl+Shift+T")),
             None,
             None
         ]
@@ -235,7 +237,7 @@ async fn the_tab_menu_shows_the_keymaps_keys() {
     };
     harness.send(Message::Tabs(settings)).await;
     harness.send(menu).await;
-    assert_eq!(keys(&harness), [None, None, None, None, None]);
+    assert_eq!(keys(&harness), [None, None, None, None, None, None]);
     crate::app::context_menu::keys::set_shown(true);
 }
 

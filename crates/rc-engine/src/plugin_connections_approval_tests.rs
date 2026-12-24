@@ -29,6 +29,17 @@ async fn install(root: &Path, engine: &Engine, version: &str, signs: bool) {
     engine.dispatch(install).await.expect("installed");
 }
 
+/// Renames a folder; on Windows a virus scanner still looking into it holds it a moment longer.
+async fn moved(from: &Path, to: &Path) {
+    let mut tries = 0;
+    while let Err(error) = std::fs::rename(from, to) {
+        tries += 1;
+        let held = cfg!(windows) && error.kind() == std::io::ErrorKind::PermissionDenied;
+        assert!(held && tries < 100, "{} stays: {error}", from.display());
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 /// The connection's reason, and whether its form shows the approval.
 async fn standing(engine: &Engine) -> (Option<String>, bool) {
     let info = list(engine).await.remove(0);
@@ -127,14 +138,14 @@ async fn an_older_approval_nobody_can_complete_is_taken_back() {
     let id = save(&engine, backups(ADDRESS)).await.expect("saved");
     as_before(engine.db().expect("db"), id).await;
     let (data, away) = (root.path().join("data"), root.path().join("away"));
-    std::fs::rename(&data, &away).expect("the plugins are away");
+    moved(&data, &away).await;
     engine.start_plugins().await.expect("a start without them");
     let left = engine.db().expect("db").plugin_connection(id).await;
     assert!(!left.expect("stored").approved, "taken back at that start");
     if data.exists() {
         std::fs::remove_dir_all(&data).expect("remove");
     }
-    std::fs::rename(&away, &data).expect("they are back");
+    moved(&away, &data).await;
     install(root.path(), &engine, "1.1.0", false).await;
     engine.start_plugins().await.expect("a start");
     engine.start_plugins().await.expect("another");

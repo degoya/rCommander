@@ -33,8 +33,8 @@ use iced::{
 };
 use rc_engine::{
     AddHotlistRequest, Chord, Command, Engine, HistoryJumpRequest, HotlistEntry, LockTabRequest,
-    OpenHotlistRequest, OpenTabRequest, Outcome, PanelId, PanelView, Relocated, SelectTabRequest,
-    TabId, TabRequest, TabView, TransferDirRequest,
+    OpenHotlistRequest, OpenTabRequest, Outcome, PanelId, PanelRequest, PanelView, Relocated,
+    SelectTabRequest, TabId, TabRequest, TabView, TransferDirRequest,
 };
 
 pub use self::editor::FolderChoice;
@@ -403,6 +403,7 @@ impl App {
                 panel: Some(panel),
                 tab: Some(tab),
             }),
+            PopupAction::ReopenTab => Command::ReopenTab(PanelRequest { panel: Some(panel) }),
             PopupAction::ShowTerminal(terminal) => Command::ShowTerminal { terminal },
             PopupAction::CloseTerminal(terminal) => Command::CloseTerminal { terminal },
             PopupAction::View(mode) => Command::SetListMode {

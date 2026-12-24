@@ -149,7 +149,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Save what both panels show now - tabs, view, terminal, active panel, divider - as a new workspace named name, or over the panels of the workspace id (renamed when name is given). Answers its id. Errors: workspace_name, workspace_name_taken, workspace_unknown, workspace_tabs."
+        description = "Save what both panels show now - tabs, view, terminal, active panel, divider - as a new workspace named name, or over the panels of the workspace id (renamed when name is given). Answers its id and, when tabs were left out, left_out with their numbers: unsupported (on a plugin's drive or a portable device) and over_limit (after the first 32 of a panel). Errors: workspace_name, workspace_name_taken, workspace_unknown, workspace_tabs."
     )]
     pub(crate) async fn workspaces_capture(
         &self,

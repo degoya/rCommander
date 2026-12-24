@@ -4,11 +4,13 @@
 
 use std::{fs, path::Path, sync::atomic::Ordering, time::Duration};
 
-use rc_ops::{ErrorPolicy, JobId, JobOptions, JobState};
-use rc_vfs::BackendId;
+use rc_ops::{ErrorPolicy, JobId, JobOptions, JobState, RetryPolicy};
+use rc_plugin_host::codes;
+use rc_plugin_types::{Failure, FailureKind};
+use rc_vfs::{BackendId, TreeFeatures};
 use tokio::io::AsyncWriteExt as _;
 
-use super::test_support::{FakeTree, at_connection};
+use super::test_support::{FULL, FakeTree, at_connection};
 use crate::{
     Command, DriveGroup, Engine, PanelId, TransferRequest,
     test_support::{engine, expect_drives, expect_jobs, expect_panel},
@@ -252,4 +254,58 @@ async fn a_move_of_a_file_replaced_meanwhile_keeps_it() {
     assert_eq!(codes, ["plugin_file_changed"], "{done:?}");
     assert!(backups.bytes("/a.bin").as_deref() == Some(&new[..]));
     assert!(!root.path().join("a.bin").exists());
+}
+
+/// RC-130-72: what the host says about a lost connection reaches the job as one, through the plugin's
+/// answer to a write, and the file is sent again; a plugin's own failure is none.
+#[tokio::test]
+async fn an_upload_waits_for_the_lost_connection_of_its_plugin() {
+    for (code, tries) in [
+        (codes::PLUGIN_HTTP_FAILED, 3),
+        (codes::PLUGIN_HTTP_TIME_BUDGET, 3),
+        ("mem.archived", 1),
+    ] {
+        let (root, engine) = engine(&[]).await;
+        engine.ops().set_retry(RetryPolicy {
+            attempts: 2,
+            delay: Duration::from_millis(5),
+        });
+        let features = TreeFeatures {
+            append: false,
+            rename: false,
+            rename_folders: false,
+            whole_writes: true,
+            ..FULL
+        };
+        let fake = FakeTree::planted(&engine, features);
+        for _ in 1..3 {
+            fake.fail_at("write /big.bin", Failure::coded(FailureKind::Io, code));
+        }
+        let bytes = vec![7_u8; 3_000_000];
+        fs::write(root.path().join("big.bin"), &bytes).expect("write");
+        let copy = Command::OpsMove(TransferRequest {
+            panel: None,
+            sources: vec!["big.bin".to_owned()],
+            target: Some("mem:///".to_owned()),
+            options: JobOptions {
+                on_error: ErrorPolicy::Skip,
+                ..JobOptions::default()
+            },
+            rename_mask: None,
+        });
+        let job = expect_jobs(engine.dispatch(copy).await.expect("queued")).remove(0);
+        let done = tokio::time::timeout(Duration::from_secs(20), engine.ops().wait(job.id))
+            .await
+            .expect("in time")
+            .expect("known");
+        assert_eq!(done.state, JobState::Completed, "{done:?}");
+        let calls = fake.calls();
+        let writes = calls.iter().filter(|call| call.starts_with("write /big"));
+        assert_eq!(writes.count(), tries, "{code}: {calls:?}");
+        let arrived = tries > 1;
+        assert_eq!(done.failures.is_empty(), arrived, "{code}: {done:?}");
+        let there = fake.bytes("/big.bin");
+        assert!(there == arrived.then_some(bytes), "{code}");
+        assert_eq!(root.path().join("big.bin").exists(), !arrived, "{code}");
+    }
 }

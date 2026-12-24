@@ -180,3 +180,25 @@ async fn an_agent_reads_a_sort_order_and_can_save_it_again() {
     .await;
     assert_eq!(again["answer"], "saved", "{again}");
 }
+
+/// RC-130-73: a capture tells how many tabs it left out, and says nothing when it took them all.
+#[tokio::test]
+async fn a_capture_tells_the_tabs_it_left_out() {
+    let built = Fixture::new().build().await;
+    let client = connect(&built.context).await;
+    let whole = call(&client, "workspaces_capture", json!({ "name": "Whole" })).await;
+    assert_eq!(whole["answer"], "saved", "{whole}");
+    assert_eq!(whole.get("left_out"), None, "{whole}");
+    // With the tab the panel has: two over the 32 a workspace holds.
+    for _ in 0..33 {
+        let open = rc_engine::Command::OpenTab(rc_engine::OpenTabRequest::default());
+        built.engine.dispatch(open).await.expect("a tab");
+    }
+    let over = call(&client, "workspaces_capture", json!({ "id": whole["id"] })).await;
+    assert_eq!(over["id"], whole["id"], "{over}");
+    assert_eq!(
+        over["left_out"],
+        json!({ "unsupported": 0, "over_limit": 2 }),
+        "{over}"
+    );
+}

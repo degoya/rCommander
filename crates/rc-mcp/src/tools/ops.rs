@@ -410,7 +410,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Resume a paused job, also a resumable transfer from ops_list: it reconnects to its server and continues each file from its <name>.rcpart where the source is unchanged. Errors: job_not_found, job_finished."
+        description = "Resume a paused job, also a resumable transfer from ops_list: it reconnects to its server and continues each file from its <name>.rcpart where the source is unchanged; a file on its way to a plugin's drive that takes files whole starts over. Errors: job_not_found, job_finished."
     )]
     pub(crate) async fn ops_resume(&self, Parameters(params): Parameters<JobParams>) -> ToolResult {
         self.queue(rc_engine::Command::OpsResume { job: params.job })

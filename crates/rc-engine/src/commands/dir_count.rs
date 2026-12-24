@@ -19,6 +19,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::settings::SPACE_MOVES_DOWN_KEY;
+use crate::sort::names_for;
 use crate::{DirSize, Engine, EngineEvent, Outcome, PanelChange, PanelId, PanelState, SortKey};
 
 /// How long a counted folder waits at most to be shown with the ones counted after it.
@@ -103,35 +104,34 @@ impl Engine {
 
     /// Marks `names` as being counted and counts them, one after the other, off this call.
     fn count_folders(&self, id: PanelId, names: Vec<String>) {
-        let names: Vec<String> = {
+        let dir = self.state().panel(id).path.clone();
+        // Looked up before anything is marked: nobody would take the mark off again.
+        let Ok(vfs) = self.vfs(&dir) else {
+            return;
+        };
+        let (names, token) = {
             let mut state = self.state();
+            if state.panel(id).path != dir {
+                return;
+            }
             let sizes = &mut state.panel_mut(id).dir_sizes;
             let fresh: Vec<String> = names
                 .into_iter()
                 .filter(|name| sizes.get(name) != Some(&DirSize::Counting))
                 .collect();
-            if !fresh.is_empty() {
-                let sizes = Arc::make_mut(sizes);
-                for name in &fresh {
-                    sizes.insert(name.clone(), DirSize::Counting);
-                }
+            if fresh.is_empty() {
+                return;
             }
-            fresh
-        };
-        if names.is_empty() {
-            return;
-        }
-        let (dir, token) = {
-            let mut state = self.state();
+            let sizes = Arc::make_mut(sizes);
+            for name in &fresh {
+                sizes.insert(name.clone(), DirSize::Counting);
+            }
             let token = state.counting[id.index()]
                 .get_or_insert_with(CancellationToken::new)
                 .clone();
-            (state.panel(id).path.clone(), token)
+            (fresh, token)
         };
         self.announce_sizes(id);
-        let Ok(vfs) = self.vfs(&dir) else {
-            return;
-        };
         let engine = self.clone();
         // What the ignore list hides is not counted (RC-100-92).
         let skip = crate::ignore_list::skip_on(dir.backend.clone());
@@ -223,9 +223,13 @@ impl Engine {
 
 impl PanelState {
     /// With the key [`SortKey::Size`], the folders sorted by what was counted of them (RC-120-16),
-    /// the quick filter and the cursor's entry kept; anything else stays as it is.
+    /// the quick filter and the cursor's entry kept; anything else stays as it is, and so do
+    /// folders kept in name order (`sort.folders_by_name`, RC-130-70).
     pub(crate) fn order_by_sizes(&mut self) {
-        if self.sort.key != SortKey::Size || self.dir_sizes.is_empty() {
+        if self.sort.key != SortKey::Size
+            || self.dir_sizes.is_empty()
+            || names_for(&self.path).folders_by_name
+        {
             return;
         }
         let sizes = Arc::clone(&self.dir_sizes);

@@ -6,7 +6,10 @@
 //! repeats follow at once, and there are few of them.
 
 use crate::answers;
-use crate::errors::{HTTP_FAILED, codes, exists, of_server, other_version, stopped, unconfirmed};
+use crate::errors::{
+    HTTP_FAILED, HTTP_TIME_BUDGET, codes, cut_short, exists, of_server, other_version, stopped,
+    unconfirmed,
+};
 use crate::object::look;
 use crate::path::Place;
 use crate::types::{Failure, FailureKind, Host, HttpResponse, Source};
@@ -69,6 +72,8 @@ pub(crate) struct Refusal {
     pub(crate) code: String,
     /// One of the tries may have been carried out.
     pub(crate) unsure: bool,
+    /// One of them got no answer at all: the connection broke.
+    pub(crate) lost: bool,
     /// Another try may get further.
     transient: bool,
 }
@@ -77,11 +82,13 @@ impl Refusal {
     fn of_host(failure: Failure) -> Self {
         let lost = failure.kind == FailureKind::Io
             && failure.code().is_none_or(|code| code == HTTP_FAILED);
+        let late = failure.code() == Some(HTTP_TIME_BUDGET);
         Self {
             unsure: failure.kind != FailureKind::AccessDenied,
             failure,
             status: 0,
             code: String::new(),
+            lost: lost || late,
             transient: lost,
         }
     }
@@ -110,6 +117,7 @@ impl From<Failure> for Refusal {
             status: 0,
             code: String::new(),
             unsure: false,
+            lost: false,
             transient: false,
         }
     }
@@ -123,12 +131,13 @@ impl From<Refusal> for Failure {
 
 /// Sends `request`, again where that is safe, and answers the first good answer.
 pub(crate) fn call(host: &mut dyn Host, request: &Request<'_>) -> Result<HttpResponse, Refusal> {
-    let mut unsure = false;
+    let (mut unsure, mut lost) = (false, false);
     let mut tries = 0;
     loop {
         if !request.unstoppable && host.should_stop() {
             let mut refusal = Refusal::from(stopped());
             refusal.unsure = unsure;
+            refusal.lost = lost;
             return Err(refusal);
         }
         tries += 1;
@@ -157,8 +166,10 @@ pub(crate) fn call(host: &mut dyn Host, request: &Request<'_>) -> Result<HttpRes
                 Repeat::Never => false,
             };
         unsure |= refusal.unsure;
+        lost |= refusal.lost;
         if !again || tries == TRIES {
             refusal.unsure = unsure;
+            refusal.lost = lost;
             return Err(refusal);
         }
     }
@@ -191,6 +202,7 @@ pub(crate) fn refused(answer: &HttpResponse) -> Option<Refusal> {
         status: answer.status,
         code,
         unsure: broken,
+        lost: false,
         transient: undone || broken || answer.status == 429,
     })
 }
@@ -232,6 +244,17 @@ impl Guard<'_> {
             _ => refusal.failure,
         }
     }
+
+    /// [`Self::failure`] of a write to a file. Where nobody knows its end because the connection
+    /// broke, that is what is said: rCommander waits for it, looks what is there by then and
+    /// compares the contents, which this side cannot.
+    pub(crate) fn failure_of_write(self, refusal: Refusal) -> Failure {
+        let lost = refusal.lost;
+        match self.failure(refusal) {
+            open if lost && open == unconfirmed() => cut_short(),
+            failure => failure,
+        }
+    }
 }
 
 /// Runs `attempt` for the target at `place` (`path` in the tree) with the headers and the repeat
@@ -253,9 +276,10 @@ pub(crate) fn guarded<T>(
         Err(refusal) if refusal.unknown_to_server() => refusal,
         other => return other,
     };
-    let unsure = refusal.unsure;
+    let (unsure, lost) = (refusal.unsure, refusal.lost);
     let refused = |failure: Failure| Refusal {
         unsure,
+        lost,
         ..Refusal::from(failure)
     };
     let blind = || Failure::coded(FailureKind::NotSupported, codes::CREATE_UNSURE);
@@ -275,6 +299,7 @@ pub(crate) fn guarded<T>(
         }
     }
     refusal.unsure |= unsure;
+    refusal.lost |= lost;
     Err(refusal)
 }
 
@@ -289,7 +314,7 @@ fn over<T>(
     mut attempt: impl FnMut(&mut dyn Host, Headers, Repeat) -> Result<T, Refusal>,
 ) -> Result<T, Refusal> {
     let mut conditional = true;
-    let mut unsure = false;
+    let (mut unsure, mut lost) = (false, false);
     let mut tries = 0;
     loop {
         let headers = match conditional {
@@ -308,13 +333,16 @@ fn over<T>(
             refusal.transient && tries < TRIES && (conditional || !refusal.unsure)
         };
         unsure |= refusal.unsure;
+        lost |= refusal.lost;
         if !again {
             refusal.unsure = unsure;
+            refusal.lost = lost;
             return Err(refusal);
         }
         if let Err(failure) = still(host, place, version) {
             let mut refusal = Refusal::from(failure);
             refusal.unsure = unsure;
+            refusal.lost = lost;
             return Err(refusal);
         }
     }

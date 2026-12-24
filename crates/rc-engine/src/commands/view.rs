@@ -8,8 +8,8 @@ use rc_vfs::{Entry, VfsPath};
 
 use crate::{
     Engine, EngineError, EngineEvent, Outcome, PanelChange, PanelId, SortKey, SortOrder,
-    settings::{SORT_NAMES_KEY, SORT_NUMBERS_KEY, stored_setting},
-    sort::{NameOrder, names_for, set_names, sorted, sorted_copy},
+    settings::{SORT_FOLDERS_KEY, SORT_NAMES_KEY, SORT_NUMBERS_KEY, stored_setting},
+    sort::{NameOrder, names_for, set_folders_by_name, set_names, sorted, sorted_copy},
 };
 
 /// The setting that keeps `panel.toggle_hidden`'s choice across restarts.
@@ -122,8 +122,8 @@ impl Engine {
         }
     }
 
-    /// `sort.names` and `sort.numbers_by_value` as stored, for every sort from now on; the
-    /// defaults where nothing (valid) is.
+    /// `sort.names`, `sort.numbers_by_value` and `sort.folders_by_name` as stored, for every sort
+    /// from now on; the defaults where nothing (valid) is.
     pub(crate) async fn read_name_order(&self) {
         let Ok(db) = self.db() else {
             return;
@@ -132,6 +132,8 @@ impl Engine {
         let order = NameOrder::from_setting(order.as_ref().and_then(|v| v.as_str()).unwrap_or(""));
         let numbers = stored_setting(db, SORT_NUMBERS_KEY).await;
         set_names(order, numbers.and_then(|v| v.as_bool()).unwrap_or(true));
+        let folders = stored_setting(db, SORT_FOLDERS_KEY).await;
+        set_folders_by_name(folders.and_then(|v| v.as_bool()).unwrap_or(false));
     }
 
     /// A sort setting changed: it holds from now on, and both panels sort again by reading their

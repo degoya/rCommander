@@ -49,7 +49,8 @@ for script in migration-pin.sh set-version.sh check-sdk-templates.sh; do
     stand_in "$REPO/scripts/$script" 'exit 0'
 done
 # With FAKE_KILL it kills the shell that runs its stage.
-stand_in "$REPO/scripts/archive-jobs.sh" '[[ -z "${FAKE_KILL:-}" ]] || kill -9 "$PPID"'
+stand_in "$REPO/scripts/archive-jobs.sh" '[[ -z "${FAKE_KILL:-}" ]] || kill -9 "$PPID"
+echo "archive-jobs $*"'
 for row in "${RC_GENERATORS[@]}"; do
     rc_generator_fields "$row"
     stand_in "$REPO/$gen_script" 'exit 0'
@@ -104,6 +105,8 @@ export PATH="$SCRATCH/bin:$PATH" HOME="$SCRATCH/home" RC_CHECK_LOGS="$SCRATCH/lo
     RC_LOCK_FILE="$SCRATCH/build.lock" RC_BUILD_SLOTS=1 RC_LOCK_WAIT=30 RC_MIN_FREE_MB=1 RC_NO_SCCACHE=1 RC_JOBS=2 RC_CLIPPY_JOBS=1 \
     GITLEAKS="$SCRATCH/bin/gitleaks"
 unset RC_LOCK_HELD RC_CHECK_WINDOWS RC_MEMINFO RC_FUZZ_TOOLCHAIN NEXTEST_PROFILE
+# The release chain's preflight sets it, and these tests run in there too (RC-130-71).
+unset RC_ARCHIVE_DUE_OK
 CHECK="$REPO/scripts/check.sh"
 
 # The time stage $2 of the calls logged $1 (start or end).
@@ -171,6 +174,11 @@ run_status "$CHECK" --preflight
 expect_status "--preflight alone passes" 0
 expect_true "and compiles nothing" '! grep -qE "start (clippy|tests|windows|fuzz)" "$CALLS"'
 expect_true "its summary holds the preflight's stages" '[[ "$(stages)" == "fmt syntax "* && "$(stages)" != *clippy* ]]'
+
+archive_log() { cat "$(sed -n 's/^    logs: //p' <<< "$output")/archive-jobs.log"; }
+expect_true "a finished job that is not archived fails it" '[[ "$(archive_log)" == *"archive-jobs --check" ]]'
+RC_ARCHIVE_DUE_OK=1 run_status "$CHECK" --preflight
+expect_true "in the release chain it is only named" '[[ "$(archive_log)" == *"archive-jobs --check --due-ok" ]]'
 
 expect_true "its stages run side by side" 'before "$(at start longest)" "$(at end fmt)"'
 

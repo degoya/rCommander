@@ -9,7 +9,7 @@ use rc_term::TermId;
 use rc_vfs::VfsPath;
 use serde::{Deserialize, Serialize};
 
-use super::{frequent::FrequentFolder, history::History, title::titles};
+use super::{closed::ClosedTabs, frequent::FrequentFolder, history::History, title::titles};
 use crate::{ListMode, PanelId, PanelState, PanelView, SortOrder, file_filter::FileFilter};
 
 /// A tab's id: unique among both panels' tabs while the engine runs, never reused.
@@ -86,6 +86,16 @@ impl TabSet {
         self.active
     }
 
+    /// Puts `tab` at place `index`, the last one when the row is shorter; the active tab stays
+    /// active.
+    pub(super) fn insert(&mut self, index: usize, tab: Tab) {
+        let index = index.min(self.tabs.len());
+        self.tabs.insert(index, tab);
+        if index <= self.active {
+            self.active += 1;
+        }
+    }
+
     pub fn active_tab(&self) -> &Tab {
         &self.tabs[self.active]
     }
@@ -114,8 +124,10 @@ impl TabSet {
 /// The tabs of both panels and the next free id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tabs {
-    sets: [TabSet; 2],
+    pub(super) sets: [TabSet; 2],
     next_id: u64,
+    /// The tabs `tabs.reopen` brings back (RC-130-74).
+    pub(super) closed: ClosedTabs,
     /// The most visited folders, most first, as last read (RC-100-92): the lower end of the
     /// history list.
     frequent: Vec<FrequentFolder>,
@@ -132,6 +144,7 @@ impl Tabs {
         let mut tabs = Self {
             sets: [empty(), empty()],
             next_id: 1,
+            closed: ClosedTabs::default(),
             frequent: Vec::new(),
         };
         for (panel, state) in [(PanelId::Left, left), (PanelId::Right, right)] {
@@ -153,7 +166,7 @@ impl Tabs {
     /// A fresh unlocked tab on `path`.
     pub fn new_tab(&mut self, path: VfsPath, sort: SortOrder, mode: ListMode) -> Tab {
         Tab {
-            id: TabId(self.next_id_take()),
+            id: self.next_tab_id(),
             history: History::new(path.clone()),
             path,
             sort,
@@ -171,7 +184,7 @@ impl Tabs {
     /// files, the terminal sessions stay with `tab` (RC-120-04).
     pub fn copy_tab(&mut self, tab: &Tab) -> Tab {
         Tab {
-            id: TabId(self.next_id_take()),
+            id: self.next_tab_id(),
             locked: false,
             view: PanelView::Files,
             shown: None,
@@ -179,8 +192,8 @@ impl Tabs {
         }
     }
 
-    fn next_id_take(&mut self) -> u64 {
-        let id = self.next_id;
+    pub(super) fn next_tab_id(&mut self) -> TabId {
+        let id = TabId(self.next_id);
         self.next_id += 1;
         id
     }
@@ -194,7 +207,7 @@ impl Tabs {
             if open.contains(&tab.id) && !kept.contains(&tab.id) {
                 kept.push(tab.id);
             } else {
-                tab.id = TabId(self.next_id_take());
+                tab.id = self.next_tab_id();
             }
         }
         self.sets[panel.index()] = set;
@@ -208,9 +221,10 @@ impl Tabs {
             .find(|panel| self.set(*panel).index_of(tab).is_some())
     }
 
-    /// Exchanges the two panels' tabs (Ctrl+Shift+U).
+    /// Exchanges the two panels' tabs (Ctrl+Shift+U), the closed ones each can open again too.
     pub fn swap(&mut self) {
         self.sets.swap(0, 1);
+        self.closed.swap();
     }
 
     /// Whether the panel's active tab is locked.
@@ -344,13 +358,15 @@ impl Tabs {
     }
 
     /// Closes every tab of `panel` but the active one, the locked ones only with
-    /// `include_locked`; how many closed.
+    /// `include_locked`, left to right; how many closed.
     pub fn close_all(&mut self, panel: PanelId, include_locked: bool) -> usize {
         let closing = self.closing_all(panel, include_locked);
-        let set = self.set_mut(panel);
-        let shown = set.tabs[set.active].id;
-        set.tabs.retain(|tab| !closing.contains(&tab.id));
-        set.active = set.index_of(shown).unwrap_or(0);
+        for tab in &closing {
+            // Each at the place it has now, so that opening them again in turn restores the row.
+            if let Some(index) = self.set(panel).index_of(*tab) {
+                self.close(panel, index);
+            }
+        }
         closing.len()
     }
 
@@ -365,9 +381,11 @@ impl Tabs {
         self.frequent = frequent;
     }
 
-    /// Every tab of `panel` takes `filter` (`tabs.filter_per_tab` off: one filter per panel).
+    /// Every tab of `panel` takes `filter`, the closed ones it can open again too
+    /// (`tabs.filter_per_tab` off: one filter per panel).
     pub fn filter_all(&mut self, panel: PanelId, filter: &FileFilter) {
-        for tab in &mut self.set_mut(panel).tabs {
+        let open = self.sets[panel.index()].tabs.iter_mut();
+        for tab in open.chain(self.closed.tabs_mut(panel)) {
             tab.file_filter.clone_from(filter);
         }
     }

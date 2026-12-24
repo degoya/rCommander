@@ -225,6 +225,48 @@ mod drawn {
         assert!(harness.app.drawn_bar_shown());
     }
 
+    /// "Reopen closed tab" is grey while there is none (RC-130-74): no key reaches it. A tab
+    /// closed, it runs and brings the tab back.
+    #[tokio::test]
+    async fn reopening_a_tab_is_grey_without_a_closed_one() {
+        let (_root, mut harness) = Harness::temp_with_db().await;
+        harness.send(bar(MenuBarMsg::Shown(true))).await;
+        let open = |harness: &Harness| harness.app.dialog_windows.menu_bar.open;
+        let shown = |harness: &Harness| {
+            let menus = &harness.app.dialog_windows.menu_bar.menus;
+            let menu = index(menus, "&Commands");
+            let label = crate::i18n::code_text("menubar", REOPEN_TAB);
+            let place = menus[menu].items.iter().position(|item| match item {
+                BarItem::Entry { text, .. } | BarItem::Submenu { text, .. } => {
+                    text.starts_with(&label)
+                }
+                BarItem::Separator => false,
+            });
+            let place = place.expect("the entry is always there");
+            let runs = matches!(menus[menu].items[place], BarItem::Entry { .. });
+            (menu, place, runs)
+        };
+        let (menu, place, runs) = shown(&harness);
+        assert!(!runs);
+        harness.send(bar(MenuBarMsg::Title(menu))).await;
+        for _ in 0..place + 2 {
+            harness.press("ArrowDown").await;
+            assert_ne!(open(&harness).and_then(|open| open.cursor), Some(place));
+        }
+        harness.press("Escape").await;
+
+        harness.press("Ctrl+T").await;
+        harness.press("Ctrl+W").await;
+        harness.send(bar(MenuBarMsg::Title(menu))).await;
+        assert_eq!(shown(&harness), (menu, place, true));
+        harness
+            .send(bar(MenuBarMsg::Chosen(REOPEN_TAB.to_owned())))
+            .await;
+        assert_eq!(harness.app.engine().tabs(rc_engine::PanelId::Left).len(), 2);
+        harness.send(bar(MenuBarMsg::Title(menu))).await;
+        assert!(!shown(&harness).2, "grey again");
+    }
+
     /// The setting off hides the bar: Alt with a letter opens nothing.
     #[tokio::test]
     async fn the_setting_off_hides_the_bar() {

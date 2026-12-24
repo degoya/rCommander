@@ -227,7 +227,7 @@ impl Engine {
 
     /// Whether the connection of `backend` is stored still, as the database alone says it; `None`
     /// for a backend without one. One that cannot be read counts as there: no tab goes for it.
-    async fn names_connection(&self, backend: &BackendId) -> Option<bool> {
+    pub(super) async fn names_connection(&self, backend: &BackendId) -> Option<bool> {
         if let BackendId::Plugin { connection_id, .. } = backend {
             let id = PluginConnectionId((*connection_id)?);
             let Ok(db) = self.db() else {

@@ -329,8 +329,12 @@ impl RcMcpServer {
             if rule == Rule::Allowed
                 && settings.ask_outside_panels
                 && matches!(class, CommandClass::Read | CommandClass::Write)
-                && crate::roots::outside_panels(&self.context.engine, audit.arguments.as_ref())
-                    .await
+                && crate::roots::outside_panels(
+                    &self.context.engine,
+                    &tool,
+                    audit.arguments.as_ref(),
+                )
+                .await
             {
                 rule = Rule::Ask;
             }

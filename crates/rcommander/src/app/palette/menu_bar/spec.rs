@@ -99,6 +99,7 @@ pub const MENUS: &[Menu] = &[
             // RC-100-92: a list file into the panel, every other tab closed.
             Slot::Dialog("load_list", Dialog::Lists(ListDialog::LoadList)),
             Entry("tabs.close_all"),
+            Entry(super::REOPEN_TAB),
             Separator,
             Entry("terminal.open"),
             Entry("panel.open_terminal_here"),

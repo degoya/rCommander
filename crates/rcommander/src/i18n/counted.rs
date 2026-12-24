@@ -5,6 +5,8 @@
 //! the parts in the order its language reads them. The repo lint `counted_texts` keeps a number
 //! from going into a text any other way.
 
+use rc_engine::{LeftOut, workspaces::MAX_TABS};
+
 use crate::{
     format,
     i18n::t,
@@ -231,6 +233,25 @@ impl Counted {
         let lang = self.0;
         let entries = t!(in lang; "search.running.entries", count = self.n(entries));
         t!(in lang; "search.running", count = self.n(found), entries = entries, dir = dir)
+    }
+
+    /// The tabs a workspace was saved without, each reason that applies; `None` without one
+    /// (RC-130-73).
+    pub fn workspace_left_out(self, left_out: LeftOut) -> Option<String> {
+        let lang = self.0;
+        let mut notes = Vec::new();
+        if left_out.unsupported > 0 {
+            notes.push(t!(in lang; "workspaces.left_out.unsupported",
+                count = self.n(left_out.unsupported),
+            ));
+        }
+        if left_out.over_limit > 0 {
+            notes.push(t!(in lang; "workspaces.left_out.over_limit",
+                count = self.n(left_out.over_limit),
+                limit = MAX_TABS,
+            ));
+        }
+        (!notes.is_empty()).then(|| t!(in lang; "workspaces.left_out", notes = notes.join(", ")))
     }
 }
 

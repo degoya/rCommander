@@ -40,6 +40,29 @@ async fn ctrl_t_and_ctrl_w_change_the_tab_row_on_screen() {
     assert_eq!(harness.app.tabs.strips[0].len(), 1);
 }
 
+/// RC-130-74: Ctrl+Shift+T and the tab menu bring the closed tab back.
+#[tokio::test]
+async fn ctrl_shift_t_and_the_tab_menu_bring_a_closed_tab_back() {
+    let root = tree();
+    let mut harness = Harness::with_db(root.path()).await;
+    harness.press("Ctrl+T").await;
+    navigate(&mut harness, "a").await;
+    harness.press("Ctrl+W").await;
+    assert_eq!(shown(&harness), root.path());
+    harness.press("Ctrl+Shift+T").await;
+    assert_eq!(harness.app.tabs.strips[0].len(), 2);
+    assert_eq!(shown(&harness), root.path().join("a"));
+
+    harness.press("Ctrl+W").await;
+    let left = harness.app.tabs.strips[0][0].id;
+    harness
+        .send(Message::Tabs(TabsMessage::Menu(PanelId::Left, left)))
+        .await;
+    let reopen = row_of(&harness, PopupAction::ReopenTab);
+    harness.send(Message::Tabs(TabsMessage::Pick(reopen))).await;
+    assert_eq!(shown(&harness), root.path().join("a"));
+}
+
 #[tokio::test]
 async fn a_click_shows_a_tab_and_a_middle_click_closes_it() {
     let root = tree();

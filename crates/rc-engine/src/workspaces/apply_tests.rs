@@ -8,7 +8,8 @@ use rc_vfs::{BackendId, VfsPath};
 use serde_json::json;
 
 use super::super::{
-    APPLY_MODE_KEY, ON_START_KEY, PanelSpec, SPEC_VERSION, TabSpec, WorkspaceSpec, theme_of,
+    APPLY_MODE_KEY, LeftOut, ON_START_KEY, PanelSpec, SPEC_VERSION, TabSpec, WorkspaceSpec,
+    theme_of,
 };
 use crate::{
     Command, CreateWorkspaceRequest, Engine, EngineError, LockTabRequest, OpenTabRequest, Outcome,
@@ -51,7 +52,7 @@ async fn save(engine: &Engine, name: &str, spec: WorkspaceSpec, dark: Option<&st
         theme_dark: dark.map(str::to_owned),
     };
     match outcome(engine.dispatch(Command::CreateWorkspace(request)).await) {
-        WorkspacesOutcome::Saved { id } => id,
+        WorkspacesOutcome::Saved { id, .. } => id,
         other => panic!("saved, got {other:?}"),
     }
 }
@@ -276,7 +277,7 @@ async fn capture_takes_tabs_view_active_panel_and_divider() {
         name: Some("Now".into()),
     };
     let id = match outcome(engine.dispatch(named).await) {
-        WorkspacesOutcome::Saved { id } => id,
+        WorkspacesOutcome::Saved { id, .. } => id,
         other => panic!("saved, got {other:?}"),
     };
     let spec = engine.read_workspace(id).await.expect("read").spec;
@@ -311,7 +312,10 @@ async fn capture_takes_tabs_view_active_panel_and_divider() {
     };
     assert_eq!(
         outcome(engine.dispatch(over).await),
-        WorkspacesOutcome::Saved { id }
+        WorkspacesOutcome::Saved {
+            id,
+            left_out: LeftOut::default()
+        }
     );
     let again = engine.read_workspace(id).await.expect("read");
     assert_eq!(again.name, "Now");

@@ -16,8 +16,19 @@ use serde_json::Value;
 
 use crate::unc::PATH_ARGUMENTS;
 
-/// Whether a path argument of the call leads outside both panels' folders on this machine.
-pub(crate) async fn outside_panels(engine: &Engine, arguments: Option<&JsonObject>) -> bool {
+/// Shows a folder its call does not name: the one of the last closed tab (RC-130-74).
+const REOPENS_A_TAB: &str = "tab_reopen";
+
+/// Whether a path argument of the call of `tool` leads outside both panels' folders on this machine;
+/// always for the tool that shows a folder it does not name.
+pub(crate) async fn outside_panels(
+    engine: &Engine,
+    tool: &str,
+    arguments: Option<&JsonObject>,
+) -> bool {
+    if tool == REOPENS_A_TAB {
+        return true;
+    }
     let Some(arguments) = arguments else {
         return false;
     };

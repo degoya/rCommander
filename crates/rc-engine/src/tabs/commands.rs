@@ -234,7 +234,7 @@ impl Engine {
 
     /// `tabs.close`: the last tab of a panel stays. Closing the active tab shows its right
     /// neighbour, or its left one at the end. The tab's terminal sessions end with it, without a
-    /// question (owner, 2026-12-06, RC-120-04).
+    /// question (owner, 2026-12-06, RC-120-04). `tabs.reopen` brings the tab back (`closed.rs`).
     pub(crate) async fn close_tab(&self, request: TabRequest) -> Result<Outcome, EngineError> {
         let id = self.resolve(request.panel);
         let (closing, neighbour) = {
@@ -263,12 +263,16 @@ impl Engine {
         self.end_tab_sessions(&[closing]).await;
         {
             let mut state = self.state();
+            // `tabs.reopen` brings it back as it was left, also when the panel shows it again.
+            state.sync_tab(id);
             let index = state
                 .tabs
                 .set(id)
                 .index_of(closing)
                 .ok_or(TabsError::TabNotFound { tab: closing })?;
-            state.tabs.remove(id, index).ok_or(TabsError::LastTab)?;
+            if !state.tabs.close(id, index) {
+                return Err(TabsError::LastTab.into());
+            }
         }
         self.publish(EngineEvent::Panel {
             panel: id,

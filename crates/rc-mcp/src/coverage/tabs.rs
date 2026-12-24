@@ -17,5 +17,6 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
     ),
     ("tabs.open", Coverage::Covered("tab_open")),
     ("tabs.rename", Coverage::Covered("tab_rename")),
+    ("tabs.reopen", Coverage::Covered("tab_reopen")),
     ("tabs.select", Coverage::Covered("tab_select")),
 ];

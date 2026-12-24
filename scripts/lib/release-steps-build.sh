@@ -64,7 +64,8 @@ step_preflight() {
     # Before the first push: the public commits' identity and the account behind gh.
     rc_public_ready "$VERSION" "$((DO_PUSH > 0))" || return 1
     rc_release_docs_check "$VERSION" --before-bump || return 1
-    scripts/check.sh --preflight || {
+    # What this release finished is moved by the archive-jobs step, inside the release commit.
+    RC_ARCHIVE_DUE_OK=1 scripts/check.sh --preflight || {
         echo "the preflight is red; the release does not start (every finding above)" >&2; return 1; }
     echo "preflight ok at $(git rev-parse --short HEAD)"
 }

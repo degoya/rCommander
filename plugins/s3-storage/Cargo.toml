@@ -2,7 +2,7 @@
 name = "rc-plugin-s3-storage"
 description = "rCommander's bundled S3 plugin: a bucket of S3-compatible object storage as a drive"
 # The plugin's own version (manifest.toml, CHANGES.md), not the workspace's.
-version = "0.2.1"
+version = "0.2.2"
 edition.workspace = true
 rust-version.workspace = true
 # Plugins are MIT, as rDownloader's (docs/plugins.md, "SDK").

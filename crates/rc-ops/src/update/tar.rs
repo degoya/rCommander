@@ -9,6 +9,8 @@ use std::{
     path::Path,
 };
 
+use rc_vfs::{ArchiveLimits, TarHeaderRoom, TarMetered};
+
 use super::{Old, Paced, Refused, Rewrite, Stats, normalize, open_old, refused};
 use crate::pack::{self, write::Feed};
 
@@ -24,13 +26,18 @@ pub(super) struct Span {
 }
 
 /// Every entry of the tar, at the positions the archive backend lists them by.
-pub(super) fn scan(path: &Path) -> io::Result<Vec<Old>> {
-    Ok(walk(path)?.into_iter().map(|(old, _)| old).collect())
+pub(super) fn scan(path: &Path, limits: &ArchiveLimits) -> io::Result<Vec<Old>> {
+    Ok(walk(path, limits)?
+        .into_iter()
+        .map(|(old, _)| old)
+        .collect())
 }
 
-/// Every entry with where it lies.
-pub(super) fn walk(path: &Path) -> io::Result<Vec<(Old, Span)>> {
-    let mut archive = ::tar::Archive::new(open_old(path)?);
+/// Every entry with where it lies, its headers held to [`ArchiveLimits::max_header_bytes`] as in
+/// the listing: a header states its own size, and the reader takes it into memory whole.
+pub(super) fn walk(path: &Path, limits: &ArchiveLimits) -> io::Result<Vec<(Old, Span)>> {
+    let room = TarHeaderRoom::new(limits.max_header_bytes);
+    let mut archive = ::tar::Archive::new(TarMetered::new(open_old(path)?, &room, path));
     let mut entries = Vec::new();
     let mut start = 0_u64;
     for (position, entry) in (0_u64..).zip(archive.entries_with_seek()?) {
@@ -42,6 +49,7 @@ pub(super) fn walk(path: &Path) -> io::Result<Vec<(Old, Span)>> {
         }
         let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
         let size = entry.size();
+        room.passed(size);
         let end = size
             .checked_next_multiple_of(BLOCK)
             .and_then(|padded| entry.raw_file_position().checked_add(padded))
@@ -67,7 +75,7 @@ pub(super) fn rewrite(
     feed: &Feed,
     mut out: BufWriter<File>,
 ) -> io::Result<(File, Stats)> {
-    let spans = walk(&job.old)?;
+    let spans = walk(&job.old, &job.limits)?;
     let mut source = Paced::new(open_old(&job.old)?, feed);
     let mut stats = Stats::default();
     for (old, span) in &spans {

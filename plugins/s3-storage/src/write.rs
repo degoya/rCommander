@@ -98,7 +98,7 @@ fn put<'a>(
         };
         call(host, &request).map(drop)
     });
-    done.map_err(|refusal| guard.failure(refusal))
+    done.map_err(|refusal| guard.failure_of_write(refusal))
 }
 
 /// A folder is an empty object whose key ends with `/`, as the storage's own consoles make it.

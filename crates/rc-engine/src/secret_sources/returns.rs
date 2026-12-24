@@ -84,7 +84,11 @@ impl Returns {
     fn owe(&self, lease: Returned) -> bool {
         let mut owed = self.owed.lock_or_recover("leases.owed");
         if owed.leases.len() >= MAX_OWED {
-            owed.leases.remove(0);
+            let forgotten = owed.leases.remove(0);
+            tracing::warn!(
+                source = %forgotten.source,
+                "too many lent secrets wait to be given back; the oldest is no longer tried"
+            );
         }
         owed.leases.push(lease);
         !std::mem::replace(&mut owed.watched, true)

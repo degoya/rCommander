@@ -263,7 +263,7 @@ pub(crate) fn scan(kind: Kind, path: &Path, limits: &ArchiveLimits) -> io::Resul
     match kind {
         Kind::Zip => zip::scan(path),
         Kind::SevenZ => sevenz::scan(path, limits),
-        Kind::Tar => tar::scan(path),
+        Kind::Tar => tar::scan(path, limits),
     }
 }
 

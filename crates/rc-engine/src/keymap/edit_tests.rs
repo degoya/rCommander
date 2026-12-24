@@ -160,6 +160,18 @@ fn a_reservation_may_be_taken() {
     assert_eq!(runs(&keymap, "Ctrl+J"), Some(&standard("F5")));
 }
 
+/// A person who had put another command on a key before the standard took it keeps theirs
+/// (Ctrl+Shift+T, RC-130-74).
+#[test]
+fn a_binding_older_than_the_standards_wins() {
+    let overrides = Overrides::parse("Ctrl+Shift+T=copy").expect("reads");
+    let (keymap, stale) = Keymap::with_overrides(&overrides);
+    assert!(stale.is_empty(), "{stale:?}");
+    assert_eq!(runs(&keymap, "Ctrl+Shift+T"), Some(&standard("F5")));
+    assert_eq!(keymap.key_of("tabs.reopen"), None);
+    assert_eq!(keymap.overrides(), overrides, "kept");
+}
+
 #[test]
 fn a_row_and_all_rows_go_back_to_the_standard() {
     let mut keymap = Keymap::standard();

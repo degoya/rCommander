@@ -434,3 +434,43 @@ async fn file_open_with_an_elevated_rule_is_the_persons() {
     .await;
     assert_eq!(refused["code"], "setting_protected", "{refused}");
 }
+
+/// RC-130-70: `settings_set` keeps the folders by name, without a person's approval as for
+/// `sort.names`; `panel_sort` and `list_dir`, which answers in the panel's order, follow it.
+#[tokio::test]
+async fn panel_sort_and_list_dir_keep_the_folders_by_name_when_set() {
+    use serde_json::json;
+
+    use crate::test_support::call;
+
+    let fixture = Fixture::new();
+    for folder in ["a", "b"] {
+        fs::create_dir(fixture.root().join(folder)).expect("mkdir");
+    }
+    for file in ["c.txt", "d.txt"] {
+        fs::write(fixture.root().join(file), b"x").expect("write");
+    }
+    let built = fixture.build().await;
+    let client = built.client().await;
+    for (on, wanted) in [
+        (true, ["a", "b", "d.txt", "c.txt"]),
+        (false, ["b", "a", "d.txt", "c.txt"]),
+    ] {
+        let set = json!({ "key": "sort.folders_by_name", "value": on });
+        let set = call(&client, "settings_set", set).await;
+        assert!(set.get("code").is_none(), "{set}");
+        let by_name = json!({ "key": "name", "descending": true });
+        call(&client, "panel_sort", by_name).await;
+        let panel = built.engine.panel(PanelId::Left);
+        let shown: Vec<&str> = panel.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(shown, wanted, "{on}");
+        let listed = call(&client, "list_dir", json!({})).await;
+        let listed: Vec<&str> = listed["entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .filter_map(|entry| entry["name"].as_str())
+            .collect();
+        assert_eq!(listed, wanted, "{on}");
+    }
+}

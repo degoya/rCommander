@@ -5,6 +5,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-24
+
+### Added
+
+- **Always sort folders by name** (RC-130-70, public issue #53): the setting `sort.folders_by_name` under File lists >
+  Rows, off as delivered, keeps the folders of both panels from A to Z whichever column and direction the files are
+  sorted by. Counted folder sizes do not move them; `panel_sort` and `list_dir` follow it.
+- **Reopen a closed tab** (RC-130-74) with Ctrl+Shift+T, from a tab's menu or the menu Commands: the panel's last closed
+  tab comes back at its place with its folder, history, sort order, view, name, lock, file filter and cursor; pressed
+  again, the one before. Each panel remembers its last 20 until rCommander ends, those of "Close all tabs" too. New MCP
+  tool `tab_reopen`, which opens no tab on a network share.
+
+### Changed
+
+- **Saving a workspace names the tabs it leaves out** (RC-130-73): "Save current state as" and "Take current state"
+  say how many tabs are missing because they are on a plugin drive or portable device, or over the 32 a panel of a
+  workspace holds. `workspaces_capture` answers the same numbers in `left_out`.
+- Dependencies: `clipboard-win` 5.5.1, `siphasher` 1.0.6 (RC-130-71).
+- The release chain's preflight names finished job files that are not archived yet instead of stopping on them; its
+  `archive-jobs` step moves them (RC-130-71).
+- **A file copied or moved to S3 storage, or to any plugin's drive that writes files whole, waits for a lost
+  connection** (RC-130-72) like every other transfer instead of failing: it is sent again from its start, and when
+  the tries are used up the job pauses and can be resumed until rCommander ends. When only the last answer got
+  lost, the file there is compared with the source: the same one is not sent again, another one is not replaced
+  without asking.
+
+### Fixed
+
+- **Installing a plugin on Windows** (RC-130-71) no longer fails when a virus scanner still looks into the files just
+  written: moving the plugin's folder is tried again for up to two seconds.
+- **Changing a tar** (RC-130-71) holds an entry's headers to the same limit as opening it.
+- A folder is no longer left at "counting" when the panel's drive is gone (RC-130-71).
+- The log says when a lent secret is given up because too many wait to be given back (RC-130-71).
+
 ## [0.50.0] - 2026-12-24
 
 ### Added

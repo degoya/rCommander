@@ -74,7 +74,7 @@ proptest! {
         if let Some(fast) = compare(&a, &b, numbers) {
             prop_assert_eq!(fast, slow);
         }
-        let names = Names { linux: false, numbers };
+        let names = Names { numbers, ..Names::WINDOWS };
         prop_assert_eq!(compare_names(&a, &b, names), slow);
     }
 }

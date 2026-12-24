@@ -5,13 +5,14 @@
 //!
 //! A tab inside an archive becomes the folder that holds the archive file: a workspace names
 //! folders on this machine or on a server, never inside an archive. A panel keeps its first
-//! [`MAX_TABS`] tabs.
+//! [`MAX_TABS`] tabs. What is left out - those after them, and tabs on any other drive - is counted
+//! in the answer ([`LeftOut`], RC-130-73).
 
 use rc_vfs::{BackendId, VfsPath};
 use serde_json::Value;
 
 use super::{
-    MAX_TABS, PanelSpec, SPEC_VERSION, TabSpec, TermSpec, WorkspaceError, WorkspaceId,
+    LeftOut, MAX_TABS, PanelSpec, SPEC_VERSION, TabSpec, TermSpec, WorkspaceError, WorkspaceId,
     WorkspaceSpec, WorkspacesOutcome,
     spec::{is_plain, is_text},
     store::answer,
@@ -54,8 +55,8 @@ impl Engine {
         id: Option<WorkspaceId>,
         name: Option<String>,
     ) -> Result<Outcome, EngineError> {
-        let spec = self.current_workspace_spec().await?;
-        match id {
+        let (spec, left_out) = self.current_workspace_spec().await?;
+        let id = match id {
             Some(id) => {
                 self.update_workspace(UpdateWorkspaceRequest {
                     id,
@@ -64,33 +65,34 @@ impl Engine {
                     ..UpdateWorkspaceRequest::default()
                 })
                 .await?;
-                Ok(answer(WorkspacesOutcome::Saved { id }))
+                id
             }
             None => {
                 let name = name.ok_or_else(|| WorkspaceError::Name {
                     reason: "a new workspace needs a name".into(),
                 })?;
-                self.create_workspace(CreateWorkspaceRequest {
+                self.store_workspace(CreateWorkspaceRequest {
                     name,
                     spec,
                     theme_light: None,
                     theme_dark: None,
                 })
-                .await
+                .await?
             }
-        }
+        };
+        Ok(answer(WorkspacesOutcome::Saved { id, left_out }))
     }
 
-    /// What both panels show now as a workspace spec, not saved: what "Take current state" of
-    /// the workspaces' window fills its form with.
+    /// What both panels show now as a workspace spec, not saved, and the tabs it left out.
     ///
     /// # Errors
     ///
     /// `workspace_tabs` when a panel has no tab a workspace can name (all in another backend).
-    pub async fn current_workspace_spec(&self) -> Result<WorkspaceSpec, EngineError> {
-        let (panels, active) = {
+    pub async fn current_workspace_spec(&self) -> Result<(WorkspaceSpec, LeftOut), EngineError> {
+        let (panels, active, left_out) = {
             let mut guard = self.state();
             let state = &mut *guard;
+            let mut left_out = LeftOut::default();
             let panels = PanelId::BOTH.map(|panel| {
                 state.sync_tab(panel);
                 let set = state.tabs.set(panel);
@@ -98,10 +100,12 @@ impl Engine {
                 let mut active_tab = 0;
                 for (index, tab) in set.tabs().iter().enumerate() {
                     let Some(location) = plain_location(&tab.path) else {
+                        left_out.unsupported += 1;
                         continue;
                     };
                     if tabs.len() == MAX_TABS {
-                        break;
+                        left_out.over_limit += 1;
+                        continue;
                     }
                     if index == set.active() {
                         active_tab = tabs.len();
@@ -120,7 +124,7 @@ impl Engine {
                     view: state.panel(panel).view,
                 }
             });
-            (panels, state.active)
+            (panels, state.active, left_out)
         };
         let [left, right] = panels;
         let split = match self.db() {
@@ -131,13 +135,14 @@ impl Engine {
                 .and_then(|split| u16::try_from(split).ok()),
             Err(_) => None,
         };
-        Ok(WorkspaceSpec {
+        let spec = WorkspaceSpec {
             version: SPEC_VERSION,
             active,
             split_permille: split,
             left: self.panel_spec(PanelId::Left, left)?,
             right: self.panel_spec(PanelId::Right, right)?,
-        })
+        };
+        Ok((spec, left_out))
     }
 
     /// The spec of `panel` from what the capture read: its terminal is the session it shows.
@@ -182,3 +187,7 @@ impl Engine {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "capture_tests.rs"]
+mod tests;

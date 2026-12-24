@@ -78,6 +78,39 @@ async fn tabs_open_list_and_close() {
     assert_eq!(body(&refused)["code"], "last_tab");
 }
 
+/// tab_reopen of RC-130-74: the closed tab stands at its place again; nothing left is a refusal.
+#[tokio::test]
+async fn tab_reopen_brings_the_closed_tab_back() {
+    let (root, server, engine) = server().await;
+    server
+        .tab_open(Parameters(TabOpenParams {
+            path: Some("a".into()),
+            cursor: false,
+            other_panel: false,
+            panel: Some(PanelArg::Left),
+        }))
+        .await
+        .expect("answer");
+    server
+        .tab_close(Parameters(TabParams {
+            tab: None,
+            panel: Some(PanelArg::Left),
+        }))
+        .await
+        .expect("answer");
+    let opened = body(&server.tab_reopen(left()).await.expect("answer"));
+    assert_eq!(opened["kind"], "tabs", "{opened}");
+    assert_eq!(opened["tabs"][1]["title"], "a", "{opened}");
+    assert_eq!(opened["tabs"][1]["active"], true, "{opened}");
+    assert_eq!(
+        engine.panel(PanelId::Left).path,
+        VfsPath::local(root.path().join("a"))
+    );
+    let refused = server.tab_reopen(left()).await.expect("answer");
+    assert_eq!(refused.is_error, Some(true));
+    assert_eq!(body(&refused)["code"], "no_closed_tab");
+}
+
 /// history_back of the acceptance list, and history_list.
 #[tokio::test]
 async fn history_back_returns_to_the_folder_before() {

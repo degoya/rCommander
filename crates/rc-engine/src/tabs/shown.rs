@@ -14,7 +14,7 @@ use super::{
     commands::{split, tab_state},
 };
 use crate::{
-    ArchiveInfo, Engine, EngineError, Outcome, PanelId, SortOrder,
+    ArchiveInfo, Engine, EngineError, Outcome, PanelId, SortOrder, State,
     commands::io_cancel::is_cancelled, remote::asleep::ground, state::list_sorted,
 };
 
@@ -47,20 +47,10 @@ impl Engine {
         let Some(target) = target else {
             return Ok(self.tabs_outcome(id));
         };
-        let place = ground(&target.path);
-        let slept = self.asleep(place);
-        if slept || target.path.backend.connection_id().is_some() {
-            // A server's backend goes when it is idle; its tab logs in again when shown.
-            self.open_waiting(place).await?;
-        }
-        let listed = self
-            .list_nearest(&target.path, target.sort, show_hidden)
-            .await;
-        if listed.is_err() && slept {
-            // It did not come about: nothing but the person tries again.
-            self.put_to_sleep(place);
-        }
-        let listing = listed?;
+        let connects = target.path.backend.connection_id().is_some();
+        let listing = self
+            .list_tab(&target.path, target.sort, show_hidden, connects)
+            .await?;
         if again && !self.shows_unconnected(id, tab) {
             // The panel went elsewhere while the connection came about.
             return Ok(self.tabs_outcome(id));
@@ -71,15 +61,36 @@ impl Engine {
         Ok(self.tabs_outcome(id))
     }
 
+    /// The folder `path` of a tab somebody chose, or the nearest one above it, opened and listed in
+    /// `sort` order. With `connects` its backend is opened first in any case: a server's goes when
+    /// it is idle, and its tab logs in again when shown.
+    pub(super) async fn list_tab(
+        &self,
+        path: &VfsPath,
+        sort: SortOrder,
+        show_hidden: bool,
+        connects: bool,
+    ) -> Result<Listing, EngineError> {
+        let place = ground(path);
+        let slept = self.asleep(place);
+        if slept || connects {
+            self.open_waiting(place).await?;
+        }
+        let listed = self.list_nearest(path, sort, show_hidden).await;
+        if listed.is_err() && slept {
+            // It did not come about: nothing but the person tries again.
+            self.put_to_sleep(place);
+        }
+        listed
+    }
+
     /// Whether panel `id` shows tab `tab`, not connected yet.
     fn shows_unconnected(&self, id: PanelId, tab: TabId) -> bool {
         let state = self.state();
         state.panel(id).unconnected && state.tabs.set(id).active_tab().id == tab
     }
 
-    /// Panel `id` shows its tab `tab` with what `listing` read; `None` leaves the folder unread and
-    /// the panel unconnected (RC-130-14). Whether the panel shows another view or terminal session
-    /// than before.
+    /// [`show_tab`] under a lock of its own.
     fn install_tab(
         &self,
         id: PanelId,
@@ -87,44 +98,7 @@ impl Engine {
         show_hidden: bool,
         listing: Option<Listing>,
     ) -> Result<bool, EngineError> {
-        let mut guard = self.state();
-        let state = &mut *guard;
-        let index = state
-            .tabs
-            .set(id)
-            .index_of(tab)
-            .ok_or(TabsError::TabNotFound { tab })?;
-        state.sync_tab(id);
-        let before = state.looks(id);
-        let (panel, tabs) = split(state, id);
-        tabs.activate(id, index);
-        let stored = tabs.set(id).active_tab().path.clone();
-        let unconnected = listing.is_none();
-        let (path, entries, archive) =
-            listing.unwrap_or_else(|| (stored.clone(), Vec::new(), None));
-        if path != stored {
-            tabs.visited(id, &path);
-        }
-        let shown = tabs.set_mut(id).active_tab_mut();
-        shown.path.clone_from(&path);
-        let order = (shown.sort, shown.mode);
-        let cursor = shown.cursor.take();
-        let files = shown.file_filter.clone();
-        let (view, terminal) = (shown.view, shown.shown);
-        *panel = tab_state(
-            panel,
-            path,
-            entries,
-            order,
-            view,
-            show_hidden,
-            cursor.as_deref(),
-        );
-        panel.set_file_filter(files);
-        panel.archive = archive;
-        panel.unconnected = unconnected;
-        state.shown[id.index()] = terminal;
-        Ok(state.looks(id) != before)
+        show_tab(&mut self.state(), id, tab, show_hidden, listing)
     }
 
     /// The active tab of panel `id` closes and its neighbour `tab` is shown; one that is not
@@ -185,6 +159,53 @@ impl Engine {
         }
         Err(first.unwrap_or(EngineError::BackendUnavailable))
     }
+}
+
+/// Panel `id` shows its tab `tab` with what `listing` read; `None` leaves the folder unread and the
+/// panel unconnected (RC-130-14). Whether the panel shows another view or terminal session than
+/// before.
+pub(super) fn show_tab(
+    state: &mut State,
+    id: PanelId,
+    tab: TabId,
+    show_hidden: bool,
+    listing: Option<Listing>,
+) -> Result<bool, EngineError> {
+    let index = state
+        .tabs
+        .set(id)
+        .index_of(tab)
+        .ok_or(TabsError::TabNotFound { tab })?;
+    state.sync_tab(id);
+    let before = state.looks(id);
+    let (panel, tabs) = split(state, id);
+    tabs.activate(id, index);
+    let stored = tabs.set(id).active_tab().path.clone();
+    let unconnected = listing.is_none();
+    let (path, entries, archive) = listing.unwrap_or_else(|| (stored.clone(), Vec::new(), None));
+    if path != stored {
+        tabs.visited(id, &path);
+    }
+    let shown = tabs.set_mut(id).active_tab_mut();
+    shown.path.clone_from(&path);
+    let order = (shown.sort, shown.mode);
+    let cursor = shown.cursor.take();
+    let files = shown.file_filter.clone();
+    let (view, terminal) = (shown.view, shown.shown);
+    *panel = tab_state(
+        panel,
+        path,
+        entries,
+        order,
+        view,
+        show_hidden,
+        cursor.as_deref(),
+    );
+    panel.set_file_filter(files);
+    panel.archive = archive;
+    panel.unconnected = unconnected;
+    state.shown[id.index()] = terminal;
+    Ok(state.looks(id) != before)
 }
 
 #[cfg(test)]

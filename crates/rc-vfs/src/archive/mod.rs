@@ -61,6 +61,9 @@ pub use safety::{ArchiveLimits, UnsafeName};
 /// The 7z checks of the decoder memory, for the writer that decodes a block of an archive it
 /// changes (RC-110-05) under the same limit as a read.
 pub use sevenz_memory::{check_block as check_sevenz_block, check_header as check_sevenz_header};
+/// The limit on what a tar's headers take, for the writer that changes a tar (RC-130-71) as for a
+/// read.
+pub use tar_format::headers::{HeaderRoom as TarHeaderRoom, Metered as TarMetered};
 pub use tree::{ArchiveEntryInfo, ArchiveItem, LeftOut};
 
 use self::{

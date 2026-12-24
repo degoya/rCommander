@@ -58,8 +58,9 @@ pub use archive::{
     ArchivePassword, ArchiveSettings, ArchiveStamp, Compression, LeftOut, PluginArchive,
     PluginChange, PluginEntry, PluginEntryKind, PluginEntryOut, PluginEntryOuts, PluginFormat,
     PluginFormatInfo, PluginItem, PluginMember, PluginPackers, PluginSlot, PluginSource,
-    PluginSources, PluginTarget, PluginWrite, UnsafeName, check_sevenz_block, check_sevenz_header,
-    detect_format, detect_format_with, detect_format_within, find_unrar,
+    PluginSources, PluginTarget, PluginWrite, TarHeaderRoom, TarMetered, UnsafeName,
+    check_sevenz_block, check_sevenz_header, detect_format, detect_format_with,
+    detect_format_within, find_unrar,
 };
 pub use copy_watch::CopyWatch;
 pub use device::{DeviceFs, DeviceHub, PortableDevice, system_hub};

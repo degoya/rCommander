@@ -2,7 +2,7 @@
 //! workspace, the delete question, the form, and the engine's answers - each change a command
 //! (`calls.rs`), the list read again after it.
 
-use rc_engine::{Command, Outcome, WorkspaceId, workspaces::ON_START_KEY};
+use rc_engine::{Command, LeftOut, Outcome, WorkspaceId, workspaces::ON_START_KEY};
 
 use super::{
     NameFor, Pending, WorkspaceWindow, WsMsg, calls,
@@ -21,7 +21,7 @@ use crate::{
         settings::{SettingsMessage, ShortcutsMsg, Tab, WorkspaceKeyMsg},
         unsaved::{Editing as _, Next},
     },
-    i18n::{error_text, t},
+    i18n::{counted::Counted, error_text, t},
     theme::layout,
 };
 
@@ -355,6 +355,7 @@ impl App {
                     window.filter.clear();
                     window.select(id, &known::all());
                 }
+                window.note = left_out_note(&outcome).map(|note| (note, false));
             }
             Then::Saved { apply, .. } => {
                 window.note = Some((t!("workspaces.saved").to_owned(), false));
@@ -369,7 +370,9 @@ impl App {
             }
             Then::Captured => {
                 // The form is read again with the list below.
-                window.note = Some((t!("workspaces.captured").to_owned(), false));
+                let note =
+                    left_out_note(&outcome).unwrap_or_else(|| t!("workspaces.captured").to_owned());
+                window.note = Some((note, false));
             }
             Then::Changed | Then::Applied => {}
         }
@@ -396,6 +399,12 @@ impl App {
         ))));
         effects
     }
+}
+
+/// What `workspaces.capture` left out, in words (RC-130-73); `None` when it took every tab.
+fn left_out_note(outcome: &Outcome) -> Option<String> {
+    let left_out: LeftOut = calls::field(outcome, "left_out")?;
+    Counted::now().workspace_left_out(left_out)
 }
 
 /// A note of `workspaces.apply`, `<code>:<what>`, in words: the code's message and what it was

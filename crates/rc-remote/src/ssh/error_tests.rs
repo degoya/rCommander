@@ -17,6 +17,13 @@ fn host_key(refusal: HostKeyRefusal) -> SshError {
     }
 }
 
+fn proxy(failure: ProxyFailure) -> SshError {
+    SshError::Proxy {
+        proxy: "gate:1080".to_owned(),
+        failure,
+    }
+}
+
 /// One error of every variant with a code of its own. The match stops compiling when a variant
 /// is added: give it a sample here and its code in `ALL_CODES`.
 fn one_of_each() -> Vec<SshError> {
@@ -66,6 +73,17 @@ fn one_of_each() -> Vec<SshError> {
         SshError::Protocol {
             reason: "x".to_owned(),
         },
+        proxy(ProxyFailure::Unreachable {
+            reason: "x".to_owned(),
+        }),
+        proxy(ProxyFailure::LoginRequired),
+        proxy(ProxyFailure::LoginRefused),
+        proxy(ProxyFailure::Refused {
+            reason: "x".to_owned(),
+        }),
+        proxy(ProxyFailure::Protocol {
+            reason: "x".to_owned(),
+        }),
     ];
     for sample in &samples {
         match sample {
@@ -80,7 +98,8 @@ fn one_of_each() -> Vec<SshError> {
             | SshError::Certificate(_)
             | SshError::AuthFailed { .. }
             | SshError::ConnectionLost
-            | SshError::Protocol { .. } => {}
+            | SshError::Protocol { .. }
+            | SshError::Proxy { .. } => {}
         }
     }
     samples

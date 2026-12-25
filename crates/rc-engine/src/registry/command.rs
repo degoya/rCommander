@@ -17,13 +17,14 @@ use super::{
     DeleteRequest, DuplicatesRequest, ErrorLogRequest, ImportKeyRequest, MaskRequest,
     MoveConnectionRequest, MoveFolderRequest, ProvidePasswordRequest, QuickConnectRequest,
     RdmImportRequest, RetentionRequest, SaveConnectionRequest, SaveCredentialRequest,
-    SearchRequest, SplitRequest, SshConfigImportRequest, SshExecRequest, TcImportRequest,
-    TcPasswordsRequest, TransferRequest,
+    SaveProxyRequest, SearchRequest, SplitRequest, SshConfigImportRequest, SshExecRequest,
+    TcImportRequest, TcPasswordsRequest, TransferRequest,
 };
 use crate::{
     ConnectionDraft, ConnectionId, ConnectionPatch, CredentialId, FolderId, HostKeyAnswer,
     ListMode, LoginScriptDraft, LoginScriptId, LoginScriptPatch, MultiRenameRequest, NameFormat,
-    PanelId, SecretKind, SecretParam, SecretSourceRef, SessionPrefs, SortKey, TermId, TermSize,
+    PanelId, ProxyId, SecretKind, SecretParam, SecretSourceRef, SessionPrefs, SortKey, TermId,
+    TermSize,
     compare::{ApplyBlocksRequest, ByContentRequest, FileCompareRequest},
     sync::{DirCompareRequest, SyncApplyRequest},
     viewer::{ReadHexRequest, ReadTextRequest},
@@ -59,7 +60,7 @@ use crate::columns::{ColumnSetId, ColumnSetSpec};
 // The server files edited through copies (RC-110-01).
 use crate::{RemoteEditId, UploadChoice};
 // "Select duplicate files" (RC-100-98).
-use crate::search::DuplicateSelection;
+use crate::search::{DuplicateSelection, SavedSearch};
 // The button bars (RC-100-87).
 use crate::button_bars::{BarKind, BarPlace, BarSpec, ButtonBarId};
 // The old plugin versions removed at once (RC-110-55).

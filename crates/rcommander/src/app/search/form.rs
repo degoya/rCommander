@@ -8,19 +8,21 @@
 //! "Find duplicate files" with its three criteria sits on the second tab (RC-100-98): name and size
 //! are ticked at first, as in Total Commander.
 
-use jiff::{Span, civil::Date};
 use rc_engine::{
     SearchQuery,
-    search::{ContentQuery, DuplicateQuery, FieldCompare, Filters, KindFilter, TextEncoding},
+    search::{
+        ContentQuery, DuplicateQuery, FieldCompare, Filters, KindFilter, TextEncoding,
+        day_first_second, day_last_second,
+    },
 };
 
 use super::plugin::PluginOffer;
 use crate::format::parse_size;
 
 /// Seconds of a day, for "not older than n days".
-const DAY_SECS: u64 = 24 * 60 * 60;
+pub(super) const DAY_SECS: u64 = 24 * 60 * 60;
 /// Before the masks, asks Everything (any case), as Total Commander's `ev:` does.
-const EVERYTHING_PREFIX: &str = "ev:";
+pub(super) const EVERYTHING_PREFIX: &str = "ev:";
 
 /// A text field of the form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +86,14 @@ pub enum Tri {
 
 impl Tri {
     pub const ALL: [Self; 3] = [Self::Any, Self::Set, Self::Unset];
+
+    pub(super) fn of(wanted: Option<bool>) -> Self {
+        match wanted {
+            None => Self::Any,
+            Some(true) => Self::Set,
+            Some(false) => Self::Unset,
+        }
+    }
 
     fn wanted(self) -> Option<bool> {
         match self {
@@ -239,10 +249,8 @@ impl Form {
             kind: self.kind,
             min_size: optional(&self.min_size, parse_size).ok_or(Field::MinSize)?,
             max_size: optional(&self.max_size, parse_size).ok_or(Field::MaxSize)?,
-            modified_after: optional(&self.after, |day| day_start(day, 0)).ok_or(Field::After)?,
-            // The last second of the day; a day that ends at the epoch is no date to search.
-            modified_before: optional(&self.before, |day| day_start(day, 1)?.checked_sub(1))
-                .ok_or(Field::Before)?,
+            modified_after: optional(&self.after, day_first_second).ok_or(Field::After)?,
+            modified_before: optional(&self.before, day_last_second).ok_or(Field::Before)?,
             max_age_secs: optional(&self.days, |days| {
                 days.parse::<u64>().ok()?.checked_mul(DAY_SECS)
             })
@@ -308,15 +316,6 @@ fn optional<T>(field: &str, parse: impl FnOnce(&str) -> Option<T>) -> Option<Opt
     } else {
         parse(field).map(Some)
     }
-}
-
-/// The Unix time of local midnight starting `day` (`YYYY-MM-DD`), `days_later` days on.
-fn day_start(day: &str, days_later: u64) -> Option<u64> {
-    let date = Date::strptime("%Y-%m-%d", day).ok()?;
-    let later = Span::new().try_days(i64::try_from(days_later).ok()?).ok()?;
-    let midnight = date.checked_add(later).ok()?.at(0, 0, 0, 0);
-    let local = crate::format::from_local(midnight)?;
-    u64::try_from(local.as_second()).ok()
 }
 
 #[cfg(test)]

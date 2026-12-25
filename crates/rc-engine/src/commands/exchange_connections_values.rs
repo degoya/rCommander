@@ -37,7 +37,10 @@ pub(super) fn endpoint(draft: &ConnectionDraft) -> String {
 /// Whether `connection` has the values of `draft`; its folder and script are not compared.
 pub(super) fn same(connection: &Connection, draft: &ConnectionDraft) -> bool {
     let ftp = connection.kind.is_ftp();
-    connection.name == draft.name.trim()
+    // An entry that names no proxy leaves the one here (RC-130-76).
+    let proxy = draft.proxy_id.is_none() || connection.proxy_id == draft.proxy_id;
+    proxy
+        && connection.name == draft.name.trim()
         && endpoint(&super::super::exchange_export::draft_of(connection)) == endpoint(draft)
         && connection.auth_method == draft.auth_method
         && text(connection.key_path.as_ref()) == text(draft.key_path.as_ref())
@@ -69,8 +72,10 @@ pub(super) fn patch_of(draft: &ConnectionDraft) -> ConnectionPatch {
         ftp_encoding: draft.ftp_encoding,
         theme_light: clear(&draft.theme_light),
         theme_dark: clear(&draft.theme_dark),
-        // The jump host is set by its mark once every row is written (RC-110-03).
-        jump_id: None,
+        // Without a proxy in front the jump host is set by its mark once every row is written
+        // (RC-110-03).
+        jump_id: draft.jump_id.map(|id| id.0),
+        proxy_id: draft.proxy_id.map(|id| id.0),
     }
 }
 

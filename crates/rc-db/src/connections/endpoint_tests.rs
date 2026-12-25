@@ -2,7 +2,8 @@ use crate::{
     Db,
     connections::{
         Connection, ConnectionDraft, ConnectionError, ConnectionId, ConnectionPatch,
-        ConnectionSave, EndpointRule, SaveError, SaveTarget,
+        ConnectionSave, EndpointRule, ProxyDraft, ProxyId, ProxyPassword, ProxySave, ProxyTarget,
+        SaveError, SaveTarget,
     },
     login_scripts::LoginScriptFields,
 };
@@ -24,6 +25,31 @@ async fn connection(db: &Db, name: &str) -> ConnectionId {
         .await
         .expect("connection")
         .id
+}
+
+async fn proxy(db: &Db, name: &str) -> ProxyId {
+    let draft = ProxyDraft {
+        name: name.to_owned(),
+        host: "proxy.example.org".to_owned(),
+        ..ProxyDraft::default()
+    };
+    let save = ProxySave {
+        target: ProxyTarget::Create(&draft),
+        password: ProxyPassword::Keep,
+    };
+    db.save_proxy(&save, |_| Ok::<Vec<u8>, ()>(Vec::new()))
+        .await
+        .expect("proxy")
+        .id
+}
+
+/// Another way: the jump host and the proxy, 0 for none, `None` as it is.
+fn way(jump: Option<i64>, proxy: Option<i64>) -> ConnectionPatch {
+    ConnectionPatch {
+        jump_id: jump,
+        proxy_id: proxy,
+        ..ConnectionPatch::default()
+    }
 }
 
 /// A stored password, as the vault's ciphertext would sit in the row.
@@ -176,4 +202,76 @@ async fn a_save_refuses_the_endpoint_change_before_it_writes() {
     )
     .await
     .expect("free without the rule");
+}
+
+/// RC-130-76: what goes out through a proxy keeps its proxy and jump host, a secret held or not.
+#[tokio::test]
+async fn a_connection_behind_a_proxy_keeps_its_way_under_the_rule() {
+    let db = Db::open_in_memory().await.expect("open");
+    let office = proxy(&db, "office").await;
+    let other = proxy(&db, "other").await;
+    let bastion = connection(&db, "bastion").await;
+    let web = connection(&db, "web").await;
+    // Where the way has no proxy, naming one is free without a secret.
+    db.update_connection_with(web, &way(None, Some(office.0)), KEEP)
+        .await
+        .expect("a first proxy");
+    for patch in [
+        way(None, Some(0)),
+        way(None, Some(other.0)),
+        way(Some(bastion.0), Some(0)),
+    ] {
+        refused(db.update_connection_with(web, &patch, KEEP).await, web);
+    }
+    assert_eq!(
+        db.connection(web).await.expect("read").proxy_id,
+        Some(office)
+    );
+    // The same way again and another host are no other way.
+    let same = ConnectionPatch {
+        host: Some("a.example.org".to_owned()),
+        ..way(Some(0), Some(office.0))
+    };
+    db.update_connection_with(web, &same, KEEP)
+        .await
+        .expect("the way stays");
+    db.update_connection(web, &way(Some(bastion.0), Some(0)))
+        .await
+        .expect("the window's change is free");
+}
+
+#[tokio::test]
+async fn a_jump_host_behind_a_proxy_stays_in_front_under_the_rule() {
+    let db = Db::open_in_memory().await.expect("open");
+    let office = proxy(&db, "office").await;
+    let bastion = connection(&db, "bastion").await;
+    let inner = connection(&db, "inner").await;
+    let web = connection(&db, "web").await;
+    let direct = connection(&db, "direct").await;
+    for (id, patch) in [
+        (bastion, way(None, Some(office.0))),
+        (inner, way(Some(bastion.0), None)),
+        (web, way(Some(inner.0), None)),
+    ] {
+        db.update_connection(id, &patch).await.expect("the chain");
+    }
+    // The last of the chain holds a secret, the hosts in front of it none.
+    store_password(&db, web).await;
+    for (id, patch) in [
+        (web, way(Some(0), None)),
+        (web, way(Some(bastion.0), None)),
+        (inner, way(Some(0), None)),
+        (inner, way(Some(direct.0), None)),
+        (bastion, way(None, Some(0))),
+        (bastion, way(Some(direct.0), Some(0))),
+    ] {
+        refused(db.update_connection_with(id, &patch, KEEP).await, id);
+    }
+    // A chain without a proxy is as it was: free without a secret.
+    db.update_connection(bastion, &way(None, Some(0)))
+        .await
+        .expect("the window's change is free");
+    db.update_connection_with(inner, &way(Some(direct.0), None), KEEP)
+        .await
+        .expect("no proxy in front");
 }

@@ -120,7 +120,8 @@ impl Engine {
     }
 
     /// The IP address of `target`, when rCommander knows it: the host is one, or its name
-    /// resolves here. Behind a jump host the name is that host's to resolve, so there is none.
+    /// resolves here. Behind a jump host or a proxy the name is that one's to resolve, so there is
+    /// none (RC-130-76: no question for it leaves this computer).
     pub(super) async fn target_address(
         &self,
         id: ConnectionId,
@@ -130,7 +131,10 @@ impl Engine {
         if let Ok(address) = host.parse::<IpAddr>() {
             return Some(address.to_string());
         }
-        if !self.db().ok()?.jump_chain(id).await.ok()?.is_empty() {
+        let db = self.db().ok()?;
+        if db.connection(id).await.ok()?.proxy_id.is_some()
+            || !db.jump_chain(id).await.ok()?.is_empty()
+        {
             return None;
         }
         let lookup = tokio::net::lookup_host((host, target.port));

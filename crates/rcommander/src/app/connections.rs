@@ -13,7 +13,8 @@
 //! RC-050-11); so is the Total Commander import, which the settings open (`tc_import.rs`,
 //! RC-050-10). Shared credentials (RC-050-12) are rows of the tree with a form of their own
 //! (`credentials.rs`), offered while the setting `vault.shared_credentials` is on; so are the
-//! connections of connection plugins (`plugin_connection.rs`, RC-130-09).
+//! connections of connection plugins (`plugin_connection.rs`, RC-130-09) and the proxies SSH
+//! connections go through (`proxies.rs`, RC-130-76).
 
 mod answers;
 mod arrange;
@@ -32,6 +33,7 @@ mod login_password;
 mod open;
 mod plugin_connection;
 mod preview;
+mod proxies;
 mod rdm_import;
 mod remote;
 mod root_files;
@@ -205,6 +207,11 @@ pub enum ConnMsg {
     Shared(Option<rc_engine::CredentialId>),
     /// The jump host a connection goes through; directly for `None` (RC-110-03).
     Jump(Option<ConnectionId>),
+    /// A new proxy; the one a connection goes through, directly for `None`; a proxy's kind
+    /// (RC-130-76).
+    NewProxy,
+    Proxy(Option<rc_engine::ProxyId>),
+    ProxyKind(rc_engine::ProxyKind),
     /// The port-forward panel under the form (RC-110-03).
     Forward(forwards::ForwardMsg),
     Edit(Edit),
@@ -413,6 +420,7 @@ impl ConnectionManager {
             ConnMsg::NewFolder => self.ask_name(None),
             ConnMsg::Duplicate => self.duplicate(),
             ConnMsg::NewCredential => self.new_credential(),
+            ConnMsg::NewProxy => self.new_proxy(),
             ConnMsg::ForgetCertificate(id) => self.forget_certificate(id),
             ConnMsg::Source(message) => self.on_source(message),
             ConnMsg::Forward(message) => self.on_forward(message),

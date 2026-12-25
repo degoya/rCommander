@@ -4,39 +4,43 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, checkbox, column, container, row},
+    widget::{Column, column, container, row},
 };
 use rc_engine::{
     AuthMethod, ConnectionId, ConnectionKind, DefaultView, SecretKind, SshState, VaultStateKind,
 };
-use rc_vault::{ExposeSecret as _, SecretString};
 
 pub(super) use super::form_labels::kind_label;
-use super::form_labels::{auth_label, field_label, forget_label, view_label};
+use super::form_labels::{auth_label, field_label, forget_label, form_title, view_label};
 pub(super) use super::vault_prompt::{vault_fields, vault_prompt};
 
-use super::{Actions, field, hint, label, wrap};
+use super::{
+    Actions,
+    form_controls::{
+        choice, indented, jump_choice, proxy_choice, proxy_kind_choice, secret, switch, text,
+        theme_choice,
+    },
+    hint, label, wrap,
+};
 use crate::{
     app::{
         Message,
         browse::{self, PathField},
         connections::{
             ConnMsg, ConnectionManager, Focus,
-            form::{
-                Edit, Field, Form, chain_text, jump_choices, secret_field, theme_choices, totp_hint,
-            },
+            form::{Edit, Field, Form, chain_text, totp_hint},
         },
     },
     i18n::t,
     theme::{
-        self, Tokens, focus,
+        self, Tokens,
         icon::Icon,
         layout::{self, Labeled},
     },
 };
 
 /// The width of the labels in front of the controls.
-const LABEL_WIDTH: f32 = 150.0;
+pub(super) const LABEL_WIDTH: f32 = 150.0;
 
 pub(super) fn side<'a>(
     manager: &'a ConnectionManager,
@@ -66,7 +70,7 @@ pub(super) fn side<'a>(
     let locked = manager.vault == Some(VaultStateKind::Locked);
     let mut rows = Column::new().spacing(8);
     // What a new connection is, once a plugin has connections of its own (RC-130-09).
-    if form.id().is_none() && !form.is_credential() {
+    if form.id().is_none() && form.is_connection() {
         rows = rows.extend(super::plugin_connection::kind_row(manager, None));
     }
     for shown in form.fields() {
@@ -100,15 +104,8 @@ pub(super) fn side<'a>(
     }
     // A session: of the connection as stored, so not while the form has edits.
     let stored = form.id().filter(|_| !form.dirty);
-    let saved = form.id().is_some() || form.credential_id().is_some();
-    let title = match (form.is_credential(), saved) {
-        (true, true) => t!("connections.credential_title"),
-        (true, false) => t!("connections.new_credential_title"),
-        (false, true) => t!("connections.edit_title"),
-        (false, false) => t!("connections.new_title"),
-    };
     let mut side = column![
-        label(title).font(theme::UI_FONT_STRONG),
+        label(form_title(form)).font(theme::UI_FONT_STRONG),
         // The form fits its window, the tree beside it scrolls (RC-120-23).
         crate::theme::form_area::form_area(
             rows.padding([0, 12]),
@@ -293,18 +290,9 @@ fn field_row<'a>(
                 shown,
             )
         }
-        Field::Jump => {
-            let none = Labeled(None, t!("connections.jump_none").to_owned());
-            let hosts = jump_choices(&manager.tree.tree, form.id())
-                .into_iter()
-                .map(|(id, name)| Labeled(Some(id), name));
-            choice(
-                std::iter::once(none).chain(hosts),
-                form.jump,
-                ConnMsg::Jump,
-                shown,
-            )
-        }
+        Field::Jump => jump_choice(manager, form, tokens),
+        Field::Proxy => proxy_choice(manager, form, tokens),
+        Field::ProxyKind => proxy_kind_choice(form),
         Field::ThemeLight => theme_choice(form, false, ConnMsg::ThemeLight, shown),
         Field::ThemeDark => theme_choice(form, true, ConnMsg::ThemeDark, shown),
         Field::ImportKey => switch(form.import_key, t!("connections.import_key"), shown),
@@ -352,6 +340,11 @@ fn field_row<'a>(
         let note = t!("connections.script_password_note");
         column = column.push(indented(hint(note, tokens).into()));
     }
+    // Both kinds of proxy take the login in clear (RC-130-76).
+    if shown == Field::Password && form.is_proxy() {
+        let note = t!("connections.proxy_password_note");
+        column = column.push(indented(hint(note, tokens).into()));
+    }
     if matches!(shown, Field::Password | Field::Passphrase | Field::TotpSeed) {
         let note = if locked {
             t!("connections.secret_locked")
@@ -394,96 +387,4 @@ fn field_row<'a>(
         ));
     }
     column.into()
-}
-
-fn indented(content: Element<'_, Message>) -> Element<'_, Message> {
-    layout::indented(LABEL_WIDTH, content)
-}
-
-fn text<'a>(value: &str, shown: Field, edit: fn(String) -> Edit) -> Element<'a, Message> {
-    // field-label: the form's label column beside it (`line`)
-    field("", value)
-        .id(shown.id())
-        .on_input(move |typed| wrap(ConnMsg::Edit(edit(typed))))
-        .on_submit(wrap(ConnMsg::Save))
-        .into()
-}
-
-/// A secret field: what is typed now, hidden unless shown; its placeholder says whether one
-/// is stored.
-fn secret<'a>(
-    form: &Form,
-    kind: SecretKind,
-    typed: &SecretString,
-    stored: bool,
-) -> Element<'a, Message> {
-    let placeholder = if stored {
-        t!("connections.secret_stored")
-    } else {
-        t!("connections.secret_none")
-    };
-    let id = secret_field(kind).id();
-    // field-label: the form's label column beside it (`line`); the placeholder is a hint
-    field(placeholder, typed.expose_secret())
-        .id(id)
-        .secure(!form.reveal)
-        .on_input(move |value| wrap(ConnMsg::Secret(kind, SecretString::from(value))))
-        .on_submit(wrap(ConnMsg::Save))
-        .into()
-}
-
-/// The theme of the light or the `dark` mode (RC-100-51): Default, then each theme of the mode;
-/// one the window no longer knows shows as Default, which saving then stores.
-fn theme_choice<'a>(
-    form: &Form,
-    dark: bool,
-    message: fn(Option<String>) -> ConnMsg,
-    shown: Field,
-) -> Element<'a, Message> {
-    let themes = theme_choices(dark);
-    let current = form
-        .theme(dark)
-        .filter(|id| themes.iter().any(|(known, _)| known.as_str() == *id))
-        .map(str::to_owned);
-    let default = Labeled(None, t!("connections.theme_default").to_owned());
-    let options = themes.into_iter().map(|(id, name)| Labeled(Some(id), name));
-    choice(
-        std::iter::once(default).chain(options),
-        current,
-        message,
-        shown,
-    )
-}
-
-/// A choice of the form: a stop of the focus ring by the field's id; the arrows choose the option
-/// before and after, as a closed combo box does (RC-080-53), and Space changes it through the
-/// manager's keys (`keys.rs`).
-fn choice<'a, T: Clone + PartialEq + 'static>(
-    options: impl Iterator<Item = Labeled<T>>,
-    current: T,
-    message: fn(T) -> ConnMsg,
-    shown: Field,
-) -> Element<'a, Message> {
-    let on_select = move |picked: T| wrap(message(picked));
-    layout::choice(
-        options.collect(),
-        Some(&current),
-        on_select,
-        shown.id(),
-        260,
-    )
-    .id(shown.id())
-    .into()
-}
-
-/// A switch of the form: a stop of the focus ring by the field's id; Space toggles it.
-fn switch<'a>(on: bool, title: &'static str, shown: Field) -> Element<'a, Message> {
-    let check = checkbox(on)
-        .label(title)
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .on_toggle(move |_| wrap(ConnMsg::Toggle(shown)));
-    focus::Stop::toggle(check, shown.id(), Some(wrap(ConnMsg::Toggle(shown))))
-        .id(shown.id())
-        .into()
 }

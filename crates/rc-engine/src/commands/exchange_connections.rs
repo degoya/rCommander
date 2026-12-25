@@ -1,5 +1,5 @@
-//! The rows of an import's connections part (RC-080-19): the login scripts first, then the
-//! connections that run them.
+//! The rows of an import's connections part (RC-080-19): the proxies (`exchange_proxies.rs`) and
+//! the login scripts first, then the connections that use them.
 //!
 //! A script is known by its name (ignoring ASCII case) and checked as the editor checks it. Its
 //! steps name its secrets by the ids of the machine it came from; they are named again by label
@@ -22,8 +22,10 @@ use rc_vault::SecretString;
 pub(super) use self::values::folded;
 use self::values::{endpoint, fit_themes, ids_by_label, patch_of, renamed, same, walk};
 use super::{
+    exchange_chain::{Chains, Link, Way},
     exchange_import::{choose, written},
     exchange_import_rows::{joined, refused, row},
+    exchange_proxies::{refusal, through},
 };
 use crate::{
     Connection, ConnectionDraft, ConnectionId, Engine, EngineError, FolderId, LoginScriptDraft,
@@ -36,7 +38,7 @@ use crate::{
 };
 
 impl Engine {
-    /// The scripts, then the connections; `incoming` the file's themes a dry run has not written.
+    /// The proxies, the scripts, then the connections; `incoming` the file's themes a dry run has not written.
     pub(super) async fn exchange_connections(
         &self,
         part: &ConnectionsPart,
@@ -44,10 +46,12 @@ impl Engine {
         only: Option<&[String]>,
         dry_run: bool,
     ) -> Result<Vec<ExchangeRow>, EngineError> {
-        let (mut rows, scripts) = self
+        let db = self.db()?;
+        let (mut rows, proxies) = self.exchange_proxies(db, part, only, dry_run).await?;
+        let (script_rows, scripts) = self
             .exchange_scripts(&part.login_scripts, only, dry_run)
             .await?;
-        let db = self.db()?;
+        rows.extend(script_rows);
         let own = format!("{SOURCE_PREFIX}{}", db.installation_id().await?);
         let tree = db.connection_tree().await?;
         let mut listed: Vec<(Vec<String>, Connection)> = tree
@@ -57,6 +61,11 @@ impl Engine {
             .collect();
         let mut folders = HashMap::new();
         walk(&tree.folders, &[], &mut listed, &mut folders);
+        let proxy_names: HashMap<_, _> = tree
+            .proxies
+            .iter()
+            .map(|proxy| (proxy.id, proxy.name.as_str()))
+            .collect();
         let marks = db.connection_origins().await?;
         let mut taken: HashSet<(Vec<String>, String)> = listed
             .iter()
@@ -64,33 +73,58 @@ impl Engine {
             .collect();
         let mut seen = HashSet::new();
         let themes = crate::settings::themes::load(db).await;
-        for entry in &part.connections {
+        let listed_here = listed.iter().map(|(_, connection)| connection);
+        let mut chains = Chains::new(part, listed_here, &marks, &own);
+        let mut placed: Vec<(usize, ExchangeRow)> = Vec::with_capacity(part.connections.len());
+        for (at, entry) in chains.order(part) {
             let (mut draft, unthemed) = fit_themes(&entry.connection, &themes, incoming);
-            // A file's id names nothing here: the jump host comes by its mark (RC-110-03).
+            // A file's id names nothing here: the jump host comes by its mark (RC-110-03), behind
+            // a proxy with the connection itself (`exchange_chain.rs`).
             draft.jump_id = None;
+            // So does the proxy, by its name (RC-130-76).
+            let proxy = proxies.named(entry);
+            draft.proxy_id = proxy.id();
             let mut row = row(
                 format!("connection:{}/{}", entry.source, entry.key),
                 ExchangePart::Connections,
                 joined(&entry.folders, &entry.connection.name),
             );
-            row.new = Some(endpoint(&entry.connection));
+            row.new = Some(through(endpoint(&entry.connection), entry.proxy.as_deref()));
             row.secrets = entry.has_secrets();
             let path: Vec<String> = entry.folders.iter().map(|name| folded(name)).collect();
             let marked = entry.source.starts_with(SOURCE_PREFIX)
                 && entry.source.len() <= 80
                 && !entry.key.is_empty()
                 && entry.key.len() <= 40
+                && chains.is_first(entry)
                 && seen.insert(row.key.clone());
             let checked = rc_db::connections::check_draft(&entry.connection);
             if !marked || path.iter().any(String::is_empty) || path.len() > crate::MAX_DEPTH {
                 row.status = refused("exchange_file_invalid");
-                rows.push(row);
+                placed.push((at, row));
                 continue;
             }
             if let Err(error) = checked {
                 row.status = refused(error.code());
-                rows.push(row);
+                placed.push((at, row));
                 continue;
+            }
+            // Never as a direct connection instead.
+            if let Some(code) = refusal(entry, proxy) {
+                row.status = refused(code);
+                placed.push((at, row));
+                continue;
+            }
+            // Nor with a part of its way through a proxy left out.
+            let way = chains.way(entry, &proxies);
+            match way {
+                Way::Broken(code) => {
+                    row.status = refused(code);
+                    placed.push((at, row));
+                    continue;
+                }
+                Way::Whole(jump) => draft.jump_id = jump,
+                Way::Free | Way::Unticked => {}
             }
             let there = if entry.source == own {
                 entry
@@ -118,12 +152,18 @@ impl Engine {
                 None => RowStatus::New,
                 Some((_, connection)) => {
                     let runs = connection.login_script_id == script_id.map(|id| id.0);
-                    if same(connection, &draft) && runs {
+                    let rerouted = proxy.moves(connection);
+                    if same(connection, &draft) && runs && !rerouted {
                         RowStatus::Exists
                     } else {
                         let draft = super::exchange_export::draft_of(connection);
-                        row.old = Some(endpoint(&draft));
-                        let moved = endpoint(&draft) != endpoint(&entry.connection);
+                        row.old = Some(through(
+                            endpoint(&draft),
+                            connection
+                                .proxy_id
+                                .and_then(|id| proxy_names.get(&id).copied()),
+                        ));
+                        let moved = rerouted || endpoint(&draft) != endpoint(&entry.connection);
                         // Every secret the new server would receive, not only the connection's
                         // own: a shared credential's, a secret source's (Windows Credential
                         // Manager, a plugin) and a login script's `send_secret` (RC-080-12).
@@ -146,11 +186,22 @@ impl Engine {
                 row.warning = Some("network_location".to_owned());
             }
             choose(&mut row, only);
+            if way == Way::Unticked {
+                row.selected = false;
+                row.warning
+                    .get_or_insert_with(|| "way_not_chosen".to_owned());
+            }
             // Only a hint: the connection comes in, without the theme.
             if unthemed && row.warning.is_none() {
                 row.warning = Some("theme_missing".to_owned());
             }
-            if !dry_run && row.selected {
+            if dry_run {
+                if row.selected {
+                    chains.settle(entry, Link::Comes(None));
+                } else if row.status.choosable(row.secrets) {
+                    chains.settle(entry, Link::Unticked);
+                }
+            } else if row.selected {
                 let there = there.map(|(_, connection)| connection);
                 let result = self
                     .write_connection(entry, &draft, there, script_id, &path, &mut folders)
@@ -164,18 +215,24 @@ impl Engine {
                     Err(error @ (EngineError::VaultLocked | EngineError::Vault(_))) => {
                         return Err(error);
                     }
-                    other => written(other, done),
+                    Ok(id) => {
+                        chains.settle(entry, Link::Comes(Some(id)));
+                        done
+                    }
+                    Err(error) => written(Err(error), done),
                 };
             }
-            rows.push(row);
+            placed.push((at, row));
         }
+        placed.sort_by_key(|(at, _)| *at);
+        rows.extend(placed.into_iter().map(|(_, row)| row));
         // The jump hosts and the forwards, once every connection is written (RC-110-03).
         self.exchange_links(part, &mut rows, dry_run).await?;
         Ok(rows)
     }
 
     /// Writes one chosen connection, with the fields of `draft`: made in its folders, or
-    /// updated; its script; its secrets.
+    /// updated; its script; its secrets. Answers its id.
     async fn write_connection(
         &self,
         entry: &ExportedConnection,
@@ -184,7 +241,7 @@ impl Engine {
         script: Option<LoginScriptId>,
         path: &[String],
         folders: &mut HashMap<Vec<String>, FolderId>,
-    ) -> Result<(), EngineError> {
+    ) -> Result<ConnectionId, EngineError> {
         let db = self.db()?;
         let connection = match there {
             None => {
@@ -195,7 +252,10 @@ impl Engine {
                 self.announce(TreeItem::Connection(made.id), TreeChange::Created);
                 made
             }
-            Some(there) if !same(there, draft) => {
+            Some(there)
+                if !same(there, draft)
+                    || (draft.jump_id.is_some() && draft.jump_id != there.jump_id) =>
+            {
                 let routes = self.open_routes().await;
                 let updated = db.update_connection(there.id, &patch_of(draft)).await?;
                 self.connections_changed(&[there.id], routes).await;
@@ -242,7 +302,7 @@ impl Engine {
             crate::secret_sources::check_reference(&reference)?;
             db.set_secret_source(&reference).await?;
         }
-        Ok(())
+        Ok(id)
     }
 
     /// The folder `names` (folded as `path`) from the root down, made where missing; `None` for

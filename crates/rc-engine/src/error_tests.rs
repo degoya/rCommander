@@ -239,6 +239,9 @@ fn one_of_each_own() -> Vec<EngineError> {
         EngineError::Session(SessionError::RootFilesAsk),
         EngineError::Session(SessionError::RootFilesNoServer),
         EngineError::Session(SessionError::RootServerPathInvalid),
+        EngineError::Session(SessionError::ProxyPasswordMissing {
+            proxy: "office".to_owned(),
+        }),
         EngineError::SavedQueueNotFound { saved: 3 },
         EngineError::SavedQueueChanged { saved: 3 },
         EngineError::QueueListEmpty,
@@ -285,6 +288,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::PluginConnection(_)
             | EngineError::ColumnSet(_)
             | EngineError::SearchField(_)
+            | EngineError::SavedSearch(_)
             | EngineError::UserCommand(_)
             | EngineError::RemoteEdit(_)
             | EngineError::Forward(_)
@@ -374,7 +378,8 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::Session(SessionError::RootFilesOff)
             | EngineError::Session(SessionError::RootFilesAsk)
             | EngineError::Session(SessionError::RootFilesNoServer)
-            | EngineError::Session(SessionError::RootServerPathInvalid) => {}
+            | EngineError::Session(SessionError::RootServerPathInvalid)
+            | EngineError::Session(SessionError::ProxyPasswordMissing { .. }) => {}
             EngineError::SavedQueueNotFound { .. }
             | EngineError::SavedQueueChanged { .. }
             | EngineError::QueueListEmpty => {}

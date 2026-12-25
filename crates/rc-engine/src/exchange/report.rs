@@ -81,12 +81,13 @@ impl RowStatus {
     }
 }
 
-/// One row of an import: a setting, a login script, a connection, a host key, a certificate, a
-/// hotlist item or a tab.
+/// One row of an import: a setting, a proxy, a login script, a connection, a host key, a
+/// certificate, a hotlist item or a tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExchangeRow {
-    /// Stable within the file: `setting:<key>`, `script:<name>`, `connection:<source>/<key>`,
-    /// `host_key:<host>:<port>:<type>`, `certificate:<host>:<port>`, `hotlist:<n>`, `tab:<n>`.
+    /// Stable within the file: `setting:<key>`, `proxy:<name>`, `script:<name>`,
+    /// `connection:<source>/<key>`, `host_key:<host>:<port>:<type>`,
+    /// `certificate:<host>:<port>`, `hotlist:<n>`, `tab:<n>`.
     pub key: String,
     pub part: ExchangePart,
     /// What the row is: a setting's key, a connection's folders and name, a host.
@@ -99,7 +100,7 @@ pub struct ExchangeRow {
     pub new: Option<String>,
     /// Why the row waits for a person's tick rather than being chosen: `protected_setting`,
     /// `host_key_changed`, `certificate_changed`, `endpoint_with_secrets`, `network_location`,
-    /// `secret_sources`.
+    /// `secret_sources`, `proxy_changed`, `proxy_password_dropped`, `way_not_chosen`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
     /// It brings a password, a private key, a passphrase or a script's secret.

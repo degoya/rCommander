@@ -12,13 +12,13 @@ use crate::{
         folder_from_row,
         names::{Named, require_free_name},
         order::{self, Kind},
-        select_connections, select_folders, validate, write_error,
+        proxies, select_connections, select_folders, validate, write_error,
     },
 };
 
 impl Db {
     /// The whole tree, read in one snapshot, each level in display order (`sort_order`, then
-    /// name ignoring case; shared credentials by name).
+    /// name ignoring case; shared credentials and proxies by name).
     ///
     /// # Errors
     ///
@@ -42,8 +42,12 @@ impl Db {
         .map(connection_from_row)
         .collect::<sqlx::Result<Vec<_>>>()?;
         let credentials = credentials::all(&mut snapshot).await?;
+        let proxies = proxies::all(&mut snapshot).await?;
         snapshot.rollback().await?;
-        Ok(build_tree(folders, connections, credentials))
+        Ok(ConnectionTree {
+            proxies,
+            ..build_tree(folders, connections, credentials)
+        })
     }
 
     /// The folder `id`.
@@ -329,6 +333,7 @@ pub(crate) fn build_tree(
         folders: nodes(None, &mut children),
         connections: children.connections.remove(&None).unwrap_or_default(),
         credentials: children.credentials.remove(&None).unwrap_or_default(),
+        proxies: Vec::new(),
         last_used: None,
         bar_folders: Vec::new(),
     }

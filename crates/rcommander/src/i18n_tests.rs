@@ -115,6 +115,7 @@ fn every_error_code_has_a_message() {
         .chain(rc_engine::WorkspaceError::ALL_CODES)
         .chain(rc_engine::ColumnSetError::ALL_CODES)
         .chain(rc_engine::search::SearchFieldError::ALL_CODES)
+        .chain(rc_engine::search::SavedSearchError::ALL_CODES)
         .chain(rc_engine::UserCommandError::ALL_CODES)
         .chain(rc_engine::RemoteEditError::ALL_CODES)
         .chain(rc_engine::ScanError::ALL_CODES)
@@ -140,7 +141,9 @@ fn every_error_code_has_a_message() {
         .chain(rc_engine::PluginConnectionsError::ALL_CODES)
         .chain(rc_db::PluginConnectionError::ALL_CODES)
         .chain(rc_engine::settings::themes::ThemeFileError::ALL_CODES)
-        .chain(&["theme_file_unreadable", "theme_file_unwritable"]);
+        .chain(&["theme_file_unreadable", "theme_file_unwritable"])
+        // A row of an import whose jump host is left out (RC-130-76).
+        .chain(&["jump_host_not_imported"]);
     let missing: Vec<String> = codes
         .map(|code| format!("error.{code}"))
         .filter(|key| !english().contains_key(key))

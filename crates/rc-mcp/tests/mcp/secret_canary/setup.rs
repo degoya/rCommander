@@ -1,7 +1,7 @@
 //! The scene of the sweep: a database file in a data folder, a headless engine that answers with
 //! confirmation codes, the in-process SSH server with an SFTP folder, and the canaries stored
 //! the person's way - a connection's password, a private key with its passphrase, a login
-//! script's secret, a shared credential's password and the master password. Every engine event
+//! script's secret, a shared credential's password, a proxy's password and the master password. Every engine event
 //! is collected from the start.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,6 +28,7 @@ use crate::test_support::{Built, Fixture};
 pub const PASSWORD: &str = "canary-sweep-password-8d21";
 pub const MASTER: &str = "canary-sweep-master-77ae";
 const SCRIPT_SECRET: &str = "canary-sweep-script-3f90";
+const PROXY_PASSWORD: &str = "canary-sweep-proxy-51be";
 /// The encrypted RSA key of `rc-remote`'s fixtures, which the test server accepts.
 const KEY_FILE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -42,6 +43,7 @@ pub fn secret_needles() -> Needles {
         PASSWORD.to_owned(),
         MASTER.to_owned(),
         SCRIPT_SECRET.to_owned(),
+        PROXY_PASSWORD.to_owned(),
         CLIENT_RSA_PASSPHRASE.to_owned(),
     ];
     let key = std::fs::read_to_string(KEY_FILE).expect("the key fixture");
@@ -234,10 +236,29 @@ pub async fn scene() -> (Scene, Client) {
     ] {
         store(&engine, &needles, command).await;
     }
+    // A proxy no connection of the sweep goes through (RC-130-76).
+    let proxy = create(
+        &client,
+        "proxies_save",
+        json!({ "name": "office", "host": "proxy.example", "username": "me" }),
+    )
+    .await;
+    let password = rc_engine::ProxySecret::Set {
+        value: SecretParam::from(PROXY_PASSWORD),
+    };
+    let command = Command::SaveProxy(rc_engine::SaveProxyRequest {
+        fields: rc_engine::ProxyFields::Update {
+            id: rc_engine::ProxyId(proxy),
+            patch: rc_engine::ProxyPatch::default(),
+        },
+        password: Some(password),
+    });
+    store(&engine, &needles, command).await;
     let targets = Targets {
         web,
         script,
         credential: team,
+        proxy,
         port,
         terminal: None,
         workspace: None,

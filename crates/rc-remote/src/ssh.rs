@@ -9,7 +9,8 @@
 //!
 //! [`SshSession::connect_via`] sets a session up through another one, a jump host (RC-110-03):
 //! a `direct-tcpip` channel carries it, and [`SshSession::open_direct_tcpip`] is also what a local
-//! port forward opens per connection.
+//! port forward opens per connection. [`SshSession::connect_through`] has a proxy open the TCP
+//! connection (RC-130-76): SOCKS5 or HTTP CONNECT, never around it.
 //!
 //! The session is one TCP connection that carries every channel (SFTP, terminal, command);
 //! [`open_pty_shell`] turns a channel into the byte stream a terminal or a login script drives,
@@ -23,6 +24,7 @@ mod error;
 mod exec;
 mod handler;
 mod login_clock;
+mod proxy;
 mod session;
 
 use async_trait::async_trait;
@@ -34,13 +36,15 @@ pub use config::{
     SshTarget, Stage, default_totp_prompt, format_order, parse_order,
 };
 pub use error::{
-    CONNECTION_LOST, CredentialError, HostKeyRefusal, SSH_AUTH_FAILED, SSH_HOST_KEY_CHECK_FAILED,
+    CONNECTION_LOST, CredentialError, HostKeyRefusal, PROXY_LOGIN_REFUSED, PROXY_LOGIN_REQUIRED,
+    PROXY_PROTOCOL, PROXY_REFUSED, PROXY_UNREACHABLE, SSH_AUTH_FAILED, SSH_HOST_KEY_CHECK_FAILED,
     SSH_NO_USERNAME, SSH_PROTOCOL, SSH_TIMEOUT, SSH_UNREACHABLE, SshError,
 };
 pub use exec::{
     DEFAULT_EXEC_OUTPUT, DEFAULT_EXEC_TIMEOUT, ExecLimits, ExecOutput, MAX_EXEC_OUTPUT,
     MAX_EXEC_TIMEOUT, exec_command,
 };
+pub use proxy::{Proxy, ProxyFailure, ProxyKind, ProxyLogin};
 pub use session::{SshSession, open_pty_shell, start_pty_shell};
 
 use crate::OfferedKey;

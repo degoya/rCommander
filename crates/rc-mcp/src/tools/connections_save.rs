@@ -8,12 +8,12 @@
 //! (`Command::effective_class`, RC-080-42), as `login_scripts_assign` is.
 //!
 //! A host and port no stored connection has yet asks a person first (RC-110-59, [`new_host`]):
-//! a saved connection is where a copy can later send files.
+//! a saved connection is where a copy can later send files. So does a new proxy's address.
 
 use rc_db::Db;
 use rc_engine::{
     Command, Connection, ConnectionDraft, ConnectionId, ConnectionKind, ConnectionPatch, FolderId,
-    LoginScriptId, Outcome, SaveConnectionRequest, SaveFields,
+    LoginScriptId, Outcome, ProxyId, SaveConnectionRequest, SaveFields,
 };
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -86,6 +86,10 @@ pub(crate) struct SaveParams {
     /// SSH: the jump host's connection id; 0 connects directly again, omitted keeps it.
     #[serde(default)]
     pub jump_id: Option<i64>,
+    /// SSH: the id of the proxy to connect through, from connections_list; 0 uses none again,
+    /// omitted keeps it. Never together with a jump host.
+    #[serde(default)]
+    pub proxy_id: Option<i64>,
     /// The login script it runs after logging in, from login_scripts_list; null runs none,
     /// omitted keeps it. Naming it makes the call exec: it asks first.
     #[serde(default, deserialize_with = "present")]
@@ -140,6 +144,7 @@ impl SaveParams {
                     theme_light: self.theme_light,
                     theme_dark: self.theme_dark,
                     jump_id: self.jump_id,
+                    proxy_id: self.proxy_id,
                 },
             },
             None => {
@@ -165,6 +170,7 @@ impl SaveParams {
                 draft.theme_light = self.theme_light;
                 draft.theme_dark = self.theme_dark;
                 draft.jump_id = self.jump_id.filter(|id| *id != 0).map(ConnectionId);
+                draft.proxy_id = self.proxy_id.filter(|id| *id != 0).map(ProxyId);
                 SaveFields::Create {
                     folder_id: self.folder_id.map(FolderId),
                     connection: draft,
@@ -187,9 +193,10 @@ pub(crate) const HOST_TOOLS: &[&str] = &[
     "connections_save",
     "connections_create",
     "connections_update",
+    "proxies_save",
 ];
 
-/// Where a call of [`HOST_TOOLS`] points a connection: the fields all of them take.
+/// Where a call of [`HOST_TOOLS`] points a connection: the fields its tools all take.
 struct Endpoint {
     id: Option<i64>,
     host: Option<String>,
@@ -221,8 +228,15 @@ impl Endpoint {
 /// connection has them yet: a new connection's, or a stored one's moved to another host or port.
 /// `None` for a known one, and for a call the tool refuses itself (arguments that do not read,
 /// no host, a port out of range, a connection that is not there). A database that cannot be read
-/// counts as a new host: the call asks.
-pub(crate) async fn new_host(db: &Db, arguments: Option<&Map<String, Value>>) -> Option<String> {
+/// counts as a new host: the call asks. For `proxies_save` it is a proxy's address.
+pub(crate) async fn new_host(
+    db: &Db,
+    tool: &str,
+    arguments: Option<&Map<String, Value>>,
+) -> Option<String> {
+    if tool == "proxies_save" {
+        return super::proxies::new_proxy(db, arguments).await;
+    }
     let params = Endpoint::of(arguments)?;
     let valid = |port: i64| u16::try_from(port).ok().filter(|port| *port != 0);
     let (host, port) = match params.id {
@@ -254,7 +268,7 @@ pub(crate) async fn new_host(db: &Db, arguments: Option<&Map<String, Value>>) ->
 #[tool_router(router = connections_save_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "Add or change a connection in one step: its fields, the login script it runs and whether the drive bar lists it, all saved together or not at all. With id it changes that connection (omitted fields stay; an empty string clears username, key_path, start_directory, notes, theme_light or theme_dark); without id it adds one (name and host needed; folder_id or the root). A host and port no stored connection has yet asks the person first, as a write outside the panels does. login_script_id: a script from login_scripts_list, null for none, omitted keeps it; naming it is exec and asks first. favourite: true or false for the drive bar, omitted keeps it. Takes no secrets (secret_not_accepted): the person enters them in rCommander. The host, port, kind and username of a connection with a stored secret are changed only in the window (endpoint_change_needs_gui, also for a new jump_id); a script that sends a stored secret is assigned only there (gui_only). Answers the saved connection. Errors: invalid_params, connection_not_found, folder_not_found, name_empty, name_taken, host_empty, host_invalid, port_invalid, auth_unsupported, username_empty, view_unsupported, control_character, text_too_long (a name, host or user over 255 characters), path_too_long (a key path or start directory over 4096 characters), login_script_not_found, theme_unknown, theme_wrong_mode (a theme id of the other mode), endpoint_change_needs_gui, jump_cycle, jump_chain_too_long, jump_needs_ssh, gui_only."
+        description = "Add or change a connection in one step: its fields, the login script it runs and whether the drive bar lists it, all saved together or not at all. With id it changes that connection (omitted fields stay; an empty string clears username, key_path, start_directory, notes, theme_light or theme_dark); without id it adds one (name and host needed; folder_id or the root). A host and port no stored connection has yet asks the person first. login_script_id: a script from login_scripts_list, null for none, omitted keeps it; naming it is exec and asks first. favourite: true or false for the drive bar, omitted keeps it. Takes no secrets (secret_not_accepted): the person enters them in rCommander. The host, port, kind and username of a connection with a stored secret are changed only in the window (endpoint_change_needs_gui), and so are jump_id and proxy_id of one with a secret or behind a proxy; a script that sends a stored secret is assigned only there (gui_only). Answers the saved connection. Errors: invalid_params, connection_not_found, folder_not_found, name_empty, name_taken, host_empty, host_invalid, port_invalid, auth_unsupported, username_empty, view_unsupported, control_character, text_too_long (over 255 characters), path_too_long (over 4096), login_script_not_found, theme_unknown, theme_wrong_mode, endpoint_change_needs_gui, jump_cycle, jump_chain_too_long, jump_needs_ssh, proxy_not_found, proxy_needs_ssh, proxy_with_jump (never both), gui_only."
     )]
     pub(crate) async fn connections_save(
         &self,

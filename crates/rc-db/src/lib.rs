@@ -148,8 +148,8 @@ pub use secret_source_access::{
 };
 pub use secret_sources::{MAX_SOURCE_ENTRY_ID_CHARS, MAX_SOURCE_LABEL_CHARS, SecretSourceRef};
 pub use secrets::{
-    CREDENTIALS_TABLE, CertificateValidity, KeyCertificate, SECRETS_ROW_ID, SECRETS_TABLE,
-    SecretFlags, SecretKind, SecretOwner, StoredKey,
+    CREDENTIALS_TABLE, CertificateValidity, KeyCertificate, PROXIES_TABLE, SECRETS_ROW_ID,
+    SECRETS_TABLE, SecretFlags, SecretKind, SecretOwner, StoredKey,
 };
 pub use session_prefs::StoredSessionPrefs;
 pub use start_menu::{

@@ -146,8 +146,9 @@ impl SshSession {
         Self::over(stream, target, options, gate, credentials, Some(via)).await
     }
 
-    /// The handshake and the login over `stream`, a TCP connection or a jump host's channel.
-    async fn over<S>(
+    /// The handshake and the login over `stream`: a TCP connection, a proxy's or its own
+    /// (`proxy.rs`), or a jump host's channel.
+    pub(super) async fn over<S>(
         stream: S,
         target: &SshTarget,
         options: &SessionOptions,

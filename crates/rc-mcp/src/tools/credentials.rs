@@ -58,14 +58,14 @@ pub(crate) struct DeleteParams {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Shown {
-    Credential(Credential),
-    Other(Outcome),
+    Credential(Box<Credential>),
+    Other(Box<Outcome>),
 }
 
 fn shown(outcome: Outcome) -> Shown {
     match outcome {
-        Outcome::Credential { credential } => Shown::Credential(credential),
-        other => Shown::Other(other),
+        Outcome::Credential { credential } => Shown::Credential(Box::new(credential)),
+        other => Shown::Other(Box::new(other)),
     }
 }
 

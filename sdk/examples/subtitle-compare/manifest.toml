@@ -19,4 +19,4 @@ description = "Example: compares two SubRip subtitle files cue by cue, by their 
 author = "rCommander SDK"
 license = "MIT"
 # The release this SDK came with (scripts/set-version.sh).
-min_app_version = "0.51.0"
+min_app_version = "0.52.0"

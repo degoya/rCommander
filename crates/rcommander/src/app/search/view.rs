@@ -26,6 +26,7 @@ use crate::{
 mod duplicates;
 mod hits;
 mod plugin;
+mod saved;
 mod sources;
 
 use duplicates::duplicates;
@@ -61,26 +62,33 @@ pub fn body<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a
     let tabs = row![
         tab(t!("search.tab_general"), Tab::General, dialog.tab, tokens),
         tab(t!("search.tab_advanced"), Tab::Advanced, dialog.tab, tokens),
+        tab(t!("search.tab_saved"), Tab::Saved, dialog.tab, tokens),
     ]
     .spacing(6);
     // The tabs are one stop of the ring; the arrows choose (RC-080-16).
     let tabs = focus::pick(
         tabs,
         "search.tabs",
-        &[Tab::General, Tab::Advanced],
+        &[Tab::General, Tab::Advanced, Tab::Saved],
         Some(&dialog.tab),
         |tab| wrap(SearchMsg::Tab(tab)),
     );
     let page = match dialog.tab {
         Tab::General => general(dialog, tokens),
         Tab::Advanced => advanced(dialog),
+        Tab::Saved => saved::page(dialog, tokens),
+    };
+    // The question before a saved search is replaced takes the buttons' place.
+    let buttons = match &dialog.saved.ask {
+        Some(search) => saved::question(search, tokens),
+        None => buttons(dialog),
     };
     column![
         tabs,
         container(page).width(Length::Fill),
         status(dialog, tokens),
         hit_list(dialog, tokens),
-        buttons(dialog),
+        buttons,
     ]
     .spacing(10)
     .into()
@@ -343,6 +351,15 @@ fn buttons(dialog: &SearchDialog) -> Element<'_, Message> {
 /// Where the search stands, or the field that does not read.
 fn status<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a, Message> {
     let danger = tokens.status.danger;
+    // A field that does not read comes first, then what the saved searches say.
+    if let (None, Some(note)) = (dialog.invalid, &dialog.saved.note) {
+        let color = if note.is_error() {
+            danger
+        } else {
+            tokens.accent_text
+        };
+        return fit::prose(note.text()).color(color).into();
+    }
     let hits = format::count(dialog.results.len() as u64);
     let (message, color) = match (&dialog.invalid, &dialog.run) {
         (Some(field), _) => (invalid(*field).to_owned(), danger),

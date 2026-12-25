@@ -33,6 +33,7 @@ const KNOWN_GATED: &[&str] = &[
     "login_scripts_delete",
     "multi_rename_preset_delete",
     "ops_delete",
+    "searches_delete",
     "ssh_exec",
     "terminal_close",
     "terminal_open",
@@ -84,6 +85,11 @@ fn escalated_calls() -> Vec<(&'static str, Value, &'static str)> {
             "login_scripts_update",
             json!({ "id": 1, "steps": [] }),
             "exec",
+        ),
+        (
+            "searches_save",
+            json!({ "save_as": "x", "replace": true }),
+            "destructive",
         ),
         // Writable by the group (RC-080-66).
         (

@@ -254,6 +254,23 @@ impl Engine {
         self.owner_secret(owner, secret, announce).await
     }
 
+    /// The password of the proxy `proxy` (RC-130-76) from its ciphertext `cipher`, for the session
+    /// of `connection`: that one is tried again once a locked vault is open.
+    pub(crate) async fn proxy_password(
+        &self,
+        proxy: rc_db::connections::ProxyId,
+        cipher: &[u8],
+        connection: ConnectionId,
+        announce: bool,
+    ) -> Result<SecretString, EngineError> {
+        let secret = SecretRef {
+            connection,
+            kind: SecretKind::Password,
+        };
+        self.opened_secret(SecretOwner::Proxy(proxy), cipher, secret, announce)
+            .await
+    }
+
     /// `owner`'s stored secret of `secret.kind`, decrypted; a locked vault is announced as
     /// `secret` needed, so the window tries that connection again once it is open.
     async fn owner_secret(
@@ -266,14 +283,27 @@ impl Engine {
         let Some(cipher) = db.stored_secret(owner, secret.kind).await? else {
             return Ok(None);
         };
+        self.opened_secret(owner, &cipher, secret, announce)
+            .await
+            .map(Some)
+    }
+
+    /// `cipher` as [`Engine::owner_secret`] answers it.
+    async fn opened_secret(
+        &self,
+        owner: SecretOwner,
+        cipher: &[u8],
+        secret: SecretRef,
+        announce: bool,
+    ) -> Result<SecretString, EngineError> {
         let row = owner.row().to_string();
         let vault = self.vault_handle().await?;
         let by = if announce { secret_use() } else { Use::Agent };
         let at = field_in(owner.table(), secret.kind, &row);
-        match vault.decrypt_string_for(&at, &cipher, by) {
+        match vault.decrypt_string_for(&at, cipher, by) {
             Ok(value) => {
                 self.remember_secret(&value);
-                Ok(Some(value))
+                Ok(value)
             }
             Err(VaultError::Locked) => {
                 tracing::debug!(

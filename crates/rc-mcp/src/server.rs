@@ -23,6 +23,8 @@ use rmcp::{
     tool_handler,
 };
 
+mod groups;
+
 use crate::{
     answer::error_result,
     ask::Gate,
@@ -123,66 +125,6 @@ impl RcMcpServer {
         crate::tool_list::annotate(Self::groups())
     }
 
-    /// Every tool group's router, added up.
-    fn groups() -> ToolRouter<Self> {
-        Self::panels_router()
-            + Self::connections_router()
-            + Self::connections_save_router()
-            + Self::credentials_router()
-            + Self::database_router()
-            + Self::diagnostics_router()
-            + Self::ssh_import_router()
-            + Self::tc_import_router()
-            + Self::rdm_import_router()
-            + Self::hostkeys_router()
-            + Self::certificates_router()
-            + Self::ops_router()
-            + Self::settings_router()
-            + Self::terminal_router()
-            + Self::vault_router()
-            + Self::secret_sources_router()
-            + Self::inventory_router()
-            + Self::wsl_router()
-            + Self::agent_router()
-            + Self::files_search_router()
-            + Self::duplicates_router()
-            + Self::files_read_router()
-            + Self::compare_router()
-            + Self::checksum_router()
-            + Self::file_list_router()
-            + Self::drives_router()
-            + Self::multi_rename_router()
-            + Self::login_scripts_router()
-            + Self::sessions_router()
-            + Self::remote_router()
-            + Self::tabs_router()
-            + Self::hotlist_router()
-            + Self::panel_filter_router()
-            + Self::flat_router()
-            + Self::archives_router()
-            + Self::archive_ops_router()
-            + Self::archive_update_router()
-            + Self::properties_router()
-            + Self::plugin_connections_router()
-            + Self::plugins_router()
-            + Self::favourites_router()
-            + Self::ssh_exec_router()
-            + Self::queue_router()
-            + Self::app_router()
-            + Self::update_router()
-            + Self::theme_router()
-            + Self::workspaces_router()
-            + Self::forwards_router()
-            + Self::column_sets_router()
-            + Self::user_commands_router()
-            + Self::git_status_router()
-            + Self::remote_edit_router()
-            + Self::panel_lists_router()
-            + Self::button_bars_router()
-            + Self::code_router()
-            + Self::scan_router()
-    }
-
     /// Every tool, sorted by name, with its schema and hints, whatever the policy: what the
     /// contract snapshot holds (`tests/mcp/tool_contract.rs`, RC-110-60).
     #[must_use]
@@ -261,6 +203,14 @@ impl RcMcpServer {
             if let Some(listed) = self.tool_router.get(&tool)
                 && let Err(refusal) =
                     crate::arguments::check(&tool, &listed.input_schema, audit.arguments.as_ref())
+            {
+                return Ok(refusal.into());
+            }
+            // A saved search becomes the conditions and start folders it stands for before anything
+            // judges the call: every gate below, the person and the log see an ordinary search
+            // (RC-130-75).
+            if let Err(refusal) =
+                crate::tools::expand_saved(&self.context.engine, &tool, &mut audit.arguments).await
             {
                 return Ok(refusal.into());
             }

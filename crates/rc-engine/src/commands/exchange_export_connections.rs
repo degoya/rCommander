@@ -1,6 +1,7 @@
 //! The connections part of `config.export` (RC-080-19): every connection with its mark, its
 //! folders, its login script and - with secrets - its secrets; since RC-110-03 its jump host, by
-//! the mark of the jump host's own entry, and its local port forwards. Moved out of
+//! the mark of the jump host's own entry, and its local port forwards; since RC-130-76 the proxies
+//! (`exchange_proxies.rs`), a connection's by name. Moved out of
 //! `exchange_export.rs`, which keeps the file and the other parts.
 
 use std::collections::HashMap;
@@ -50,7 +51,8 @@ impl Engine {
         let stored = listed.iter().any(|(_, connection)| {
             let flags = connection.secrets;
             flags.has_password || flags.has_key || flags.has_passphrase
-        }) || scripts.iter().any(|script| !script.secrets.is_empty());
+        }) || scripts.iter().any(|script| !script.secrets.is_empty())
+            || tree.proxies.iter().any(|proxy| proxy.has_password);
         if secrets && stored {
             // Locked or absent is answered before anything is read.
             self.vault_handle().await?.touch()?;
@@ -73,7 +75,15 @@ impl Engine {
                 (connection.id, ExportedMark { source, key })
             })
             .collect();
-        let mut part = ConnectionsPart::default();
+        let proxies: HashMap<_, &str> = tree
+            .proxies
+            .iter()
+            .map(|proxy| (proxy.id, proxy.name.as_str()))
+            .collect();
+        let mut part = ConnectionsPart {
+            proxies: self.export_proxies(&tree.proxies, secrets).await?,
+            ..ConnectionsPart::default()
+        };
         for (folders, connection) in listed {
             let ExportedMark { source, key } = exported[&connection.id].clone();
             let login_script = connection
@@ -97,6 +107,9 @@ impl Engine {
                 jump: connection
                     .jump_id
                     .and_then(|jump| exported.get(&jump).cloned()),
+                proxy: connection
+                    .proxy_id
+                    .and_then(|id| proxies.get(&id).map(|name| (*name).to_owned())),
                 forwards: db
                     .forwards(connection.id)
                     .await?

@@ -10,6 +10,7 @@ fn targets() -> Targets {
         web: 7,
         script: 8,
         credential: 9,
+        proxy: 9,
         port: 2222,
         terminal: Some(3),
         workspace: Some(4),

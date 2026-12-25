@@ -9,11 +9,13 @@
 //! The same form edits a shared credential (RC-050-12, [`Subject::Credential`]): its name, its
 //! user and its secrets. A connection that points at one shows the choice instead of secret
 //! fields of its own. A connection chooses a colour theme for each mode (RC-100-51): Default (the
-//! window's) or a theme of that mode.
+//! window's) or a theme of that mode. A proxy (RC-130-76, [`Subject::Proxy`]) has its address and
+//! its login in the same fields (`proxy.rs`).
 
 mod field;
 mod jump;
 mod plan;
+mod proxy;
 mod root;
 mod script_password;
 mod themes;
@@ -28,7 +30,7 @@ pub use totp::{secret_field, totp_hint};
 
 use rc_engine::{
     AuthMethod, Connection, ConnectionId, ConnectionKind, Credential, CredentialId, DefaultView,
-    FolderId, SecretFlags, SecretKind, StoredKey,
+    FolderId, Proxy, ProxyId, ProxyKind, SecretFlags, SecretKind, StoredKey,
 };
 use rc_vault::SecretString;
 
@@ -52,9 +54,11 @@ pub enum Subject {
     Connection,
     /// A shared credential (RC-050-12): as loaded, `None` while it is new.
     Credential(Option<Box<Credential>>),
+    /// A proxy (RC-130-76): as loaded, `None` while it is new.
+    Proxy(Option<Box<Proxy>>),
 }
 
-/// The form of one connection or shared credential, new or stored.
+/// The form of one connection, shared credential or proxy, new or stored.
 #[derive(Debug, Clone)]
 pub struct Form {
     pub subject: Subject,
@@ -93,6 +97,11 @@ pub struct Form {
     pub favourite: bool,
     /// The saved SSH connection it connects through (RC-110-03); `None` connects directly.
     pub jump: Option<ConnectionId>,
+    /// The proxy it goes out through (RC-130-76); `None` goes out directly. Never beside a jump
+    /// host.
+    pub proxy: Option<ProxyId>,
+    /// The kind of a proxy's own form.
+    pub proxy_kind: ProxyKind,
     /// Which secrets are stored; never their values.
     pub stored: SecretFlags,
     pub stored_key: Option<StoredKey>,
@@ -140,6 +149,8 @@ impl Form {
             theme_dark: None,
             favourite: folder.is_none(),
             jump: None,
+            proxy: None,
+            proxy_kind: ProxyKind::default(),
             stored: SecretFlags::default(),
             stored_key: None,
             shared: None,
@@ -212,6 +223,7 @@ impl Form {
             theme_dark: connection.theme_dark.clone(),
             favourite,
             jump: connection.jump_id,
+            proxy: connection.proxy_id,
             stored: connection.secrets,
             stored_key: connection.key.clone(),
             shared: connection.credential_id,
@@ -262,15 +274,19 @@ impl Form {
             self.port = kind.default_port().to_string();
         }
         self.kind = kind;
-        // Only an SSH connection goes through a jump host (RC-110-03).
+        // Only an SSH connection goes through a jump host (RC-110-03) or a proxy (RC-130-76).
         if kind != ConnectionKind::Ssh {
             self.jump = None;
+            self.proxy = None;
         }
         self.touched(Field::Kind);
     }
 
-    /// Another jump host; `None` connects directly (RC-110-03).
+    /// Another jump host; `None` connects directly (RC-110-03). Not beside a proxy.
     pub fn set_jump(&mut self, jump: Option<ConnectionId>) {
+        if self.jump_blocked() {
+            return;
+        }
         self.jump = jump;
         self.touched(Field::Jump);
     }
@@ -327,15 +343,16 @@ impl Form {
     }
 
     /// Whether the password field is shown: for a password, and keyboard-interactive answers;
-    /// always for a shared credential, never for a connection that points at one.
+    /// always for a shared credential and a proxy, never for a connection that points at one.
     pub fn uses_password(&self) -> bool {
-        self.is_credential()
+        !self.is_connection()
             || (self.shared.is_none()
                 && matches!(self.auth, AuthMethod::Password | AuthMethod::Interactive))
     }
 
     pub fn uses_key(&self) -> bool {
-        self.is_credential() || (self.shared.is_none() && self.auth == AuthMethod::Key)
+        self.is_credential()
+            || (self.is_connection() && self.shared.is_none() && self.auth == AuthMethod::Key)
     }
 
     /// The controls shown, in Tab order.
@@ -352,9 +369,12 @@ impl Form {
             fields.extend(self.forget_fields());
             return fields;
         }
+        if self.is_proxy() {
+            return self.proxy_fields();
+        }
         let mut fields = vec![Field::Name, Field::Kind, Field::Host, Field::Port];
         if self.kind == ConnectionKind::Ssh {
-            fields.push(Field::Jump);
+            fields.extend([Field::Jump, Field::Proxy]);
         }
         fields.extend([Field::User, Field::Auth]);
         if self.offer_shared || self.shared.is_some() {
@@ -398,8 +418,16 @@ impl Form {
     }
 
     /// `connection` as stored now under a form whose edits are kept: what is sent next is
-    /// measured against it, and the flags of its stored secrets are its.
+    /// measured against it, and the flags of its stored secrets are its. The jump host and the
+    /// proxy are one choice, the way: it follows the stored one until the person makes it here.
     pub fn rebase(&mut self, connection: &Connection, favourite: bool) {
+        let way_kept = self.original.as_ref().is_some_and(|original| {
+            self.jump == original.jump_id && self.proxy == original.proxy_id
+        });
+        if way_kept && self.kind == ConnectionKind::Ssh {
+            self.jump = connection.jump_id;
+            self.proxy = connection.proxy_id;
+        }
         self.folder = connection.folder_id;
         self.stored = connection.secrets;
         self.stored_key = connection.key.clone();

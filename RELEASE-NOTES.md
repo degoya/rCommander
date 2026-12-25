@@ -12,6 +12,16 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.52.0
+
+- New: save a search in Find files under a name and use it again with one click. The start folders are kept only if you wish. AI assistants can use your saved searches as well.
+- New: SSH connections can go through a SOCKS5 or HTTP proxy, on their own or as the way to the first jump host. Without a proxy nothing changes.
+- The proxy looks up the server's name. If the proxy cannot be reached, the connection fails with a clear message; it is never made directly instead.
+- A proxy's password is stored encrypted like your other passwords, but it travels to the proxy unencrypted. Do not use one there that you need elsewhere.
+- The help texts in the settings are shorter and start with what you need most. The details are in the handbook.
+- Several help texts were wrong or unclear and are corrected, in all four languages.
+- The question before quitting now says what really happens to running jobs: only some copies and moves come back at the next start, and they come back paused.
+
 ## 0.51.0
 
 - New: folders can stay in alphabetical order while files follow the sorting you chose, dates included. Switch on Always sort folders by name under Settings > File lists > Rows. It is off at first.

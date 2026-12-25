@@ -9,6 +9,10 @@
 //! own keepalive. The jump sessions belong to the target's session and are not in the pool: a
 //! disconnect of the jump host in the window cuts no target off. A failure names its hop
 //! ([`EngineError::Hop`]); a locked vault and a cancel stay what they are.
+//!
+//! The first connection of all goes through the proxy its entry names (RC-130-76): the jump
+//! host's in front, or the target's own without one. The proxy is read before anything is
+//! dialled, and there is no other try without it. The target's name goes to it as it is.
 
 use std::{
     sync::{Arc, Mutex},
@@ -26,6 +30,28 @@ use crate::{
     secret_sources::LeaseClaim,
     sessions::{EngineCredentials, EngineGate, Route, SessionPrefs, Way},
 };
+
+use super::proxies::{OutwardProxy, proxy_id_of};
+
+/// What carries a session of a chain to its server.
+enum Carrier<'a> {
+    /// A TCP connection of this computer: no proxy is chosen.
+    Direct,
+    Proxy(&'a rc_remote::ssh::Proxy),
+    /// The session of the jump host in front.
+    Hop(Arc<SshSession>),
+}
+
+impl<'a> Carrier<'a> {
+    /// For the first session of a chain through `proxy`, or a later one over `via`.
+    fn of(via: Option<Arc<SshSession>>, proxy: Option<&'a OutwardProxy>) -> Self {
+        match (via, proxy) {
+            (Some(via), _) => Self::Hop(via),
+            (None, Some(proxy)) => Self::Proxy(&proxy.dial),
+            (None, None) => Self::Direct,
+        }
+    }
+}
 
 impl Engine {
     /// A new session for the SSH connection `connection`, through its jump hosts when it names
@@ -46,6 +72,20 @@ impl Engine {
         }
         let total = chain.len() + 1;
         let hops: Vec<String> = chain.iter().map(|hop| hop.name.clone()).collect();
+        // Before the first connection: without the chosen proxy there is none.
+        let proxy = match self.proxy_for(&chain, &connection, announce).await {
+            Ok(proxy) => proxy,
+            Err(error) => {
+                return Err(match chain.first() {
+                    Some(hop) => error.at_hop(&HopLabel {
+                        index: 1,
+                        total,
+                        name: hop.name.clone(),
+                    }),
+                    None => error,
+                });
+            }
+        };
         let mut stops = Vec::with_capacity(chain.len());
         let mut via: Option<Arc<SshSession>> = None;
         for (index, hop) in chain.into_iter().enumerate() {
@@ -61,7 +101,7 @@ impl Engine {
             let session = self
                 .hop_session(
                     &hop,
-                    via.take(),
+                    Carrier::of(via.take(), proxy.as_ref()),
                     Some(label.clone()),
                     announce,
                     cancel,
@@ -78,10 +118,32 @@ impl Engine {
             name: connection.name.clone(),
         });
         let session = self
-            .hop_session(&connection, via, label, announce, cancel, leases)
+            .hop_session(
+                &connection,
+                Carrier::of(via, proxy.as_ref()),
+                label,
+                announce,
+                cancel,
+                leases,
+            )
             .await?;
-        let route = Some(Route::to(&stops, &connection));
+        let entry = proxy.as_ref().map(|proxy| &proxy.entry);
+        let route = Some(Route::to(&stops, &connection).behind(entry));
         Ok((session, Way { hops, route }))
+    }
+
+    /// The proxy of a chain, ready to be dialled; `None` when its first entry names none.
+    async fn proxy_for(
+        &self,
+        chain: &[Connection],
+        target: &Connection,
+        announce: bool,
+    ) -> Result<Option<OutwardProxy>, EngineError> {
+        let Some(proxy) = proxy_id_of(chain, target)? else {
+            return Ok(None);
+        };
+        let first = chain.first().unwrap_or(target);
+        self.outward_proxy(proxy, first, announce).await.map(Some)
     }
 
     /// The jump host `connection` with the user of its shared credential when it names none, as
@@ -98,12 +160,12 @@ impl Engine {
         Ok(connection)
     }
 
-    /// One session of a chain: `connection`'s, directly or through `via`, with its own settings,
+    /// One session of a chain: `connection`'s, carried by `carrier`, with its own settings,
     /// its own secrets and the trust store's verdict labelled with `hop`.
     async fn hop_session(
         &self,
         connection: &Connection,
-        via: Option<Arc<SshSession>>,
+        carrier: Carrier<'_>,
         hop: Option<HopLabel>,
         announce: bool,
         cancel: &CancellationToken,
@@ -154,9 +216,15 @@ impl Engine {
             leases: Arc::clone(leases),
             source_failure: Mutex::default(),
         };
-        let session = match via {
-            None => SshSession::connect(&target, &options, gate, &credentials, cancel).await,
-            Some(via) => {
+        let session = match carrier {
+            Carrier::Direct => {
+                SshSession::connect(&target, &options, gate, &credentials, cancel).await
+            }
+            Carrier::Proxy(proxy) => {
+                SshSession::connect_through(proxy, &target, &options, gate, &credentials, cancel)
+                    .await
+            }
+            Carrier::Hop(via) => {
                 SshSession::connect_via(via, &target, &options, gate, &credentials, cancel).await
             }
         };

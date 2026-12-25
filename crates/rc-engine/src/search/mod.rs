@@ -18,15 +18,19 @@
 //!
 //! With [`SearchQuery::duplicates`] the files found are grouped into duplicates instead of
 //! reported one by one ([`duplicates`], RC-100-98).
+//!
+//! A search kept under a name is a [`SavedSearch`] ([`saved`], RC-130-75).
 
 mod archive;
 mod content;
+mod days;
 mod duplicates;
 pub mod everything;
 mod field;
 mod filters;
 mod mask;
 pub mod pages;
+mod saved;
 mod select_duplicates;
 mod walk;
 
@@ -39,11 +43,17 @@ use rc_vfs::{Entry, VfsPath};
 use serde::{Deserialize, Serialize};
 
 pub use content::{ContentQuery, TextEncoding};
+pub use days::{day_beginning_at, day_ending_at, day_first_second, day_last_second};
 pub use duplicates::{DuplicateFile, DuplicateGroup, DuplicateQuery};
 pub(crate) use duplicates::{DuplicateReport, Finder};
 pub(crate) use field::FieldCheck;
 pub use field::{FieldCompare, FieldQuery, OfferedField, SearchFieldError, offered_fields};
 pub use filters::{Filters, KindFilter};
+pub(crate) use saved::StoredSearches;
+pub use saved::{
+    MAX_SAVED_FOLDERS, MAX_SAVED_SEARCHES, MAX_SEARCH_BYTES, MAX_SEARCH_NAME, MAX_SEARCHES_BYTES,
+    SavedSearch, SavedSearchError,
+};
 pub use select_duplicates::{
     DatePick, DuplicateRule, DuplicateSelection, Keep, SizePick, default_keep, duplicate_folders,
     folder_matches,

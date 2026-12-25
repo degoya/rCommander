@@ -310,8 +310,9 @@ pub(crate) fn draft_of(connection: &Connection) -> ConnectionDraft {
         theme_light: connection.theme_light.clone(),
         theme_dark: connection.theme_dark.clone(),
         // An id of this installation means nothing elsewhere: the jump host travels as its mark
-        // (`ExportedConnection::jump`, RC-110-03).
+        // (`ExportedConnection::jump`, RC-110-03), the proxy as its name (`::proxy`, RC-130-76).
         jump_id: None,
+        proxy_id: None,
     }
 }
 

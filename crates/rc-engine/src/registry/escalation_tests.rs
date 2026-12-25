@@ -101,6 +101,8 @@ fn escalated() -> Vec<Command> {
                 *params = Some("%N".into());
             }
         }),
+        // The sample replaces one of the same name (RC-130-75).
+        sample("searches.save"),
         sample("start_menu.run"),
         // The sample hands a button files (RC-100-87).
         sample("button_bar.run"),
@@ -145,6 +147,11 @@ fn plain() -> Vec<Command> {
         changed("file.set_attributes", |command| {
             if let Command::SetFileAttributes { change, .. } = command {
                 change.mode = Some(0o755);
+            }
+        }),
+        changed("searches.save", |command| {
+            if let Command::SaveSearch { replace, .. } = command {
+                *replace = false;
             }
         }),
         sample("usercmd.run"),

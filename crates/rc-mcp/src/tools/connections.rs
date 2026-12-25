@@ -8,8 +8,8 @@
 
 use rc_engine::{
     AuthMethod, Command, Connection, ConnectionDraft, ConnectionFolder, ConnectionId,
-    ConnectionKind, ConnectionPatch, ConnectionTree, DefaultView, FolderId, Outcome, SessionStatus,
-    TreeItem,
+    ConnectionKind, ConnectionPatch, ConnectionTree, DefaultView, FolderId, Outcome, ProxyId,
+    SessionStatus, TreeItem,
 };
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
@@ -85,6 +85,9 @@ pub(crate) struct CreateParams {
     /// SSH: the id of the saved SSH connection to connect through (a jump host); omitted, direct.
     #[serde(default)]
     pub jump_id: Option<i64>,
+    /// SSH: the id of the proxy to connect through, from connections_list; never with jump_id.
+    #[serde(default)]
+    pub proxy_id: Option<i64>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -132,6 +135,9 @@ pub(crate) struct UpdateParams {
     /// SSH: the jump host's connection id; 0 connects directly again.
     #[serde(default)]
     pub jump_id: Option<i64>,
+    /// SSH: the proxy's id; 0 uses none again.
+    #[serde(default)]
+    pub proxy_id: Option<i64>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -208,7 +214,7 @@ enum View {
         #[serde(flatten)]
         tree: ConnectionTree,
         sessions: Vec<SessionStatus>,
-        /// The tree's items (folders, connections, credentials), on every page.
+        /// The tree's items (folders, connections, credentials, proxies), on every page.
         total: usize,
         truncated: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -252,7 +258,7 @@ impl RcMcpServer {
 #[tool_router(router = connections_router, vis = "pub(crate)")]
 impl RcMcpServer {
     #[tool(
-        description = "The connection tree in display order: folders with their folders, connections and credentials, and the root's connections and credentials; bar_folders (the folders the drive bar shows as buttons, connections_set_folder_favourite) and sessions (the connections with an SSH session up or being set up). A connection has its fields (id, name, kind, host, port, username, auth_method, key_path, the views, themes and FTP options), has_password, has_key, has_passphrase and has_totp_seed (whether such a secret is stored), key (a private key in the vault with its certificate, or null), credential_id (the shared credential it takes its secrets from) and jump_id (the jump host its sessions go through); every field: the instructions. Never a password, key, passphrase or one-time code seed itself. At most limit items (folders, connections and credentials, in display order; 1000 when omitted, at most 1000) per call, the folders above them kept around them; total counts the tree's items: with truncated true, call again with next_cursor as cursor for the next page."
+        description = "The connection tree in display order: folders with their folders, connections and credentials, and the root's connections and credentials, then the proxies (id, name, kind socks5 or http, host, port, username, has_password, connections: how many use it); bar_folders (the folders the drive bar shows as buttons, connections_set_folder_favourite) and sessions (the connections with an SSH session up or being set up). A connection has its fields (id, name, kind, host, port, username, auth_method, key_path, the views, themes and FTP options), has_password, has_key, has_passphrase and has_totp_seed (whether such a secret is stored), key (a private key in the vault with its certificate, or null), credential_id (the shared credential it takes its secrets from), jump_id (the jump host its sessions go through) and proxy_id (the proxy its first connection goes through); every field: the instructions. Never a password, key, passphrase or one-time code seed itself. At most limit items (folders, connections, credentials and proxies, in display order; 1000 when omitted, at most 1000) per call, the folders above them kept around them; total counts the tree's items: with truncated true, call again with next_cursor as cursor for the next page."
     )]
     pub(crate) async fn connections_list(
         &self,
@@ -307,7 +313,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Add an SSH, FTP or FTPS connection to the tree, in a folder or at the root. A host and port no stored connection has yet asks the person first. Takes no secrets: a password, key or passphrase among the arguments is refused (secret_not_accepted); the person enters them in rCommander. Answers the new connection. Errors: name_empty, name_taken, host_empty, host_invalid, port_invalid, folder_not_found, auth_unsupported (FTP logs in with password or anonymous, SSH never anonymous), username_empty (FTP with a password), view_unsupported (FTP has no terminal view), control_character (a line break or other control character in the name, username or start_directory), text_too_long (a name, host or user over 255 characters), path_too_long (a key path or start directory over 4096 characters), theme_unknown, theme_wrong_mode (theme_light names a dark theme or theme_dark a light one), jump_cycle, jump_chain_too_long (more than 4 jump hosts), jump_needs_ssh (jump_id names no SSH connection, or the new one is not SSH)."
+        description = "Add an SSH, FTP or FTPS connection to the tree, in a folder or at the root. A host and port no stored connection has yet asks the person first. Takes no secrets: a password, key or passphrase among the arguments is refused (secret_not_accepted); the person enters them in rCommander. Answers the new connection. Errors: name_empty, name_taken, host_empty, host_invalid, port_invalid, folder_not_found, auth_unsupported (FTP logs in with password or anonymous, SSH never anonymous), username_empty (FTP with a password), view_unsupported (FTP has no terminal view), control_character (a line break or other control character in the name, username or start_directory), text_too_long (a name, host or user over 255 characters), path_too_long (a key path or start directory over 4096 characters), theme_unknown, theme_wrong_mode (theme_light names a dark theme or theme_dark a light one), jump_cycle, jump_chain_too_long (more than 4 jump hosts), jump_needs_ssh (jump_id names no SSH connection, or the new one is not SSH), proxy_not_found, proxy_needs_ssh (only SSH goes through a proxy), proxy_with_jump (a proxy belongs to the first jump host's connection)."
     )]
     pub(crate) async fn connections_create(
         &self,
@@ -334,6 +340,7 @@ impl RcMcpServer {
             theme_light: params.theme_light,
             theme_dark: params.theme_dark,
             jump_id: params.jump_id.map(ConnectionId),
+            proxy_id: params.proxy_id.map(ProxyId),
         };
         self.run_connections(Command::CreateConnection {
             folder_id: params.folder_id.map(FolderId),
@@ -343,7 +350,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Change fields of a connection; omitted fields stay, an empty string clears username, key_path, start_directory, notes, theme_light or theme_dark, jump_id 0 the jump host. A change of the themes alone keeps an open session. A change to a host and port no stored connection has yet asks the person first. Takes no secrets (secret_not_accepted). The host, port, kind and username of a connection with a stored password, key or passphrase are changed only in rCommander's window (endpoint_change_needs_gui): the secret would go to the new endpoint. Answers the changed connection. Errors: connection_not_found, name_empty, name_taken, host_empty, host_invalid, port_invalid, auth_unsupported, username_empty, view_unsupported, control_character, text_too_long, path_too_long, theme_unknown, theme_wrong_mode, endpoint_change_needs_gui (also for a new jump_id: the route decides which server answers under the name), jump_cycle, jump_chain_too_long, jump_needs_ssh."
+        description = "Change fields of a connection; omitted fields stay, an empty string clears username, key_path, start_directory, notes, theme_light or theme_dark, jump_id 0 the jump host, proxy_id 0 the proxy. A change of the themes alone keeps an open session. A change to a host and port no stored connection has yet asks the person first. Takes no secrets (secret_not_accepted). The host, port, kind and username of a connection with a stored password, key or passphrase are changed only in rCommander's window (endpoint_change_needs_gui): the secret would go to the new endpoint. Answers the changed connection. Errors: connection_not_found, name_empty, name_taken, host_empty, host_invalid, port_invalid, auth_unsupported, username_empty, view_unsupported, control_character, text_too_long, path_too_long, theme_unknown, theme_wrong_mode, endpoint_change_needs_gui (also for a new jump_id or proxy_id: the route decides which server answers under the name; one that goes through a proxy, its own or its first jump host's, keeps jump_id and proxy_id whether it has secrets or not), jump_cycle, jump_chain_too_long, jump_needs_ssh, proxy_not_found, proxy_needs_ssh, proxy_with_jump (a connection has a jump host or a proxy, never both)."
     )]
     pub(crate) async fn connections_update(
         &self,
@@ -365,6 +372,7 @@ impl RcMcpServer {
             theme_light: params.theme_light,
             theme_dark: params.theme_dark,
             jump_id: params.jump_id,
+            proxy_id: params.proxy_id,
         };
         self.run_connections(Command::UpdateConnection {
             id: ConnectionId(params.id),

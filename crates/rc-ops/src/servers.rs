@@ -5,12 +5,17 @@
 //! The caller names the server a backend reaches when it registers it ([`Backend::on_server`]);
 //! the queue only compares the names. A backend without one is not compared.
 
-use std::sync::Arc;
+use std::{io, sync::Arc};
 
-use rc_vfs::{BackendId, Vfs, VfsPath};
+use rc_vfs::{BackendId, Vfs, VfsError, VfsPath};
 use serde::{Deserialize, Serialize};
 
-use crate::{Failure, OpsError, Reconnect, queue::Backend, runner::Stop};
+use crate::{
+    Failure, OpsError, Reconnect,
+    queue::Backend,
+    runner::{Runner, Stop},
+    staging::is_remote,
+};
 
 /// The names of the servers a job reads from and writes to; `None` for a disk, and for a server
 /// nobody named.
@@ -46,8 +51,27 @@ pub(crate) fn moved(began: Option<&str>, now: Option<&str>) -> bool {
     matches!((began, now), (Some(began), Some(now)) if began != now)
 }
 
+/// A server's backend after it was opened again.
+pub(crate) enum Opened {
+    Again(Arc<dyn Vfs>),
+    /// Not now; it may come back.
+    Later,
+    /// The way there refused (`refuses`).
+    Refused,
+}
+
+/// What opening a job's servers again came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Again {
+    /// The next attempt shows whether they are back.
+    Tried,
+    /// One of them refused: another try changes nothing.
+    Refused,
+}
+
 /// The backend `id` as `hook` opens it again, for a job that began on the server `began`;
-/// `None` when it cannot be had, or is gone again already: the next attempt fails and counts.
+/// [`Opened::Later`] when it cannot be had, or is gone again already: the next attempt fails and
+/// counts.
 ///
 /// # Errors
 ///
@@ -56,12 +80,14 @@ pub(crate) async fn reopened(
     hook: &dyn Reconnect,
     id: &BackendId,
     began: Option<&str>,
-) -> Result<Option<Arc<dyn Vfs>>, Stop> {
-    let Ok(vfs) = hook.reconnect(id).await else {
-        return Ok(None);
+) -> Result<Opened, Stop> {
+    let vfs = match hook.reconnect(id).await {
+        Ok(vfs) => vfs,
+        Err(error) if refuses(&error) => return Ok(Opened::Refused),
+        Err(_) => return Ok(Opened::Later),
     };
     if began.is_none() {
-        return Ok(Some(vfs));
+        return Ok(Opened::Again(vfs));
     }
     let now = hook.server(id);
     if moved(began, now.as_deref()) {
@@ -72,7 +98,45 @@ pub(crate) async fn reopened(
         let failure = Failure::new(&root, &OpsError::ServerMoved);
         return Err(Stop::Failed(Box::new(failure)));
     }
-    Ok(now.map(|_| vfs))
+    Ok(now.map_or(Opened::Later, |_| Opened::Again(vfs)))
+}
+
+/// Whether the way to a server refused, so that another try changes nothing.
+fn refuses(error: &OpsError) -> bool {
+    matches!(error, OpsError::Vfs(VfsError::Io { source, .. })
+        if source.kind() == io::ErrorKind::PermissionDenied)
+}
+
+impl Runner {
+    /// The job's server backends as the [`Reconnect`] hook has them now; one that cannot be had
+    /// stays, and the next attempt fails and counts. One on another server ends the job.
+    pub(crate) async fn reconnect(&mut self) -> Result<Again, Stop> {
+        let Some(hook) = self.reconnect.clone() else {
+            return Ok(Again::Tried);
+        };
+        let began = self.servers.clone();
+        let src_id = self.src_id.clone();
+        let mut again = Again::Tried;
+        if is_remote(&src_id) {
+            match reopened(hook.as_ref(), &src_id, began.source.as_deref()).await? {
+                Opened::Again(vfs) => self.src = vfs,
+                Opened::Refused => again = Again::Refused,
+                Opened::Later => {}
+            }
+        }
+        match self.dst_id.clone() {
+            Some(dst_id) if dst_id == src_id => self.dst = Arc::clone(&self.src),
+            Some(dst_id) if is_remote(&dst_id) => {
+                match reopened(hook.as_ref(), &dst_id, began.target.as_deref()).await? {
+                    Opened::Again(vfs) => self.dst = vfs,
+                    Opened::Refused => again = Again::Refused,
+                    Opened::Later => {}
+                }
+            }
+            _ => {}
+        }
+        Ok(again)
+    }
 }
 
 #[cfg(test)]

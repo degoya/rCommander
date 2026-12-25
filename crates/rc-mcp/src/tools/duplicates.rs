@@ -263,6 +263,9 @@ impl RcMcpServer {
         &self,
         Parameters(params): Parameters<DuplicatesParams>,
     ) -> ToolResult {
+        if let Some(refusal) = super::saved_searches::refuse_unexpanded(&params.search) {
+            return Ok(refusal);
+        }
         if (params.same_contents || params.search.plugin_field.is_some())
             && let Some(refusal) = self.refuse_reading_below(&params.search).await
         {

@@ -48,6 +48,15 @@ fn one_of_each() -> Vec<ConnectionError> {
             id: ConnectionId(1),
             users: vec!["web".into()],
         },
+        ConnectionError::ProxyNotFound { id: ProxyId(1) },
+        ConnectionError::ProxyInUse {
+            id: ProxyId(1),
+            users: vec!["web".into()],
+        },
+        ConnectionError::ProxyWithJump,
+        ConnectionError::ProxyNeedsSsh,
+        ConnectionError::ProxyUserEmpty,
+        ConnectionError::ProxyLoginInvalid { reason: "a colon" },
         ConnectionError::ForwardNotFound { id: 1 },
         ConnectionError::ForwardInvalid { reason: "port" },
         ConnectionError::ForwardsTooMany { max: MAX_FORWARDS },
@@ -80,6 +89,12 @@ fn one_of_each() -> Vec<ConnectionError> {
             | ConnectionError::ForwardNotFound { .. }
             | ConnectionError::ForwardInvalid { .. }
             | ConnectionError::ForwardsTooMany { .. }
+            | ConnectionError::ProxyNotFound { .. }
+            | ConnectionError::ProxyInUse { .. }
+            | ConnectionError::ProxyWithJump
+            | ConnectionError::ProxyNeedsSsh
+            | ConnectionError::ProxyUserEmpty
+            | ConnectionError::ProxyLoginInvalid { .. }
             | ConnectionError::Db(_) => {}
         }
     }

@@ -401,6 +401,7 @@ pub(super) fn one_of_each() -> Vec<Command> {
     .chain(super::samples_forwards::remote_edits())
     .chain(super::samples_panel_lists::panel_lists())
     .chain(super::samples_duplicates::duplicates())
+    .chain(super::samples_proxies::proxies())
     .chain(super::samples_plugins::plugins())
     .chain(super::samples_root::root())
     .chain(super::samples_access::access())

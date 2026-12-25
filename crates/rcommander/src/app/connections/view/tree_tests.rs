@@ -46,3 +46,13 @@ fn the_secret_sources_are_offered_while_one_needs_an_address() {
     assert!(offered(true));
     assert!(!offered(false));
 }
+
+/// A new proxy is always offered: no setting stands before it (RC-130-76).
+#[test]
+fn a_new_proxy_is_always_offered() {
+    assert!(
+        buttons(false, false)
+            .iter()
+            .any(|(_, _, message)| matches!(message, ConnMsg::NewProxy))
+    );
+}

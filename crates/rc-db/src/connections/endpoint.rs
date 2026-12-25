@@ -1,12 +1,16 @@
 //! Where a stored connection connects, kept while it holds a secret (RC-080-12, RC-080-50): an
 //! MCP caller may not point a connection with a password, key, shared credential, secret
 //! source or a login script that sends a secret at another host, port, kind or user - the next
-//! connect would hand the secret to that endpoint. The check runs inside the change's own
+//! connect would hand the secret to that endpoint. A connection that goes out through a proxy, its
+//! own or its first jump host's, keeps its proxy and jump host whatever it holds (RC-130-76): the
+//! way was a person's choice. The check runs inside the change's own
 //! `BEGIN IMMEDIATE`, so no secret stored between the look and the write slips past it.
 
 use sqlx::SqliteConnection;
 
-use crate::connections::{Connection, ConnectionError, ConnectionId, ConnectionPatch, TreeResult};
+use crate::connections::{
+    Connection, ConnectionError, ConnectionId, ConnectionPatch, MAX_JUMPS, TreeResult,
+};
 
 /// What a change of a stored connection may do to its endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -14,13 +18,14 @@ pub enum EndpointRule {
     /// Any change (the person in the window).
     #[default]
     Free,
-    /// Not its host, port, kind or user while it holds a secret
+    /// Not its host, port, kind, user or way while it holds a secret, and not its jump host or
+    /// proxy while it goes out through a proxy
     /// ([`ConnectionError::EndpointChangeNeedsGui`]): what an MCP caller may do.
     KeepWhileSecretsHeld,
 }
 
 /// Whether `patch` changes where `connection` connects: its host, port, kind or user, or the
-/// jump host it goes through (RC-110-03) - the route decides which server answers under the
+/// jump host (RC-110-03) or proxy (RC-130-76) it goes through - the route decides which server answers under the
 /// name.
 #[must_use]
 pub fn moves_endpoint(connection: &Connection, patch: &ConnectionPatch) -> bool {
@@ -36,7 +41,35 @@ pub fn moves_endpoint(connection: &Connection, patch: &ConnectionPatch) -> bool 
             .username
             .as_ref()
             .is_some_and(|user| Some(user) != connection.username.as_ref())
-        || patch.jump().is_some_and(|jump| jump != connection.jump_id)
+        || moves_way(connection, patch)
+}
+
+/// Whether `patch` changes the jump host or the proxy of `connection`.
+fn moves_way(connection: &Connection, patch: &ConnectionPatch) -> bool {
+    patch.jump().is_some_and(|jump| jump != connection.jump_id)
+        || patch
+            .proxy()
+            .is_some_and(|proxy| proxy != connection.proxy_id)
+}
+
+/// Whether connection `id` goes out through a proxy as it is stored: one it names itself, or one
+/// a jump host in front of it names.
+async fn behind_proxy(connection: &mut SqliteConnection, id: ConnectionId) -> TreeResult<bool> {
+    // One hop more than a chain may have, so a damaged table ends.
+    let hops = i64::try_from(MAX_JUMPS).unwrap_or(i64::MAX);
+    Ok(sqlx::query_scalar(
+        "WITH RECURSIVE way (proxy_id, jump_id, hops) AS ( \
+             SELECT proxy_id, jump_id, 0 FROM connections WHERE id = ? \
+             UNION ALL \
+             SELECT host.proxy_id, host.jump_id, way.hops + 1 \
+             FROM connections AS host JOIN way ON host.id = way.jump_id \
+             WHERE way.hops <= ? \
+         ) SELECT EXISTS (SELECT 1 FROM way WHERE proxy_id IS NOT NULL)",
+    )
+    .bind(id.0)
+    .bind(hops)
+    .fetch_one(&mut *connection)
+    .await?)
 }
 
 /// Refuses `patch` of `current` under `rule`, read on the writer inside the change's
@@ -53,7 +86,8 @@ pub(crate) async fn guard_endpoint(
 ) -> TreeResult<()> {
     if rule == EndpointRule::KeepWhileSecretsHeld
         && moves_endpoint(current, patch)
-        && holds_secrets(connection, current.id).await?
+        && (holds_secrets(connection, current.id).await?
+            || (moves_way(current, patch) && behind_proxy(connection, current.id).await?))
     {
         return Err(ConnectionError::EndpointChangeNeedsGui { id: current.id });
     }

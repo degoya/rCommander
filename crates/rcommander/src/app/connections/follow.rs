@@ -1,4 +1,4 @@
-//! The form follows the tree: the connection or shared credential under the cursor, as stored
+//! The form follows the tree: the connection, shared credential or proxy under the cursor, as stored
 //! now, unless the form has edits; a plugin's connection has a form of its own
 //! (`plugin_connection.rs`).
 
@@ -26,15 +26,14 @@ impl ConnectionManager {
                 .connection(id)
                 .map(|connection| Form::of(connection, self.is_favourite(id))),
             Some(TreeItem::Credential(id)) => self.tree.credential(id).map(Form::of_credential),
+            Some(TreeItem::Proxy(id)) => self.tree.proxy(id).map(Form::of_proxy),
             _ => None,
         };
-        let new_form = self
-            .form
-            .as_ref()
-            .is_some_and(|form| form.id().is_none() && form.credential_id().is_none());
+        let new_form = self.form.as_ref().is_some_and(|form| !form.is_stored());
         self.form = match shown {
             Some(form) => Some(form),
-            // A new connection's or credential's form stays while the cursor is on a folder.
+            // A new connection's, credential's or proxy's form stays while the cursor is on a
+            // folder.
             None if new_form => self.form.take(),
             None => None,
         };
@@ -49,7 +48,7 @@ impl ConnectionManager {
         self.plugin_form = None;
         if !matches!(
             item,
-            Some(TreeItem::Connection(_) | TreeItem::Credential(_))
+            Some(TreeItem::Connection(_) | TreeItem::Credential(_) | TreeItem::Proxy(_))
         ) {
             self.form = None;
         }
@@ -91,18 +90,24 @@ impl ConnectionManager {
         let Some(form) = self.form.as_ref() else {
             return;
         };
-        if let Some(id) = form.id()
+        let (connection, credential, proxy) = (form.id(), form.credential_id(), form.proxy_id());
+        if let Some(id) = connection
             && let Some(connection) = self.tree.connection(id).cloned()
         {
             let favourite = self.is_favourite(id);
             if let Some(form) = &mut self.form {
                 form.rebase(&connection, favourite);
             }
-        } else if let Some(id) = form.credential_id()
+        } else if let Some(id) = credential
             && let Some(credential) = self.tree.credential(id).cloned()
             && let Some(form) = &mut self.form
         {
             form.rebase_credential(&credential);
+        } else if let Some(id) = proxy
+            && let Some(proxy) = self.tree.proxy(id).cloned()
+            && let Some(form) = &mut self.form
+        {
+            form.rebase_proxy(&proxy);
         }
     }
 

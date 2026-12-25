@@ -26,13 +26,13 @@ A two-panel file manager written in Rust.
   take a password from a password manager or a server when a connection opens.
 - Copying local to remote and remote to remote over SFTP and FTP/FTPS, with rename masks;
   multi-rename; files on a server open for editing through a local copy whose saves go back up.
-  SSH connections can go through jump hosts, forward ports and log in with OpenSSH user
-  certificates.
+  SSH connections can go through jump hosts or a SOCKS5 or HTTP proxy, forward ports and log in
+  with OpenSSH user certificates.
 - Facts from inside your files, such as a picture's width: as columns, as a condition in Find files, in
   new names in multi-rename and when synchronizing folders.
 - Your own commands, a Start menu, button bars with icons (they import Total Commander's .bar
-  files) and internal associations; find files inside archives and through Everything, duplicate
-  files and a disk usage view; archives changed in place.
+  files) and internal associations; find files inside archives and through Everything, with searches
+  saved under a name, duplicate files and a disk usage view; archives changed in place.
 - A viewer (Lister and Quick View) whose bundled plugins colour JSON (with JSONC, JSON5 and
   JSON Lines), XML, YAML, CSV, SQL, configuration files, shell, PowerShell, batch and Python
   scripts, Dockerfiles, Makefiles, server configuration (nginx, Apache, SSH), diffs, logs, web code, SVG,

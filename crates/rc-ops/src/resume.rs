@@ -38,9 +38,9 @@ use crate::{
     copy::Moved,
     part_origin::PartOrigin,
     persist::{FileMark, MARK_MIN_BYTES},
-    runner::{Runner, Step, Stop},
-    servers::reopened,
-    staging::{is_remote, open_part, remove_leftover},
+    runner::{Runner, Step},
+    servers::Again,
+    staging::{open_part, remove_leftover},
     stream_pair::Streams,
     temp_name::part_path,
     walk::Item,
@@ -89,7 +89,9 @@ pub trait Reconnect: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Why it cannot be had; the retry counts as failed.
+    /// Why it cannot be had; the retry counts as failed. A [`VfsError::Io`] of the kind
+    /// [`io::ErrorKind::PermissionDenied`] says that the way there refuses, so that waiting does
+    /// not help: the job pauses without further tries.
     async fn reconnect(&self, backend: &BackendId) -> Result<Arc<dyn Vfs>, OpsError>;
 
     /// The name of the server the backend last opened for `backend` reaches
@@ -411,32 +413,9 @@ impl Runner {
             self.job.control.or_cancel(tokio::time::sleep(wait)).await?;
             self.checkpoint().await?;
         }
-        self.reconnect().await?;
-        Ok(())
-    }
-
-    /// The job's server backends as the [`Reconnect`] hook has them now; one that cannot be had
-    /// stays, and the next attempt fails and counts. One on another server ends the job.
-    pub(crate) async fn reconnect(&mut self) -> Result<(), Stop> {
-        let Some(hook) = self.reconnect.clone() else {
-            return Ok(());
-        };
-        let began = self.servers.clone();
-        let src_id = self.src_id.clone();
-        if is_remote(&src_id)
-            && let Some(vfs) = reopened(hook.as_ref(), &src_id, began.source.as_deref()).await?
-        {
-            self.src = vfs;
-        }
-        match self.dst_id.clone() {
-            Some(dst_id) if dst_id == src_id => self.dst = Arc::clone(&self.src),
-            Some(dst_id) if is_remote(&dst_id) => {
-                let vfs = reopened(hook.as_ref(), &dst_id, began.target.as_deref()).await?;
-                if let Some(vfs) = vfs {
-                    self.dst = vfs;
-                }
-            }
-            _ => {}
+        if self.reconnect().await? == Again::Refused {
+            // Trying again changes nothing: the next failure pauses the job.
+            *retries = self.retry.attempts;
         }
         Ok(())
     }

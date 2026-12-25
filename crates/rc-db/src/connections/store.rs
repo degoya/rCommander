@@ -12,7 +12,7 @@ use crate::{
         jump,
         names::{Named, require_free_name},
         order::{self, Kind},
-        select_connections,
+        proxies, select_connections,
         validate::Fields,
         write_error,
     },
@@ -220,12 +220,13 @@ pub(super) async fn insert(
     }
     require_free_name(connection, Named::Connections, folder, &fields.name, None).await?;
     jump::check(connection, None, fields.kind, fields.jump_id).await?;
+    proxies::check(connection, fields.kind, fields.jump_id, fields.proxy_id).await?;
     let sort_order = order::next_sort_order(connection, Kind::Connections, folder).await?;
     let done = sqlx::query(
         "INSERT INTO connections (folder_id, name, kind, host, port, username, auth_method, \
          key_path, default_view, start_directory, notes, ftp_data_mode, ftp_encoding, \
-         theme_light, theme_dark, jump_id, sort_order) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         theme_light, theme_dark, jump_id, proxy_id, sort_order) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(folder.map(|folder| folder.0))
     .bind(&fields.name)
@@ -243,6 +244,7 @@ pub(super) async fn insert(
     .bind(&fields.theme_light)
     .bind(&fields.theme_dark)
     .bind(fields.jump_id.map(|jump| jump.0))
+    .bind(fields.proxy_id.map(|proxy| proxy.0))
     .bind(sort_order)
     .execute(&mut *connection)
     .await
@@ -268,10 +270,12 @@ pub(super) async fn apply_patch(
     )
     .await?;
     jump::check(connection, Some(id), fields.kind, fields.jump_id).await?;
+    proxies::check(connection, fields.kind, fields.jump_id, fields.proxy_id).await?;
     sqlx::query(
         "UPDATE connections SET name = ?, kind = ?, host = ?, port = ?, username = ?, \
          auth_method = ?, key_path = ?, default_view = ?, start_directory = ?, notes = ?, \
          ftp_data_mode = ?, ftp_encoding = ?, theme_light = ?, theme_dark = ?, jump_id = ?, \
+         proxy_id = ?, \
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
     )
     .bind(&fields.name)
@@ -289,6 +293,7 @@ pub(super) async fn apply_patch(
     .bind(&fields.theme_light)
     .bind(&fields.theme_dark)
     .bind(fields.jump_id.map(|jump| jump.0))
+    .bind(fields.proxy_id.map(|proxy| proxy.0))
     .bind(id.0)
     .execute(&mut *connection)
     .await

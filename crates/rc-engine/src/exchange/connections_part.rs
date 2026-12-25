@@ -1,6 +1,7 @@
 //! The connections part of an export (RC-080-19): the connections with their marks, folders,
 //! login scripts and secrets, and since RC-110-03 their jump host - by the mark of its exported
-//! connection, never by an id of this installation - and their local port forwards.
+//! connection, never by an id of this installation - and their local port forwards; since
+//! RC-130-76 the proxies SSH connections go through, which a connection names.
 
 use serde::{Deserialize, Serialize};
 
@@ -9,14 +10,26 @@ use super::{
     format::{items, text},
     sources::ExportedSource,
 };
-use crate::{ConnectionDraft, Step};
+use crate::{ConnectionDraft, ProxyDraft, Step};
 
-/// The connections and the login scripts they run.
+/// The connections, the login scripts they run and the proxies they go through.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectionsPart {
     pub connections: Vec<ExportedConnection>,
     pub login_scripts: Vec<ExportedScript>,
+    /// Absent in a file without any, so that such a file reads in a version before RC-130-76.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proxies: Vec<ExportedProxy>,
+}
+
+/// A proxy, its password only with secrets.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportedProxy {
+    pub proxy: ProxyDraft,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<ExportSecret>,
 }
 
 /// One connection: its mark (`source`, `key`), the folders it sits in from the root down, its
@@ -41,9 +54,14 @@ pub struct ExportedConnection {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<ExportedSource>,
     /// The jump host, by the mark of its own entry in the file (RC-110-03); one the file does not
-    /// hold, nor this installation, comes in as none, with a warning.
+    /// hold, nor this installation, comes in as none, with a warning. Where its way goes out
+    /// through a proxy, the connection comes in only with every host of it (RC-130-76).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jump: Option<ExportedMark>,
+    /// The proxy it goes through, by name (RC-130-76); one that neither the file nor this
+    /// installation has keeps the connection from coming in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<String>,
     /// The local port forwards (RC-110-03); they come in stopped and do not start by themselves
     /// unless they did there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -103,6 +121,24 @@ pub struct ExportedScriptSecret {
     pub value: Option<ExportSecret>,
 }
 
+pub(super) fn check_proxy(entry: &ExportedProxy) -> Result<(), ExchangeError> {
+    let proxy = &entry.proxy;
+    for field in [
+        Some(&proxy.name),
+        Some(&proxy.host),
+        proxy.username.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        text(field, "a proxy")?;
+    }
+    if let Some(password) = &entry.password {
+        text(password.expose(), "a secret")?;
+    }
+    Ok(())
+}
+
 pub(super) fn check_connection(connection: &ExportedConnection) -> Result<(), ExchangeError> {
     items(connection.folders.len(), "a connection's folders")?;
     let draft = &connection.connection;
@@ -116,6 +152,7 @@ pub(super) fn check_connection(connection: &ExportedConnection) -> Result<(), Ex
         draft.start_directory.as_ref(),
         draft.notes.as_ref(),
         connection.login_script.as_ref(),
+        connection.proxy.as_ref(),
     ];
     for field in fields.into_iter().flatten().chain(&connection.folders) {
         text(field, "a connection")?;

@@ -159,3 +159,49 @@ async fn an_empty_value_keeps_the_search_from_starting() {
     assert_eq!(dialog.invalid, Some(Field::PluginValue));
     assert_eq!(dialog.run, Run::Idle);
 }
+
+/// A saved search's condition (RC-130-75) before the fields are read, once they are, and when its
+/// plugin is not there: the same condition each time.
+#[test]
+fn a_saved_condition_stays_the_same_while_the_fields_are_read() {
+    let offers = offers(&catalogue());
+    for (field, compare, value) in [
+        ("facts.width.px", FieldCompare::GreaterOrEqual, "1920"),
+        ("facts.author", FieldCompare::Contains, "ada"),
+        ("facts.layout", FieldCompare::NotEqual, "tall"),
+        ("facts.ratio", FieldCompare::Less, "1.5"),
+        ("facts.animated", FieldCompare::Equal, "false"),
+        ("gone.size", FieldCompare::Greater, "3"),
+    ] {
+        let mut form = Form::starting_in(String::new());
+        form.plugin = Some(PluginOffer::unread(field, compare));
+        form.plugin_compare = compare;
+        form.plugin_value = value.to_owned();
+        let saved = form.to_saved("x", false).expect("reads");
+        let asked = saved.query.field.clone().expect("a condition");
+        assert_eq!((asked.field.as_str(), asked.value.as_str()), (field, value));
+
+        let mut early = Form::restored(&saved, String::new(), None).expect("shown");
+        assert!(early.plugin.as_ref().is_some_and(|offer| offer.unread));
+        early.read_plugin(&offers);
+        let late = Form::restored(&saved, String::new(), Some(&offers)).expect("shown");
+        assert_eq!(early, late, "{field}");
+        let unread = late.plugin.as_ref().is_some_and(|offer| offer.unread);
+        assert_eq!(unread, field.starts_with("gone"), "{field}");
+        assert_eq!(late.to_saved("x", false), Ok(saved), "{field}");
+    }
+}
+
+/// Named without its unit, as an agent may, it is the field's first unit.
+#[test]
+fn a_saved_field_without_its_unit_is_its_first() {
+    let offers = offers(&catalogue());
+    let mut form = Form::starting_in(String::new());
+    form.plugin = Some(PluginOffer::unread("facts.width", FieldCompare::Less));
+    form.plugin_compare = FieldCompare::Less;
+    form.plugin_value = "10".to_owned();
+    let saved = form.to_saved("x", false).expect("reads");
+    let shown = Form::restored(&saved, String::new(), Some(&offers)).expect("shown");
+    assert_eq!(shown.plugin, Some(offer("facts.width.px")));
+    assert_eq!(offer_of(&offers, "facts.wid"), None, "no part of a name");
+}

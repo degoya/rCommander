@@ -28,7 +28,7 @@ pub const DEFAULT_PAGE: usize = 100;
 /// Hits per page at most.
 pub const MAX_PAGE: usize = 1000;
 /// Start folders per search at most.
-const MAX_ROOTS: usize = 64;
+const MAX_ROOTS: usize = crate::search::MAX_SAVED_FOLDERS;
 /// Events a slow reader of a streaming search may fall behind before the walk waits.
 const EVENT_BUFFER: usize = 256;
 

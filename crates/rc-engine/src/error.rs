@@ -203,11 +203,11 @@ pub enum EngineError {
     )]
     SensitivePath { path: String, reason: &'static str },
     /// An MCP command would change where a connection with stored secrets connects (host,
-    /// port, kind or user): the secrets would go to the new endpoint. Only a person changes it,
-    /// in the window.
+    /// port, kind or user): the secrets would go to the new endpoint. Or it would give one behind
+    /// a proxy another way (RC-130-76). Only a person changes it, in the window.
     #[error(
-        "connection {id} has stored secrets: its host, port, kind and user change only in \
-         rCommander's window"
+        "connection {id} has stored secrets or goes through a proxy: where it connects and the way \
+         there change only in rCommander's window"
     )]
     EndpointChangeNeedsGui { id: i64 },
     /// Hashing, a checksum file, split or combine failed; keeps the code of its [`ChecksumError`].
@@ -400,6 +400,8 @@ pub enum EngineError {
     /// A search's plugin-field condition was refused (RC-130-01); keeps its error's code.
     #[error(transparent)]
     SearchField(crate::search::SearchFieldError),
+    #[error(transparent)]
+    SavedSearch(crate::search::SavedSearchError),
     /// An own command, a Start menu row or a start as administrator refused (RC-100-86).
     #[error(transparent)]
     UserCommand(crate::UserCommandError),

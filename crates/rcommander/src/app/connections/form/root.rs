@@ -55,7 +55,7 @@ impl RootChoice {
 impl Form {
     /// Whether it has the option: an SSH connection's form.
     pub(super) fn offers_root(&self) -> bool {
-        !self.is_credential() && self.kind == ConnectionKind::Ssh
+        self.is_connection() && self.kind == ConnectionKind::Ssh
     }
 
     /// The switch, and the path while it is on.

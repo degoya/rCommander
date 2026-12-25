@@ -1,6 +1,6 @@
 //! `connections_list` in pages (RC-110-61): the tree's items in display order - a folder, then
-//! what it holds: its folders, its connections, its credentials; the root's after its folders -
-//! at most `limit` of them per page. A page is still a tree: the folders above an item on it
+//! what it holds: its folders, its connections, its credentials; the root's after its folders,
+//! then the proxies - at most `limit` of them per page. A page is still a tree: the folders above an item on it
 //! stand around it as its context, holding only what is on the page.
 
 use rc_engine::{ConnectionTree, FolderNode};
@@ -10,7 +10,7 @@ use serde::Deserialize;
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ListParams {
-    /// Items (folders, connections, credentials) per page: 1000 when omitted, at most 1000.
+    /// Items (folders, connections, credentials, proxies) per page: 1000 when omitted, at most 1000.
     #[serde(default)]
     #[schemars(range(min = 1, max = 1000))]
     pub limit: Option<usize>,
@@ -42,7 +42,10 @@ pub(crate) fn items(tree: &ConnectionTree) -> usize {
             + node.connections.len()
             + node.credentials.len()
     }
-    tree.folders.iter().map(count).sum::<usize>() + tree.connections.len() + tree.credentials.len()
+    tree.folders.iter().map(count).sum::<usize>()
+        + tree.connections.len()
+        + tree.credentials.len()
+        + tree.proxies.len()
 }
 
 /// The items `from..to` of `tree`, with the folders above them.
@@ -56,6 +59,7 @@ pub(crate) fn page(tree: &ConnectionTree, from: usize, to: usize) -> ConnectionT
         .collect();
     page.connections = keep(&tree.connections, &mut window);
     page.credentials = keep(&tree.credentials, &mut window);
+    page.proxies = keep(&tree.proxies, &mut window);
     page
 }
 

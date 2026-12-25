@@ -42,4 +42,6 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         "folders.rename",
         Coverage::Covered("connections_folder_rename"),
     ),
+    ("proxies.delete", Coverage::Covered("proxies_delete")),
+    ("proxies.save", Coverage::Covered("proxies_save")),
 ];

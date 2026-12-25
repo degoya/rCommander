@@ -50,6 +50,11 @@ impl ConnectionManager {
                 self.tree.cursor = Some(TreeItem::Folder(folder.id));
                 self.refresh_form();
             }
+            (Then::ProxySaved, result) => return self.proxy_saved(result),
+            (Then::Select, Ok(Outcome::Proxy { proxy })) => {
+                self.tree.cursor = Some(TreeItem::Proxy(proxy.id));
+                self.refresh_form();
+            }
             (Then::Select | Then::CredentialSaved | Then::SharedSetting, result) => {
                 return self.credential_answer(then, result);
             }

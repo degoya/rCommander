@@ -72,7 +72,7 @@ jobs:
           # The S3 plugin is built as the package ships it.
           targets: ${{ matrix.suite == 's3' && 'wasm32-unknown-unknown' || '' }}
       - if: ${{ matrix.suite == 's3' }}
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: wasm-tools@1.264.0
       - name: Docker

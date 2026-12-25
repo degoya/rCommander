@@ -42,7 +42,8 @@ macro_rules! codes {
             /// [`rc_db::PluginConnectionError::ALL_CODES`], a port forward's one of
             /// [`crate::ForwardError::ALL_CODES`], a column set's one of
             /// [`crate::ColumnSetError::ALL_CODES`], a search field's one of
-            /// [`crate::search::SearchFieldError::ALL_CODES`], an own command's one of
+            /// [`crate::search::SearchFieldError::ALL_CODES`], a saved search's one of
+            /// [`crate::search::SavedSearchError::ALL_CODES`], an own command's one of
             /// [`crate::UserCommandError::ALL_CODES`], a remote edit's one of
             /// [`crate::RemoteEditError::ALL_CODES`] and a virus check's one of
             /// [`crate::ScanError::ALL_CODES`]; a jump host's failure keeps its own.
@@ -162,6 +163,7 @@ codes! {
         EngineError::Session(SessionError::RootFilesAsk) => "root_files_ask",
         EngineError::Session(SessionError::RootFilesNoServer) => "root_files_no_server",
         EngineError::Session(SessionError::RootServerPathInvalid) => "root_server_path_invalid",
+        EngineError::Session(SessionError::ProxyPasswordMissing { .. }) => "proxy_password_missing",
         EngineError::SavedQueueNotFound { .. } => "saved_queue_not_found",
         EngineError::SavedQueueChanged { .. } => "queue_changed",
         EngineError::QueueListEmpty => "queue_list_empty",
@@ -210,6 +212,7 @@ codes! {
         EngineError::Forward(error) => error.code(),
         EngineError::ColumnSet(error) => error.code(),
         EngineError::SearchField(error) => error.code(),
+        EngineError::SavedSearch(error) => error.code(),
         EngineError::UserCommand(error) => error.code(),
         EngineError::RemoteEdit(error) => error.code(),
         EngineError::Scan(error) => error.code(),

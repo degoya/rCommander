@@ -177,7 +177,8 @@ impl Engine {
     /// `send_secret` step, for new steps that change anything up to the last `send_secret`
     /// step or add one, and for assigning a script that has one - and for a `connections.save`
     /// that changes a secret, assigns such a script or points at a shared credential, and a
-    /// `credentials.save` that changes a secret or the user (RC-050-12).
+    /// `credentials.save` that changes a secret or the user (RC-050-12), or a
+    /// `proxies.save` that changes a password or where a stored proxy is (RC-130-76).
     pub(crate) async fn refuse_mcp_secret_steps(
         &self,
         command: &Command,
@@ -206,6 +207,7 @@ impl Engine {
                     }
             }
             Command::SaveCredential(save) => super::credential_needs_gui(save),
+            Command::SaveProxy(save) => super::proxy_needs_gui(save),
             _ => false,
         };
         if refused {

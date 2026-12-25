@@ -54,6 +54,8 @@ asks by.
 | `folders.delete` | destructive | `connections_folder_delete` | Delete a connection folder: empty, or recursive with everything inside |
 | `folders.move` | write | `connections_folder_move` | Move a connection folder; never into itself or one of its subfolders |
 | `folders.rename` | write | `connections_folder_rename` | Rename a connection folder |
+| `proxies.delete` | destructive | `proxies_delete` | Delete a proxy with its password; refused while a connection uses it |
+| `proxies.save` | write | `proxies_save` | Save a proxy in one step: name, kind, address, user and password |
 | `diagnostics.clear_error_log` | destructive | `diagnostics_clear_error_log` | Delete every line of the error log |
 | `diagnostics.error_log` | read | `diagnostics_error_log` | The stored warn and error lines, newest first, masked; by level or text |
 | `diagnostics.get_retention` | read | `diagnostics_get_retention` | The row and age limits of each growing table, with defaults and bounds |
@@ -191,6 +193,9 @@ asks by.
 | `panel.branch_view` | read | `panel_branch_view` | Show every file below a panel's folder (or its selected folders) flat, or leave that view |
 | `panel.feed_paths` | read | `panel_feed_paths` | Show given files and folders, such as search hits, flat in a panel |
 | `panel.select_duplicates` | read | `panel_select_duplicates` | Select files of a duplicate search result in a panel by mask, date, size or folder, leaving one per group if asked |
+| `searches.delete` | destructive | `searches_delete` | Delete a saved search by its name |
+| `searches.list` | read | `searches_list` | List the saved searches of the find-files dialog by name, with their conditions |
+| `searches.save` | write (destructive when it may replace a saved search (replace)) | `searches_save` | Save a search under a name, replacing one of the same name only when asked to |
 | `secrets.checkout_reason` | gui_only | omitted: GUI only: human decision | The reason a PAM system is given when the connection's next login checks out its secret |
 | `secrets.import_key` | gui_only | omitted: GUI only: human decision | Take a private key file (OpenSSH, PEM, PKCS#8, PuTTY ppk) and its passphrase into the vault |
 | `secrets.provide_password` | gui_only | omitted: GUI only: human decision | The connection's password its login script needs, for the next shell or stored in the vault |
@@ -365,7 +370,7 @@ asks by.
 | `scan.save_report` | gui_only | omitted: GUI only: human decision | Save the report of a virus check as a new text file |
 | `scan.test_scanner` | gui_only | omitted: GUI only: human decision | Try the virus scanner with the harmless test pattern and a harmless text |
 
-354 commands: 225 covered, 129 omitted.
+359 commands: 230 covered, 129 omitted.
 
 ## The server's own tools
 

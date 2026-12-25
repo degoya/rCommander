@@ -23,7 +23,7 @@
 //! access key (`theme::mnemonic`) moves the ring as Tab does: the keys follow it the same way.
 
 use iced::widget::{Id, operation};
-use rc_engine::{AuthMethod, Chord, ConnectionKind, CredentialId, DefaultView};
+use rc_engine::{AuthMethod, Chord, ConnectionKind, CredentialId, DefaultView, ProxyKind};
 
 use super::{
     ConnMsg, ConnectionManager, Pending, TreeItem,
@@ -301,6 +301,13 @@ impl ConnectionManager {
                     form.set_jump(cycle(&jumps, form.jump, by));
                     return Vec::new();
                 }
+                // The proxies of the tree (RC-130-76).
+                if field == Field::Proxy {
+                    let mut proxies = vec![None];
+                    proxies.extend(self.tree.tree.proxies.iter().map(|proxy| Some(proxy.id)));
+                    form.set_proxy(cycle(&proxies, form.proxy, by));
+                    return Vec::new();
+                }
                 let mut shared = vec![None];
                 shared.extend(self.tree.credentials().iter().map(|entry| Some(entry.id)));
                 change(form, field, by, &self.scripts, &shared);
@@ -342,6 +349,7 @@ fn change(
 ) {
     match field {
         Field::Kind => form.set_kind(cycle(ConnectionKind::ALL, form.kind, by)),
+        Field::ProxyKind => form.set_proxy_kind(cycle(ProxyKind::ALL, form.proxy_kind, by)),
         Field::Auth => form.set_auth(cycle(AuthMethod::ALL, form.auth, by)),
         Field::View => form.set_view(cycle(DefaultView::ALL, form.view, by)),
         Field::Script => {

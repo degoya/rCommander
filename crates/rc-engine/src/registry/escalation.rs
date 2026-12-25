@@ -98,6 +98,11 @@ pub const ESCALATIONS: &[Escalation] = &[
         when: "the list is loaded at the start and holds a job that overwrites",
     },
     Escalation {
+        id: "searches.save",
+        class: CommandClass::Destructive,
+        when: "it may replace a saved search (replace)",
+    },
+    Escalation {
         id: "start_menu.run",
         class: CommandClass::GuiOnly,
         when: "it starts as administrator, asks for its parameters, gets them from the caller or runs a row stricter than exec",
@@ -161,6 +166,8 @@ impl Command {
             Self::SyncApply(request) => {
                 request.run.deletes_confirmed || overwrites(request.run.on_conflict)
             }
+            // Whether the name is in use is not asked: it may be by the time the call runs.
+            Self::SaveSearch { replace, .. } => *replace,
             // Clearing it counts too, as it always has: the call names the script field.
             Self::SaveConnection(request) => request.login_script.is_some(),
             Self::CreateLoginScript { script } => !script.steps.is_empty(),

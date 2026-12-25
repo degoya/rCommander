@@ -12,8 +12,8 @@
 
 use rc_engine::{
     ButtonAction, ButtonBarsOutcome, Command, CommandKind, CommandRef, ConnectionId, CredentialId,
-    Engine, FolderId, LoginScriptId, McpPin, Outcome, PanelId, UserCommandsOutcome, VfsPath,
-    mcp_readable as readable, with_mcp_pins,
+    Engine, FolderId, LoginScriptId, McpPin, Outcome, PanelId, ProxyId, UserCommandsOutcome,
+    VfsPath, mcp_readable as readable, with_mcp_pins,
 };
 use serde_json::{Map, Value};
 
@@ -125,6 +125,12 @@ pub(crate) async fn named(
             if let Some(id) = number("id") {
                 let found = db.credential(CredentialId(id)).await.ok();
                 named.add(ITEM, found.map(|credential| credential.name));
+            }
+        }
+        "proxies_delete" => {
+            if let Some(id) = number("id") {
+                let found = db.proxy(ProxyId(id)).await.ok();
+                named.add(ITEM, found.map(|proxy| proxy.name));
             }
         }
         "hotlist_delete" => {

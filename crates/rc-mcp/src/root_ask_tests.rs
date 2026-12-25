@@ -261,6 +261,8 @@ async fn reading_is_asked_once_per_connection_until_root_is_switched_off() {
 #[tokio::test]
 async fn every_way_to_names_and_content_is_refused_without_a_yes() {
     let setup = setup(SOON).await;
+    let all = json!([{ "name": "All" }]);
+    setup.built.db.set("search.saved", &all).await.expect("set");
     setup.window(McpAnswer::Deny);
     for (tool, arguments) in [
         ("list_dir", json!({})),
@@ -269,7 +271,7 @@ async fn every_way_to_names_and_content_is_refused_without_a_yes() {
         ("files_read_text", json!({ "path": SECRET_NAME })),
         ("files_read_hex", json!({ "path": SECRET_NAME })),
         ("files_search", json!({ "name": "*" })),
-        ("files_find_duplicates", json!({})),
+        ("files_find_duplicates", json!({ "saved": "All" })),
         (
             "files_checksum",
             json!({ "paths": [SECRET_NAME], "algorithm": "sha256" }),

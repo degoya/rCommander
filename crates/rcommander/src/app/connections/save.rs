@@ -1,7 +1,7 @@
 //! The form's messages and saving it in one command (`connections.save`): the fields, the
 //! secrets - after the master-password prompt when the vault is not open - the login script, the
 //! shared credential and the mark, all stored or none. A shared credential's form saves through
-//! `credentials.rs`.
+//! `credentials.rs`, a proxy's through `proxies.rs`.
 
 use rc_engine::{Command, ConnectionId, Outcome, VaultStateKind};
 
@@ -65,6 +65,14 @@ impl ConnectionManager {
                 form.set_jump(jump);
                 Field::Jump
             }
+            ConnMsg::Proxy(proxy) => {
+                form.set_proxy(proxy);
+                Field::Proxy
+            }
+            ConnMsg::ProxyKind(kind) => {
+                form.set_proxy_kind(kind);
+                Field::ProxyKind
+            }
             ConnMsg::Toggle(field) => {
                 form.toggle(field);
                 field
@@ -91,6 +99,9 @@ impl ConnectionManager {
         }
         if self.form.as_ref().is_some_and(Form::is_credential) {
             return self.save_credential();
+        }
+        if self.form.as_ref().is_some_and(Form::is_proxy) {
+            return self.save_proxy();
         }
         let Some(plan) = self.checked(Form::plan) else {
             return Vec::new();

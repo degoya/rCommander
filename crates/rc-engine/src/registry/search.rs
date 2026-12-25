@@ -79,6 +79,21 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         class: CommandClass::Read,
         summary: "Select files of a duplicate search result in a panel by mask, date, size or folder, leaving one per group if asked",
     },
+    CommandSpec {
+        id: "searches.delete",
+        class: CommandClass::Destructive,
+        summary: "Delete a saved search by its name",
+    },
+    CommandSpec {
+        id: "searches.list",
+        class: CommandClass::Read,
+        summary: "List the saved searches of the find-files dialog by name, with their conditions",
+    },
+    CommandSpec {
+        id: "searches.save",
+        class: CommandClass::Write,
+        summary: "Save a search under a name, replacing one of the same name only when asked to",
+    },
 ];
 
 /// This group's [`super::Command`] variants, each after its id: `command.rs` gathers the
@@ -137,6 +152,16 @@ macro_rules! commands {
                 #[serde(default)]
                 panel: Option<PanelId>,
             },
+            /// The Saved searches tab of the find-files dialog (RC-130-75), Total Commander's
+            /// Load/Save.
+            "searches.list" => ListSavedSearches,
+            "searches.save" => SaveSearch {
+                search: SavedSearch,
+                /// Replace a search of the same name; without it that name is refused.
+                #[serde(default)]
+                replace: bool,
+            },
+            "searches.delete" => DeleteSavedSearch { name: String },
         } }
     };
 }

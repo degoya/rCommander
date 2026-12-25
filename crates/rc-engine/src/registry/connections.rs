@@ -1,5 +1,5 @@
 //! The connection tree: connections and their folders (RC-050-02), and the shared credentials in
-//! it (RC-050-12).
+//! it (RC-050-12), and the proxies beside it (RC-130-76, their parameters in `proxies.rs`).
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -237,6 +237,16 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         class: CommandClass::Write,
         summary: "Rename a connection folder",
     },
+    CommandSpec {
+        id: "proxies.delete",
+        class: CommandClass::Destructive,
+        summary: "Delete a proxy with its password; refused while a connection uses it",
+    },
+    CommandSpec {
+        id: "proxies.save",
+        class: CommandClass::Write,
+        summary: "Save a proxy in one step: name, kind, address, user and password",
+    },
 ];
 
 /// This group's [`super::Command`] variants, each after its id: `command.rs` gathers the
@@ -282,6 +292,8 @@ macro_rules! commands {
                 folder_id: Option<FolderId>,
             },
             "credentials.delete" => DeleteCredential { id: CredentialId },
+            "proxies.save" => SaveProxy(SaveProxyRequest),
+            "proxies.delete" => DeleteProxy { id: ProxyId },
         } }
     };
 }

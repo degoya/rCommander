@@ -129,6 +129,7 @@ fn stored() -> Connection {
         key: None,
         credential_id: None,
         jump_id: None,
+        proxy_id: None,
     }
 }
 

@@ -25,8 +25,9 @@ pub use error::ExchangeError;
 pub use format::{
     ConnectionsPart, Content, EXTENSION, ExportFile, ExportSecret, ExportedCertificate,
     ExportedConnection, ExportedForward, ExportedHostKey, ExportedHotlistItem, ExportedMark,
-    ExportedScript, ExportedScriptSecret, ExportedSetting, ExportedTab, FORMAT, FORMAT_VERSION,
-    HotlistPart, MAX_FILE_BYTES, MAX_ITEMS, MAX_TEXT, SOURCE_PREFIX, SealedFile, TrustPart, hex,
+    ExportedProxy, ExportedScript, ExportedScriptSecret, ExportedSetting, ExportedTab, FORMAT,
+    FORMAT_VERSION, HotlistPart, MAX_FILE_BYTES, MAX_ITEMS, MAX_TEXT, SOURCE_PREFIX, SealedFile,
+    TrustPart, hex,
 };
 pub use report::{ExchangePart, ExchangeReport, ExchangeRow, ExportParts, ExportReport, RowStatus};
 pub use sources::ExportedSource;

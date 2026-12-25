@@ -10,7 +10,7 @@ use crate::{
         SSH_CERTIFICATE_EXPIRED, SSH_CERTIFICATE_INVALID, SSH_CERTIFICATE_KEY_MISMATCH,
         SSH_CERTIFICATE_NOT_YET_VALID, SSH_CERTIFICATE_PRINCIPAL,
     },
-    ssh::{AuthKind, Stage},
+    ssh::{AuthKind, ProxyFailure, Stage},
 };
 
 /// No user name is set for the connection.
@@ -27,6 +27,16 @@ pub const SSH_AUTH_FAILED: &str = "ssh_auth_failed";
 pub const CONNECTION_LOST: &str = "connection_lost";
 /// The server broke the protocol or refused a request.
 pub const SSH_PROTOCOL: &str = "ssh_protocol";
+/// The proxy cannot be reached, or did not answer in time (RC-130-76).
+pub const PROXY_UNREACHABLE: &str = "proxy_unreachable";
+/// The proxy wants a login and none is set.
+pub const PROXY_LOGIN_REQUIRED: &str = "proxy_login_required";
+/// The proxy did not accept the login.
+pub const PROXY_LOGIN_REFUSED: &str = "proxy_login_refused";
+/// The proxy answered and does not connect to the server.
+pub const PROXY_REFUSED: &str = "proxy_refused";
+/// The proxy's answer is not one of its protocol, or the protocol cannot carry the request.
+pub const PROXY_PROTOCOL: &str = "proxy_protocol";
 /// The setup was cancelled.
 pub const CANCELLED: &str = "cancelled";
 /// A secret was needed and the vault is locked.
@@ -93,6 +103,12 @@ pub enum SshError {
     ConnectionLost,
     #[error("the SSH connection failed: {reason}")]
     Protocol { reason: String },
+    /// The proxy, `host:port`, did not open the way (RC-130-76).
+    #[error("the proxy {proxy} {failure}")]
+    Proxy {
+        proxy: String,
+        failure: ProxyFailure,
+    },
 }
 
 impl SshError {
@@ -120,6 +136,11 @@ impl SshError {
         SSH_AUTH_FAILED,
         CONNECTION_LOST,
         SSH_PROTOCOL,
+        PROXY_UNREACHABLE,
+        PROXY_LOGIN_REQUIRED,
+        PROXY_LOGIN_REFUSED,
+        PROXY_REFUSED,
+        PROXY_PROTOCOL,
     ];
 
     /// The stable code.
@@ -148,6 +169,13 @@ impl SshError {
             Self::AuthFailed { .. } => SSH_AUTH_FAILED,
             Self::ConnectionLost => CONNECTION_LOST,
             Self::Protocol { .. } => SSH_PROTOCOL,
+            Self::Proxy { failure, .. } => match failure {
+                ProxyFailure::Unreachable { .. } => PROXY_UNREACHABLE,
+                ProxyFailure::LoginRequired => PROXY_LOGIN_REQUIRED,
+                ProxyFailure::LoginRefused => PROXY_LOGIN_REFUSED,
+                ProxyFailure::Refused { .. } => PROXY_REFUSED,
+                ProxyFailure::Protocol { .. } => PROXY_PROTOCOL,
+            },
         }
     }
 

@@ -193,6 +193,8 @@ pub enum Outcome {
     Folder { folder: ConnectionFolder },
     /// A shared credential after the command (RC-050-12).
     Credential { credential: crate::Credential },
+    /// A proxy after the command (RC-130-76).
+    Proxy { proxy: crate::Proxy },
     /// What a delete removed: the node itself, and for a folder everything inside it.
     Deleted {
         item: TreeItem,
@@ -463,6 +465,10 @@ pub enum Outcome {
     /// The saved file filters by name (`filters.*`, RC-100-92).
     FileFilters {
         saved: Vec<crate::commands::file_filters::SavedFilter>,
+    },
+    /// The saved searches by name (`searches.*`, RC-130-75).
+    SavedSearches {
+        saved: Vec<crate::search::SavedSearch>,
     },
     /// A selection read from a file or a text (RC-100-92): the panel after it, how many names
     /// it selected and how many it named that the panel does not list.

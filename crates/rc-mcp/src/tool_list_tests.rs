@@ -92,6 +92,7 @@ fn a_denied_class_is_left_out_of_the_list() {
     assert!(read_only.iter().any(|tool| tool == "list_dir"));
     assert!(!read_only.iter().any(|tool| tool == "ops_copy"));
     assert!(!read_only.iter().any(|tool| tool == "filters_save"));
+    assert!(!read_only.iter().any(|tool| tool == "searches_save"));
 }
 
 #[tokio::test]

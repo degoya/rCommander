@@ -3,13 +3,14 @@
 //! keeps only what the window adds - which folders are closed and where the cursor stands, by
 //! node rather than by row, so a reload keeps both. A folder lists its folders, its connections,
 //! the connections of connection plugins (RC-130-09, a list of their own in the engine), then its
-//! shared credentials (RC-050-12) - those only while the setting offers them.
+//! shared credentials (RC-050-12) - those only while the setting offers them. The proxies
+//! (RC-130-76) come last, at the root.
 
 use std::collections::{HashMap, HashSet};
 
 use rc_engine::{
     Connection, ConnectionId, ConnectionTree, Credential, CredentialId, FolderId, FolderNode,
-    PluginConnectionId, PluginConnectionInfo,
+    PluginConnectionId, PluginConnectionInfo, Proxy, ProxyId,
 };
 
 use super::{TreeItem, plugin_connection::state_text};
@@ -21,7 +22,8 @@ pub struct Row<'a> {
     /// Folders above it.
     pub depth: usize,
     pub name: &'a str,
-    /// A connection's host, a credential's user, a plugin connection's state; empty for a folder.
+    /// A connection's or a proxy's host, a credential's user, a plugin connection's state; empty
+    /// for a folder.
     pub detail: &'a str,
     /// A folder whose rows are shown.
     pub open: bool,
@@ -59,6 +61,19 @@ impl TreeState {
             credentials: &self.tree.credentials,
         };
         self.push_level(level, None, 0, (shown.as_ref(), &plugins), &mut rows);
+        let proxies = self.tree.proxies.iter();
+        rows.extend(
+            proxies
+                .filter(|proxy| contains(&proxy.name, &needle) || contains(&proxy.host, &needle))
+                .map(|proxy| Row {
+                    item: TreeItem::Proxy(proxy.id),
+                    depth: 0,
+                    name: &proxy.name,
+                    detail: &proxy.host,
+                    open: false,
+                    parent: None,
+                }),
+        );
         rows
     }
 
@@ -217,6 +232,7 @@ impl TreeState {
             TreeItem::Connection(id) => self.connection(id).and_then(|c| c.folder_id),
             TreeItem::Credential(id) => self.credential(id).and_then(|c| c.folder_id),
             TreeItem::Plugin(id) => self.plugin(id).and_then(|info| info.folder),
+            TreeItem::Proxy(_) => None,
         }
     }
 
@@ -264,6 +280,11 @@ impl TreeState {
         self.plugins.iter().find(|info| info.id == id)
     }
 
+    /// The proxy `id` (RC-130-76).
+    pub fn proxy(&self, id: ProxyId) -> Option<&Proxy> {
+        self.tree.proxies.iter().find(|proxy| proxy.id == id)
+    }
+
     pub fn connection(&self, id: ConnectionId) -> Option<&Connection> {
         fn find(nodes: &[FolderNode], id: ConnectionId) -> Option<&Connection> {
             nodes.iter().find_map(|node| {
@@ -298,6 +319,7 @@ impl TreeState {
             TreeItem::Connection(id) => self.connection(id).map(|c| c.name.clone()),
             TreeItem::Credential(id) => self.credential(id).map(|c| c.name.clone()),
             TreeItem::Plugin(id) => self.plugin(id).map(|info| info.name.clone()),
+            TreeItem::Proxy(id) => self.proxy(id).map(|proxy| proxy.name.clone()),
         }
         .unwrap_or_default()
     }

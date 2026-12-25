@@ -171,6 +171,7 @@ fn draft_of(source: &Connection, name: String) -> ConnectionDraft {
         // The jump host goes with the copy, the port forwards do not: their ports would collide
         // (RC-110-03).
         jump_id: source.jump_id,
+        proxy_id: source.proxy_id,
     }
 }
 

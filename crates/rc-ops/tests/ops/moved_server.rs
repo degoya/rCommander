@@ -202,3 +202,37 @@ async fn a_resumed_job_does_not_go_on_on_another_server_after_a_lost_connection(
     assert_eq!(job.failures[0].code, "server_moved");
     assert_eq!(two.link().written, 0, "nothing reached the other server");
 }
+
+/// Opens nothing: the way to the server refuses, and counts how often it was tried.
+struct Refusing(std::sync::atomic::AtomicUsize);
+
+#[async_trait]
+impl Reconnect for Refusing {
+    async fn reconnect(&self, _backend: &BackendId) -> Result<Arc<dyn Vfs>, OpsError> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err(OpsError::from(rc_vfs::VfsError::Io {
+            path: "/".into(),
+            source: std::io::Error::new(std::io::ErrorKind::PermissionDenied, "proxy_refused"),
+        }))
+    }
+}
+
+#[tokio::test]
+async fn a_way_that_refuses_pauses_the_job_without_further_tries() {
+    let (harness, one, _data) = start().await;
+    // The old link stays broken.
+    one.link().write_breaks = u32::MAX;
+    one.link().break_writes_after = Some(0);
+    let refusing = Arc::new(Refusing(std::sync::atomic::AtomicUsize::new(0)));
+    harness
+        .queue
+        .set_reconnect(Arc::clone(&refusing) as Arc<dyn Reconnect>);
+    let id = harness.queue.submit(upload()).expect("accepted").id;
+    refused(&harness, id).await;
+    assert_eq!(
+        refusing.0.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "three tries were allowed"
+    );
+    harness.queue.cancel(id).expect("cancel");
+}

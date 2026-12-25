@@ -13,7 +13,7 @@ use rc_vfs::{ARCHIVE_SESSION_HOLD, ArchiveFormat, ArchiveFs, BackendId, Vfs, Vfs
 use crate::{
     resume::is_backend_lost,
     runner::{Runner, Stop},
-    servers::reopened,
+    servers::{Opened, reopened},
 };
 
 /// The file system a file is read on.
@@ -126,14 +126,14 @@ impl Runner {
     /// The source over a connection opened again; one that cannot be had leaves it as it is.
     async fn open_again(&mut self) -> Result<(), Stop> {
         let BackendId::Archive { outer, .. } = self.src_id.clone() else {
-            return self.reconnect().await;
+            return self.reconnect().await.map(|_| ());
         };
         let Some(hook) = self.reconnect.clone().filter(|_| outer.backend.is_server()) else {
             return Ok(());
         };
         let began = self.servers.target.clone();
         let opened = reopened(hook.as_ref(), &outer.backend, began.as_deref());
-        if let Some(vfs) = self.job.control.or_cancel(opened).await?? {
+        if let Opened::Again(vfs) = self.job.control.or_cancel(opened).await?? {
             self.dst = vfs;
             self.enter_marked_archive();
         }

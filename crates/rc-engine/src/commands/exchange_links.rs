@@ -5,7 +5,8 @@
 //! A jump host is found by its mark - this installation's own (its id) or one an earlier import
 //! wrote - among the connections here after the writes. One that is neither in the file nor here
 //! leaves the connection without a jump host and the row says so (`jump_missing`), in the
-//! preview already. A forward that could not be added - the connection has as many as it keeps,
+//! preview already; where the way goes out through a proxy, the connection does not come in instead
+//! (`exchange_chain.rs`, RC-130-76). A forward that could not be added - the connection has as many as it keeps,
 //! or the file names an impossible one - is said the same way (`forward_missing`; `links_missing`
 //! for both, RC-130-44). A forward already there (same port and target) is not added twice; the
 //! forwards come in as the file has them, `auto_start` included: `config.import` is the person's

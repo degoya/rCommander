@@ -8,7 +8,10 @@ use rc_remote::{
 };
 
 use super::test_setup::{ACCOUNT, ADDRESS, LENDING, Setup, TOKEN, drain};
-use crate::{Command, ConnectionKind, EngineEvent, SecretKind};
+use crate::{
+    Command, ConnectionKind, ConnectionPatch, EngineEvent, Outcome, ProxyDraft, ProxyFields,
+    SaveProxyRequest, SecretKind,
+};
 
 /// The lent account logs in - the server takes no other - the window is told, nothing keeps the
 /// name, and the lease goes back at the disconnect though the vault locked itself meanwhile.
@@ -145,4 +148,40 @@ async fn two_lent_accounts_are_no_login() {
     assert_eq!(setup.calls("checkout-for"), 2);
     assert_eq!(setup.calls("checkin"), 2);
     assert_eq!(setup.held(), 0);
+}
+
+/// A name behind a proxy is the proxy's to resolve: no question for it leaves this computer.
+#[tokio::test]
+async fn a_name_behind_a_proxy_is_not_looked_up_here() {
+    let setup = Setup::lending(PASSWORD, ConnectionKind::Ssh, 22).await;
+    let id = setup.connection;
+    let patch = ConnectionPatch {
+        host: Some("localhost".to_owned()),
+        ..ConnectionPatch::default()
+    };
+    let update = Command::UpdateConnection { id, patch };
+    setup.engine.dispatch(update).await.expect("changed");
+    let target = setup.engine.lease_target(id).await.expect("a target");
+    let direct = setup.engine.target_address(id, &target).await;
+    assert!(direct.is_some(), "a direct one is looked up");
+    let save = SaveProxyRequest {
+        fields: ProxyFields::Create {
+            proxy: ProxyDraft {
+                name: "office".to_owned(),
+                host: "proxy.example.org".to_owned(),
+                ..ProxyDraft::default()
+            },
+        },
+        password: None,
+    };
+    let Ok(Outcome::Proxy { proxy }) = setup.engine.dispatch(Command::SaveProxy(save)).await else {
+        panic!("a proxy");
+    };
+    let patch = ConnectionPatch {
+        proxy_id: Some(proxy.id.0),
+        ..ConnectionPatch::default()
+    };
+    let update = Command::UpdateConnection { id, patch };
+    setup.engine.dispatch(update).await.expect("changed");
+    assert_eq!(setup.engine.target_address(id, &target).await, None);
 }

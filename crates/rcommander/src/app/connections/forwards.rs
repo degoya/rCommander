@@ -129,7 +129,7 @@ impl ConnectionManager {
         let shown = self
             .form
             .as_ref()
-            .filter(|form| form.kind == ConnectionKind::Ssh && !form.is_credential())
+            .filter(|form| form.kind == ConnectionKind::Ssh && form.is_connection())
             .and_then(|form| form.id());
         if shown == self.forwards.connection {
             return Vec::new();

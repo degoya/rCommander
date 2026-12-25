@@ -83,6 +83,7 @@ fn a_secret_never_shows_in_debug() {
         passphrase: None,
         sources: Vec::new(),
         jump: None,
+        proxy: None,
         forwards: Vec::new(),
     };
     assert!(connection.has_secrets());

@@ -59,6 +59,8 @@ pub enum Then {
     SourceReason,
     /// `credentials.save` of the form: the shared credential as saved (RC-050-12).
     CredentialSaved,
+    /// `proxies.save` of the form: the proxy as saved (RC-130-76).
+    ProxySaved,
     /// `settings.get` of `vault.shared_credentials`: whether credentials are offered.
     SharedSetting,
     /// `settings.get` of `connections.focus_list`: where the keyboard starts (RC-050-15).

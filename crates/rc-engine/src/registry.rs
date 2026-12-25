@@ -53,6 +53,7 @@ mod panel_lists;
 mod plugin_connections;
 mod plugins;
 mod properties;
+mod proxies;
 mod queue;
 mod remote;
 mod remote_edit;
@@ -91,6 +92,7 @@ pub use import::{
 };
 pub use ops::{DeleteRequest, TransferRequest};
 pub use panel::{MaskRequest, ZoomStep};
+pub use proxies::{ProxyFields, ProxySecret, SaveProxyRequest};
 pub use remote::QuickConnectRequest;
 pub use search::{DuplicatesRequest, SearchRequest};
 pub use secrets::{ImportKeyRequest, ProvidePasswordRequest};
@@ -241,6 +243,10 @@ mod samples_forwards;
 #[cfg(test)]
 #[path = "registry_samples_duplicates.rs"]
 mod samples_duplicates;
+
+#[cfg(test)]
+#[path = "registry_samples_proxies.rs"]
+mod samples_proxies;
 
 #[cfg(test)]
 #[path = "registry_samples_panel_lists.rs"]

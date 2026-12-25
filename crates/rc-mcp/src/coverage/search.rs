@@ -20,4 +20,7 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         "panel.select_duplicates",
         Coverage::Covered("panel_select_duplicates"),
     ),
+    ("searches.delete", Coverage::Covered("searches_delete")),
+    ("searches.list", Coverage::Covered("searches_list")),
+    ("searches.save", Coverage::Covered("searches_save")),
 ];

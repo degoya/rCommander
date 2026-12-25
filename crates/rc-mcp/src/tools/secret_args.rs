@@ -1,6 +1,6 @@
 //! The gate that refuses a secret among the arguments of a tool that takes none: the
-//! connections', the shared credentials' and the login scripts' (`connections.rs`,
-//! `credentials.rs`, `login_scripts.rs`).
+//! connections', the shared credentials', the login scripts' and the proxies' (`connections.rs`,
+//! `credentials.rs`, `login_scripts.rs`, `proxies.rs`).
 
 use rmcp::model::{CallToolResult, JsonObject};
 use serde_json::Value;
@@ -8,8 +8,8 @@ use serde_json::Value;
 use crate::{answer::error_result, redact::is_secret_name};
 
 /// The prefixes of the tools that take no secrets: the connections', the shared credentials'
-/// (RC-050-12) and the login scripts'.
-const GROUP_PREFIXES: &[&str] = &["connections_", "credentials_", "login_scripts_"];
+/// (RC-050-12), the login scripts' and the proxies' (RC-130-76).
+const GROUP_PREFIXES: &[&str] = &["connections_", "credentials_", "login_scripts_", "proxies_"];
 
 /// Parts of a parameter name that make it a secret's, beside the names the mask knows; `seed`
 /// for a one-time code seed (RC-060-08).

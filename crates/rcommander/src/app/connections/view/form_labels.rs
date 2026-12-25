@@ -1,9 +1,31 @@
 //! The texts of the form: the labels of its fields and the names of its choices. Out of
 //! `form.rs`, which was full.
 
-use rc_engine::{AuthMethod, ConnectionKind, DefaultView, SecretKind};
+use rc_engine::{AuthMethod, ConnectionKind, DefaultView, ProxyKind, SecretKind};
 
-use crate::{app::connections::form::Field, i18n::t};
+use crate::{
+    app::connections::form::{Field, Form},
+    i18n::t,
+};
+
+/// What the form edits, over its fields.
+pub(super) fn form_title(form: &Form) -> &'static str {
+    let saved = form.is_stored();
+    if form.is_proxy() {
+        if saved {
+            t!("connections.proxy_title")
+        } else {
+            t!("connections.new_proxy_title")
+        }
+    } else {
+        match (form.is_credential(), saved) {
+            (true, true) => t!("connections.credential_title"),
+            (true, false) => t!("connections.new_credential_title"),
+            (false, true) => t!("connections.edit_title"),
+            (false, false) => t!("connections.new_title"),
+        }
+    }
+}
 
 pub(super) fn field_label(shown: Field) -> &'static str {
     match shown {
@@ -31,6 +53,8 @@ pub(super) fn field_label(shown: Field) -> &'static str {
         Field::ThemeDark => t!("connections.field.theme_dark"),
         Field::TotpSeed => t!("connections.field.totp_seed"),
         Field::Jump => t!("connections.field.jump"),
+        Field::Proxy => t!("connections.field.proxy"),
+        Field::ProxyKind => t!("connections.field.proxy_kind"),
     }
 }
 
@@ -51,6 +75,14 @@ pub(in crate::app::connections) fn kind_label(kind: ConnectionKind) -> &'static 
         "ftps" => t!("connections.kind.ftps"),
         "ftps_implicit" => t!("connections.kind.ftps_implicit"),
         other => other,
+    }
+}
+
+/// The name of a proxy's kind (RC-130-76).
+pub(super) fn proxy_kind_label(kind: ProxyKind) -> &'static str {
+    match kind {
+        ProxyKind::Socks5 => t!("connections.proxy_kind.socks5"),
+        ProxyKind::Http => t!("connections.proxy_kind.http"),
     }
 }
 

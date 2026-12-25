@@ -45,6 +45,13 @@ macro_rules! arms {
             }
             Command::SelectDuplicates { panel, spec } => $self.select_duplicates(panel, &spec),
             Command::FindFilesDialog { panel } => Ok($self.find_dialog(panel)),
+            Command::ListSavedSearches => on_heap(|| $self.list_saved_searches()).await,
+            Command::SaveSearch { search, replace } => {
+                on_heap(|| $self.save_search(search, replace)).await
+            }
+            Command::DeleteSavedSearch { name } => {
+                on_heap(|| $self.delete_saved_search(&name)).await
+            }
         } }
     };
 }

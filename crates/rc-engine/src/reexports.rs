@@ -58,6 +58,9 @@ pub use crate::secret_sources::{
 pub use crate::commands::SHARED_CREDENTIALS_KEY;
 pub use crate::connections::{Credential, CredentialDraft, CredentialId, CredentialPatch};
 pub use crate::registry::{CredentialFields, SaveCredentialRequest};
+// The proxies SSH connections go through (RC-130-76).
+pub use crate::connections::{Proxy, ProxyDraft, ProxyId, ProxyKind, ProxyPatch};
+pub use crate::registry::{ProxyFields, ProxySecret, SaveProxyRequest};
 // The class a call really has, from its parameters (RC-080-42).
 pub use crate::registry::{ESCALATIONS, Escalation, escalation};
 // The engine's own types re-exported here to keep `lib.rs` under 500 lines.

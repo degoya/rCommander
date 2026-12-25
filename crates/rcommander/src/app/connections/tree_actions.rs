@@ -5,7 +5,7 @@
 
 use rc_engine::{
     Command, ConnectionId, ConnectionPatch, CredentialFields, CredentialPatch, FolderId, Outcome,
-    SaveCredentialRequest,
+    ProxyFields, ProxyPatch, SaveCredentialRequest, SaveProxyRequest,
 };
 
 use super::{
@@ -150,6 +150,16 @@ impl ConnectionManager {
                     secrets: Vec::new(),
                 })
             }
+            NameFor::Rename(TreeItem::Proxy(id)) => Command::SaveProxy(SaveProxyRequest {
+                fields: ProxyFields::Update {
+                    id,
+                    patch: ProxyPatch {
+                        name: Some(name),
+                        ..ProxyPatch::default()
+                    },
+                },
+                password: None,
+            }),
             NameFor::Rename(TreeItem::Plugin(id)) => {
                 let Some(mut place) = self.tree.plugin(id).and_then(kept) else {
                     return vec![unfocus()];
@@ -162,7 +172,7 @@ impl ConnectionManager {
     }
 
     /// F8 or Delete: the question, with what a folder holds or how many connections use a
-    /// shared credential.
+    /// shared credential; a proxy in use is refused at once, as the engine would (RC-130-76).
     pub(super) fn ask_delete(&mut self) -> Vec<Effect> {
         let Some(item) = self.tree.current() else {
             return Vec::new();
@@ -174,6 +184,13 @@ impl ConnectionManager {
                 .map_or((1, 0), |node| contents(node, &self.tree.plugins)),
             TreeItem::Connection(_) | TreeItem::Plugin(_) => (0, 1),
             TreeItem::Credential(id) => (0, self.tree.credential(id).map_or(0, |c| c.connections)),
+            TreeItem::Proxy(id) => {
+                if self.tree.proxy(id).is_some_and(|p| p.connections > 0) {
+                    self.note = Some((error_text("proxy_in_use"), true));
+                    return Vec::new();
+                }
+                (0, 0)
+            }
         };
         self.pending = Some(Pending::Delete {
             item,
@@ -200,15 +217,17 @@ impl ConnectionManager {
             },
             TreeItem::Connection(id) => Command::DeleteConnection { id },
             TreeItem::Credential(id) => Command::DeleteCredential { id },
+            TreeItem::Proxy(id) => Command::DeleteProxy { id },
             TreeItem::Plugin(id) => Command::DeletePluginConnection { connection: id },
         };
         self.show(self.tree.cursor);
         vec![run(Then::Changed, command)]
     }
 
-    /// Ctrl+X: the item at the cursor waits for Ctrl+V.
+    /// Ctrl+X: the item at the cursor waits for Ctrl+V; a proxy sits in no folder and stays.
     pub(super) fn cut(&mut self) {
-        self.clipboard = self.tree.current();
+        let current = self.tree.current();
+        self.clipboard = current.filter(|item| !matches!(item, TreeItem::Proxy(_)));
         if self.clipboard.is_some() {
             self.note = Some((t!("connections.cut").to_owned(), false));
         }
@@ -265,13 +284,14 @@ impl ConnectionManager {
     }
 
     /// Enter or a double click: a folder opens or closes, an SSH server opens in the active
-    /// panel (`remote.rs`), a plugin's connection there too, a shared credential's name takes the keys.
+    /// panel (`remote.rs`), a plugin's connection there too, a shared credential's or a proxy's
+    /// name takes the keys.
     pub(super) fn activate(&mut self, item: TreeItem) -> Vec<Effect> {
         match item {
             TreeItem::Folder(id) => self.tree.fold(id, None),
             TreeItem::Connection(id) => return self.open_connection(id),
             TreeItem::Plugin(id) => return self.open_plugin_connection(id),
-            TreeItem::Credential(_) => {
+            TreeItem::Credential(_) | TreeItem::Proxy(_) => {
                 self.focus = Focus::Field(Field::Name);
                 return vec![focus_id(Field::Name.id())];
             }

@@ -160,3 +160,32 @@ fn a_node_that_is_gone_has_no_move() {
         assert_eq!(plan(&tree, gone, how), None, "{how:?}");
     }
 }
+
+/// A proxy sits at the root, in no folder: no button, key or drag moves it (RC-130-76).
+#[test]
+fn a_proxy_does_not_move() {
+    let mut tree = state();
+    tree.tree.proxies = vec![rc_engine::Proxy {
+        id: rc_engine::ProxyId(9),
+        name: "office".to_owned(),
+        kind: rc_engine::ProxyKind::Socks5,
+        host: "proxy.example.org".to_owned(),
+        port: 1080,
+        username: None,
+        has_password: false,
+        created_at: String::new(),
+        updated_at: String::new(),
+        connections: 0,
+    }];
+    let item = TreeItem::Proxy(rc_engine::ProxyId(9));
+    assert_eq!(tree.rows().last().map(|row| row.item), Some(item));
+    for how in [
+        Arrange::Up,
+        Arrange::Down,
+        Arrange::Indent,
+        Arrange::Outdent,
+    ] {
+        assert_eq!(plan(&tree, item, how), None, "{how:?}");
+    }
+    assert_eq!(super::moved(&tree, item, Some(FolderId(1)), None), None);
+}

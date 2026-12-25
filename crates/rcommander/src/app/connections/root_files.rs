@@ -22,7 +22,7 @@ impl ConnectionManager {
         };
         let shown = form
             .id()
-            .filter(|_| form.kind == ConnectionKind::Ssh && !form.is_credential());
+            .filter(|_| form.kind == ConnectionKind::Ssh && form.is_connection());
         if shown == self.root.connection {
             if shown.is_some() {
                 form.root.take_stored(&self.root.files);

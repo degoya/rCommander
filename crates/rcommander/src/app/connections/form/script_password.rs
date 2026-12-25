@@ -57,7 +57,7 @@ impl ScriptNeeds {
 impl Form {
     /// Whether it can keep a password for the login script beside a key or the agent.
     fn offers_script_password(&self) -> bool {
-        !self.is_credential()
+        self.is_connection()
             && self.shared.is_none()
             && self.kind == ConnectionKind::Ssh
             && matches!(self.auth, AuthMethod::Key | AuthMethod::Agent)

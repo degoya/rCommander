@@ -5,6 +5,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-25
+
+### Added
+
+- **Saved searches in Find files** (RC-130-75): the tab "Saved searches" keeps the conditions of both other tabs under a
+  name, the start folders only when asked, and takes them back into the fields; the search starts with Enter. A name in
+  use is asked about before it is replaced. "Not older than" stays relative, a date stays its day. A search the window
+  cannot show whole is not taken over, and one whose plugin is missing says so and never runs without that condition. At
+  most 200 are kept, 16 KiB each. An entry this version cannot read is not shown, and stays stored. New MCP tools
+  `searches_list`, `searches_save` (replacing one asks first) and `searches_delete`; `files_search` and
+  `files_find_duplicates` run one with `saved`, held to the checks of a written-out search.
+
+### Changed
+
+- Dependencies: `wasm-bindgen` 0.2.131 with `js-sys`, `web-sys` 0.3.108; `pastey` 0.2.4.
+- GitHub Actions: `taiki-e/install-action` 2.91.8.
+- **Shorter help texts in the settings** (RC-130-77), in all four languages: the usual thing first, then at most one
+  consequence or limit. What a text no longer says is in the handbook. A test holds the length: 30 words in English,
+  35 in the translations.
+- **SSH through a proxy** (RC-130-76): the connection manager keeps SOCKS5 and HTTP CONNECT proxies as entries of their
+  own, with an optional user and a password in the vault, and any number of SSH connections can choose one. Terminal,
+  files, port forwards and chains of jump hosts go through it; a chain takes the proxy of its first jump host. The proxy
+  resolves the server's name, and there is never a direct attempt instead: a proxy that is off, refuses or cannot be
+  used ends the connect with an error of its own. Export, import, backup and a new master password take the proxies
+  along; an export file with proxies needs this version or a later one. An import brings a connection behind a proxy with
+  its whole way or not at all, and a proxy whose address it changes keeps no password from before. New MCP tools `proxies_save` and
+  `proxies_delete`, and `proxy_id` on the connections; an agent gives no proxy a password, does not change the
+  address of a stored one and leaves a connection behind a proxy its way.
+
+### Fixed
+
+- **What happens to jobs when you quit** (RC-130-77): the question before quitting and the message about lost graphics no
+  longer promise that every job goes on. Copies and moves usually come back paused at the next start; other jobs end.
+  The help on trusted host keys and on the update proxy (`https://` works too) is corrected as well.
+
 ## [0.51.0] - 2026-12-24
 
 ### Added

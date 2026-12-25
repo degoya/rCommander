@@ -12,7 +12,10 @@ use sqlx::{AssertSqlSafe, Connection as _, Row as _, SqliteConnection, sqlite::S
 
 use crate::{
     Db,
-    connections::{Connection, ConnectionError, ConnectionId, CredentialId, TreeResult, fetch},
+    connections::{
+        Connection, ConnectionError, ConnectionId, CredentialId, Proxy, ProxyId, TreeResult, fetch,
+        fetch_proxy,
+    },
 };
 
 /// The table that holds the secrets; the first part of their associated data.
@@ -20,6 +23,10 @@ pub const SECRETS_TABLE: &str = "connections";
 
 /// The table that holds the shared credentials' secrets (RC-050-12).
 pub const CREDENTIALS_TABLE: &str = "credentials";
+
+/// The table that holds the proxies' passwords (RC-130-76); of the secret kinds it has
+/// [`SecretKind::Password`] alone.
+pub const PROXIES_TABLE: &str = "proxies";
 
 /// The column whose value is a secret's row id in its associated data.
 pub const SECRETS_ROW_ID: &str = "id";
@@ -88,13 +95,14 @@ impl SecretKind {
 }
 
 /// Whose secrets: a connection's own, or those of a shared credential that connections point at
-/// (RC-050-12). Both rows have the same secret columns; the table is the first part of a
-/// secret's associated data.
+/// (RC-050-12), or a proxy's (RC-130-76). The first two rows have the same secret columns, a proxy
+/// has a password only; the table is the first part of a secret's associated data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SecretOwner {
     Connection(ConnectionId),
     Credential(CredentialId),
+    Proxy(ProxyId),
 }
 
 impl SecretOwner {
@@ -104,6 +112,7 @@ impl SecretOwner {
         match self {
             Self::Connection(_) => SECRETS_TABLE,
             Self::Credential(_) => CREDENTIALS_TABLE,
+            Self::Proxy(_) => PROXIES_TABLE,
         }
     }
 
@@ -113,6 +122,7 @@ impl SecretOwner {
         match self {
             Self::Connection(id) => id.0,
             Self::Credential(id) => id.0,
+            Self::Proxy(id) => id.0,
         }
     }
 
@@ -120,6 +130,7 @@ impl SecretOwner {
         match self {
             Self::Connection(id) => ConnectionError::ConnectionNotFound { id },
             Self::Credential(id) => ConnectionError::CredentialNotFound { id },
+            Self::Proxy(id) => ConnectionError::ProxyNotFound { id },
         }
     }
 }
@@ -299,7 +310,8 @@ impl Db {
     /// # Errors
     ///
     /// The owner missing ([`ConnectionError::ConnectionNotFound`],
-    /// [`ConnectionError::CredentialNotFound`]), or the read fails.
+    /// [`ConnectionError::CredentialNotFound`], [`ConnectionError::ProxyNotFound`]), a kind the
+    /// owner's table does not have, or the read fails.
     pub async fn stored_secret(
         &self,
         owner: SecretOwner,
@@ -311,6 +323,24 @@ impl Db {
                 .fetch_optional(self.readers())
                 .await?;
         row.map(|(value,)| value).ok_or_else(|| owner.missing())
+    }
+
+    /// The proxy `id` and the ciphertext of its password, `None` when none is stored, both as one
+    /// save left them: read apart, a save in between would pair the password of one address with
+    /// another (RC-130-76).
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectionError::ProxyNotFound`], or the read fails.
+    pub async fn proxy_with_password(&self, id: ProxyId) -> TreeResult<(Proxy, Option<Vec<u8>>)> {
+        let mut snapshot = self.readers().begin().await?;
+        let proxy = fetch_proxy(&mut snapshot, id).await?;
+        let password: Option<Vec<u8>> =
+            sqlx::query_scalar("SELECT password_enc FROM proxies WHERE id = ?")
+                .bind(id.0)
+                .fetch_one(&mut *snapshot)
+                .await?;
+        Ok((proxy, password))
     }
 
     /// Stores the ciphertext `value` as the connection's secret of `kind`, or removes that

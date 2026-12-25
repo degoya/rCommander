@@ -24,9 +24,29 @@ pub struct PluginOffer {
     pub label: String,
     pub kind: FieldType,
     choices: Vec<ContentLabel>,
+    /// Of a saved search, the plugins' fields not read yet or its plugin not there: only the name
+    /// is known (RC-130-75).
+    unread: bool,
 }
 
 impl PluginOffer {
+    /// The field `name` of a saved search before the plugins' fields are read; its value is a text
+    /// that is passed on as it is.
+    pub(super) fn unread(name: &str, compare: FieldCompare) -> Self {
+        let text = FieldCompare::fitting(FieldType::Text).contains(&compare);
+        Self {
+            name: name.to_owned(),
+            label: name.to_owned(),
+            kind: if text {
+                FieldType::Text
+            } else {
+                FieldType::Integer
+            },
+            choices: Vec::new(),
+            unread: true,
+        }
+    }
+
     fn new(offered: &OfferedField<'_>) -> Self {
         Self {
             name: offered.name.clone(),
@@ -37,6 +57,7 @@ impl PluginOffer {
             ),
             kind: offered.field.kind,
             choices: offered.field.choices.clone(),
+            unread: false,
         }
     }
 
@@ -64,7 +85,36 @@ pub(super) fn offers(catalogue: &ContentCatalogue) -> Vec<PluginOffer> {
         .collect()
 }
 
+/// The offer a search calls `field`: by its name, or without its unit the first one.
+pub(super) fn offer_of<'a>(offers: &'a [PluginOffer], field: &str) -> Option<&'a PluginOffer> {
+    let field = field.trim();
+    let first_unit = |offer: &&PluginOffer| {
+        offer
+            .name
+            .strip_prefix(field)
+            .is_some_and(|unit| unit.starts_with('.') && !unit[1..].contains('.'))
+    };
+    offers
+        .iter()
+        .find(|offer| offer.name == field)
+        .or_else(|| offers.iter().find(first_unit))
+}
+
 impl Form {
+    /// The field of a saved search as the plugins offer it, now that `offers` are read. The
+    /// comparison and the value stay what was saved; one whose plugin is not there stays unread.
+    pub(super) fn read_plugin(&mut self, offers: &[PluginOffer]) {
+        let Some(unread) = self.plugin.as_ref().filter(|offer| offer.unread) else {
+            return;
+        };
+        if let Some(offer) = offer_of(offers, &unread.name) {
+            if offer.kind == FieldType::Float {
+                self.plugin_value = format::shown_decimal(&self.plugin_value);
+            }
+            self.plugin = Some(offer.clone());
+        }
+    }
+
     /// Takes `offer` as the field asked for, `None` for no condition. The comparison and the value
     /// stay while they can mean the same.
     pub(super) fn choose_plugin(&mut self, offer: Option<PluginOffer>) {

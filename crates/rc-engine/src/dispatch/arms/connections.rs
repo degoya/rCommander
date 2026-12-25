@@ -38,6 +38,8 @@ macro_rules! arms {
                 on_heap(|| $self.move_credential(id, folder_id)).await
             }
             Command::DeleteCredential { id } => on_heap(|| $self.delete_credential(id)).await,
+            Command::SaveProxy(request) => on_heap(|| $self.save_proxy(&request)).await,
+            Command::DeleteProxy { id } => on_heap(|| $self.delete_proxy(id)).await,
         } }
     };
 }

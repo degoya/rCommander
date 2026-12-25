@@ -19,7 +19,7 @@ use sqlx::{AssertSqlSafe, Connection as _, SqliteConnection};
 
 use crate::recover::LockOrRecover as _;
 use crate::{
-    CREDENTIALS_TABLE, Db, DbError, Result, SECRETS_ROW_ID, SECRETS_TABLE,
+    CREDENTIALS_TABLE, Db, DbError, PROXIES_TABLE, Result, SECRETS_ROW_ID, SECRETS_TABLE,
     inventory::{INVENTORY_SECRET_COLUMN, INVENTORY_SECRETS_TABLE},
     login_scripts::{SCRIPT_SECRET_COLUMN, SCRIPT_SECRETS_TABLE},
     plugin_connections::{PLUGIN_CONNECTION_SECRET_COLUMN, PLUGIN_CONNECTION_SECRETS_TABLE},
@@ -41,8 +41,9 @@ pub struct SecretColumn {
 /// Every column that holds secrets, re-encrypted when the master password changes: a
 /// connection's password, private key and passphrase (migration 0006), a login script's own
 /// secrets (migration 0009), a shared credential's (migration 0018), the one-time code seeds of
-/// both (migration 0025), an inventory source's slots (migration 0026) and a secret source's
-/// (migration 0037).
+/// both (migration 0025), an inventory source's slots (migration 0026), a secret source's
+/// (migration 0037), a plugin connection's (migration 0036) and a proxy's password (migration
+/// 0039).
 pub const SECRET_COLUMNS: &[SecretColumn] = &[
     SecretColumn {
         table: SECRETS_TABLE,
@@ -106,6 +107,12 @@ pub const SECRET_COLUMNS: &[SecretColumn] = &[
         table: PLUGIN_CONNECTION_SECRETS_TABLE,
         column: PLUGIN_CONNECTION_SECRET_COLUMN,
         row_id: "id",
+    },
+    // A proxy's password (RC-130-76).
+    SecretColumn {
+        table: PROXIES_TABLE,
+        column: "password_enc",
+        row_id: SECRETS_ROW_ID,
     },
 ];
 

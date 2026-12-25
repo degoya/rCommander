@@ -1,9 +1,9 @@
 //! What is open on a connection follows the connection (RC-130-23). A session is built to the
-//! address, the user and the jump hosts the connection had then ([`Route`]). Every change of
-//! stored connections - the form, an import, an inventory, a shared credential - reads the
-//! routes of what is open before it writes ([`Engine::open_routes`]) and hands them to
+//! address, the user, the jump hosts and the proxy the connection had then ([`Route`]). Every
+//! change of stored connections - the form, an import, an inventory, a shared credential, a proxy -
+//! reads the routes of what is open before it writes ([`Engine::open_routes`]) and hands them to
 //! [`Engine::connections_changed`] afterwards: a connection that leads elsewhere now, itself or
-//! through a changed jump host, lets go of its old server.
+//! through a changed jump host or proxy, lets go of its old server.
 //!
 //! Nothing is cut off: a terminal, a command or a transfer under way ends on the old server, and
 //! its session closes with the last channel. What starts afterwards goes to the new one: the
@@ -25,8 +25,8 @@ use crate::{
 pub(crate) struct OpenRoutes(Vec<(ConnectionId, Route)>);
 
 impl Engine {
-    /// The route connection `id` has now, its shared credential's user included; `None` for a
-    /// quick connection, which is stored nowhere and never changes.
+    /// The route connection `id` has now, its shared credential's user and its proxy included;
+    /// `None` for a quick connection, which is stored nowhere and never changes.
     pub(crate) async fn stored_route(
         &self,
         id: ConnectionId,
@@ -43,7 +43,8 @@ impl Engine {
                 hops.push(self.with_shared_user(hop).await?);
             }
         }
-        Ok(Some(Route::to(&hops, &target)))
+        let proxy = self.proxy_of(&hops, &target).await?;
+        Ok(Some(Route::to(&hops, &target).behind(proxy.as_ref())))
     }
 
     /// The routes of every connection a panel shows, a session, a remote backend or a port

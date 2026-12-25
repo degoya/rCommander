@@ -18,7 +18,8 @@
 //!
 //! An SSH connection may name another as its jump host (`jump.rs`, RC-110-03), checked inside
 //! every write for cycles, the chain's length and the kinds; its local port forwards are
-//! `forwards.rs`'s.
+//! `forwards.rs`'s. Its first connection may go through a proxy instead (`proxies.rs`, RC-130-76),
+//! an entry of its own that any number of connections name.
 //!
 //! No plaintext secret passes through here. The queries name their columns, so the encrypted
 //! columns of migration 0006 are never read into these types; a connection carries only whether
@@ -36,6 +37,7 @@ mod model;
 mod names;
 mod order;
 mod origin;
+mod proxies;
 mod save;
 mod store;
 mod themes;
@@ -59,6 +61,10 @@ pub use model::{
     FolderNode, FtpDataMode, FtpEncoding,
 };
 pub use origin::{ConnectionOrigin, INSTALLATION_KEY, check_draft};
+pub(crate) use proxies::fetch as fetch_proxy;
+pub use proxies::{
+    Proxy, ProxyDraft, ProxyId, ProxyKind, ProxyPassword, ProxyPatch, ProxySave, ProxyTarget,
+};
 pub use save::{ConnectionSave, SaveError, SaveTarget, SecretWrite};
 pub(crate) use store::fetch;
 pub use themes::ConnectionThemes;
@@ -98,7 +104,7 @@ macro_rules! select_connections {
             $crate::connections::theme_column!("theme_dark"),
             ", sort_order, created_at, updated_at, password_enc IS NOT NULL AS has_password, \
              key_enc IS NOT NULL AS has_key, passphrase_enc IS NOT NULL AS has_passphrase, \
-             key_type, key_fingerprint, key_comment, key_public, credential_id, jump_id, \
+             key_type, key_fingerprint, key_comment, key_public, credential_id, jump_id, proxy_id, \
              key_certificate, key_certificate_info, ",
             "totp_seed_enc IS NOT NULL AS has_totp_seed FROM connections ",
             $tail
@@ -180,6 +186,7 @@ pub(crate) fn connection_from_row(row: &SqliteRow) -> sqlx::Result<Connection> {
             .try_get::<Option<i64>, _>("credential_id")?
             .map(CredentialId),
         jump_id: row.try_get::<Option<i64>, _>("jump_id")?.map(ConnectionId),
+        proxy_id: row.try_get::<Option<i64>, _>("proxy_id")?.map(ProxyId),
     })
 }
 

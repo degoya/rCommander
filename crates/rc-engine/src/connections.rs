@@ -3,7 +3,8 @@
 //!
 //! The tree lives in `rcommander.db`; the `connections.*` and `folders.*` commands
 //! (`commands/connections.rs`) read and change it through the repository, which validates every
-//! write; the `credentials.*` commands (`commands/credentials.rs`) the shared credentials in it.
+//! write; the `credentials.*` commands (`commands/credentials.rs`) the shared credentials in it, the
+//! `proxies.*` commands (`commands/proxies.rs`) the proxies beside it.
 //! No secret is part of any of these types; a connection or a credential says only which secrets
 //! are stored (`has_password`, `has_key`, `has_passphrase`).
 
@@ -13,17 +14,19 @@ pub use rc_db::connections::{
     AuthMethod, Connection, ConnectionDraft, ConnectionError, ConnectionFolder, ConnectionId,
     ConnectionKind, ConnectionPatch, ConnectionTree, Credential, CredentialDraft, CredentialId,
     CredentialPatch, DefaultView, FolderDeletion, FolderId, FolderNode, Forward, ForwardDraft,
-    FtpDataMode, FtpEncoding, ImportStatus, LOOPBACK, MAX_DEPTH, MAX_FORWARDS, MAX_JUMPS,
+    FtpDataMode, FtpEncoding, ImportStatus, LOOPBACK, MAX_DEPTH, MAX_FORWARDS, MAX_JUMPS, Proxy,
+    ProxyDraft, ProxyId, ProxyKind, ProxyPatch,
 };
 
-/// One node of the tree: `{"connection": 3}`, `{"folder": 1}` or `{"credential": 2}` - a shared
-/// credential (RC-050-12).
+/// One node of the tree: `{"connection": 3}`, `{"folder": 1}`, `{"credential": 2}` - a shared
+/// credential (RC-050-12) - or `{"proxy": 1}` (RC-130-76), which sits in no folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TreeItem {
     Connection(ConnectionId),
     Folder(FolderId),
     Credential(CredentialId),
+    Proxy(ProxyId),
 }
 
 /// What happened to a node. A deleted folder's event covers everything that was inside it.

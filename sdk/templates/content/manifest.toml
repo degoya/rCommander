@@ -25,7 +25,7 @@ description = "The lines, the length, the line ending and the first line of a te
 author = "Your name"
 license = "MIT"
 # The first rCommander release that accepts this plugin's `api_version`.
-min_app_version = "0.51.0"
+min_app_version = "0.52.0"
 
 # One call reads one file. The first pass gets at most 2 s; this is the time of the slow pass,
 # which counts the lines of a large file.

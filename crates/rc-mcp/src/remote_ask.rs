@@ -4,7 +4,7 @@
 //! FTP connection to any host and copy files there with `ops_copy`: data out of the machine with
 //! nobody seeing it (the audit of 2026-11-25, Security #3). Where the write rule would let such
 //! a call run, the gate asks instead ([`remote`]):
-//! - a tool that saves a connection, for a host and port no stored connection has yet
+//! - a tool that saves a connection or a proxy, for a host and port none stored has yet
 //!   (`tools::HOST_TOOLS`, `tools::new_host`), and an import that would save such hosts
 //!   (`tools::IMPORT_TOOLS`, `tools::imported_hosts`; RC-120-89);
 //! - a tool that writes contents into a server's or a portable device's folder
@@ -27,14 +27,17 @@
 
 use rc_db::Db;
 use rc_engine::{
-    BackendId, Connection, ConnectionId, Engine, EngineError, MAX_JUMPS, McpArgument, PanelId,
-    PluginConnectionId, VfsPath,
+    BackendId, ConnectionId, Engine, EngineError, McpArgument, PanelId, PluginConnectionId, VfsPath,
 };
 use serde_json::{Map, Value};
 
 use crate::server::McpContext;
 
 mod destinations;
+mod route;
+
+pub(crate) use route::address;
+use route::route;
 
 /// The argument the question shows the server under.
 pub(crate) const HOST_ARGUMENT: &str = "remote_host";
@@ -113,7 +116,7 @@ pub(crate) async fn remote(
     arguments: Option<&Map<String, Value>>,
 ) -> Option<Remote> {
     if crate::tools::HOST_TOOLS.contains(&tool) {
-        let host = crate::tools::new_host(&context.db, arguments).await?;
+        let host = crate::tools::new_host(&context.db, tool, arguments).await?;
         return Some(Remote::of(host));
     }
     let engine = &context.engine;
@@ -391,41 +394,6 @@ pub(crate) async fn stored_server(db: &Db, id: i64) -> String {
     }
 }
 
-/// Where a stored connection leads: user, host and port, and the same of each jump host on the
-/// way (RC-130-31).
-async fn route(db: &Db, connection: &Connection) -> String {
-    let mut route = login(db, connection).await;
-    let mut next = connection.jump_id;
-    for _ in 0..MAX_JUMPS {
-        let Some(id) = next else { break };
-        let Ok(jump) = db.connection(id).await else {
-            route.push_str(&format!(", via connection {}", id.0));
-            break;
-        };
-        route.push_str(", via ");
-        route.push_str(&login(db, &jump).await);
-        next = jump.jump_id;
-    }
-    route
-}
-
-/// `user@host:port`; the user of its shared credential where the connection names none, no user
-/// where neither does.
-async fn login(db: &Db, connection: &Connection) -> String {
-    let at = address(&connection.host, connection.port);
-    let user = match &connection.username {
-        Some(user) => Some(user.clone()),
-        None => match db.credential_of(connection.id).await {
-            Ok(credential) => credential.and_then(|credential| credential.username),
-            Err(_) => None,
-        },
-    };
-    match user {
-        Some(user) => format!("{user}@{at}"),
-        None => at,
-    }
-}
-
 /// A plugin's connection at `location` as the question names it (RC-130-09): its name and, to the
 /// person, the host of its address with the port, nothing else of the address. An agent sees no
 /// address of such a connection, here as little as in `plugin_connections_list`.
@@ -443,15 +411,6 @@ async fn plugin_connection(db: &Db, location: &str, id: i64) -> Remote {
             ..Remote::of(format!("{location} ({}, {host}:{port})", connection.name))
         },
         None => Remote::of(named),
-    }
-}
-
-/// `host:port`, an IPv6 address in brackets.
-pub(crate) fn address(host: &str, port: u16) -> String {
-    if host.contains(':') {
-        format!("[{host}]:{port}")
-    } else {
-        format!("{host}:{port}")
     }
 }
 

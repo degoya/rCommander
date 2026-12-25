@@ -22,41 +22,50 @@
 //! "Plugin field" on the second tab asks a content plugin's field of each file (`plugin.rs`,
 //! RC-130-01).
 //!
+//! The third tab keeps the searches under names and fills the form with one (`saved.rs`,
+//! RC-130-75).
+//!
 //! While the dialog is open it has the keyboard and the mouse; the panels get nothing.
 
 mod feed;
 mod form;
 mod plugin;
+mod restore;
 mod results;
+mod saved;
+mod setup;
 mod stream;
 mod view;
 
 use std::sync::Arc;
 
 use iced::Task;
-use rc_db::Db;
 use rc_engine::{
     Chord, EngineEvent, PanelId, SearchCancel, SearchEvent, SearchStats, VfsPath,
     columns::ContentCatalogue,
     search::{FieldCompare, KindFilter, everything},
-    settings::{SEARCH_ARCHIVES_DEFAULT_KEY, SEARCH_EVERYTHING_KEY, stored_bool},
 };
 use rc_vfs::BackendId;
 
+use self::setup::set_up;
 pub(super) use self::view::{body, flat_badge, overlay};
 pub use self::{
     form::{Attribute, Field, Flag, Form, Tri},
     plugin::PluginOffer,
     results::Results,
+    saved::SavedMsg,
+    setup::{Everything, Setup},
 };
 use super::{App, Effect, Message, mru};
 use crate::i18n::error_text;
 
-/// The dialog's two tabs.
+/// The dialog's tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     General,
     Advanced,
+    /// The searches kept under a name (RC-130-75).
+    Saved,
 }
 
 /// Where the search stands.
@@ -73,25 +82,6 @@ pub enum Run {
     },
     /// The search did not start: a start folder is missing, a pattern does not compile.
     Failed(String),
-}
-
-/// Everything as the dialog found it when it opened.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Everything {
-    /// Not offered: not Windows, or `search.everything` is off.
-    #[default]
-    Hidden,
-    /// Offered, but not running (or older than 1.4): the box is off.
-    Missing,
-    Ready,
-}
-
-/// What the dialog reads when it opens: the settings and whether Everything runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Setup {
-    /// `search.archives_default`: the box's state at the first opening.
-    pub archives: bool,
-    pub everything: Everything,
 }
 
 /// The dialog, open or closed with its last search kept.
@@ -113,6 +103,8 @@ pub struct SearchDialog {
     pub everything: Everything,
     /// The plugins' fields to choose from; `None` until read.
     pub fields: Option<Vec<PluginOffer>>,
+    /// The Saved searches tab.
+    pub saved: saved::SavedTab,
     /// The first [`Setup`] came: the settings' defaults are in the form.
     configured: bool,
     /// The first start folder of the last search, absolute: the folder fed hits are shown in.
@@ -138,6 +130,7 @@ impl SearchDialog {
             local,
             everything: Everything::Hidden,
             fields: None,
+            saved: saved::SavedTab::default(),
             configured: false,
             root: None,
             generation: 0,
@@ -234,6 +227,8 @@ pub enum SearchMsg {
     PluginCompare(FieldCompare),
     /// The plugins' fields, read when the second tab is shown.
     Fields(Arc<ContentCatalogue>),
+    /// The Saved searches tab, and the question before a saved search is replaced.
+    Saved(SavedMsg),
     /// A kept mask chosen.
     Recall(String),
     /// The kept masks, read at the first open.
@@ -264,7 +259,10 @@ impl App {
         if let Message::Engine(EngineEvent::FindFiles { panel }) = message {
             return Some(self.open_search(*panel));
         }
-        self.search.as_ref().filter(|dialog| dialog.open)?;
+        let dialog = self.search.as_ref().filter(|dialog| dialog.open)?;
+        if dialog.saved.ask.is_some() {
+            return self.replace_keys(message);
+        }
         match message {
             Message::Key(chord) => Some(self.find_key(chord, false)),
             Message::KeyCaptured(chord) => Some(self.find_key(chord, true)),
@@ -288,16 +286,16 @@ impl App {
             if !dialog.running() {
                 dialog.panel = panel;
                 dialog.form.start = start;
+                // The fields start elsewhere now than the saved search taken into them.
+                dialog.saved.forget();
                 dialog.local = local;
             }
-            let advanced = dialog.tab == Tab::Advanced;
+            let tab = dialog.tab;
             // In a window of its own, Alt+F7 brings it to the front (RC-080-15).
             let mut effects = self.dialog_window_front(super::dialog_windows::DialogWindow::Search);
             effects.push(setup);
-            // The plugins may have changed since.
-            if advanced {
-                effects.extend(self.search_fields());
-            }
+            // The plugins and the saved searches may have changed since.
+            effects.extend(self.tab_shown(tab));
             return effects;
         }
         self.search = Some(SearchDialog::new(panel, start, local));
@@ -314,12 +312,13 @@ impl App {
         let Some(dialog) = self.search.as_mut() else {
             return Vec::new();
         };
+        if !dialog.takes(&message) {
+            return Vec::new();
+        }
         match message {
             SearchMsg::Tab(tab) => {
                 dialog.tab = tab;
-                if tab == Tab::Advanced {
-                    return self.search_fields();
-                }
+                return self.tab_shown(tab);
             }
             SearchMsg::Text(field, text) => {
                 *dialog.form.text_mut(field) = text;
@@ -337,7 +336,8 @@ impl App {
                 }
             }
             SearchMsg::PluginCompare(compare) => dialog.form.plugin_compare = compare,
-            SearchMsg::Fields(catalogue) => dialog.fields = Some(plugin::offers(&catalogue)),
+            SearchMsg::Fields(catalogue) => dialog.read_fields(plugin::offers(&catalogue)),
+            SearchMsg::Saved(message) => return self.on_saved_search(message),
             SearchMsg::Recall(mask) => dialog.form.name = mask,
             SearchMsg::History(history) => dialog.history = mru::SEARCH.sanitized(history),
             SearchMsg::Setup(setup) => dialog.set_up(setup),
@@ -398,9 +398,11 @@ impl App {
     }
 
     fn start_find(&mut self) -> Vec<Effect> {
-        let Some(dialog) = self.search.as_mut().filter(|dialog| !dialog.running()) else {
+        let ready = |dialog: &&mut SearchDialog| !dialog.running() && !dialog.saved.unshown();
+        let Some(dialog) = self.search.as_mut().filter(ready) else {
             return Vec::new();
         };
+        dialog.saved.note = None;
         let query = match dialog.form.query() {
             Ok(query) => query,
             Err(field) => {
@@ -446,31 +448,8 @@ impl App {
         if let Some(dialog) = self.search.as_mut() {
             dialog.stop();
             dialog.open = false;
+            dialog.saved.ask = None;
         }
-    }
-}
-
-/// The settings the dialog starts from and whether Everything runs, read off the window's
-/// thread.
-async fn set_up(db: Option<Db>) -> Setup {
-    let (archives, offered) = match &db {
-        Some(db) => (
-            stored_bool(db, SEARCH_ARCHIVES_DEFAULT_KEY).await,
-            stored_bool(db, SEARCH_EVERYTHING_KEY).await,
-        ),
-        None => (false, true),
-    };
-    let everything = if !cfg!(windows) || !offered {
-        Everything::Hidden
-    } else {
-        match everything::detect().await {
-            Some(version) if everything::answers(version) => Everything::Ready,
-            _ => Everything::Missing,
-        }
-    };
-    Setup {
-        archives,
-        everything,
     }
 }
 

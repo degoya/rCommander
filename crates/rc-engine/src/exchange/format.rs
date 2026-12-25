@@ -15,11 +15,11 @@ use serde_json::Value;
 use zeroize::Zeroize as _;
 
 use super::ExchangeError;
-use super::connections_part::check_connection;
 pub use super::connections_part::{
-    ConnectionsPart, ExportedConnection, ExportedForward, ExportedMark, ExportedScript,
-    ExportedScriptSecret,
+    ConnectionsPart, ExportedConnection, ExportedForward, ExportedMark, ExportedProxy,
+    ExportedScript, ExportedScriptSecret,
 };
+use super::connections_part::{check_connection, check_proxy};
 use crate::PanelId;
 
 /// The format name every file carries.
@@ -297,6 +297,10 @@ impl Content {
         if let Some(part) = &self.connections {
             items(part.connections.len(), "connections")?;
             items(part.login_scripts.len(), "login scripts")?;
+            items(part.proxies.len(), "proxies")?;
+            for proxy in &part.proxies {
+                check_proxy(proxy)?;
+            }
             for connection in &part.connections {
                 check_connection(connection)?;
             }

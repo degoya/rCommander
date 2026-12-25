@@ -2,7 +2,7 @@
 
 use crate::{
     DbError,
-    connections::{AuthMethod, ConnectionId, ConnectionKind, CredentialId, FolderId},
+    connections::{AuthMethod, ConnectionId, ConnectionKind, CredentialId, FolderId, ProxyId},
 };
 
 /// A refused or failed change to the connection tree.
@@ -70,11 +70,12 @@ pub enum ConnectionError {
     #[error("the {field} is longer than {max} characters")]
     PathTooLong { field: &'static str, max: usize },
     /// The change would point a connection that holds a secret at another host, port, kind or
-    /// user ([`super::EndpointRule::KeepWhileSecretsHeld`]); only the person in the window
+    /// user, or give one behind a proxy another way
+    /// ([`super::EndpointRule::KeepWhileSecretsHeld`]); only the person in the window
     /// does that. The same code as the engine's own refusal.
     #[error(
-        "connection {id} holds a secret; only the person in rCommander's window changes its \
-         host, port, kind or user"
+        "connection {id} holds a secret or goes through a proxy; only the person in rCommander's \
+         window changes where it connects and the way there"
     )]
     EndpointChangeNeedsGui { id: ConnectionId },
     /// The jump host would be the connection itself, or one whose chain leads back to it
@@ -96,6 +97,25 @@ pub enum ConnectionError {
         id: ConnectionId,
         users: Vec<String>,
     },
+    /// No proxy has this id (RC-130-76).
+    #[error("there is no proxy with id {id}")]
+    ProxyNotFound { id: ProxyId },
+    /// Connections use the proxy; it is deleted once they name another one or none.
+    #[error("the proxy is used by {}; change those first", .users.join(", "))]
+    ProxyInUse { id: ProxyId, users: Vec<String> },
+    /// A connection would name a jump host and a proxy: the way to the first server of a chain
+    /// belongs to that server's connection.
+    #[error("a connection with a jump host has no proxy of its own; set it at the first jump host")]
+    ProxyWithJump,
+    /// A connection of another kind would name a proxy, or one with a proxy become one.
+    #[error("only SSH connections go through a proxy")]
+    ProxyNeedsSsh,
+    /// A password for a proxy without a user name.
+    #[error("a proxy password needs a user name")]
+    ProxyUserEmpty,
+    /// A user name or password that the kind of proxy has no way to send.
+    #[error("the login of the proxy is refused: {reason}")]
+    ProxyLoginInvalid { reason: &'static str },
     /// No port forward has this id.
     #[error("there is no port forward with id {id}")]
     ForwardNotFound { id: i64 },
@@ -136,6 +156,12 @@ impl ConnectionError {
         "jump_chain_too_long",
         "jump_needs_ssh",
         "connection_is_jump_host",
+        "proxy_not_found",
+        "proxy_in_use",
+        "proxy_with_jump",
+        "proxy_needs_ssh",
+        "proxy_user_empty",
+        "proxy_login_invalid",
         "forward_not_found",
         "forward_invalid",
         "forwards_too_many",
@@ -168,6 +194,12 @@ impl ConnectionError {
             Self::JumpChainTooLong { .. } => "jump_chain_too_long",
             Self::JumpNeedsSsh => "jump_needs_ssh",
             Self::ConnectionIsJumpHost { .. } => "connection_is_jump_host",
+            Self::ProxyNotFound { .. } => "proxy_not_found",
+            Self::ProxyInUse { .. } => "proxy_in_use",
+            Self::ProxyWithJump => "proxy_with_jump",
+            Self::ProxyNeedsSsh => "proxy_needs_ssh",
+            Self::ProxyUserEmpty => "proxy_user_empty",
+            Self::ProxyLoginInvalid { .. } => "proxy_login_invalid",
             Self::ForwardNotFound { .. } => "forward_not_found",
             Self::ForwardInvalid { .. } => "forward_invalid",
             Self::ForwardsTooMany { .. } => "forwards_too_many",

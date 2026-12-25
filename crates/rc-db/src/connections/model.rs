@@ -7,7 +7,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{SecretFlags, StoredKey, connections::Credential};
+use crate::{
+    SecretFlags, StoredKey,
+    connections::{Credential, Proxy, ProxyId},
+};
 
 /// A connection's id. Never reused once deleted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -233,6 +236,10 @@ pub struct Connection {
     /// ProxyJump); `None` connects directly.
     #[serde(default)]
     pub jump_id: Option<ConnectionId>,
+    /// The proxy its first connection is made through (RC-130-76); never together with a jump
+    /// host.
+    #[serde(default)]
+    pub proxy_id: Option<ProxyId>,
 }
 
 /// One folder of the tree.
@@ -286,6 +293,9 @@ pub struct ConnectionDraft {
     /// export leaves it out (an id means nothing on another installation).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jump_id: Option<ConnectionId>,
+    /// The proxy to connect through (RC-130-76); left out of an export as `jump_id` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy_id: Option<ProxyId>,
 }
 
 impl ConnectionDraft {
@@ -308,13 +318,14 @@ impl ConnectionDraft {
             theme_light: None,
             theme_dark: None,
             jump_id: None,
+            proxy_id: None,
         }
     }
 }
 
 /// A change to a connection: `None` keeps a field. For the optional text fields (`username`,
 /// `key_path`, `start_directory`, `notes`, `theme_light`, `theme_dark`) an empty string clears
-/// the value; for `jump_id` 0 does.
+/// the value; for `jump_id` and `proxy_id` 0 does.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -348,6 +359,9 @@ pub struct ConnectionPatch {
     /// The jump host's connection id (RC-110-03); 0 connects directly again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jump_id: Option<i64>,
+    /// The proxy's id (RC-130-76); 0 uses none again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy_id: Option<i64>,
 }
 
 impl ConnectionPatch {
@@ -355,6 +369,12 @@ impl ConnectionPatch {
     #[must_use]
     pub fn jump(&self) -> Option<Option<ConnectionId>> {
         self.jump_id.map(|id| (id != 0).then_some(ConnectionId(id)))
+    }
+
+    /// The proxy the patch sets: `Some(None)` clears it, `None` keeps it.
+    #[must_use]
+    pub fn proxy(&self) -> Option<Option<ProxyId>> {
+        self.proxy_id.map(|id| (id != 0).then_some(ProxyId(id)))
     }
 
     /// Whether the patch changes nothing but the themes (RC-100-51): an open session stays.
@@ -370,7 +390,7 @@ impl ConnectionPatch {
 }
 
 /// The whole tree: the root's folders, connections and shared credentials, each folder with its
-/// own.
+/// own, and the proxies.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionTree {
     pub folders: Vec<FolderNode>,
@@ -378,6 +398,9 @@ pub struct ConnectionTree {
     /// By name (RC-050-12).
     #[serde(default)]
     pub credentials: Vec<Credential>,
+    /// Every proxy, by name (RC-130-76); they sit in no folder.
+    #[serde(default)]
+    pub proxies: Vec<Proxy>,
     /// The connection the window logged in to last, where the manager's cursor starts
     /// (RC-050-15); the engine fills it in, the database's tree leaves it `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -4,7 +4,8 @@
 //! throw-away keys of `tests/fixtures` with the user certificates a test CA signed for them
 //! (`tests/fixtures/certs`, RC-060-09), a gate and credentials that answer from memory, and on
 //! Unix an SSH agent on a socket - russh's, or one that also holds certificates
-//! ([`cert_agent`]). [`https`] is an HTTPS server held to one key exchange group.
+//! ([`cert_agent`]). [`TestProxy`] is a SOCKS5 or HTTP proxy (RC-130-76). [`https`] is an HTTPS
+//! server held to one key exchange group.
 //!
 //! Nothing here belongs in a release build: the keys are public fixtures and the gate trusts what
 //! it is told to.
@@ -13,6 +14,7 @@
 pub mod cert_agent;
 pub mod exec;
 pub mod https;
+mod proxy;
 pub mod server;
 mod sftp;
 mod sftp_files;
@@ -30,6 +32,7 @@ use russh::keys::{Certificate, HashAlg, PrivateKey, PublicKey, decode_secret_key
 use secrecy::{ExposeSecret as _, SecretString};
 
 pub use exec::ExecRuns;
+pub use proxy::{PROXY_CHATTER, ProxyConduct, ProxyOptions, TestProxy};
 pub use server::{SecondFactor, ServerOptions, TestServer, echo_server, silent_server};
 pub use sftp::SftpServe;
 pub use sftp_log::SftpRequests;
@@ -158,6 +161,15 @@ impl MemoryGate {
     pub fn trusting(key: &PrivateKey) -> Self {
         Self {
             trusted: vec![fingerprint(key)],
+            seen: Mutex::default(),
+        }
+    }
+
+    /// Trusts the key with this `SHA256:` fingerprint: a real server's.
+    #[must_use]
+    pub fn trusting_fingerprint(fingerprint: &str) -> Self {
+        Self {
+            trusted: vec![fingerprint.to_owned()],
             seen: Mutex::default(),
         }
     }

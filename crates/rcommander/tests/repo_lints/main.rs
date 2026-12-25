@@ -8,6 +8,7 @@
 //!   a plural pair is named with its `count`.
 //! * `catalogues` - every translation has `en.json`'s keys and placeholders, no empty text; every
 //!   plural pair is whole.
+//! * `help_length` - a help text has at most 30 words in English and 35 in a translation.
 //! * `counted_texts` - a number a word agrees with is the `{count}` of a pair; a text with several
 //!   is a frame of parts.
 //! * `typography` - French punctuation has its no-break space, in the app's, the bundled
@@ -35,6 +36,7 @@ mod counted_texts;
 mod field_labels;
 mod file_length;
 mod focus_ring;
+mod help_length;
 mod i18n_keys;
 mod no_console_window;
 mod no_german;

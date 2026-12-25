@@ -33,6 +33,8 @@ use crate::{
 const INDENT: f32 = 16.0;
 /// The insertion line's thickness.
 const LINE: f32 = 2.0;
+/// A proxy: the way out through it (RC-130-76).
+const PROXY_SIGN: &str = "\u{2192}";
 /// A plugin's connection: the puzzle piece the drive bar has for it (`drive_bar/view.rs`).
 const PLUGIN_SIGN: &str = "\u{1f9e9}";
 /// Below this width the list shows the names without the hosts.
@@ -134,6 +136,11 @@ fn buttons(credentials: bool, sources: bool) -> Vec<(Option<Icon>, &'static str,
         ));
     }
     buttons.extend([
+        (
+            Some(Icon::Add),
+            t!("connections.new_proxy"),
+            ConnMsg::NewProxy,
+        ),
         (
             Some(Icon::Import),
             t!("connections.import"),
@@ -277,6 +284,7 @@ fn row_view<'a>(
         TreeItem::Connection(_) => "\u{00B7}",
         TreeItem::Credential(_) => "\u{25C6}",
         TreeItem::Plugin(_) => PLUGIN_SIGN,
+        TreeItem::Proxy(_) => PROXY_SIGN,
     };
     let cut_out = manager.clipboard == Some(item);
     let dragging = manager.drag.is_some();
@@ -364,6 +372,7 @@ fn delete_question<'a>(
         TreeItem::Connection(_) | TreeItem::Plugin(_) => {
             t!("connections.delete_connection", name = name)
         }
+        TreeItem::Proxy(_) => t!("connections.delete_proxy", name = name),
         TreeItem::Credential(_) => t!(
             "connections.delete_credential",
             name = name,

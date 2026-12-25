@@ -89,8 +89,8 @@ pub const DURABLE_TABLES: &[(&str, &str)] = &[
     (
         "connections",
         "one row per saved connection, with its encrypted secrets (0006), the source an \
-         import read it from (0007) and its jump host (0028); a person or an import adds them, \
-         a person removes them",
+         import read it from (0007), its jump host (0028) and its proxy (0039); a person or \
+         an import adds them, a person removes them",
     ),
     (
         "credentials",
@@ -142,6 +142,11 @@ pub const DURABLE_TABLES: &[(&str, &str)] = &[
     (
         "plugins",
         "one row per installed plugin: its switch and version choices, removed with the plugin",
+    ),
+    (
+        "proxies",
+        "one row per proxy the person made (0039), with its encrypted password; a person adds and \
+         removes them",
     ),
     (
         "revoked_host_keys",

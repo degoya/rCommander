@@ -43,4 +43,7 @@ pub enum SessionError {
     /// The path given for the server's `sftp-server` is none.
     #[error("the path of the server's sftp-server is not an absolute path of plain letters")]
     RootServerPathInvalid,
+    /// The proxy a connection goes through has a user name and no stored password (RC-130-76).
+    #[error("no password is stored for the proxy {proxy:?}; the person stores it in rCommander")]
+    ProxyPasswordMissing { proxy: String },
 }

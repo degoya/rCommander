@@ -7,6 +7,7 @@
 
 mod certificate;
 mod form;
+mod form_controls;
 mod form_labels;
 mod forwards;
 mod import;

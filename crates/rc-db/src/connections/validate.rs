@@ -8,7 +8,7 @@
 
 use crate::connections::{
     AuthMethod, Connection, ConnectionDraft, ConnectionError, ConnectionId, ConnectionKind,
-    ConnectionPatch, DefaultView, FtpDataMode, FtpEncoding,
+    ConnectionPatch, DefaultView, FtpDataMode, FtpEncoding, ProxyId, ProxyKind,
 };
 
 /// The longest name, host or user name, in characters; a DNS name has at most 253.
@@ -83,6 +83,23 @@ pub(crate) fn user(raw: Option<&str>) -> Result<Option<String>, ConnectionError>
     Ok(user)
 }
 
+/// The user a proxy of `kind` logs in: [`user`], and what the protocol can carry - SOCKS5 counts
+/// it in one byte, HTTP's Basic login ends it at a colon.
+pub(crate) fn proxy_user(
+    kind: ProxyKind,
+    raw: Option<&str>,
+) -> Result<Option<String>, ConnectionError> {
+    let user = user(raw)?;
+    let reason = match (kind, user.as_deref()) {
+        (ProxyKind::Socks5, Some(user)) if user.len() > 255 => {
+            "a SOCKS5 user name has at most 255 bytes"
+        }
+        (ProxyKind::Http, Some(user)) if user.contains(':') => "an HTTP user name has no colon",
+        _ => return Ok(user),
+    };
+    Err(ConnectionError::ProxyLoginInvalid { reason })
+}
+
 /// A host name or address: trimmed, not empty, at most [`MAX_TEXT_CHARS`], no whitespace or
 /// control characters inside.
 pub(crate) fn host(raw: &str) -> Result<String, ConnectionError> {
@@ -150,6 +167,8 @@ pub(crate) struct Fields {
     pub(crate) theme_dark: Option<String>,
     /// Checked against the tree by `jump::check` before it is written (RC-110-03).
     pub(crate) jump_id: Option<ConnectionId>,
+    /// Checked by `proxies::check` likewise (RC-130-76).
+    pub(crate) proxy_id: Option<ProxyId>,
 }
 
 impl Fields {
@@ -174,6 +193,7 @@ impl Fields {
             theme_light: theme(draft.theme_light.as_deref())?,
             theme_dark: theme(draft.theme_dark.as_deref())?,
             jump_id: draft.jump_id,
+            proxy_id: draft.proxy_id,
         }
         .consistent()
     }
@@ -219,6 +239,7 @@ impl Fields {
             theme_light: theme(text(&patch.theme_light, &current.theme_light).as_deref())?,
             theme_dark: theme(text(&patch.theme_dark, &current.theme_dark).as_deref())?,
             jump_id: patch.jump().unwrap_or(current.jump_id),
+            proxy_id: patch.proxy().unwrap_or(current.proxy_id),
         }
         .consistent()
     }

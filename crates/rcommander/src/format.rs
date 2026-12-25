@@ -65,6 +65,13 @@ pub fn typed_fraction(text: &str) -> String {
     typed_fraction_in(locale::current(), text)
 }
 
+/// A number written with a point, with the decimal mark of the interface's language instead: what
+/// [`typed_fraction`] reads back.
+pub fn shown_decimal(text: &str) -> String {
+    let (mark, _) = marks(locale::current());
+    text.replace('.', &mark.to_string())
+}
+
 fn typed_fraction_in(lang: Lang, text: &str) -> String {
     match marks(lang) {
         ('.', _) => text.to_owned(),

@@ -34,6 +34,9 @@ pub enum Field {
     TotpSeed,
     /// The saved SSH connection it connects through (RC-110-03).
     Jump,
+    /// The proxy it goes out through, and the kind of a proxy's own form (RC-130-76).
+    Proxy,
+    ProxyKind,
     /// Its files as root, and where the server's `sftp-server` is (RC-120-78).
     RootFiles,
     RootServer,
@@ -69,6 +72,8 @@ impl Field {
             Self::Favourite => "rcommander.connections.favourite",
             Self::TotpSeed => "rcommander.connections.totp_seed",
             Self::Jump => "rcommander.connections.jump",
+            Self::Proxy => "rcommander.connections.proxy",
+            Self::ProxyKind => "rcommander.connections.proxy_kind",
             Self::RootFiles => "rcommander.connections.root_files",
             Self::RootServer => "rcommander.connections.root_server",
         }
@@ -80,7 +85,7 @@ impl Field {
             "name_empty" | "name_taken" => Self::Name,
             "host_empty" | "host_invalid" => Self::Host,
             "port_invalid" => Self::Port,
-            "username_empty" => Self::User,
+            "username_empty" | "proxy_user_empty" | "proxy_login_invalid" => Self::User,
             "auth_unsupported" => Self::Auth,
             "credential_not_found" => Self::Credential,
             "view_unsupported" => Self::View,
@@ -92,6 +97,7 @@ impl Field {
             "totp_seed_invalid" => Self::TotpSeed,
             "root_server_path_invalid" => Self::RootServer,
             "jump_cycle" | "jump_chain_too_long" | "jump_needs_ssh" => Self::Jump,
+            "proxy_not_found" | "proxy_with_jump" | "proxy_needs_ssh" => Self::Proxy,
             _ => return None,
         })
     }

@@ -152,6 +152,8 @@ const NOT_PATHS: &[(&str, &str)] = &[
     ("pattern", "a panel filter"),
     ("query", "text a secret source is searched for"),
     ("rename_mask", "a target mask, judged as the name it builds"),
+    ("save_as", "a saved search's name"),
+    ("saved", "a saved search's name, expanded before"),
     ("shell", "a shell profile's id"),
     ("source", "a secret source's id"),
     ("start_directory", "a folder on the connection's server"),

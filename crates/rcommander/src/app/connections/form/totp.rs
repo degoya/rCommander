@@ -15,7 +15,7 @@ use crate::i18n::t;
 impl Form {
     /// Whether the seed field shows: for an SSH connection, not for a shared credential.
     pub fn uses_totp(&self) -> bool {
-        !self.is_credential() && self.kind == ConnectionKind::Ssh
+        self.is_connection() && self.kind == ConnectionKind::Ssh
     }
 
     /// The seed's controls, in Tab order: the field, and on a shared credential - whose own

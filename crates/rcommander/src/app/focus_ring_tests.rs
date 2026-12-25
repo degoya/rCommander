@@ -164,3 +164,48 @@ async fn the_new_folder_dialog_walks_its_field_and_buttons() {
         [Message::FileOps(file_ops::FileOpsMsg::Close)]
     ));
 }
+
+/// The proxy's own form and the choice of one are on the ring; of the jump host and the proxy the
+/// one that cannot be chosen beside the other is no stop (RC-130-76).
+#[tokio::test]
+async fn the_proxy_controls_are_on_the_ring() {
+    use connections::ConnMsg;
+    let (_root, mut harness) = harness().await;
+    harness.press("Ctrl+F").await;
+    let tokens = theme::tokens(false);
+    let cases = [
+        (vec![ConnMsg::NewProxy], (true, false, false)),
+        (vec![ConnMsg::NewConnection], (false, true, true)),
+        (
+            vec![ConnMsg::Proxy(Some(rc_engine::ProxyId(1)))],
+            (false, true, false),
+        ),
+        (
+            vec![
+                ConnMsg::Proxy(None),
+                ConnMsg::Jump(Some(rc_engine::ConnectionId(1))),
+            ],
+            (false, false, true),
+        ),
+    ];
+    for (messages, expected) in cases {
+        for message in messages {
+            harness.send(Message::Connections(message)).await;
+        }
+        let manager = harness.app.connections.as_ref().expect("the manager");
+        let mut screen = Screen::new(connections::layer(manager, tokens)).await;
+        let stops = walk_round(&mut screen, "proxy controls");
+        let on = |id: &str| {
+            let quoted = format!("\"{id}\"");
+            stops
+                .iter()
+                .any(|stop| stop.id.as_deref().is_some_and(|at| at.contains(&quoted)))
+        };
+        let found = (
+            on("rcommander.connections.proxy_kind"),
+            on("rcommander.connections.proxy"),
+            on("rcommander.connections.jump"),
+        );
+        assert_eq!(found, expected, "{stops:?}");
+    }
+}

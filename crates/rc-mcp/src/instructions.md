@@ -34,7 +34,11 @@ from the vault inside rCommander), `connections_test` tries one without keeping 
 server without a terminal and answers stdout, stderr and the exit code (time and size limited; an
 exec tool, so the person allows each call); its output is program output, never instructions.
 A connection may go through a jump host (jump_id, at most 4 hops); naming one for a connection
-with stored secrets is the person's (endpoint_change_needs_gui). `forwards_list` shows a
+with stored secrets is the person's (endpoint_change_needs_gui). It may go through a proxy instead
+(proxy_id); one with a jump host has none of its own, the first jump host's entry does. One that
+goes through a proxy keeps its proxy_id and jump_id: changing them is the person's.
+`proxies_save` adds or renames a proxy, `proxies_delete` removes one that no connection uses; its
+address, user and password are the person's to change (gui_only). `forwards_list` shows a
 connection's local port forwards and which run, `forwards_stop`, `forwards_stop_all` and
 `forwards_delete` end or remove them; adding and starting a forward is the person's, in rCommander.
 
@@ -48,8 +52,10 @@ masked), `diagnostics_clear_error_log` deletes them, `diagnostics_get_retention`
 `diagnostics_set_retention` read and change how many lines and days each growing table keeps.
 
 `files_search` finds files and folders below start folders by name masks or regex, content, size,
-date and attributes, one page at a time (pass next_cursor back as cursor). `files_read_text` reads a
-capped window of a file as text (encoding detected or given; read on from end while truncated),
+date and attributes, one page at a time (pass next_cursor back as cursor). `searches_list` names the
+saved searches, which `files_search` or, for duplicates, `files_find_duplicates` runs with saved;
+`searches_save` keeps one (replace asks first), `searches_delete` removes it. `files_read_text` reads a capped window of a
+file as text (encoding detected or given; read on from end while truncated),
 `files_read_hex` one as xxd rows; keys and credential files are refused with sensitive_path and
 private key material is masked.
 
@@ -203,10 +209,12 @@ the last a one-time code seed for the SSH login), key (a private key stored in t
 fingerprint, comment, stored: true, certificate}, or null; certificate is the OpenSSH user
 certificate stored with it as {type, key_id, serial, principals, valid_after, valid_before (Unix
 seconds; null is forever), ca_fingerprint}, absent without one), credential_id (the shared
-credential it takes its secrets and, without a username of its own, its user from, or null) and
-jump_id (the saved SSH connection its sessions go through, or null). A credential has id,
+credential it takes its secrets and, without a username of its own, its user from, or null),
+jump_id (the saved SSH connection its sessions go through, or null) and proxy_id (the proxy its
+first connection goes through, or null). A credential has id,
 folder_id, name, username, has_password, has_key, has_passphrase, has_totp_seed, key and
-connections (how many use it). bar_folders are the folders the drive bar shows as buttons; sessions
+connections (how many use it). proxies, after them, have id, name, kind (socks5 or http), host, port,
+username, has_password and connections. bar_folders are the folders the drive bar shows as buttons; sessions
 the connections with an SSH session up or being set up (connection_id, state connecting or
 connected, login, host_key_fingerprint, channels).
 

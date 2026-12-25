@@ -1,7 +1,8 @@
 //! What saving a form sends: one `connections.save` with the connection's fields as a draft or
 //! a patch, its secret changes, its login script, its shared credential and its drive-bar mark -
 //! each only when it changed. The engine stores all of it in one transaction, or nothing
-//! (RC-080-25). A shared credential's form sends one `credentials.save` (RC-050-12).
+//! (RC-080-25). A shared credential's form sends one `credentials.save` (RC-050-12), a proxy's one
+//! `proxies.save` (`proxy.rs`).
 
 use rc_engine::{
     Connection, ConnectionDraft, ConnectionPatch, CredentialDraft, CredentialFields,
@@ -20,22 +21,7 @@ impl Form {
         if self.name.trim().is_empty() {
             invalid.push((Field::Name, "name_empty"));
         }
-        let host = self.host.trim();
-        if host.is_empty() {
-            invalid.push((Field::Host, "host_empty"));
-        } else if host.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            invalid.push((Field::Host, "host_invalid"));
-        }
-        let port = match self.port.trim() {
-            "" => None,
-            text => match text.parse::<u16>() {
-                Ok(port) if port != 0 => Some(i64::from(port)),
-                _ => {
-                    invalid.push((Field::Port, "port_invalid"));
-                    None
-                }
-            },
-        };
+        let port = self.checked_address(&mut invalid);
         invalid.extend(self.root_error());
         if !invalid.is_empty() {
             return Err(invalid);
@@ -59,6 +45,27 @@ impl Form {
             favourite: (self.favourite != self.original_favourite).then_some(self.favourite),
             credential: (self.shared != self.original_shared).then_some(self.shared),
         })
+    }
+
+    /// The port as typed, `None` for an empty one; what is wrong with it or the host goes into
+    /// `invalid`.
+    pub(super) fn checked_address(&self, invalid: &mut Vec<(Field, &'static str)>) -> Option<i64> {
+        let host = self.host.trim();
+        if host.is_empty() {
+            invalid.push((Field::Host, "host_empty"));
+        } else if host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            invalid.push((Field::Host, "host_invalid"));
+        }
+        match self.port.trim() {
+            "" => None,
+            text => match text.parse::<u16>() {
+                Ok(port) if port != 0 => Some(i64::from(port)),
+                _ => {
+                    invalid.push((Field::Port, "port_invalid"));
+                    None
+                }
+            },
+        }
     }
 
     /// What saving a shared credential's form sends, or the name that cannot be saved.
@@ -127,6 +134,9 @@ impl Form {
         draft.jump_id = self
             .jump
             .filter(|_| self.kind == rc_engine::ConnectionKind::Ssh);
+        draft.proxy_id = self
+            .proxy
+            .filter(|_| self.kind == rc_engine::ConnectionKind::Ssh);
         draft
     }
 
@@ -160,6 +170,9 @@ impl Form {
             ),
             // No jump host is sent as 0, which clears it (RC-110-03).
             jump_id: (self.jump != original.jump_id).then(|| self.jump.map_or(0, |jump| jump.0)),
+            // No proxy likewise (RC-130-76).
+            proxy_id: (self.proxy != original.proxy_id)
+                .then(|| self.proxy.map_or(0, |proxy| proxy.0)),
             ..ConnectionPatch::default()
         }
     }
@@ -207,7 +220,7 @@ impl Form {
     }
 }
 
-fn optional(text: &str) -> Option<String> {
+pub(super) fn optional(text: &str) -> Option<String> {
     Some(text.trim())
         .filter(|text| !text.is_empty())
         .map(str::to_owned)

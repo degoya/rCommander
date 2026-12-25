@@ -4,10 +4,10 @@
 
 use std::fmt;
 
-use crate::Connection;
+use crate::{Connection, Proxy};
 
-/// The jump hosts and the server of a session, each with its kind, host, port and stored user,
-/// the first one first. An account a secret source lent is not the stored user and not in it.
+/// The proxy, the jump hosts and the server of a session, each with its kind, host, port and
+/// stored user, the first one first. An account a secret source lent is not the stored user and not in it.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Route(String);
 
@@ -16,6 +16,23 @@ impl Route {
     pub(crate) fn to(hops: &[Connection], target: &Connection) -> Self {
         let stops: Vec<String> = hops.iter().chain([target]).map(stop).collect();
         Self(stops.join(" > "))
+    }
+
+    /// This way, its first connection made through `proxy` (RC-130-76); another proxy is another
+    /// way, one at the same address included.
+    pub(crate) fn behind(self, proxy: Option<&Proxy>) -> Self {
+        let Some(proxy) = proxy else {
+            return self;
+        };
+        Self(format!(
+            "proxy {} {} {:?} {} {:?} > {}",
+            proxy.id,
+            proxy.kind.as_str(),
+            proxy.host,
+            proxy.port,
+            proxy.username.as_deref().unwrap_or_default(),
+            self.0,
+        ))
     }
 
     /// The route as the name of a server for the operations queue.

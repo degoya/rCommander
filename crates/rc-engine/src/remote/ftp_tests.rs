@@ -31,6 +31,7 @@ fn connection(kind: ConnectionKind, auth_method: AuthMethod) -> Connection {
         key: None,
         credential_id: None,
         jump_id: None,
+        proxy_id: None,
     }
 }
 

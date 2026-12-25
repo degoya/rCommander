@@ -46,6 +46,8 @@ pub struct Targets {
     pub script: i64,
     /// The shared credential with the stored password.
     pub credential: i64,
+    /// The proxy with the stored password.
+    pub proxy: i64,
     /// The test server's port.
     pub port: u16,
     /// The terminal on the test server, once one is open.
@@ -60,6 +62,7 @@ impl Targets {
         let value = match name {
             "id" if tool.starts_with("login_scripts_") => json!(self.script),
             "id" if tool.starts_with("credentials_") => json!(self.credential),
+            "id" if tool.starts_with("proxies_") => json!(self.proxy),
             "id" if tool.starts_with("workspaces_") => json!(self.workspace.unwrap_or(self.web)),
             "id" | "connection_id" => json!(self.web),
             "script_id" | "login_script_id" => json!(self.script),

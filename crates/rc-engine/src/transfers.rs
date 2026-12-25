@@ -295,10 +295,18 @@ impl Reconnect for Hooks {
             .map_err(|error| match error {
                 EngineError::Ops(error) => error,
                 EngineError::Vfs(error) => OpsError::from(error),
-                // The reason by its code only: a session's error may quote the server.
+                // The reason by its code only: a session's error may quote the server. A proxy
+                // that refuses is not waited for (RC-130-76).
                 other => OpsError::from(VfsError::Io {
                     path: location.path.clone(),
-                    source: io::Error::new(io::ErrorKind::NotConnected, other.code()),
+                    source: io::Error::new(
+                        if crate::commands::way_refuses(&other) {
+                            io::ErrorKind::PermissionDenied
+                        } else {
+                            io::ErrorKind::NotConnected
+                        },
+                        other.code(),
+                    ),
                 }),
             })
     }

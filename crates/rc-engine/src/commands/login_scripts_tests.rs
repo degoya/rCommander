@@ -1,7 +1,7 @@
 use crate::{
     Command, ConnectionDraft, ConnectionId, ConnectionPatch, Engine, EngineEvent, LoginScriptDraft,
-    LoginScriptId, LoginScriptInfo, LoginScriptPatch, Outcome, Pattern, ScriptSecretRef,
-    SecretParam, Step, TreeChange, TreeItem,
+    LoginScriptId, LoginScriptInfo, LoginScriptPatch, Outcome, Pattern, SaveConnectionRequest,
+    SaveFields, ScriptSecretRef, SecretParam, Step, TreeChange, TreeItem,
 };
 
 pub(super) const MASTER: &str = "correct horse battery";
@@ -346,6 +346,44 @@ async fn mcp_never_moves_a_connection_whose_script_sends_a_secret() {
         .await
         .expect_err("refused");
     assert_eq!(refused.code(), "endpoint_change_needs_gui");
+
+    // Taking the script off, or another one on, is the person's as well (RC-130-78).
+    let plain = LoginScriptDraft {
+        name: "plain".into(),
+        steps: vec![Step::SendLine],
+        step_timeout_ms: None,
+        total_timeout_ms: None,
+    };
+    let created = engine
+        .dispatch_mcp(Command::CreateLoginScript { script: plain })
+        .await;
+    let Ok(Outcome::LoginScript { script: plain }) = created else {
+        panic!("a script without secrets, got {created:?}");
+    };
+    let saved = |login_script| {
+        Command::SaveConnection(SaveConnectionRequest {
+            fields: SaveFields::Update {
+                id: web,
+                patch: ConnectionPatch::default(),
+            },
+            secrets: Vec::new(),
+            login_script: Some(login_script),
+            favourite: None,
+            credential: None,
+        })
+    };
+    for command in [
+        assign(None),
+        assign(Some(plain.id)),
+        saved(None),
+        saved(Some(plain.id)),
+    ] {
+        let refused = engine
+            .dispatch_mcp(command)
+            .await
+            .expect_err("the person's");
+        assert_eq!(refused.code(), "gui_only");
+    }
 
     // Without the script there is nothing to carry.
     engine.dispatch(assign(None)).await.expect("unassigned");

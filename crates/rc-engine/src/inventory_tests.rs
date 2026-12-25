@@ -25,6 +25,10 @@ use crate::{
     Command, ConnectionKind, DefaultView, Engine, EngineError, Outcome, SecretParam, test_support,
 };
 
+/// The addresses held back for the person (RC-130-84).
+#[path = "inventory_held_tests.rs"]
+mod held;
+
 const ID: &str = "019d0000-0000-7000-8000-0000000000c1";
 
 /// Two hosts: an SSH server in `dc1/web` and an SFTP server at the top.
@@ -322,6 +326,7 @@ fn a_source_is_due_after_its_minutes() {
         last_sync_at: last,
         last_outcome: None,
         slots: Vec::new(),
+        held: 0,
     };
     let now = Timestamp::now();
     let stamp = |minutes_ago: i64| {

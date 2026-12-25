@@ -18,7 +18,8 @@
 //!
 //! It shows one of the queue's named lists at a time (RC-010-15, `lists.rs`, drawn by
 //! `lists_view.rs`): made, renamed, deleted, started, stopped, saved and loaded there, a job put
-//! into another one.
+//! into another one. The speed limit for servers is shown and changed there too (`speed.rs`,
+//! RC-130-83).
 //!
 //! Several jobs are selected as in Windows and Total Commander (`selection.rs`, owner 2026-10-18)
 //! and moved, put into a list or a new one, or taken off together - after one question when one
@@ -38,6 +39,7 @@ mod paced;
 mod rows;
 mod selection;
 mod shown;
+mod speed;
 mod view;
 
 use std::{collections::BTreeSet, time::Instant};
@@ -52,6 +54,7 @@ use rc_engine::{
     QueueListId, Reorder, SavedList,
 };
 pub use shown::{Shown, shown};
+pub use speed::LimitMsg;
 
 use super::{App, Effect, Message};
 
@@ -80,6 +83,10 @@ pub struct QueueWindow {
     pub saved_choice: Option<i64>,
     /// The open name field: a new list, a rename, a save.
     pub naming: Option<Naming>,
+    /// The speed limit for servers in KiB a second, as last read; 0 is none.
+    pub limit_kib: u64,
+    /// The open field for another one.
+    pub limit_field: Option<speed::LimitField>,
     /// A saved list whose deletion waits for the person's yes.
     pub confirm_delete_saved: Option<i64>,
     /// What the last list action did, or why it was refused.
@@ -178,6 +185,8 @@ pub enum QueueMsg {
     Close,
     /// The queue's lists (RC-010-15).
     Lists(ListMsg),
+    /// The speed limit for servers (RC-130-83).
+    Limit(LimitMsg),
     /// A window took the keyboard (`true`) or let go of it (`own.rs`).
     Focused(iced::window::Id, bool),
     /// The setting `queue.window_own`, read.
@@ -221,6 +230,7 @@ impl App {
             return;
         };
         window.lists = ops.lists();
+        window.limit_kib = ops.speed_limit() / 1024;
         if !window.lists.iter().any(|list| list.id == window.list) {
             window.list = DEFAULT_LIST;
         }
@@ -276,6 +286,12 @@ impl App {
             // The name field has the keys; Enter is its own.
             return match (plain, key) {
                 (true, "Escape") => self.on_list(ListMsg::NameCancel),
+                _ => Vec::new(),
+            };
+        }
+        if window.limit_field.is_some() {
+            return match (plain, key) {
+                (true, "Escape") => self.on_speed_limit(LimitMsg::Cancel),
                 _ => Vec::new(),
             };
         }
@@ -368,6 +384,7 @@ impl App {
             }
             QueueMsg::RowMenu(job) => return self.open_queue_menu(Some(job)),
             QueueMsg::Menu(message) => return self.on_queue_menu(message),
+            QueueMsg::Limit(message) => return self.on_speed_limit(message),
             QueueMsg::Remove => return self.queue_remove(),
             QueueMsg::Confirm => return self.queue_confirm(),
             _ => {}
@@ -419,6 +436,7 @@ impl App {
             | QueueMsg::Select(_)
             | QueueMsg::RowMenu(_)
             | QueueMsg::Menu(_)
+            | QueueMsg::Limit(_)
             | QueueMsg::Remove
             | QueueMsg::Confirm
             | QueueMsg::Scrolled(_)

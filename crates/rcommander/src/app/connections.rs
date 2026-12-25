@@ -24,10 +24,12 @@ mod events;
 mod follow;
 mod form;
 mod forwards;
+mod held;
 mod import;
 pub(super) mod inventory;
 mod item;
 mod jobs;
+mod key_setup;
 mod keys;
 mod login_password;
 mod open;
@@ -146,6 +148,8 @@ pub struct ConnectionManager {
     pub prompt: Option<VaultPrompt>,
     /// The question for the password a login script sends (RC-120-76).
     pub login_password: Option<login_password::LoginPassword>,
+    /// The question before a key is entered on a server, then its result (RC-130-82).
+    pub key_setup: Option<key_setup::KeySetup>,
     /// The last outcome: a text, and whether it is an error.
     pub note: Option<(String, bool)>,
     /// A save runs.
@@ -232,6 +236,8 @@ pub enum ConnMsg {
     VaultCancel,
     /// The question for a login script's password (RC-120-76).
     LoginPassword(login_password::LoginPasswordMsg),
+    /// "Set up key sign-in" of a stored SSH connection (RC-130-82).
+    KeySetup(key_setup::KeySetupMsg),
     Import(ImportMsg),
     /// The page of the import from Total Commander (RC-050-09).
     TcImport(TcImportMsg),
@@ -239,6 +245,8 @@ pub enum ConnMsg {
     RdmImport(RdmImportMsg),
     /// The page of the server inventories (RC-100-39).
     Inventory(inventory::InventoryMsg),
+    /// The new addresses the person takes over, as they were shown (RC-130-84).
+    TakeOver(Vec<rc_engine::inventory::SeenAddress>),
     SourceAccess(source_access::SourceAccessMsg),
     /// The form of a plugin's connection (RC-130-09).
     Plugin(plugin_connection::PluginConnMsg),
@@ -280,9 +288,12 @@ impl App {
             ConnMsg::Plugin(plugin_connection::PluginConnMsg::Open(id)) => {
                 self.show_plugin_connection(id)
             }
-            ConnMsg::Close => {
-                self.connections = None;
-                Vec::new()
+            // A question left open is a no.
+            ConnMsg::Close => self.drop_connections(),
+            ConnMsg::Answer(Then::KeySetup(_) | Then::KeySetupAnswer, result)
+                if self.connections.is_none() =>
+            {
+                self.key_setup_unseen(*result)
             }
             ConnMsg::Import(ImportMsg::Open) => {
                 let wsl = import::wsl_roots(&self.drive_bar.drives);
@@ -301,7 +312,7 @@ impl App {
                 };
                 let mut effects = manager.message(message);
                 effects.extend(manager.panels_follow());
-                self.close_connections_if_asked();
+                effects.extend(self.close_connections_if_asked());
                 effects
             }
         }
@@ -319,7 +330,7 @@ impl App {
         };
         let mut effects = effects;
         effects.extend(manager.panels_follow());
-        self.close_connections_if_asked();
+        effects.extend(self.close_connections_if_asked());
         Some(effects)
     }
 
@@ -429,8 +440,10 @@ impl ConnectionManager {
             ConnMsg::TcImport(message) => self.on_tc_import(message),
             ConnMsg::RdmImport(message) => self.on_rdm_import(message),
             ConnMsg::Inventory(message) => self.on_inventory(message),
+            ConnMsg::TakeOver(seen) => self.take_over(seen),
             ConnMsg::SourceAccess(message) => self.on_source_access(message),
             ConnMsg::LoginPassword(message) => self.on_login_password(message),
+            ConnMsg::KeySetup(message) => self.on_key_setup(message),
             message => self.form_message(message),
         }
     }

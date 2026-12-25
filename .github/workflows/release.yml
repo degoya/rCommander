@@ -171,12 +171,14 @@ jobs:
           pattern: package-linux-*
           path: tarballs
           merge-multiple: true
+      # Bounded as in the job `apt-dnf`, so a stalled mirror costs minutes, not the job.
       - name: Install nfpm and the icon renderer
         shell: bash
         run: |
           scripts/release-channels.sh install-nfpm
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends librsvg2-bin
+          apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          timeout 180 sudo apt-get "${apt_opts[@]}" update -qq
+          timeout 300 sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends librsvg2-bin
       - name: Build the deb and rpm packages
         shell: bash
         run: |

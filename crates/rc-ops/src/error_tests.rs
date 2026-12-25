@@ -92,6 +92,7 @@ fn one_of_each_own() -> Vec<OpsError> {
         OpsError::ScanNoScanner {
             reason: rc_scan::Reason::NoScanner,
         },
+        OpsError::JobPanicked,
     ];
     for sample in &samples {
         match sample {
@@ -146,7 +147,8 @@ fn one_of_each_own() -> Vec<OpsError> {
             | OpsError::SourceChanged { .. }
             | OpsError::PackerSameFormat { .. }
             | OpsError::SameArchiveName { .. }
-            | OpsError::ScanNoScanner { .. } => {}
+            | OpsError::ScanNoScanner { .. }
+            | OpsError::JobPanicked => {}
         }
     }
     samples

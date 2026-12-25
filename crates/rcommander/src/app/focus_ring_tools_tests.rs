@@ -284,10 +284,10 @@ async fn the_queue_window_walks_its_menu_and_its_question() {
     let stops = walk_round(&mut screen, "queue window asking");
     assert_eq!(screen.loose_buttons(), 1, "only the head's X");
     press_every_stop(&mut screen, &stops, "queue window asking");
-    // The job list carries the question's text too: the button is the stop to press.
+    // The stop before the question carries its text too: the button is the last to say it.
     let yes = stops
         .iter()
-        .position(|seen| seen.kind == Some(Kind::Button) && seen.text.contains("Clear"))
+        .rposition(|seen| seen.kind == Some(Kind::Button) && seen.text.contains("Clear"))
         .expect("the Clear button");
     let yes = press_at(&mut screen, yes, Named::Enter);
     assert!(matches!(yes[..], [Message::Queue(QueueMsg::Confirm)]));

@@ -102,10 +102,19 @@ async fn listing_and_syncing_reach_mcp_and_setting_up_does_not() {
         panic!("a saved source");
     };
 
+    let refused = engine
+        .dispatch_mcp(Command::TakeOverAddresses {
+            addresses: Vec::new(),
+        })
+        .await
+        .expect_err("GUI only");
+    assert_eq!(refused.code(), "gui_only");
+
     let client = connect(&context).await;
     let listed = call(&client, "inventory_sources", json!({})).await;
     assert_eq!(listed["sources"][0]["name"], json!("NetBox"));
     assert_eq!(listed["sources"][0]["slots"], json!(["api_token"]));
+    assert_eq!(listed["sources"][0]["held"], json!(0));
     assert_eq!(listed["plugins"][0]["id"], json!(ID));
     let planned = call(
         &client,
@@ -115,6 +124,7 @@ async fn listing_and_syncing_reach_mcp_and_setting_up_does_not() {
     .await;
     assert_eq!(planned["created"], json!(1), "{planned}");
     assert_eq!(planned["preview"], json!(true), "{planned}");
+    assert_eq!(planned["held"], json!(0), "{planned}");
     for answer in [&listed, &planned] {
         assert!(!answer.to_string().contains(CANARY), "{answer}");
     }

@@ -1,5 +1,5 @@
 //! The page Transfers: the copy buffer, how many transfers run at once, how a broken connection
-//! is retried (RC-060-05, RC-060-07), and the queue (RC-010-14, owner 2026-10-18).
+//! is retried (RC-060-05, RC-060-07), the speed limit for servers (RC-130-83), and the queue (RC-010-14, owner 2026-10-18).
 //!
 //! One job per item: on, a copy, move or delete of several sources, from the window or over MCP,
 //! becomes one job per source in the queue, in their order, each paused, moved and cancelled
@@ -25,6 +25,10 @@ pub const TRANSFER_BUFFER_KEY: &str = "transfers.buffer_kib";
 pub const TRANSFER_PER_CONNECTION_KEY: &str = "transfers.per_connection";
 /// Copies and moves that run at once in all.
 pub const TRANSFER_TOTAL_KEY: &str = "transfers.max_running";
+/// What all transfers with servers together may move a second, in KiB; 0 is no limit (RC-130-83).
+pub const TRANSFER_SPEED_LIMIT_KEY: &str = "transfers.speed_limit_kib";
+/// The smallest limit there is. Below it a server could take the pauses for a dead connection.
+pub const MIN_SPEED_LIMIT_KIB: i64 = (rc_ops::MIN_SPEED_LIMIT / 1024) as i64;
 /// How often a transfer whose connection broke is retried before it pauses (RC-060-07).
 pub const TRANSFER_RETRY_COUNT_KEY: &str = "transfers.retry_count";
 /// The wait before the first retry, in seconds; each further one doubles it.
@@ -85,6 +89,20 @@ pub(super) const TOTAL: SettingSpec = SettingSpec {
     },
     label: "setting.transfers.max_running",
     help: "setting.transfers.max_running.help",
+    protected: false,
+    restart: false,
+};
+
+pub(super) const SPEED_LIMIT: SettingSpec = SettingSpec {
+    key: TRANSFER_SPEED_LIMIT_KEY,
+    page: SettingPage::Transfers,
+    kind: SettingKind::Int {
+        min: 0,
+        max: 1024 * 1024,
+        default: 0,
+    },
+    label: "setting.transfers.speed_limit_kib",
+    help: "setting.transfers.speed_limit_kib.help",
     protected: false,
     restart: false,
 };

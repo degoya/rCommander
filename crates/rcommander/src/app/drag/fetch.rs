@@ -6,7 +6,9 @@
 //! the session folder, the job and its end - is the `impl App` below.
 //!
 //! One session folder is made at a time: fetches asked for while it is being made wait in its
-//! place, the last one asked for, and a session that has its folder keeps it (RC-080-38).
+//! place, the last one asked for, and a session that has its folder keeps it (RC-080-38). A fetch
+//! asked for while another one's job runs takes its place: the copies of the first are kept for
+//! the next time, only the last one's go out (RC-130-81).
 
 use std::{
     collections::{HashMap, HashSet},
@@ -185,6 +187,11 @@ impl App {
         }
         let fetch = Fetch::new(panel, &self.pane(panel).state, names, purpose);
         if let Some(folder) = self.drag.fetched.get(&fetch.key).cloned() {
+            // The clipboard keeps what was copied last, not what a running fetch brings later.
+            let clipboard = |fetch: &Fetch| fetch.purpose == Purpose::Clipboard;
+            if clipboard(&fetch) && self.drag.running.as_ref().is_some_and(clipboard) {
+                self.replace_running();
+            }
             return self.use_fetched(&fetch, folder);
         }
         if fetch.asks() {
@@ -256,6 +263,7 @@ impl App {
         let command = command(fetch.panel, &fetch.names, &folder);
         let panel = fetch.panel;
         fetch.folder = Some(folder);
+        self.replace_running();
         self.drag.running = Some(fetch);
         vec![Effect::Ops(Submit {
             panel,
@@ -265,37 +273,46 @@ impl App {
         })]
     }
 
-    /// A job's change: when the running fetch's jobs - one per entry (RC-010-14) - are over and
-    /// completed without a failure or a skipped file, its copies go where they were wanted. What
-    /// went wrong the file operations report.
+    /// The running fetch, if its job was started, goes on without its purpose: its copies are
+    /// only kept.
+    fn replace_running(&mut self) {
+        let started = self.drag.running.take_if(|fetch| fetch.folder.is_some());
+        self.drag.replaced.extend(started);
+    }
+
+    /// A job's change: when a fetch's jobs - one per entry (RC-010-14) - are over and completed
+    /// without a failure or a skipped file, its copies are kept and, unless a later fetch took its
+    /// place, go where they were wanted. What went wrong the file operations report.
     pub(in crate::app) fn drag_job(&mut self, job: JobId, change: &JobChange) -> Vec<Effect> {
         let JobChange::Finished { .. } = change else {
             return Vec::new();
         };
-        let Some(folder) = self
-            .drag
-            .running
-            .as_ref()
-            .and_then(|fetch| fetch.folder.clone())
-        else {
+        if self.drag.running.is_none() && self.drag.replaced.is_empty() {
             return Vec::new();
-        };
+        }
         let Ok(snapshot) = self.engine.ops().job(job) else {
             return Vec::new();
         };
-        let ours = |job: &JobSnapshot| target_of(job) == Some(folder.as_path());
-        if !ours(&snapshot) {
+        let Some(folder) = target_of(&snapshot).map(Path::to_path_buf) else {
             return Vec::new();
-        }
-        let others = self.engine.ops().jobs();
-        let Some(fetch) = self.drag.running.as_mut() else {
+        };
+        let ours = |fetch: &Fetch| fetch.folder.as_ref() == Some(&folder);
+        let mut fetches = self.drag.running.iter_mut().chain(&mut self.drag.replaced);
+        let Some(fetch) = fetches.find(|fetch| ours(fetch)) else {
             return Vec::new();
         };
         fetch.spoiled |= !clean(&snapshot);
-        if others
-            .iter()
-            .any(|job| ours(job) && !job.state.is_finished())
-        {
+        let unfinished = |job: &JobSnapshot| {
+            target_of(job) == Some(folder.as_path()) && !job.state.is_finished()
+        };
+        if self.engine.ops().jobs().iter().any(unfinished) {
+            return Vec::new();
+        }
+        if let Some(at) = self.drag.replaced.iter().position(ours) {
+            let fetch = self.drag.replaced.swap_remove(at);
+            if !fetch.spoiled {
+                self.drag.fetched.insert(fetch.key, folder);
+            }
             return Vec::new();
         }
         let Some(fetch) = self.drag.running.take().filter(|fetch| !fetch.spoiled) else {

@@ -204,6 +204,10 @@ pub enum OpsError {
     /// This computer has no virus scanner that can be asked, or it does not answer (RC-130-62).
     #[error("no virus scanner of this computer can be asked ({})", reason.code())]
     ScanNoScanner { reason: rc_scan::Reason },
+    /// The code that did the job panicked (RC-130-80): the job ends as failed, what it had finished
+    /// stays.
+    #[error("the job stopped because of a program error in rCommander")]
+    JobPanicked,
 }
 
 impl OpsError {
@@ -261,6 +265,7 @@ impl OpsError {
         "packer_same_format",
         "same_archive_name",
         "scan_no_scanner",
+        "job_panicked",
     ];
 
     /// The stable code.
@@ -319,6 +324,7 @@ impl OpsError {
             Self::PackerSameFormat { .. } => "packer_same_format",
             Self::SameArchiveName { .. } => "same_archive_name",
             Self::ScanNoScanner { .. } => "scan_no_scanner",
+            Self::JobPanicked => "job_panicked",
         }
     }
 

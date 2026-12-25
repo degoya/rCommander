@@ -79,6 +79,7 @@ impl ConnectionManager {
             ) => {
                 return self.source_answer(then, result);
             }
+            (Then::TakenOver, result) => return self.addresses_taken_over(result),
             (Then::RootFiles(id), result) => return self.root_answer(id, result),
             (Then::Forwards | Then::ForwardDone | Then::ForwardsLan, result) => {
                 return self.forward_answer(then, result);
@@ -86,6 +87,9 @@ impl ConnectionManager {
             (Then::PluginConnections, result) => return self.plugin_connections_listed(result),
             (Then::PluginSaved(number), result) => {
                 return self.plugin_connection_saved(number, result);
+            }
+            (Then::KeySetup(_) | Then::KeySetupAnswer, result) => {
+                return self.key_setup_answered(then, result);
             }
             (_, Err(code)) => self.note = Some((error_text(code), true)),
             // Every other answer is announced as an event too.

@@ -3,11 +3,11 @@
 # Fuzzes the parsers of data from outside (RC-080-72): the cargo-fuzz targets in fuzz/ - FTP
 # listings, known_hosts, archive listings, Total Commander's INI files, the terminal's OSC
 # sequences, plugin manifests, the certificate viewer's files, and (RC-110-68) an MCP request over
-# stdio with its arguments, an ssh_config, the update manifest and the multi-rename rules, and
-# (RC-120-08) UnRAR's listing of a RAR archive - each
-# for a while with libFuzzer, on the nightly pinned in scripts/lib/tool-versions.sh (fuzz/ is a
-# workspace of its own; the main one stays on stable). .github/workflows/fuzz.yml runs this weekly
-# on GitHub.
+# stdio with its arguments, an ssh_config, the update manifest and the multi-rename rules,
+# (RC-120-08) UnRAR's listing of a RAR archive, and (RC-130-81) an export of Remote Desktop
+# Manager - each for a while with libFuzzer, on the nightly pinned in scripts/lib/tool-versions.sh
+# (fuzz/ is a workspace of its own; the main one stays on stable). .github/workflows/fuzz.yml runs
+# this weekly on GitHub.
 #
 # Usage:
 #   scripts/fuzz.sh                       # every target, 60 s each
@@ -164,6 +164,7 @@ seeds() {
         private_key) find crates/rc-remote/tests/fixtures -maxdepth 1 -type f -name '*_key_*' ! -name '*.pub' ;;
         ssh_config) find crates/rc-engine/tests/fixtures/ssh_config -type f ;;
         rar_listing) find crates/rc-vfs/tests/fixtures/rar -type f ;;
+        rdm_import) find crates/rc-engine/tests/fixtures/rdm -type f -name '*.rdm' ;;
     esac 2> /dev/null | sort
 }
 

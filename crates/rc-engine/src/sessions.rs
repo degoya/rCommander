@@ -13,6 +13,7 @@
 //! the pattern of the question for a one-time code) live in `rcommander.db` (migrations 0010,
 //! 0025); a connection without them takes the defaults.
 
+mod key_setup;
 mod live;
 mod route;
 mod sources;
@@ -35,6 +36,10 @@ use tokio_util::sync::CancellationToken;
 use crate::recover::LockOrRecover as _;
 use crate::{ConnectionId, EngineError, SessionError};
 
+pub(crate) use key_setup::AskedKey;
+pub use key_setup::{
+    KeyLineState, KeySetupOutcome, KeySetupPlan, KeySetupReport, KeySetupStep, KeySignIn,
+};
 pub use live::ChannelLease;
 pub(crate) use live::Live;
 pub(crate) use route::{Route, Way};
@@ -244,6 +249,8 @@ pub(crate) struct SessionPool {
     slots: Mutex<HashMap<ConnectionId, Arc<Slot>>>,
     /// The running port forwards, which ride on the sessions (RC-110-03).
     pub(crate) forwards: crate::forwards::ForwardDesk,
+    /// The open question about a key for a server (RC-130-82).
+    pub(crate) key_setup: key_setup::KeySetupDesk,
 }
 
 /// One connection's place in the pool.

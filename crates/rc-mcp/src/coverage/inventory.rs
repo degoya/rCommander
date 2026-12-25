@@ -14,4 +14,8 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Omitted("GUI only: human decision"),
     ),
     ("inventory.sources", Coverage::Covered("inventory_sources")),
+    (
+        "inventory.take_over",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
 ];

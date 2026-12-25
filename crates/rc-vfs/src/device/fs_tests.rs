@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt};
 
 use super::DeviceFs;
 use crate::{
@@ -19,6 +19,7 @@ use crate::{
     device::{
         Abilities,
         fake::{FREE, FakeDevice},
+        pipe,
     },
 };
 
@@ -298,5 +299,94 @@ async fn a_call_after_a_timeout_never_runs_beside_it() {
         device.most_at_once.load(Ordering::SeqCst),
         1,
         "never two calls at once"
+    );
+}
+
+/// A device with the file `a.txt`, its limits as given.
+async fn with_file(limits: Timeouts) -> (Arc<FakeDevice>, DeviceFs) {
+    let device = FakeDevice::new(&[STORAGE], Abilities::ALL);
+    let fs = DeviceFs::with_limits(Arc::<FakeDevice>::clone(&device), 16, limits);
+    conformance::write_file(
+        &fs,
+        &storage().join("a.txt"),
+        WriteMode::CreateNew,
+        b"hello",
+    )
+    .await;
+    // The path is known from now on: opening the file asks the device for its bytes only.
+    fs.stat(&storage().join("a.txt")).await.expect("stat");
+    (device, fs)
+}
+
+/// RC-130-79: the wait for a file's first block has a limit as every other call.
+#[tokio::test]
+async fn a_file_a_hanging_device_never_sends_fails_in_time() {
+    let limits = Timeouts {
+        request: Duration::from_millis(300),
+        listing: Duration::from_millis(300),
+    };
+    let (device, fs) = with_file(limits).await;
+    device.stall.store(2_000, Ordering::SeqCst);
+    let started = std::time::Instant::now();
+    assert_eq!(
+        code(fs.open_read(&storage().join("a.txt")).await),
+        "drive_timed_out"
+    );
+    assert!(
+        started.elapsed() < Duration::from_millis(1_500),
+        "the caller is not held"
+    );
+}
+
+/// RC-130-79: a device that takes longer than a request to open a file, a large one say, is no
+/// device that hangs.
+#[tokio::test]
+async fn a_file_the_device_opens_slowly_is_read() {
+    let limits = Timeouts {
+        request: Duration::from_millis(300),
+        listing: Duration::from_secs(20),
+    };
+    let (device, fs) = with_file(limits).await;
+    device.stall.store(600, Ordering::SeqCst);
+    let path = storage().join("a.txt");
+    let bytes = conformance::read_file(&fs, &path).await;
+    assert_eq!(bytes, b"hello");
+}
+
+/// RC-130-79: the limit holds for every block, not only the first.
+#[tokio::test]
+async fn a_device_that_hangs_in_the_middle_of_a_file_fails_in_time() {
+    let limits = Timeouts {
+        request: Duration::from_secs(20),
+        listing: Duration::from_millis(300),
+    };
+    let device = FakeDevice::new(&[STORAGE], Abilities::ALL);
+    let fs = DeviceFs::with_limits(Arc::<FakeDevice>::clone(&device), 16, limits);
+    let path = storage().join("a.bin");
+    conformance::write_file(&fs, &path, WriteMode::CreateNew, &[7; 20_000]).await;
+    device.pace.store(2_000, Ordering::SeqCst);
+    let mut stream = fs.open_read(&path).await.expect("the first block");
+    let started = std::time::Instant::now();
+    let mut bytes = Vec::new();
+    let error = stream.read_to_end(&mut bytes).await.expect_err("no more");
+    assert_eq!(VfsError::from_io(error, &path).code(), "drive_timed_out");
+    assert_eq!(bytes.len(), 7_000);
+    assert!(started.elapsed() < Duration::from_millis(1_500));
+}
+
+/// RC-130-79: a file that waits behind another one of the device waits as long as that one flows.
+#[tokio::test]
+async fn a_word_from_the_device_begins_the_limit_anew() {
+    let limit = Duration::from_secs(60);
+    let began = tokio::time::Instant::now();
+    let downloads = pipe::Downloads::default();
+    assert_eq!(downloads.deadline(began, limit), began + limit);
+    downloads.hear();
+    assert!(downloads.deadline(began, limit) >= began + limit);
+    let later = tokio::time::Instant::now() + limit;
+    assert_eq!(
+        downloads.deadline(later, limit),
+        later + limit,
+        "what came before the wait does not shorten it"
     );
 }

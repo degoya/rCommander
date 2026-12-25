@@ -12,6 +12,14 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Covered("connections_disconnect"),
     ),
     (
+        "connections.key_setup",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
+        "connections.key_setup_answer",
+        Coverage::Omitted("GUI only: human decision"),
+    ),
+    (
         "connections.root_files",
         Coverage::Omitted("only says what connections.set_root_files, a human decision, set"),
     ),

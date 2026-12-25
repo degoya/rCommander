@@ -224,3 +224,25 @@ fn every_format_the_reader_takes_carries_a_marker() {
     }
     assert!(crate::key_markers::holds_private_key(PPK_PREFIX));
 }
+
+/// RC-130-82: a new key is one the vault takes, and no two are alike.
+#[test]
+fn a_new_key_is_an_unencrypted_ed25519_key_with_its_comment() {
+    use secrecy::ExposeSecret as _;
+
+    let text = generate("rCommander 2026-12-25").expect("a key");
+    let info = inspect(text.expose_secret(), None).expect("reads");
+    assert_eq!(info.format, KeyFormat::OpenSsh);
+    assert!(!info.encrypted);
+    assert_eq!(info.algorithm, "ssh-ed25519");
+    assert_eq!(info.comment.as_deref(), Some("rCommander 2026-12-25"));
+    assert!(info.public_key.starts_with("ssh-ed25519 "));
+    assert!(!format!("{text:?}").contains("BEGIN"), "redacted");
+    let other = generate("rCommander 2026-12-25").expect("a key");
+    assert_ne!(
+        inspect(other.expose_secret(), None)
+            .expect("reads")
+            .fingerprint,
+        info.fingerprint
+    );
+}

@@ -102,6 +102,11 @@ impl App {
                 self.info = Some(t!("source_access.not_returned", name = name));
                 Vec::new()
             }
+            // A sync nobody looked at held back a new address; said once for each (RC-130-84).
+            EngineEvent::AddressesHeld { count } => {
+                self.info = Some(t!("inventory.held_notice", count = count));
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         // After the panel copied the engine's state: a terminal that left the panel, or a panel

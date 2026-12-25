@@ -8,13 +8,13 @@
 //! Stored secrets are bound to their endpoint: an MCP command never changes the host, port,
 //! kind, user or jump host of a connection that has one - or runs a login script that sends
 //! one - or a test, connect or terminal afterwards would hand the decrypted secret to whatever
-//! host an agent named. A person changes them in the window.
+//! host an agent named. So does a jump host while a connection behind it has one. A person changes them in the window.
 
-use rc_db::connections::{Connection, EndpointRule, moves_endpoint};
+use rc_db::connections::{EndpointRule, moves_endpoint};
 
 use crate::{
     ConnectionDraft, ConnectionId, ConnectionPatch, Engine, EngineError, EngineEvent, FolderId,
-    LoginScriptId, Outcome, TreeChange, TreeItem, read_guard,
+    Outcome, TreeChange, TreeItem, read_guard,
 };
 
 /// The settings key of the connection the window logged in to last (RC-050-15).
@@ -22,7 +22,7 @@ pub(crate) const LAST_USED_KEY: &str = "connections.last_used";
 
 /// What a change may do to a stored connection's endpoint: an MCP caller keeps it while the
 /// connection holds a secret, judged by `rc-db` inside the change's transaction (RC-080-50).
-pub(super) fn endpoint_rule() -> EndpointRule {
+pub(crate) fn endpoint_rule() -> EndpointRule {
     if read_guard::from_mcp() {
         EndpointRule::KeepWhileSecretsHeld
     } else {
@@ -30,58 +30,28 @@ pub(super) fn endpoint_rule() -> EndpointRule {
     }
 }
 
-/// Whether `connection` holds a stored secret (any of `rc_db::SECRET_COLUMNS`).
-fn has_secrets(connection: &Connection) -> bool {
-    let flags = connection.secrets;
-    flags.has_password || flags.has_key || flags.has_passphrase || flags.has_totp_seed
-}
-
 impl Engine {
-    /// Whether `connection` holds a stored secret, takes one from a shared credential (RC-050-12)
-    /// or a source (RC-100-34), or runs a login script that sends one: either way a new endpoint would receive it (RC-080-12). A
-    /// failing look counts as holding one.
-    pub(crate) async fn holds_secrets(&self, connection: &Connection) -> bool {
-        // A shared credential's secrets go wherever the connection points (RC-050-12).
-        if has_secrets(connection) || connection.credential_id.is_some() {
-            return true;
-        }
-        let sourced = match self.db() {
-            Ok(db) => db
-                .secret_sources(connection.id)
-                .await
-                .map_or(true, |references| !references.is_empty()),
+    /// Whether a new endpoint of connection `id` would receive a secret: one it holds itself - its
+    /// own, a shared credential's (RC-050-12), a source's (RC-100-34), root's files (RC-120-78), a
+    /// login script's (RC-080-12) - or one of a connection behind it (RC-130-78). `rc-db` judges;
+    /// a failing look counts.
+    pub(crate) async fn carries_secrets(&self, id: ConnectionId) -> bool {
+        match self.db() {
+            Ok(db) => db.carries_secrets(id).await.unwrap_or(true),
             Err(_) => true,
-        };
-        if sourced {
-            return true;
-        }
-        // Root's files were allowed on this server, not on another (RC-120-78).
-        let root = match self.db() {
-            Ok(db) => db
-                .root_files(connection.id)
-                .await
-                .map_or(true, |files| files.enabled),
-            Err(_) => true,
-        };
-        if root {
-            return true;
-        }
-        match connection.login_script_id {
-            Some(id) => self.script_sends_secret(LoginScriptId(id)).await,
-            None => false,
         }
     }
 
     /// Refuses `patch` when it moves the endpoint of connection `id` - its jump host included,
-    /// by `rc-db`'s own [`moves_endpoint`] (RC-120-24) - and the connection holds a secret: an
-    /// MCP call's change, judged under `secret_writes`.
+    /// by `rc-db`'s own [`moves_endpoint`] (RC-120-24) - and the connection holds a secret or is a
+    /// jump host for one that does: an MCP call's change, judged under `secret_writes`.
     pub(super) async fn refuse_endpoint_move(
         &self,
         id: ConnectionId,
         patch: &ConnectionPatch,
     ) -> Result<(), EngineError> {
         let current = self.db()?.connection(id).await?;
-        if moves_endpoint(&current, patch) && self.holds_secrets(&current).await {
+        if moves_endpoint(&current, patch) && self.carries_secrets(id).await {
             return Err(EngineError::EndpointChangeNeedsGui { id: id.0 });
         }
         Ok(())
@@ -99,6 +69,10 @@ impl Engine {
         // A value that does not read is no reason to fail the list.
         tree.last_used = db.get(LAST_USED_KEY).await.ok().flatten();
         tree.bar_folders = self.favourites().await.bar_folders(&tree);
+        // What waits for the person is the window's (RC-130-84).
+        if !read_guard::from_mcp() {
+            tree.held = db.held_addresses().await?;
+        }
         Ok(Outcome::ConnectionTree { tree })
     }
 

@@ -20,6 +20,7 @@ use crate::{
     queue::{JobShared, LiveJobs},
     resume::{Reconnect, RetryPolicy},
     servers::JobServers,
+    speed::Way,
     stream_pair::Buffers,
     trash::Trash,
 };
@@ -117,6 +118,8 @@ pub(crate) struct Setup {
     /// Who wants to know of the files new on this computer (RC-130-66).
     pub(crate) new_files: Option<Arc<dyn crate::NewFiles>>,
     pub(crate) live: LiveJobs,
+    /// Which of the job's bytes the speed limit counts; `src` and `dst` are under it already.
+    pub(crate) way: Way,
 }
 
 /// What a transfer needs to survive a lost connection and a restart (RC-060-07).
@@ -186,6 +189,8 @@ pub(crate) struct Runner {
     pub(crate) archive_release: Option<Arc<dyn crate::ArchiveRelease>>,
     /// Which jobs are not over: their temporary archives are not leftovers (RC-130-19).
     pub(crate) live: LiveJobs,
+    /// The speed limit over `src` and `dst`, for one opened again (`speed.rs`, RC-130-83).
+    pub(crate) way: Way,
     /// What a copy's or a move's walk leaves out (`ignore.rs`); `None` for every other job.
     pub(crate) ignore: Option<Arc<dyn crate::IgnoreRule>>,
     /// What a virus check works with (`scan.rs`).
@@ -249,6 +254,7 @@ impl Runner {
             archive: setup.archive,
             archive_release: setup.archive_release,
             live: setup.live,
+            way: setup.way,
             ignore: setup.ignore,
             scans: setup.scans,
             new_files: setup.new_files,

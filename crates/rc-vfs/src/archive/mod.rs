@@ -266,6 +266,13 @@ impl ArchiveFs {
         Ok(format.map(|format| Self::new(outer, archive, format, settings)))
     }
 
+    /// Whether the archive is read through `outer` itself, not through one opened before it: a
+    /// server's backend is another one once its lost session was opened again (RC-130-79).
+    #[must_use]
+    pub fn reads_through(&self, outer: &Arc<dyn Vfs>) -> bool {
+        Arc::ptr_eq(&self.outer, outer)
+    }
+
     /// The format read.
     #[must_use]
     pub fn format(&self) -> ArchiveFormat {
@@ -460,3 +467,6 @@ mod test_support;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod lost_connection_tests;

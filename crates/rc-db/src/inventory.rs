@@ -13,8 +13,11 @@ use crate::{
 };
 
 mod folders;
+mod held;
+mod rows;
 mod sync;
 
+pub use held::{AddressMove, HeldAddress, SeenAddress};
 pub use sync::{InventoryEntry, InventorySync, SyncStatus};
 
 /// The table of a source's secrets; the first part of their associated data.
@@ -63,6 +66,9 @@ pub struct InventorySource {
     pub last_outcome: Option<String>,
     /// The slots a value is stored for, by name.
     pub slots: Vec<String>,
+    /// How many of its connections have a new address that waits for the person (RC-130-84).
+    #[serde(default)]
+    pub held: usize,
 }
 
 /// A new source, or the new values of one.
@@ -149,13 +155,16 @@ type SourceRow = (
     Option<i64>,
     Option<String>,
     Option<String>,
+    i64,
 );
 
 /// `SELECT <every source column> FROM inventory_sources <tail>`, as one static string.
 macro_rules! select_sources {
     ($tail:literal) => {
         concat!(
-            "SELECT id, name, plugin_id, address, folder_id, last_sync_at, last_outcome \
+            "SELECT id, name, plugin_id, address, folder_id, last_sync_at, last_outcome, \
+             (SELECT count(*) FROM connections WHERE inventory_held_host IS NOT NULL \
+              AND import_source = 'inventory:' || inventory_sources.id) \
              FROM inventory_sources ",
             $tail
         )
@@ -362,7 +371,7 @@ impl Db {
 }
 
 fn source_from_row(row: SourceRow, slots: Vec<String>) -> InventorySource {
-    let (id, name, plugin_id, address, folder_id, last_sync_at, last_outcome) = row;
+    let (id, name, plugin_id, address, folder_id, last_sync_at, last_outcome, held) = row;
     InventorySource {
         id: InventorySourceId(id),
         name,
@@ -372,6 +381,7 @@ fn source_from_row(row: SourceRow, slots: Vec<String>) -> InventorySource {
         last_sync_at,
         last_outcome,
         slots,
+        held: usize::try_from(held).unwrap_or(0),
     }
 }
 

@@ -203,6 +203,10 @@ impl ConnectionManager {
 
     pub(super) fn on_source_access(&mut self, message: SourceAccessMsg) -> Vec<Effect> {
         if let SourceAccessMsg::Open = message {
+            // A question stands in place of the form: a page over it would hide it.
+            if self.asks() {
+                return Vec::new();
+            }
             let Some(source) = self
                 .addressed_sources()
                 .next()

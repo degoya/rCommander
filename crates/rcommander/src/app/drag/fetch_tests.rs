@@ -1,7 +1,11 @@
-use std::fs;
+use std::{fs, time::Duration};
 
 use super::*;
-use crate::app::harness::headless_engine;
+use crate::app::{
+    Message,
+    file_ops::FileOpsMsg,
+    harness::{Harness, headless_engine},
+};
 
 /// The left panel's state over a folder with `a.txt` (3 bytes), `b.txt` (5 bytes) and `sub/`.
 async fn state() -> (tempfile::TempDir, PanelState) {
@@ -120,4 +124,57 @@ fn fetched_copies_are_named_by_their_last_part_once() {
             PathBuf::from("/tmp/x/1/dir"),
         ]
     );
+}
+
+/// Runs the job of a started fetch to its end and lets the app see it.
+async fn finish(harness: &mut Harness, mut effects: Vec<Effect>) {
+    let Some(Effect::Ops(submit)) = effects.pop() else {
+        panic!("the fetch is a job");
+    };
+    let done = submit.run(harness.app.engine().clone()).await;
+    harness
+        .send(Message::FileOps(FileOpsMsg::Submitted(Box::new(done))))
+        .await;
+    let ops = harness.app.engine().ops();
+    let id = ops.jobs().last().map(|job| job.id).expect("a job");
+    tokio::time::timeout(Duration::from_secs(10), ops.wait(id))
+        .await
+        .expect("in time")
+        .expect("known");
+    harness.settle().await;
+}
+
+/// RC-130-81: a second Ctrl+C during a fetch leaves the first one's copies for the next time, and
+/// the clipboard waits for the last one.
+#[tokio::test]
+async fn a_replaced_fetch_keeps_its_copies() {
+    let root = tempfile::tempdir().expect("temp dir");
+    fs::write(root.path().join("a.txt"), b"a").expect("write");
+    fs::write(root.path().join("b.txt"), b"b").expect("write");
+    let mut harness = Harness::headless(root.path()).await;
+    let temp_root = tempfile::tempdir().expect("temp root");
+    let session = temp::make_session(temp_root.path()).expect("session");
+    harness.app.drag.temp.set_session(session.clone());
+    let state = harness.app.pane(PanelId::Left).state.clone();
+    let copied = |name: &str| Fetch::new(PanelId::Left, &state, names(&[name]), Purpose::Clipboard);
+    let (first, second) = (copied("a.txt"), copied("b.txt"));
+    let first_job = harness.app.submit_fetch(first.clone());
+    let second_job = harness.app.submit_fetch(second.clone());
+
+    finish(&mut harness, first_job).await;
+    let kept = harness.app.drag.fetched.get(&first.key);
+    assert_eq!(kept, Some(&session.join("1")), "the first is kept");
+    assert!(harness.app.drag.replaced.is_empty());
+    let running = harness.app.drag.running.as_ref();
+    assert_eq!(running.map(|fetch| &fetch.key), Some(&second.key));
+
+    // Copied again from what is kept: that is the last one now, the second is only kept.
+    harness
+        .app
+        .fetch(PanelId::Left, names(&["a.txt"]), Purpose::Clipboard);
+    assert!(harness.app.drag.running.is_none());
+    finish(&mut harness, second_job).await;
+    let kept = harness.app.drag.fetched.get(&second.key);
+    assert_eq!(kept, Some(&session.join("2")));
+    assert!(harness.app.drag.replaced.is_empty());
 }

@@ -8,7 +8,7 @@ use rc_db::{DB_FILE, Db};
 use rc_engine::{Command, ConnectionDraft, Outcome};
 use tempfile::TempDir;
 
-use super::{DatabaseMsg, DialogMode, ExchangeMsg, Phase};
+use super::{Ask, DatabaseMsg, DialogMode, ExchangeMsg, Phase};
 use crate::app::{Message, harness::Harness};
 
 async fn harness(data: &Path) -> Harness {
@@ -129,6 +129,60 @@ async fn a_wrong_export_password_shows_no_preview() {
     // Confirm without a preview runs nothing.
     send(&mut harness, DatabaseMsg::Confirm).await;
     assert!(names(&harness).await.is_empty());
+}
+
+/// RC-130-81: an import that made the vault and then failed asks for that master password at the
+/// next try, instead of a new one again and again.
+#[tokio::test]
+async fn a_vault_made_by_a_failed_import_is_unlocked_at_the_next_try() {
+    let source = TempDir::new().expect("temp dir");
+    let file = source.path().join("all.rcexport");
+    exported(source.path(), &file).await;
+
+    let target = TempDir::new().expect("temp dir");
+    let mut harness = harness(target.path()).await;
+    send(&mut harness, DatabaseMsg::OpenMode(DialogMode::Import)).await;
+    send(&mut harness, DatabaseMsg::Path(file.display().to_string())).await;
+    exchange(&mut harness, ExchangeMsg::Password("export pw".into())).await;
+    exchange(&mut harness, ExchangeMsg::Read).await;
+    let asks = |harness: &Harness| {
+        let dialog = harness.app.database.as_ref().expect("open");
+        dialog.exchange.vault
+    };
+    harness.app.database.as_mut().expect("open").exchange.vault = Some(Ask::Create);
+    exchange(
+        &mut harness,
+        ExchangeMsg::Master("master-password-1".into()),
+    )
+    .await;
+    exchange(
+        &mut harness,
+        ExchangeMsg::MasterRepeat("master-password-1".into()),
+    )
+    .await;
+
+    // The vault is made, then the file is not there.
+    let aside = source.path().join("aside");
+    std::fs::rename(&file, &aside).expect("moved away");
+    send(&mut harness, DatabaseMsg::Confirm).await;
+    assert!(matches!(phase(&harness), Phase::Failed(_)));
+    std::fs::rename(&aside, &file).expect("moved back");
+    send(&mut harness, DatabaseMsg::Confirm).await;
+    assert!(matches!(phase(&harness), Phase::Failed(_)));
+    assert_eq!(asks(&harness), Some(Ask::Unlock));
+
+    exchange(
+        &mut harness,
+        ExchangeMsg::Master("master-password-1".into()),
+    )
+    .await;
+    send(&mut harness, DatabaseMsg::Confirm).await;
+    assert!(
+        matches!(phase(&harness), Phase::Done(_)),
+        "{:?}",
+        phase(&harness)
+    );
+    assert_eq!(names(&harness).await, ["web"]);
 }
 
 #[tokio::test]

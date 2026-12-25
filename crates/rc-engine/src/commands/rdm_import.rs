@@ -170,10 +170,10 @@ impl Engine {
             .enumerate()
             .map(|(at, entry)| row(entry, at))
             .collect();
-        for mut group in groups(&found.entries, only) {
+        for group in groups(&found.entries, only) {
             let target = group_target(DEFAULT_FOLDER, &group.folders);
             let result = self
-                .import_group(SOURCE, &target, &mut group.candidates, request.dry_run)
+                .import_group(SOURCE, &target, &group.candidates, request.dry_run)
                 .await?;
             for ((at, candidate), status) in group
                 .members

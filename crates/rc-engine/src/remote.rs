@@ -172,7 +172,8 @@ impl Engine {
     /// A locked vault is announced ([`crate::EngineEvent::SecretNeeded`]) only when `announce`:
     /// true from the window, false for a call over MCP, which gets `vault_locked` and opens no
     /// unlock dialog. A plugin's tree may put its questions to the person under the same `announce`
-    /// (RC-120-41).
+    /// (RC-120-41). An archive on a server has the server's backend opened first, so a session lost
+    /// under it comes back (RC-130-79).
     ///
     /// # Errors
     ///
@@ -180,6 +181,21 @@ impl Engine {
     /// (the connection gone, `vault_locked`, `password_not_stored`, an FTP failure's code, an
     /// SSH session's or SFTP's code).
     pub(crate) async fn open_vfs(
+        &self,
+        path: &VfsPath,
+        announce: bool,
+    ) -> Result<Arc<dyn Vfs>, EngineError> {
+        if let BackendId::Archive { outer, .. } = &path.backend
+            && outer.backend.is_server()
+        {
+            self.open_place(outer, announce).await?;
+            return self.vfs(path);
+        }
+        self.open_place(path, announce).await
+    }
+
+    /// [`Engine::open_vfs`] of a place that is in no server's archive.
+    async fn open_place(
         &self,
         path: &VfsPath,
         announce: bool,

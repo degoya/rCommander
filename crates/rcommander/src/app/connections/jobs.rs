@@ -68,6 +68,8 @@ pub enum Then {
     /// `connections.duplicate` of this connection: the copy, renamed next; a locked vault's
     /// refusal runs it again after the unlock (RC-050-15).
     Duplicated(ConnectionId),
+    /// `inventory.take_over`: the new addresses the person took over (RC-130-84).
+    TakenOver,
     /// `connections.root_files` of the shown connection (RC-120-78).
     RootFiles(ConnectionId),
     /// `forwards.list` of the shown connection (RC-110-03).
@@ -81,6 +83,10 @@ pub enum Then {
     PluginConnections,
     /// `plugin_connections.save` of the plugin connection's form with this number.
     PluginSaved(u32),
+    /// `connections.key_setup` of this connection: the question (RC-130-82).
+    KeySetup(ConnectionId),
+    /// `connections.key_setup_answer`: how it ended.
+    KeySetupAnswer,
 }
 
 /// A key file of an imported connection to take into the vault.

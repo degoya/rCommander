@@ -166,8 +166,9 @@ impl Engine {
                         let moved = rerouted || endpoint(&draft) != endpoint(&entry.connection);
                         // Every secret the new server would receive, not only the connection's
                         // own: a shared credential's, a secret source's (Windows Credential
-                        // Manager, a plugin) and a login script's `send_secret` (RC-080-12).
-                        if moved && self.holds_secrets(connection).await {
+                        // Manager, a plugin), a login script's (RC-080-12) and those that go through it
+                        // as a jump host (RC-130-78).
+                        if moved && self.carries_secrets(connection.id).await {
                             row.warning = Some("endpoint_with_secrets".to_owned());
                         }
                         RowStatus::Changed

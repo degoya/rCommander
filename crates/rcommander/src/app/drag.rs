@@ -72,6 +72,8 @@ pub struct DragUi {
     question: Option<Fetch>,
     /// The fetch waiting for the session folder, or running as a job.
     running: Option<Fetch>,
+    /// Running fetches a later one took the place of: their copies are only kept (RC-130-81).
+    replaced: Vec<Fetch>,
     /// Fetched copies by the listing they were fetched from, for the next drag of the same.
     fetched: HashMap<FetchKey, PathBuf>,
     temp: TempArea,

@@ -9,6 +9,7 @@ use std::{
 use rc_remote::{SshError, SshSession};
 use tokio_util::sync::CancellationToken;
 
+use super::sessions_chain::Login;
 use crate::{
     ConnectionId, ConnectionKind, Engine, EngineError, EngineEvent, Inner, Outcome, SessionError,
     secret_sources::LeaseClaim,
@@ -282,10 +283,16 @@ impl Engine {
         if connection.kind != ConnectionKind::Ssh {
             return Err(EngineError::Session(SessionError::ConnectionNotSsh { id }));
         }
+        let login = Login {
+            announce,
+            cancel,
+            leases,
+            key_alone: false,
+        };
         // Directly, or through its jump hosts (RC-110-03, `sessions_chain.rs`).
         // Boxed: the chain's handshakes make a large future, and an SFTP copy awaits it deep
         // inside a worker's stack (the canary sweep overflowed it unboxed).
-        Box::pin(self.open_chain(connection, announce, cancel, leases)).await
+        Box::pin(self.open_chain(connection, login)).await
     }
 }
 

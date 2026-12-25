@@ -12,7 +12,10 @@ pub(crate) use cancel::call_token;
 
 use std::pin::Pin;
 
-use crate::{Command, Engine, EngineError, Outcome, read_guard::from_mcp};
+use crate::{
+    Command, Engine, EngineError, Outcome, commands::connections::endpoint_rule,
+    read_guard::from_mcp,
+};
 
 /// The future an arm awaits, built on the heap and in a frame of its own. Awaited as it is, every
 /// arm's future gets its own place in the frame of the one `match` in a debug build, all of them

@@ -7,7 +7,7 @@
 
 use std::io::{self, Cursor, Read};
 
-use super::{ArchiveFormat, ArchiveLimits, Compression, decode};
+use super::{ArchiveFormat, ArchiveLimits, Compression, decode, source::carries_vfs_error};
 
 /// A tar header block.
 const BLOCK: usize = 512;
@@ -22,7 +22,8 @@ const RAR: &[&[u8]] = &[b"Rar!\x1A\x07\x00", b"Rar!\x1A\x07\x01\x00"];
 
 /// The format of the stream `reader` starts; `None` for anything that is no archive. An xz
 /// stream whose dictionary passes the decoder memory of `limits` cannot be looked into: its
-/// `OutOfMemory` is the answer.
+/// `OutOfMemory` is the answer. So is a failed read of the file itself: it says nothing about the
+/// format.
 pub(crate) fn sniff<R: Read + 'static>(
     mut reader: R,
     limits: &ArchiveLimits,
@@ -46,12 +47,13 @@ pub(crate) fn sniff<R: Read + 'static>(
                 // A stream that breaks before a whole header is no tar; it may still be a
                 // (damaged) single file, which its listing will report.
                 if let Err(error) = decoder.take(BLOCK as u64).read_to_end(&mut inner)
-                    && error.kind() == io::ErrorKind::OutOfMemory
+                    && (error.kind() == io::ErrorKind::OutOfMemory || carries_vfs_error(&error))
                 {
                     return Err(error);
                 }
                 is_tar(&inner)
             }
+            Err(error) if carries_vfs_error(&error) => return Err(error),
             Err(_) => false,
         };
         return Ok(Some(if tar {

@@ -163,8 +163,10 @@ impl<R: Read> Read for ZstdFrames<R> {
     }
 }
 
+/// Keeps `error` as the source: a read of the archive file that failed is found in it
+/// (`source.rs`, `io_error`).
 fn zstd_error(error: FrameDecoderError) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+    io::Error::new(io::ErrorKind::InvalidData, error)
 }
 
 #[cfg(test)]

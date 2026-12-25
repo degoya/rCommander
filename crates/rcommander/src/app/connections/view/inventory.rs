@@ -1,7 +1,8 @@
 //! The page of the server inventories (RC-100-39): the sources on the left, each a button that
 //! fills the form; the form on the right - name, inventory plugin, address, one hidden field per
-//! slot of the plugin - with the last sync and what the last preview or sync did. A stored token
-//! is never shown, only that one is stored.
+//! slot of the plugin - with the last sync, the new addresses that wait for the person
+//! (`held.rs`) and what the last preview or sync did. A stored token is never shown, only that
+//! one is stored.
 
 use std::fmt;
 
@@ -12,11 +13,15 @@ use iced::{
 use rc_engine::inventory::InventoryReport;
 use rc_vault::SecretString;
 
-use super::{Actions, field, hint, label};
+use super::{Actions, field, held, hint, label};
 use crate::{
     app::{
         Message,
-        connections::inventory::{InventoryMsg, InventoryPage, msg},
+        connections::{
+            ConnectionManager,
+            held::moved_text,
+            inventory::{InventoryMsg, InventoryPage, msg},
+        },
     },
     i18n::{counted::Counted, error_text, t},
     theme::{self, Tokens, fit, focus, icon::Icon, layout},
@@ -37,7 +42,11 @@ impl fmt::Display for Plugin {
     }
 }
 
-pub(super) fn page<'a>(page: &'a InventoryPage, tokens: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn page<'a>(
+    manager: &'a ConnectionManager,
+    page: &'a InventoryPage,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
     let mut list = Column::new().spacing(4);
     if page.sources.is_empty() {
         list = list.push(hint(t!("inventory.none"), tokens));
@@ -64,7 +73,7 @@ pub(super) fn page<'a>(page: &'a InventoryPage, tokens: &'static Tokens) -> Elem
         container(side)
             .width(Length::FillPortion(2))
             .height(Length::Fill),
-        container(scrollable(form(page, tokens)))
+        container(scrollable(form(manager, page, tokens)))
             .width(Length::FillPortion(3))
             .height(Length::Fill),
     ]
@@ -78,7 +87,11 @@ fn line<'a>(title: &'a str, control: impl Into<Element<'a, Message>>) -> Element
     layout::label_row(LABEL_WIDTH, label(title), control)
 }
 
-fn form<'a>(page: &'a InventoryPage, tokens: &'static Tokens) -> Element<'a, Message> {
+fn form<'a>(
+    manager: &'a ConnectionManager,
+    page: &'a InventoryPage,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
     let mut lines = Column::new().spacing(8);
     if page.plugins.is_empty() {
         lines = lines.push(hint(t!("inventory.no_plugin"), tokens));
@@ -147,6 +160,7 @@ fn form<'a>(page: &'a InventoryPage, tokens: &'static Tokens) -> Element<'a, Mes
             (Some(at), _) => t!("inventory.last_sync", at = at),
         };
         lines = lines.push(fit::prose(last));
+        lines = lines.extend(held::source(manager, source.id, tokens));
     }
     if let Some(report) = &page.report {
         lines = lines.push(report_view(report));
@@ -175,6 +189,14 @@ fn report_view<'a>(report: &InventoryReport) -> Element<'a, Message> {
         .spacing(4)
         .push(label(head).font(theme::UI_FONT_STRONG))
         .push(fit::prose(key_counts));
+    // The addresses that change, by name (RC-130-84).
+    for moved in &report.moves {
+        lines = lines.push(fit::prose(moved_text(moved)));
+    }
+    let more = report.moved.saturating_sub(report.moves.len());
+    if more > 0 {
+        lines = lines.push(fit::prose(t!("inventory.moved_more", count = more)));
+    }
     for (name, code) in &report.refusals {
         lines = lines.push(fit::prose(format!("{name}: {}", error_text(code))));
     }

@@ -3,13 +3,17 @@
 //! source or a login script that sends a secret at another host, port, kind or user - the next
 //! connect would hand the secret to that endpoint. A connection that goes out through a proxy, its
 //! own or its first jump host's, keeps its proxy and jump host whatever it holds (RC-130-76): the
-//! way was a person's choice. The check runs inside the change's own
+//! way was a person's choice. A jump host keeps its endpoint while a connection behind it holds a
+//! secret, over any number of hops (RC-130-78). The check runs inside the change's own
 //! `BEGIN IMMEDIATE`, so no secret stored between the look and the write slips past it.
 
 use sqlx::SqliteConnection;
 
-use crate::connections::{
-    Connection, ConnectionError, ConnectionId, ConnectionPatch, MAX_JUMPS, TreeResult,
+use crate::{
+    Db,
+    connections::{
+        Connection, ConnectionError, ConnectionId, ConnectionPatch, MAX_JUMPS, TreeResult,
+    },
 };
 
 /// What a change of a stored connection may do to its endpoint.
@@ -18,7 +22,7 @@ pub enum EndpointRule {
     /// Any change (the person in the window).
     #[default]
     Free,
-    /// Not its host, port, kind, user or way while it holds a secret, and not its jump host or
+    /// Not its host, port, kind, user or way while it or a connection behind it holds a secret, and not its jump host or
     /// proxy while it goes out through a proxy
     /// ([`ConnectionError::EndpointChangeNeedsGui`]): what an MCP caller may do.
     KeepWhileSecretsHeld,
@@ -86,7 +90,7 @@ pub(crate) async fn guard_endpoint(
 ) -> TreeResult<()> {
     if rule == EndpointRule::KeepWhileSecretsHeld
         && moves_endpoint(current, patch)
-        && (holds_secrets(connection, current.id).await?
+        && (carries_secrets(connection, current.id).await?
             || (moves_way(current, patch) && behind_proxy(connection, current.id).await?))
     {
         return Err(ConnectionError::EndpointChangeNeedsGui { id: current.id });
@@ -94,13 +98,26 @@ pub(crate) async fn guard_endpoint(
     Ok(())
 }
 
-/// Whether connection `id` holds a secret a new endpoint would receive: one stored with it, a
-/// shared credential, a secret source, root's files (RC-120-78: their password, and a person's
-/// yes to this server alone), or a login script with a `send_secret` step - or steps
-/// that are no JSON array, which this cannot read and so counts as sending one.
-async fn holds_secrets(connection: &mut SqliteConnection, id: ConnectionId) -> TreeResult<bool> {
-    let holds: Option<bool> = sqlx::query_scalar(
-        "SELECT password_enc IS NOT NULL OR key_enc IS NOT NULL OR passphrase_enc IS NOT NULL \
+/// Whether a secret travels by way of connection `id`: one it holds itself, or one that a
+/// connection holds which reaches its server through `id` as a jump host, over any number of hops
+/// (RC-130-78). Held is what is stored with a connection, a shared credential, a secret source,
+/// root's files (RC-120-78: their password, and a person's yes to this server alone), or a
+/// login script that sends one: a step this does not know as harmless counts, and so do steps that
+/// are no JSON array.
+pub(crate) async fn carries_secrets(
+    connection: &mut SqliteConnection,
+    id: ConnectionId,
+) -> TreeResult<bool> {
+    // One hop more than a chain may have, so a damaged table ends.
+    let hops = i64::try_from(MAX_JUMPS).unwrap_or(i64::MAX);
+    let carries: Option<bool> = sqlx::query_scalar(
+        "WITH RECURSIVE behind (id, hops) AS ( \
+             SELECT id, 0 FROM connections WHERE id = ? \
+             UNION \
+             SELECT user.id, behind.hops + 1 \
+             FROM connections AS user JOIN behind ON user.jump_id = behind.id \
+             WHERE behind.hops <= ? \
+         ) SELECT max(password_enc IS NOT NULL OR key_enc IS NOT NULL OR passphrase_enc IS NOT NULL \
          OR totp_seed_enc IS NOT NULL OR credential_id IS NOT NULL \
          OR EXISTS (SELECT 1 FROM secret_sources WHERE connection_id = c.id) \
          OR EXISTS (SELECT 1 FROM connection_root_files \
@@ -108,13 +125,29 @@ async fn holds_secrets(connection: &mut SqliteConnection, id: ConnectionId) -> T
          OR EXISTS (SELECT 1 FROM login_scripts AS s WHERE s.id = c.login_script_id \
              AND (json_type(s.steps) IS NOT 'array' \
                   OR EXISTS (SELECT 1 FROM json_each(s.steps) AS step \
-                      WHERE json_extract(step.value, '$.step') = 'send_secret'))) \
-         FROM connections AS c WHERE c.id = ?",
+                      WHERE ifnull(json_extract(step.value, '$.step'), '') NOT IN \
+                          ('wait_for', 'send_text', 'send_line', 'sleep'))))) \
+         FROM connections AS c WHERE c.id IN (SELECT id FROM behind)",
     )
     .bind(id.0)
-    .fetch_optional(&mut *connection)
+    .bind(hops)
+    .fetch_one(&mut *connection)
     .await?;
-    holds.ok_or(ConnectionError::ConnectionNotFound { id })
+    carries.ok_or(ConnectionError::ConnectionNotFound { id })
+}
+
+impl Db {
+    /// Whether an MCP caller leaves the endpoint of connection `id` alone: it holds a secret, or
+    /// is on the way to a connection that does. For a look before a change; the change judges it
+    /// again in its own transaction. Also what a warning before the person's own change asks.
+    ///
+    /// # Errors
+    ///
+    /// The connection is missing, or the read fails.
+    pub async fn carries_secrets(&self, id: ConnectionId) -> TreeResult<bool> {
+        let mut reader = self.readers().acquire().await?;
+        carries_secrets(&mut reader, id).await
+    }
 }
 
 #[cfg(test)]

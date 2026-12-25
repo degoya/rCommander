@@ -3,17 +3,17 @@
 //! "Run this on connection 3" or "delete hotlist entry 12" tells the person nothing: [`named`]
 //! reads what the number stands for and the question shows it beside the arguments - the server
 //! with its user, address and jump hosts, the entry's name, the program a button or a row of the
-//! Start menu starts - in the window (labels under `mcp_confirm.shown.*`) and in the answer that
-//! carries a headless code alike. A delete names the servers its entries lie on, and a panel's
-//! folder stands behind its server ([`place`]). `workspaces_apply` writes its workspace out
-//! itself (`workspace_shown.rs`).
+//! Start menu starts, a terminal's panel and shell - in the window (labels under
+//! `mcp_confirm.shown.*`) and in the answer that carries a headless code alike. A delete names the
+//! servers its entries lie on, and a panel's folder stands behind its server ([`place`]).
+//! `workspaces_apply` writes its workspace out itself (`workspace_shown.rs`).
 //!
 //! No tool takes an argument of the names used here, so a call cannot bring its own.
 
 use rc_engine::{
     ButtonAction, ButtonBarsOutcome, Command, CommandKind, CommandRef, ConnectionId, CredentialId,
-    Engine, FolderId, LoginScriptId, McpPin, Outcome, PanelId, ProxyId, UserCommandsOutcome,
-    VfsPath, mcp_readable as readable, with_mcp_pins,
+    Engine, FolderId, LoginScriptId, McpPin, Outcome, PanelId, ProxyId, TermId,
+    UserCommandsOutcome, VfsPath, mcp_readable as readable, with_mcp_pins,
 };
 use serde_json::{Map, Value};
 
@@ -34,6 +34,12 @@ const SCRIPT: &str = "script_name";
 
 /// What a button or a row of the Start menu runs.
 const RUNS: &str = "runs";
+
+/// The panel whose tab a terminal belongs to.
+const TERMINAL_PANEL: &str = "terminal_panel";
+
+/// The shell a terminal runs.
+const TERMINAL_SHELL: &str = "terminal_shell";
 
 /// How many own commands naming another one are written out.
 const OWN_DEPTH: usize = 4;
@@ -99,6 +105,20 @@ pub(crate) async fn named(
     match tool {
         "ssh_exec" | "terminal_open" => {
             named.add_server(server(context, number("connection_id")).await);
+        }
+        // Not the terminal's title: the program in it sets that.
+        "terminal_send_input" | "terminal_close" | "terminal_read_screen" => {
+            let id = number("terminal").and_then(|id| u64::try_from(id).ok());
+            if let Some(terminal) = id.and_then(|id| engine.terminal_info(TermId(id))) {
+                let panel = match terminal.panel {
+                    PanelId::Left => "left",
+                    PanelId::Right => "right",
+                };
+                named.add(TERMINAL_PANEL, Some(panel.to_owned()));
+                named.add(TERMINAL_SHELL, Some(terminal.shell));
+                let connection = terminal.connection_id.map(|id| id.0);
+                named.add_server(server(context, connection).await);
+            }
         }
         "connections_delete" => named.add_server(server(context, number("id")).await),
         "login_scripts_assign" => {

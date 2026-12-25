@@ -24,6 +24,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         class: CommandClass::Read,
         summary: "The inventory sources with their last sync, and the installed inventory plugins; never a token",
     },
+    CommandSpec {
+        id: "inventory.take_over",
+        class: CommandClass::GuiOnly,
+        summary: "Take over the new addresses an inventory names for connections with stored secrets, as they were shown",
+    },
 ];
 
 /// This group's [`super::Command`] variants, each after its id: `command.rs` gathers the
@@ -40,6 +45,10 @@ macro_rules! commands {
             "inventory.source_delete" => DeleteInventorySource { source: InventorySourceId },
             "inventory.source_save" => SaveInventorySource(InventorySourceRequest),
             "inventory.sources" => ListInventorySources {},
+            "inventory.take_over" => TakeOverAddresses {
+                /// Each connection with the new address the person saw.
+                addresses: Vec<SeenAddress>,
+            },
         } }
     };
 }

@@ -403,7 +403,8 @@ impl Vfs for SftpVfs {
     }
 
     async fn open_read_seekable(&self, path: &Path) -> Result<SeekStream> {
-        Ok(Box::new(self.open_file(path).await?))
+        let file = self.open_file(path).await?;
+        Ok(Box::new(self.transfer_file(file, path)))
     }
 
     async fn open_write(&self, path: &Path, mode: WriteMode) -> Result<WriteStream> {

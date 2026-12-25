@@ -88,3 +88,32 @@ fn a_rar_archive_is_told_by_its_marker() {
     let cut = sniff(&b"Rar!\x1A\x07"[..], &ArchiveLimits::default()).expect("cut");
     assert_eq!(cut, None);
 }
+
+/// RC-130-79: the look into a compressed stream reads on in the file; a connection that breaks
+/// there is the answer, not "a single compressed file".
+#[test]
+fn a_read_that_fails_while_looking_inside_is_the_answer() {
+    /// A line that is cut.
+    struct Cut;
+    impl io::Read for Cut {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            let source = io::Error::from(io::ErrorKind::ConnectionAborted);
+            let path = "a.tar.gz".into();
+            Err(crate::VfsError::Io { path, source }.into_io())
+        }
+    }
+    // A gzip header with an extra field of 1000 bytes: more than the first look has read.
+    let mut head = vec![0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 0xff, 0xe8, 0x03];
+    head.resize(512, 0);
+    let looked = sniff(
+        io::Read::chain(io::Cursor::new(head), Cut),
+        &ArchiveLimits::default(),
+    );
+    let error = looked.expect_err("the line was cut");
+    let error = crate::VfsError::from_io(error, "a.tar.gz");
+    assert!(
+        matches!(&error, crate::VfsError::Io { source, .. }
+            if source.kind() == io::ErrorKind::ConnectionAborted),
+        "{error:?}"
+    );
+}

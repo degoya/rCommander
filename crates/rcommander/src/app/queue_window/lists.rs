@@ -203,6 +203,7 @@ impl App {
                 } else {
                     Vec::new()
                 };
+                window.limit_field = None;
                 window.naming = Some(Naming {
                     action,
                     text,

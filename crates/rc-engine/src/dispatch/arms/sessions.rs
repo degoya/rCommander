@@ -9,6 +9,10 @@ macro_rules! arms {
             }
             Command::DisconnectSession { id } => on_heap(|| $self.disconnect_session(id)).await,
             Command::TestConnection { id } => on_heap(|| $self.test_session(id, !from_mcp())).await,
+            Command::KeySetup { id } => on_heap(|| $self.key_setup(id)).await,
+            Command::KeySetupAnswer { question, accept } => {
+                on_heap(|| $self.key_setup_answer(question, accept)).await
+            }
             Command::GetRootFiles { id } => on_heap(|| $self.get_root_files(id)).await,
             Command::SetRootFiles { id, files } => {
                 on_heap(|| $self.set_root_files(id, files)).await

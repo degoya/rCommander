@@ -242,6 +242,8 @@ fn one_of_each_own() -> Vec<EngineError> {
         EngineError::Session(SessionError::ProxyPasswordMissing {
             proxy: "office".to_owned(),
         }),
+        EngineError::Session(SessionError::KeySetupNotPossible),
+        EngineError::Session(SessionError::KeySetupStale),
         EngineError::SavedQueueNotFound { saved: 3 },
         EngineError::SavedQueueChanged { saved: 3 },
         EngineError::QueueListEmpty,
@@ -379,7 +381,9 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::Session(SessionError::RootFilesAsk)
             | EngineError::Session(SessionError::RootFilesNoServer)
             | EngineError::Session(SessionError::RootServerPathInvalid)
-            | EngineError::Session(SessionError::ProxyPasswordMissing { .. }) => {}
+            | EngineError::Session(SessionError::ProxyPasswordMissing { .. })
+            | EngineError::Session(SessionError::KeySetupNotPossible)
+            | EngineError::Session(SessionError::KeySetupStale) => {}
             EngineError::SavedQueueNotFound { .. }
             | EngineError::SavedQueueChanged { .. }
             | EngineError::QueueListEmpty => {}

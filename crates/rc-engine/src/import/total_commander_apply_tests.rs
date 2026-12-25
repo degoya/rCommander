@@ -2,7 +2,7 @@ use rc_vfs::VfsPath;
 
 use super::{chosen, location, path_key, same_place};
 use crate::{
-    Engine, PanelId,
+    Engine, EngineEvent, PanelId,
     import::{
         total_commander::{TcMenuItem, TcMenuKind, TcTab},
         total_commander_report::{TcRowStatus, TcTabsMode},
@@ -158,6 +158,30 @@ async fn an_entry_too_long_for_the_hotlist_is_skipped() {
         1,
         "only the short entry"
     );
+}
+
+/// RC-130-81: an import that fails in the middle still announces the entries it wrote.
+#[tokio::test]
+async fn a_failed_import_announces_what_it_wrote() {
+    let (root, engine) = test_support::engine_with_db(&[("work/", "")]).await;
+    let work = root.path().join("work").display().to_string();
+    // The hotlist takes no blank name.
+    let nameless = TcMenuItem {
+        name: " ".to_owned(),
+        ..entry(2, &work, None)
+    };
+    let mut events = engine.subscribe();
+    engine
+        .import_tc_hotlist(&[entry(1, &work, None), nameless], None, false)
+        .await
+        .expect_err("the second entry is refused");
+    let stored = engine.db().expect("db").hotlist().await.expect("read");
+    assert_eq!(
+        stored.iter().filter(|item| !item.is_folder()).count(),
+        1,
+        "the first entry stays"
+    );
+    assert_eq!(events.try_recv().ok(), Some(EngineEvent::HotlistChanged));
 }
 
 /// RC-130-44: a tab renamed in Total Commander has its name after the import, added or taking the

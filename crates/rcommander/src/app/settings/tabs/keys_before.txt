@@ -210,6 +210,7 @@ transfers.max_running
 transfers.per_connection
 transfers.retry_count
 transfers.retry_delay_secs
+transfers.speed_limit_kib
 tree.open_on_enter
 update.auto_install
 update.backup_retention_days

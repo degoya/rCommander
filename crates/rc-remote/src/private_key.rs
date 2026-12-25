@@ -16,6 +16,7 @@
 //! [`PrivateKeyError::Unknown`].
 
 use russh::keys::{PrivateKey, decode_secret_key, ssh_key};
+use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 
 use crate::OfferedKey;
@@ -177,6 +178,23 @@ pub fn inspect(text: &str, passphrase: Option<&str>) -> Result<KeyInfo, PrivateK
 /// As [`inspect`].
 pub fn decode(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, PrivateKeyError> {
     open(text, passphrase).map(|(_, _, key)| key)
+}
+
+/// A new Ed25519 key with `comment`, as the text of an OpenSSH key file without a passphrase: what
+/// the vault takes (RC-130-82). It exists in the answer only, which zeroizes itself on drop, as do
+/// the key and the text it was written from.
+///
+/// # Errors
+///
+/// [`PrivateKeyError::Unknown`] when the key cannot be written.
+pub fn generate(comment: &str) -> Result<SecretString, PrivateKeyError> {
+    let mut key = PrivateKey::random(&mut rand::rng(), ssh_key::Algorithm::Ed25519)
+        .map_err(|_| PrivateKeyError::Unknown)?;
+    key.set_comment(comment);
+    let text = key
+        .to_openssh(ssh_key::LineEnding::LF)
+        .map_err(|_| PrivateKeyError::Unknown)?;
+    Ok(SecretString::from(text.as_str()))
 }
 
 /// The format, whether it is encrypted, and the opened key.

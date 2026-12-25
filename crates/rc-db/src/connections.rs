@@ -27,7 +27,7 @@
 //! secrets themselves are `secrets.rs`'s.
 
 mod credentials;
-mod endpoint;
+pub(crate) mod endpoint;
 mod error;
 mod folders;
 mod forwards;

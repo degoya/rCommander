@@ -7,8 +7,9 @@ use rc_remote::testkit::{CLIENT_ED25519, ServerOptions, TestServer, host_key_a, 
 
 use super::super::jump_test_support::Bench;
 use crate::{
-    AuthMethod, Command, ConnectionId, ConnectionPatch, EngineError, EngineEvent, Outcome,
-    SessionChange, SshExecRequest, SshState, test_support,
+    AuthMethod, Command, ConnectionDraft, ConnectionId, ConnectionPatch, EngineError, EngineEvent,
+    Outcome, SaveConnectionRequest, SaveFields, SessionChange, SshExecRequest, SshState,
+    test_support,
 };
 
 /// Runs `command` on connection `id` (`ssh.exec`) and answers what it printed.
@@ -342,4 +343,56 @@ async fn an_sftp_listing_of_the_target_runs_through_two_jumps() {
     }
     assert_eq!(bastion.direct_opens(), 1);
     assert_eq!(inner.direct_opens(), 1);
+}
+
+/// RC-130-78: over MCP a jump host stays where it is while a secret is behind it, by an update,
+/// by a save and as part of a folder; the person in the window moves it.
+#[tokio::test]
+async fn a_jump_host_in_front_of_a_secret_is_the_persons_to_move() {
+    let bench = Bench::new().await;
+    let gate = bare(&bench, "gate", None).await;
+    let inner = bare(&bench, "inner", Some(gate)).await;
+    let target = bench.connection("target", 22, Some(inner), false).await;
+    let patch = ConnectionPatch {
+        host: Some("elsewhere.example".to_owned()),
+        ..ConnectionPatch::default()
+    };
+    let update = Command::UpdateConnection {
+        id: gate,
+        patch: patch.clone(),
+    };
+    let save = Command::SaveConnection(SaveConnectionRequest {
+        fields: SaveFields::Update { id: gate, patch },
+        secrets: Vec::new(),
+        login_script: None,
+        credential: None,
+        favourite: None,
+    });
+    for command in [update.clone(), save] {
+        let error = bench.engine.dispatch_mcp(command).await.expect_err("held");
+        assert_eq!(error.code(), "endpoint_change_needs_gui");
+    }
+    let error = bench
+        .engine
+        .dispatch_mcp(Command::DeleteConnection { id: gate })
+        .await
+        .expect_err("in use");
+    assert_eq!(error.code(), "connection_is_jump_host");
+    let stored = bench.db.connection(gate).await.expect("gate");
+    assert_eq!(stored.host, "127.0.0.1");
+    assert_eq!(
+        bench.db.connection(target).await.expect("target").jump_id,
+        Some(inner)
+    );
+    bench.engine.dispatch(update).await.expect("the window");
+}
+
+/// A connection `name` through `jump` that holds no secret.
+async fn bare(bench: &Bench, name: &str, jump: Option<ConnectionId>) -> ConnectionId {
+    let draft = ConnectionDraft {
+        jump_id: jump,
+        ..ConnectionDraft::new(name, "127.0.0.1")
+    };
+    let created = bench.db.create_connection(None, &draft).await;
+    created.expect("a connection").id
 }

@@ -25,7 +25,7 @@ use rc_vault::{ExposeSecret as _, SecretString};
 
 use super::{
     ConnMsg, ConnectionManager,
-    jobs::ConnJob,
+    jobs::{ConnJob, Then},
     preview::{PageKey, page_key},
 };
 use crate::{
@@ -164,6 +164,10 @@ impl InventoryPage {
 impl ConnectionManager {
     pub(super) fn on_inventory(&mut self, message: InventoryMsg) -> Vec<Effect> {
         if let InventoryMsg::Open = message {
+            // A question stands in place of the form: a page over it would hide it.
+            if self.asks() {
+                return Vec::new();
+            }
             self.inventory = Some(InventoryPage::default());
             self.pending = None;
             return vec![list()];
@@ -253,8 +257,11 @@ impl ConnectionManager {
             }
             InventoryOutcome::Deleted { .. } => {
                 page.clear();
-                vec![list()]
+                // What was held for its connections went with it (RC-130-84).
+                vec![list(), super::run(Then::Tree, Command::ListConnections)]
             }
+            // Asked by `held.rs`, whose answers do not come here.
+            InventoryOutcome::TakenOver { .. } => Vec::new(),
         }
     }
 

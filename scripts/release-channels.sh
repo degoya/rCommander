@@ -131,7 +131,7 @@ winget() {
 # nfpm writes both formats for both architectures and runs nothing it packs. Pinned with its
 # published checksum (rDownloader's pin).
 install_nfpm() {
-    curl --fail --silent --show-error --location --output "${RUNNER_TEMP}/nfpm.tar.gz" \
+    curl --fail --silent --show-error --location --retry 3 --output "${RUNNER_TEMP}/nfpm.tar.gz" \
         "https://github.com/goreleaser/nfpm/releases/download/v${RC_NFPM_VERSION}/nfpm_${RC_NFPM_VERSION}_Linux_x86_64.tar.gz"
     echo "${RC_NFPM_SHA256}  ${RUNNER_TEMP}/nfpm.tar.gz" | sha256sum --check
     tar --extract --gzip --file "${RUNNER_TEMP}/nfpm.tar.gz" --directory "${RUNNER_TEMP}" nfpm

@@ -1,15 +1,15 @@
 //! The step the connection imports share (RC-120-24): the OpenSSH config, a Remote Desktop
 //! Manager export and Total Commander's FTP connections each write their candidates through
-//! [`Engine::import_group`]. Under MCP it holds every candidate that would update a connection
-//! holding a secret - a changed host would move the secret's endpoint (RC-080-12) - and reports
-//! it refused with `endpoint_change_needs_gui`; then it writes (or plans) and announces what
+//! [`Engine::import_group`]. Under MCP the repository refuses every candidate that would update a connection
+//! holding a secret, or a jump host for one - a changed host would move the secret's endpoint (RC-080-12) -
+//! with `endpoint_change_needs_gui`; the rest is written (or planned), and announced is what
 //! changed in the tree; a connection it updated lets go of its old server as after a change in
 //! the window (`connection_routes.rs`). A new import calls it and cannot forget the hold.
 
 use rc_db::connections::{ImportCandidate, ImportResult, ImportStatus, ImportTarget};
 
-use super::connection_routes::OpenRoutes;
-use crate::{ConnectionId, Engine, EngineError, TreeChange, TreeItem, read_guard};
+use super::{connection_routes::OpenRoutes, connections::endpoint_rule};
+use crate::{ConnectionId, Engine, EngineError, TreeChange, TreeItem};
 
 /// The candidates of one folder of an import, the way the repository imports them.
 pub(super) struct Group {
@@ -59,35 +59,24 @@ pub(super) fn group_target(root: &str, folders: &[String]) -> ImportTarget {
 
 impl Engine {
     /// Imports `candidates` from `source` into `target` (with `dry_run` only the plan): under
-    /// MCP a candidate that would move a stored secret's endpoint is deselected and its status
-    /// is `endpoint_change_needs_gui`; a folder or connection written is announced.
+    /// MCP a candidate that would move a stored secret's endpoint is refused with
+    /// `endpoint_change_needs_gui`, inside the import's own transaction; a folder or connection written is announced.
     pub(super) async fn import_group(
         &self,
         source: &str,
         target: &ImportTarget,
-        candidates: &mut [ImportCandidate],
+        candidates: &[ImportCandidate],
         dry_run: bool,
     ) -> Result<ImportResult, EngineError> {
-        let held = if read_guard::from_mcp() {
-            self.hold_secret_endpoints(source, target, candidates)
-                .await?
-        } else {
-            Vec::new()
-        };
         let routes = if dry_run {
             OpenRoutes::default()
         } else {
             self.open_routes().await
         };
-        let mut result = self
+        let result = self
             .db()?
-            .import_connections(source, target, candidates, dry_run)
+            .import_connections_with(source, target, candidates, dry_run, endpoint_rule())
             .await?;
-        for index in held {
-            result.statuses[index] = ImportStatus::Refused {
-                code: "endpoint_change_needs_gui".to_owned(),
-            };
-        }
         let updated: Vec<ConnectionId> = result
             .statuses
             .iter()
@@ -112,30 +101,6 @@ impl Engine {
             }
         }
         Ok(result)
-    }
-
-    /// Deselects every candidate that would update a connection holding a stored secret, or
-    /// running a login script that sends one; their indices.
-    async fn hold_secret_endpoints(
-        &self,
-        source: &str,
-        target: &ImportTarget,
-        candidates: &mut [ImportCandidate],
-    ) -> Result<Vec<usize>, EngineError> {
-        let db = self.db()?;
-        let plan = db
-            .import_connections(source, target, candidates, true)
-            .await?;
-        let mut held = Vec::new();
-        for (index, status) in plan.statuses.iter().enumerate() {
-            if let ImportStatus::Update { id } = status
-                && self.holds_secrets(&db.connection(*id).await?).await
-            {
-                candidates[index].selected = false;
-                held.push(index);
-            }
-        }
-        Ok(held)
     }
 }
 

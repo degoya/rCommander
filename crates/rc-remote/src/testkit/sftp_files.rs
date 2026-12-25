@@ -42,6 +42,18 @@ pub(super) fn owner(attrs: &FileAttributes) -> String {
     }
 }
 
+/// `MKDIR`, with the rights asked for as OpenSSH's `sftp-server` gives them.
+pub(super) fn make_dir(path: &Path, attrs: &FileAttributes) -> io::Result<()> {
+    #[cfg(unix)]
+    if let Some(mode) = attrs.permissions {
+        use std::os::unix::fs::DirBuilderExt as _;
+        return fs::DirBuilder::new().mode(mode & 0o7777).create(path);
+    }
+    #[cfg(not(unix))]
+    let _ = attrs;
+    fs::create_dir(path)
+}
+
 fn times(attrs: &FileAttributes) -> Option<fs::FileTimes> {
     let mtime = attrs.mtime?;
     let at = |secs: u32| SystemTime::UNIX_EPOCH + Duration::from_secs(u64::from(secs));

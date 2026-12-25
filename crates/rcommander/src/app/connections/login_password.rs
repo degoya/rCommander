@@ -89,9 +89,10 @@ impl App {
 }
 
 impl ConnectionManager {
-    /// Whether a question stands in place of the form: the master password's or this one.
+    /// Whether a question stands in place of the form: the master password's, this one or the
+    /// key sign-in's.
     pub fn asks(&self) -> bool {
-        self.prompt.is_some() || self.login_password.is_some()
+        self.prompt.is_some() || self.login_password.is_some() || self.key_setup.is_some()
     }
 
     /// A control of the question.

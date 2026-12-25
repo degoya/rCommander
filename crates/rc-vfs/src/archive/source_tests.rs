@@ -84,3 +84,37 @@ fn invalid_or_truncated_data_is_a_damaged_archive() {
     );
     assert_eq!(other.code(), "permission_denied");
 }
+
+/// RC-130-79: a lost connection stays one, by its kind where a crate wrapped it on the way, with
+/// what it carries where none did.
+#[test]
+fn a_lost_connection_is_no_damaged_archive() {
+    let lost = |inner: io::Error| {
+        VfsError::Io {
+            path: "a.zip".into(),
+            source: inner,
+        }
+        .into_io()
+    };
+    let path = std::path::Path::new("a.zip");
+    let cut = lost(io::Error::from(io::ErrorKind::UnexpectedEof));
+    let wrapped = io::Error::new(io::ErrorKind::InvalidData, Wrapper(cut));
+    assert!(
+        matches!(io_error(wrapped, path), VfsError::Io { source, .. }
+            if source.kind() == io::ErrorKind::UnexpectedEof)
+    );
+
+    let session = io::Error::new(io::ErrorKind::ConnectionAborted, fmt::Error);
+    let direct = io_error(lost(session), path);
+    assert!(
+        direct.io_inner::<fmt::Error>().is_some(),
+        "the session's own error is kept: {direct:?}"
+    );
+
+    let late = VfsError::TimedOut {
+        path: "a.zip".into(),
+        seconds: 20,
+    };
+    let wrapped = io::Error::other(Wrapper(late.into_io()));
+    assert_eq!(io_error(wrapped, path).code(), "drive_timed_out");
+}

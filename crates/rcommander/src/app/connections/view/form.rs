@@ -52,6 +52,9 @@ pub(super) fn side<'a>(
     if let Some(asked) = &manager.login_password {
         return super::login_password::pane(asked, tokens);
     }
+    if let Some(shown) = &manager.key_setup {
+        return super::key_setup::pane(shown, tokens);
+    }
     if let Some(form) = &manager.plugin_form {
         return super::plugin_connection::side(manager, form, tokens);
     }
@@ -115,11 +118,16 @@ pub(super) fn side<'a>(
         ),
     ]
     .spacing(10);
+    // A new address its inventory names (RC-130-84).
+    if let Some(held) = stored.and_then(|id| manager.held_address(id)) {
+        side = side.push(super::held::connection(held, tokens));
+    }
     if form.kind == ConnectionKind::Ssh
         && let Some(id) = stored
     {
         side = side.push(session_line(manager, id, tokens));
         side = side.push(super::remote::ssh_actions(id));
+        side = side.push(super::remote::key_setup_action(id, !manager.testing));
     }
     if matches!(
         form.kind,

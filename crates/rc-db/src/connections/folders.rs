@@ -336,6 +336,7 @@ pub(crate) fn build_tree(
         proxies: Vec::new(),
         last_used: None,
         bar_folders: Vec::new(),
+        held: Vec::new(),
     }
 }
 

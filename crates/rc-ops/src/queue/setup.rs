@@ -7,10 +7,11 @@ use rc_vfs::{BackendId, Vfs};
 
 use super::{Backend, Hooks, Inner, JobShared, Queue, lock, submit::Carried};
 use crate::{
-    JobId, JobOptions, JobSpec,
+    JobId, JobSpec,
     read_guard::{JobGuard, marked},
     runner::{Resumption, Setup},
     servers::JobServers,
+    speed::Way,
     update::place::ArchiveTurns,
 };
 
@@ -55,11 +56,12 @@ impl Queue {
     pub(super) fn setup(
         &self,
         job: &Arc<JobShared>,
-        options: JobOptions,
+        spec: &JobSpec,
         (source, target): ((BackendId, Backend), Backend),
         carried: Carried,
         mut resume: Resumption,
     ) -> Setup {
+        let options = spec.options;
         resume.servers = JobServers::of(&source.1, &target);
         let config = self.config();
         let hooks = self.hooks();
@@ -72,15 +74,21 @@ impl Queue {
             _ => vfs,
         };
         let read_guard = JobGuard::of(options.read_guarded, hooks.read_guards.as_ref());
+        let way = Way::of(
+            &spec.kind,
+            &source.0,
+            Arc::clone(&self.inner.speed),
+            job.control.clone(),
+        );
         Setup {
             job: Arc::clone(job),
             options,
             buffer_size: config.buffer_size,
             progress_interval: config.progress_interval,
             src_id: source.0,
-            src: seen(source.1.vfs),
+            src: way.source(seen(source.1.vfs)),
             trash: source.1.trash,
-            dst: seen(target.vfs),
+            dst: way.target(seen(target.vfs)),
             journal: carried.journal,
             seen: carried.seen,
             archive: config.archive,
@@ -91,6 +99,7 @@ impl Queue {
             scans: hooks.scans,
             new_files: hooks.new_files,
             live: LiveJobs(Arc::downgrade(&self.inner)),
+            way,
         }
     }
 
@@ -112,6 +121,19 @@ impl Queue {
     /// off (RC-100-92): they leave out what it hides.
     pub fn set_ignore(&self, rule: Option<Arc<dyn crate::IgnoreRule>>) {
         lock(&self.inner.hooks).ignore = rule;
+    }
+
+    /// Limits what the jobs move to and from servers to `rate` bytes a second, all of them together;
+    /// 0 is no limit. It holds at once, for the running jobs too. A limit below
+    /// [`crate::MIN_SPEED_LIMIT`] is raised to it.
+    pub fn set_speed_limit(&self, rate: u64) {
+        self.inner.speed.set(rate);
+    }
+
+    /// The limit of [`Queue::set_speed_limit`] in bytes a second, 0 for none.
+    #[must_use]
+    pub fn speed_limit(&self) -> u64 {
+        self.inner.speed.rate()
     }
 
     /// The store, the reconnect hook and the read guards as set now.

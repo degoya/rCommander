@@ -5,7 +5,7 @@
 //! in the SSH terminal (RC-060-03), keepalive and reconnect (RC-060-01), a folder of 100 000
 //! entries (RC-060-02), servers that hang, drop or die mid-work (RC-080-04), a server file edited
 //! through a watched copy and uploaded again (RC-110-01), a server's files as root (RC-120-78), a
-//! folder of a server checked for viruses (RC-130-65).
+//! folder of a server checked for viruses (RC-130-65), a key set up for the sign-in (RC-130-82).
 //!
 //! Every test is `#[ignore]` and needs the servers: `scripts/live-servers/sftp/run.sh` starts
 //! them, runs `cargo nextest run --cargo-profile release-test -p rc-engine --features
@@ -15,6 +15,8 @@ mod live;
 
 #[path = "live/faults.rs"]
 mod faults;
+#[path = "live/key_setup.rs"]
+mod key_setup;
 #[path = "live/listing.rs"]
 mod listing;
 #[path = "live/panel.rs"]

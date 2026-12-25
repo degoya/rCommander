@@ -24,7 +24,7 @@ description = "Example: borrows a connection's password or key from the invented
 author = "rCommander SDK"
 license = "MIT"
 # The release this SDK came with (scripts/set-version.sh).
-min_app_version = "0.52.0"
+min_app_version = "0.53.0"
 
 # For how long a key is asked for.
 [[settings]]

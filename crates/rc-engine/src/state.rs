@@ -354,6 +354,8 @@ pub enum Outcome {
         connection_id: ConnectionId,
         prefs: SessionPrefs,
     },
+    /// What `connections.key_setup` and its answer say (RC-130-82).
+    KeySetup(Box<crate::KeySetupOutcome>),
     /// Whether a connection shows its files as root.
     RootFiles(crate::remote::sftp::root::RootFilesOf),
     /// What `ssh.exec` left: the streams, the exit code or signal, whether it ran out of time.

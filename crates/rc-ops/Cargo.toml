@@ -35,7 +35,7 @@ tokio.workspace = true
 tracing.workspace = true
 zip.workspace = true
 
-# The recycle bin (`trash.rs`): the crate drives `IFileOperation` itself, so rCommander needs no
+# The recycle bin (`trash.rs`): the crate makes the shell's calls itself, so rCommander needs no
 # `unsafe` of its own for it; on macOS `NSFileManager` (RC-100-44). Linux deletes permanently.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 trash = { version = "5.2", default-features = false, features = ["coinit_apartmentthreaded"] }

@@ -11,7 +11,7 @@ use super::{hint, wrap};
 use crate::{
     app::{
         Message,
-        connections::{ConnMsg, ConnectionManager},
+        connections::{ConnMsg, ConnectionManager, key_setup::KeySetupMsg},
     },
     i18n::t,
     theme::{Tokens, focus, icon::Icon, layout},
@@ -44,6 +44,19 @@ pub(super) fn ssh_actions<'a>(id: ConnectionId) -> Element<'a, Message> {
     .spacing(8)
     .align_y(Alignment::Center)
     .into()
+}
+
+/// "Set up key sign-in..." of the SSH connection `id`; `free` while no test or look runs.
+pub(super) fn key_setup_action<'a>(id: ConnectionId, free: bool) -> Element<'a, Message> {
+    layout::button_row(
+        None,
+        [layout::secondary_icon_button(
+            Icon::Key,
+            t!("connections.key_setup.action"),
+            free.then(|| wrap(ConnMsg::KeySetup(KeySetupMsg::Start(id)))),
+        )],
+        [],
+    )
 }
 
 /// The certificates trusted for the FTPS connection `id`'s server, each with Forget; a line that

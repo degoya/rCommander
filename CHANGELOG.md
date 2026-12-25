@@ -5,6 +5,53 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-25
+
+### Added
+
+- **A server inventory's new address waits for you** (RC-130-84): the automatic sync keeps the address and port of a
+  connection that holds stored secrets or is a jump host on the way to one, and takes the host's name and folder. The
+  status bar says once that a new address waits; the connection and the Inventories page show the old and the new one,
+  and "Take over" or "Take over all" takes them as shown. A preview now names the addresses that change. An assistant's
+  sync does the same instead of refusing the whole host; `inventory_refresh` answers `held`, `moved` and `moves`,
+  `inventory_sources` how many wait.
+- **A speed limit for servers** (RC-130-83): one value for all transfers with servers together, `transfers.speed_limit_kib`
+  in KiB/s, 0 for none (the default), on the page Transfers and in the queue window. It holds at once for running transfers,
+  is shared fairly between them, and never slows a copy on this machine. Copies between two servers count once.
+- **Set up key sign-in** (RC-130-82): a button under the form of a stored SSH connection enters a key on the server. The
+  window shows the server and the exact line; only a yes appends it to `~/.ssh/authorized_keys`. The new Ed25519 key is
+  kept in the vault alone, a key stored with the connection is used instead of a new one. Then rCommander signs in with the
+  key alone, and only when that works does the connection use it; the password stays stored. A link, a foreign owner,
+  rights that let others write or a file over 1 MiB stop it: the line is shown for entering it by hand. Only a person can
+  start and answer it: `connections.key_setup` and `connections.key_setup_answer` have no MCP tool.
+
+### Changed
+
+- **Connections and AI assistants** (RC-130-78): the address and the way of a jump host are changed only in the window
+  while a connection with stored secrets goes through it, as those of the connection itself are. An assistant gets
+  `endpoint_change_needs_gui`, in an import for that entry alone; names, folders and notes stay
+  free to change. A shared credential, or a login script that sends a secret, is taken off a connection in the window.
+- **An agent's question about a terminal says which one** (RC-130-81): typing into a terminal, reading it and
+  closing it name the panel, the shell and, for SSH, the server beside the number. A terminal moved to the other panel
+  meanwhile asks anew.
+- Dependencies: `cc` 1.16.0, `pxfm` 0.2.4.
+
+### Fixed
+
+- **Small leftovers** (RC-130-81): a Total Commander import that fails in the middle shows the hotlist entries it wrote at
+  once. An export or import that failed after making the vault asks for that master password at the next try, not for a new
+  one. A second Ctrl+C while a server's files are still being fetched keeps the first ones for the next time. The message
+  for a request that cannot be allowed for the session no longer speaks of write tools.
+- **A job ends after a program error** (RC-130-80): a panic in a queued job left it on "running" for ever, and whoever
+  waited for it hung. It now ends as failed with the code `job_panicked` and the panic is logged; the jobs behind it start.
+  What was half written is removed, a move keeps its source, and an operation of several files goes on or stops as after
+  any other error. Files that had arrived before still go to their virus check.
+- **A lost connection while an archive on a server is read** (RC-130-79) is reported as what it is, no longer as a plain
+  I/O error, a damaged archive or a wrong password. An archive that stays open takes the new session once the server is
+  connected again, and a copy out of it to another server waits for the connection and writes the interrupted file anew.
+- **A phone or camera that hangs while a file is read** (RC-130-79) no longer blocks the copy for good: after 5 minutes
+  in which the device sent nothing the read fails with `drive_timed_out`.
+
 ## [0.52.0] - 2026-12-25
 
 ### Added

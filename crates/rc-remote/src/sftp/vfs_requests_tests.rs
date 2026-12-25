@@ -1,6 +1,6 @@
 //! What a step costs in requests (RC-120-27), counted by the test server: a read's look at the
 //! path goes out beside its `OPEN`, and a copied file's time and rights go in one `SETSTAT`
-//! without a look first.
+//! without a look first. And what a file read out of order says when its session breaks (RC-130-79).
 
 use std::{
     path::Path,
@@ -8,10 +8,13 @@ use std::{
 };
 
 use rc_vfs::{SetAttributes, Vfs};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use super::tests::Fixture;
-use crate::testkit::SftpRequests;
+use crate::{
+    sftp::{SftpError, SftpLimits},
+    testkit::SftpRequests,
+};
 
 /// A server whose requests the test counts.
 async fn counted() -> (Fixture, SftpRequests) {
@@ -123,4 +126,55 @@ async fn time_and_rights_go_in_one_setstat_without_a_look() {
         ),
         "not_found"
     );
+}
+
+/// The session failure a stream's `error` carries.
+fn session_failure(error: std::io::Error) -> Option<&'static str> {
+    let error = rc_vfs::VfsError::from_io(error, "/elsewhere");
+    SftpError::from_vfs(&error).map(SftpError::code)
+}
+
+/// RC-130-79: a zip or 7z on a server is read with seeks; its reads and seeks name a session that
+/// ended or went silent as a transfer's do, so a job waits for it instead of failing.
+#[tokio::test]
+async fn a_seekable_read_names_the_session_that_broke() {
+    for silent in [true, false] {
+        let fixture = Fixture::start(|_| {}).await;
+        std::fs::write(fixture.local("big.zip"), vec![7_u8; 2 << 20]).expect("file");
+        let (vfs, session) = fixture
+            .vfs_with(SftpLimits {
+                request_timeout: Duration::from_secs(1),
+                ..SftpLimits::default()
+            })
+            .await;
+        let path = Path::new("/big.zip");
+        let mut reads = vfs.open_read_seekable(path).await.expect("open");
+        let mut seeks = vfs.open_read_seekable(path).await.expect("open");
+        let mut some = [0_u8; 16];
+        reads.read_exact(&mut some).await.expect("read");
+        assert_eq!(some, [7_u8; 16]);
+        assert!(!vfs.is_closed());
+
+        if silent {
+            fixture.server.freeze();
+        } else {
+            session.disconnect().await;
+            tokio::time::timeout(Duration::from_secs(5), session.closed())
+                .await
+                .expect("the session ends");
+        }
+        let mut rest = Vec::new();
+        let read = reads.read_to_end(&mut rest).await.expect_err("no answer");
+        let sought = seeks
+            .seek(std::io::SeekFrom::End(0))
+            .await
+            .expect_err("no answer");
+        for failure in [session_failure(read), session_failure(sought)] {
+            assert!(
+                matches!(failure, Some("connection_lost" | "sftp_timeout")),
+                "silent {silent}: {failure:?}"
+            );
+        }
+        assert!(vfs.is_closed(), "the next use opens a new backend");
+    }
 }

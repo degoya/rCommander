@@ -11,6 +11,8 @@ const FILLS: &[(&str, usize)] = &[
     ("compare/diff_view.rs", 2),
     // The spinner beside a running test.
     ("connections/view.rs", 1),
+    // The spinner while a key is entered on a server.
+    ("connections/view/key_setup.rs", 1),
     // The line where a dragged entry would go.
     ("connections/view/tree.rs", 1),
     // The current drive's border.

@@ -194,7 +194,7 @@ async fn an_import_that_moves_a_connection_counts_as_a_change() {
         },
     };
     let made = engine
-        .import_group("test", &target, &mut [candidate(base.server.port)], false)
+        .import_group("test", &target, &[candidate(base.server.port)], false)
         .await
         .expect("imported");
     let ImportStatus::Created { id } = made.statuses[0] else {
@@ -213,7 +213,7 @@ async fn an_import_that_moves_a_connection_counts_as_a_change() {
     engine.allow_mcp_for_session("s", "ssh_exec", Some(grant.clone()), None);
 
     let moved = engine
-        .import_group("test", &target, &mut [candidate(two.port)], false)
+        .import_group("test", &target, &[candidate(two.port)], false)
         .await
         .expect("imported again");
     assert_eq!(moved.statuses, [ImportStatus::Updated { id }]);

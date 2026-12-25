@@ -57,7 +57,7 @@ fn the_settings_are_those_from_before_the_tabs() {
     for key in &before {
         assert!(setting(key).is_some(), "{key} is gone");
     }
-    assert_eq!(before.len(), 245);
+    assert_eq!(before.len(), 246);
 }
 
 /// Each page keeps its own tab; a page without tabs has none and shows every row.

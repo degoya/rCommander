@@ -234,6 +234,43 @@ async fn an_agent_opens_a_root_shell_by_the_person_s_script_and_never_sees_the_p
     assert!(refused.get("confirmation").is_none(), "{refused}");
 }
 
+/// RC-130-81: the question for a terminal says which one its number stands for.
+#[tokio::test]
+async fn a_question_names_the_terminal_s_panel_shell_and_server() {
+    let setup = setup().await;
+    let client = connect(&setup.context).await;
+    let open = json!({ "connection_id": setup.id, "panel": "right" });
+    let opened = confirmed(&client, "terminal_open", open).await;
+    let terminal = opened["terminal"].clone();
+    let port = setup._server.port;
+    for (tool, arguments) in [
+        (
+            "terminal_send_input",
+            json!({ "terminal": terminal, "text": "ls\r" }),
+        ),
+        ("terminal_close", json!({ "terminal": terminal })),
+    ] {
+        let asked = call(&client, tool, arguments).await;
+        assert_eq!(asked["confirmation_required"], true, "{tool}: {asked}");
+        for (argument, value) in [
+            ("terminal_panel", "right".to_owned()),
+            ("terminal_shell", "ssh".to_owned()),
+            (
+                "remote_host",
+                format!("sftp://box (tester@127.0.0.1:{port})"),
+            ),
+        ] {
+            let shown = asked["arguments"].as_array().expect("arguments");
+            let shown = shown.iter().find(|shown| shown["name"] == argument);
+            assert_eq!(
+                shown.map(|shown| &shown["value"]),
+                Some(&json!(value)),
+                "{tool}, {argument}: {asked}"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_connection_takes_no_shell_or_distro() {
     let setup = setup().await;

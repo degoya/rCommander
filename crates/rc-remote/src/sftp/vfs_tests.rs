@@ -21,7 +21,7 @@ use crate::{
 /// A server, the directory it serves as `/`, and the session the backend runs on; the case
 /// probe's tests use it too (`case_tests.rs`).
 pub(crate) struct Fixture {
-    server: TestServer,
+    pub(crate) server: TestServer,
     pub(crate) root: tempfile::TempDir,
     #[cfg_attr(
         not(unix),

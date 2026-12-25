@@ -229,6 +229,7 @@ impl ConnectionManager {
             }
             ConnMsg::VaultCancel => {
                 self.prompt = None;
+                self.key_setup_waits();
                 self.close = self.prompt_only;
                 Some(Vec::new())
             }

@@ -19,7 +19,7 @@ use super::{
     batch::Batch,
     lock,
     submit::Carried,
-    task::{hand_over, take_turn, work},
+    task::{forget, hand_over, take_turn, watched, work},
 };
 use crate::{
     Failure, JobChange, JobKind, JobSnapshot, JobSpec, OpsError,
@@ -152,7 +152,8 @@ impl Queue {
         let snapshot = job.snapshot();
         let lane = self.enter_lane(&job, &spec.kind);
         let queue = self.clone();
-        tokio::spawn(async move {
+        let (watching, new_files) = (Arc::clone(&job), self.hooks().new_files);
+        let task = async move {
             let Some(turn) = take_turn(&job, lane).await else {
                 queue.discard_restored(&job, &spec, resume).await;
                 return;
@@ -178,7 +179,8 @@ impl Queue {
                     }
                 }
             }
-        });
+        };
+        tokio::spawn(watched(watching, new_files, task));
         snapshot
     }
 
@@ -212,7 +214,7 @@ impl Queue {
         let backends = self.check(&spec.kind)?;
         let now = JobServers::of(&backends.0.1, &backends.1);
         resume.servers.still(&now)?;
-        Ok(self.setup(job, spec.options, backends, Carried::default(), resume))
+        Ok(self.setup(job, spec, backends, Carried::default(), resume))
     }
 
     /// Ends a restored job that is cancelled before it ran: the record goes, and the part of the
@@ -225,9 +227,7 @@ impl Queue {
         {
             remove_leftover(backend.vfs.as_ref(), &part_path(target)).await;
         }
-        if let (Some(store), Some(record)) = (resume.store, resume.record) {
-            store.forget(record).await;
-        }
+        forget(resume.store.as_ref(), resume.record).await;
         job.finish(Err(Stop::Cancelled), None);
         hand_over(job, self.hooks().new_files, None).await;
     }

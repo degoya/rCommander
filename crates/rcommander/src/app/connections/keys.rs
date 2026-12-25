@@ -90,9 +90,17 @@ impl ConnectionManager {
         if self.prompt.is_some() {
             if escape {
                 self.prompt = None;
+                self.key_setup_waits();
                 self.close = self.prompt_only;
             }
             return Vec::new();
+        }
+        if self.key_setup.is_some() {
+            return if escape {
+                self.leave_key_setup()
+            } else {
+                Vec::new()
+            };
         }
         match &self.pending {
             // A key the Yes or No button took (the focus ring) is no answer of its own.

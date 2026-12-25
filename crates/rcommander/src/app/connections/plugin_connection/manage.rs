@@ -284,11 +284,12 @@ impl App {
             return Vec::new();
         };
         let panel = self.active;
-        self.connections = None;
+        let mut effects = self.drop_connections();
         let command = Command::ChangeDrive {
             panel: Some(panel),
             drive,
         };
-        vec![Effect::Dispatch(panel, vec![command])]
+        effects.push(Effect::Dispatch(panel, vec![command]));
+        effects
     }
 }

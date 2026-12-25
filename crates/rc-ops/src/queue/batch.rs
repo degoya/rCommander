@@ -262,7 +262,7 @@ impl Queue {
                 store: store.clone(),
                 ..Resumption::default()
             };
-            let setup = self.setup(&job, spec.options, backends, carried.clone(), resume);
+            let setup = self.setup(&job, &spec, backends, carried.clone(), resume);
             tasks.push((job, spec.kind, lane, setup));
         }
         self.forget_finished();
@@ -270,7 +270,9 @@ impl Queue {
         tokio::spawn(async move {
             for (job, kind, lane, mut setup) in tasks {
                 task::keep(&kind, &mut setup).await;
-                tokio::spawn(task::run(job, kind, lane, setup));
+                let (watching, new_files) = (Arc::clone(&job), setup.new_files.clone());
+                let work = task::run(job, kind, lane, setup);
+                tokio::spawn(task::watched(watching, new_files, work));
             }
         });
         Ok(snapshots)

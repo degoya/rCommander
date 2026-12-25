@@ -9,7 +9,8 @@
 //! when the connection is created, and left alone afterwards. A host the inventory no longer
 //! lists is marked (`inventory_missing_since`), never deleted, and unmarked when it comes back;
 //! one the plugin listed but the host could not read (`unread`) is neither. A second sync of the
-//! same list writes nothing.
+//! same list writes nothing. Under [`EndpointRule::KeepWhileSecretsHeld`] a new address may be
+//! held back for the person instead (`held.rs`, RC-130-84); the rest of the host is taken.
 //!
 //! Two hosts swapping their names in one folder meet the name index halfway: the first is
 //! refused (`name_taken`) and the next sync takes it.
@@ -20,15 +21,17 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Connection as _, SqliteConnection};
 
 use super::{
-    InventoryResult, InventorySourceId,
+    AddressMove, InventoryResult, InventorySourceId,
     folders::{subfolder, target_folder},
+    held::settle_address,
     read_source,
+    rows::{insert, linked, taken, update},
 };
 use crate::{
     Db,
     connections::{
-        AuthMethod, ConnectionDraft, ConnectionId, ConnectionKind, DefaultView, FolderId,
-        check_draft,
+        AuthMethod, ConnectionDraft, ConnectionId, ConnectionKind, DefaultView, EndpointRule,
+        FolderId, check_draft,
     },
 };
 
@@ -88,6 +91,15 @@ pub struct InventorySync {
     pub still_missing: usize,
     /// Those marked before that the inventory lists again; unmarked by the update.
     pub returned: Vec<ConnectionId>,
+    /// The connections that get (or would get) another address or port.
+    pub moves: Vec<AddressMove>,
+    /// The names of the hosts whose new address is held back for the person; their status says
+    /// what became of the rest.
+    pub held: Vec<String>,
+    /// Of `held`, those no earlier sync held with this address.
+    pub newly_held: usize,
+    /// Whether an address is held, or no longer held, that was not (or was) before.
+    pub held_changed: bool,
 }
 
 impl InventorySync {
@@ -108,16 +120,6 @@ impl InventorySync {
     }
 }
 
-/// A connection the source kept before.
-struct Linked {
-    id: ConnectionId,
-    name: String,
-    host: String,
-    port: u16,
-    folder_id: Option<FolderId>,
-    missing: bool,
-}
-
 impl Db {
     /// Syncs source `id` with `entries`, the hosts its inventory lists now; `unread` are the ids
     /// of hosts it listed that the plugin host left out. With `dry_run` only the plan (the
@@ -134,13 +136,32 @@ impl Db {
         unread: &[String],
         dry_run: bool,
     ) -> InventoryResult<InventorySync> {
+        self.sync_inventory_with(id, entries, unread, dry_run, EndpointRule::Free)
+            .await
+    }
+
+    /// [`Db::sync_inventory`] under `rule`: with [`EndpointRule::KeepWhileSecretsHeld`] another
+    /// address or port of a host is held back while its connection holds a secret or is a jump
+    /// host in front of one, judged in the sync's own transaction; its name and folder are taken.
+    ///
+    /// # Errors
+    ///
+    /// As [`Db::sync_inventory`].
+    pub async fn sync_inventory_with(
+        &self,
+        id: InventorySourceId,
+        entries: &[InventoryEntry],
+        unread: &[String],
+        dry_run: bool,
+        rule: EndpointRule,
+    ) -> InventoryResult<InventorySync> {
         if dry_run {
             let mut reader = self.readers().acquire().await?;
-            return run(&mut reader, id, entries, unread, false).await;
+            return run(&mut reader, id, entries, unread, false, rule).await;
         }
         let mut writer = self.writer().await;
         let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
-        let done = run(&mut tx, id, entries, unread, true).await?;
+        let done = run(&mut tx, id, entries, unread, true, rule).await?;
         sqlx::query(
             "UPDATE inventory_sources SET folder_id = ?, last_outcome = 'ok', \
              last_sync_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
@@ -184,6 +205,7 @@ async fn run(
     entries: &[InventoryEntry],
     unread: &[String],
     write: bool,
+    rule: EndpointRule,
 ) -> InventoryResult<InventorySync> {
     let source = read_source(connection, id).await?;
     let mut done = InventorySync {
@@ -217,6 +239,13 @@ async fn run(
         let name = draft.name.trim().to_owned();
         let host = draft.host.trim().to_owned();
         let existing = linked.get(&entry.external_id);
+        let (host, port) = match existing {
+            Some(linked) => {
+                let new = (host, entry.port);
+                settle_address(connection, linked, &name, new, (rule, write), &mut done).await?
+            }
+            None => (host, entry.port),
+        };
         let key = (
             folder.map_or(0, |folder| folder.0),
             name.to_ascii_lowercase(),
@@ -233,7 +262,7 @@ async fn run(
             Some(linked)
                 if linked.name == name
                     && linked.host == host
-                    && linked.port == entry.port
+                    && linked.port == port
                     && linked.folder_id == folder
                     && !linked.missing =>
             {
@@ -244,8 +273,18 @@ async fn run(
                 if linked.missing {
                     done.returned.push(linked.id);
                 }
+                if linked.host != host || linked.port != port {
+                    done.moves.push(AddressMove {
+                        connection: linked.id,
+                        name: name.clone(),
+                        host: linked.host.clone(),
+                        port: linked.port,
+                        new_host: host.clone(),
+                        new_port: port,
+                    });
+                }
                 if write {
-                    update(connection, linked.id, &name, &host, entry.port, folder).await?;
+                    update(connection, linked.id, &name, &host, port, folder).await?;
                     SyncStatus::Updated { id: linked.id }
                 } else {
                     SyncStatus::Update { id: linked.id }
@@ -307,124 +346,6 @@ fn draft(entry: &InventoryEntry) -> ConnectionDraft {
         draft.auth_method = AuthMethod::Anonymous;
     }
     draft
-}
-
-/// Whether another connection than `own` in `folder` has `name` (ignoring ASCII case).
-async fn taken(
-    connection: &mut SqliteConnection,
-    folder: FolderId,
-    name: &str,
-    own: Option<ConnectionId>,
-) -> InventoryResult<bool> {
-    let other: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM connections WHERE folder_id = ? AND name = ? COLLATE NOCASE \
-         AND id IS NOT ? LIMIT 1",
-    )
-    .bind(folder.0)
-    .bind(name)
-    .bind(own.map(|own| own.0))
-    .fetch_optional(&mut *connection)
-    .await?;
-    Ok(other.is_some())
-}
-
-/// The connections the source kept before, by the inventory's id.
-async fn linked(
-    connection: &mut SqliteConnection,
-    id: InventorySourceId,
-) -> InventoryResult<HashMap<String, Linked>> {
-    type Row = (
-        i64,
-        String,
-        String,
-        String,
-        i64,
-        Option<i64>,
-        Option<String>,
-    );
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, import_key, name, host, port, folder_id, inventory_missing_since \
-         FROM connections WHERE import_source = ? AND import_key IS NOT NULL",
-    )
-    .bind(id.import_source())
-    .fetch_all(&mut *connection)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, key, name, host, port, folder_id, missing)| {
-            let linked = Linked {
-                id: ConnectionId(id),
-                name,
-                host,
-                port: u16::try_from(port).unwrap_or(0),
-                folder_id: folder_id.map(FolderId),
-                missing: missing.is_some(),
-            };
-            (key, linked)
-        })
-        .collect())
-}
-
-/// Writes the fields the inventory owns, and unmarks a connection that was missing.
-async fn update(
-    connection: &mut SqliteConnection,
-    id: ConnectionId,
-    name: &str,
-    host: &str,
-    port: u16,
-    folder: Option<FolderId>,
-) -> InventoryResult<()> {
-    sqlx::query(
-        "UPDATE connections SET name = ?, host = ?, port = ?, folder_id = ?, \
-         inventory_missing_since = NULL, \
-         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
-    )
-    .bind(name)
-    .bind(host)
-    .bind(i64::from(port))
-    .bind(folder.map(|folder| folder.0))
-    .bind(id.0)
-    .execute(&mut *connection)
-    .await?;
-    Ok(())
-}
-
-/// A new connection after `folder`'s last one, marked with its source and the host's id.
-async fn insert(
-    connection: &mut SqliteConnection,
-    folder: FolderId,
-    draft: &ConnectionDraft,
-    source: &str,
-    entry: &InventoryEntry,
-) -> InventoryResult<ConnectionId> {
-    let text = |value: &Option<String>| {
-        value
-            .as_deref()
-            .map(str::trim)
-            .filter(|text| !text.is_empty())
-            .map(str::to_owned)
-    };
-    let done = sqlx::query(
-        "INSERT INTO connections (folder_id, name, kind, host, port, username, auth_method, \
-         default_view, notes, sort_order, import_source, import_key) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, \
-         (SELECT ifnull(max(sort_order) + 1, 0) FROM connections WHERE folder_id = ?), ?, ?)",
-    )
-    .bind(folder.0)
-    .bind(draft.name.trim())
-    .bind(draft.kind.as_str())
-    .bind(draft.host.trim())
-    .bind(i64::from(entry.port))
-    .bind(text(&draft.username))
-    .bind(draft.auth_method.as_str())
-    .bind(draft.default_view.as_str())
-    .bind(text(&draft.notes))
-    .bind(folder.0)
-    .bind(source)
-    .bind(&entry.external_id)
-    .execute(&mut *connection)
-    .await?;
-    Ok(ConnectionId(done.last_insert_rowid()))
 }
 
 #[cfg(test)]

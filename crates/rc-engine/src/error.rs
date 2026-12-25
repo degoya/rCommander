@@ -203,11 +203,12 @@ pub enum EngineError {
     )]
     SensitivePath { path: String, reason: &'static str },
     /// An MCP command would change where a connection with stored secrets connects (host,
-    /// port, kind or user): the secrets would go to the new endpoint. Or it would give one behind
+    /// port, kind or user): the secrets would go to the new endpoint. The same for a jump host such
+    /// a connection goes through (RC-130-78). Or it would give one behind
     /// a proxy another way (RC-130-76). Only a person changes it, in the window.
     #[error(
-        "connection {id} has stored secrets or goes through a proxy: where it connects and the way \
-         there change only in rCommander's window"
+        "connection {id} has stored secrets, is a jump host for one that has or goes through a proxy: \
+         where it connects and the way there change only in rCommander's window"
     )]
     EndpointChangeNeedsGui { id: i64 },
     /// Hashing, a checksum file, split or combine failed; keeps the code of its [`ChecksumError`].

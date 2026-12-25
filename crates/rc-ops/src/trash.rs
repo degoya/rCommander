@@ -4,19 +4,20 @@
 //! one per backend beside it ([`crate::Backend::trash`]); a backend without one deletes only
 //! permanently, after the caller has asked the person (`trash_unavailable`).
 //!
-//! **Decision (RC-010-06): the `trash` crate, not `IFileOperation` of our own.** Both end in the
-//! same call: `trash` 5 drives `IFileOperation` with `FOF_ALLOWUNDO` itself (`SHFileOperation`
-//! is gone), so a deleted entry lands in the recycle bin and can be restored from it. Compared:
+//! **Decision (RC-010-06): the `trash` crate, not a shell call of our own.** On Windows `trash`
+//! 5.4.2 moves an entry with `ITransferSource::RecycleItem`, which only recycles: the entry lands
+//! in the recycle bin and can be restored from it, or it stays where it is and the call says why.
+//! `IFileOperation::DeleteItem`, the other way, deletes permanently what it cannot recycle.
 //! - *Long paths*: the shell parses no `\\?\` paths; `trash` turns a verbatim path back into
 //!   `C:\...` or `\\host\share\...`. Past 260 characters the shell itself may refuse - that comes
-//!   back as `trash_failed` for the one entry, and the caller can delete it permanently. Our own
-//!   `IFileOperation` would hit the same shell limit.
-//! - *Network drives*: they have no recycle bin, and with `FOF_NO_UI` the shell deletes there
-//!   *permanently without asking*. So [`SystemTrash`] refuses network paths before the shell sees
-//!   them: UNC paths, mapped drives (canonicalised to UNC) and WSL distributions
-//!   (`\\wsl.localhost\...`) fail with `trash_unavailable`.
-//! - *Large amounts*: one `IFileOperation` per top-level entry; the shell recurses itself, so a
-//!   folder of 100 000 files is one call. The queue's progress moves per top-level entry.
+//!   back as `trash_failed` for the one entry, and the caller can delete it permanently. A call of
+//!   our own would hit the same shell limit.
+//! - *Network drives*: they have no recycle bin, and `RecycleItem` fails there. [`SystemTrash`]
+//!   refuses network paths before the shell sees them, so the person is told so in plain words and
+//!   nothing rests on what the shell does there: UNC paths, mapped drives (canonicalised to UNC)
+//!   and WSL distributions (`\\wsl.localhost\...`) fail with `trash_unavailable`.
+//! - *Large amounts*: one call per top-level entry; the shell takes a folder with its contents, so
+//!   one of 100 000 files is one call. The queue's progress moves per top-level entry.
 //! - *`unsafe`*: COM needs it; in the crate it stays out of rCommander, where `unsafe` is denied.
 //!
 //! On macOS the same crate moves an entry to the Trash through `NSFileManager`

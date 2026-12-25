@@ -34,7 +34,17 @@ impl App {
         ]
     }
 
-    pub(super) fn close_connections_if_asked(&mut self) {
+    /// Closes the manager; a key question left open is a no (RC-130-82).
+    pub(super) fn drop_connections(&mut self) -> Vec<Effect> {
+        self.connections
+            .take()
+            .map(|mut manager| manager.leave_key_setup())
+            .unwrap_or_default()
+    }
+
+    /// The effects of closing the manager, when it asked for that.
+    #[must_use]
+    pub(super) fn close_connections_if_asked(&mut self) -> Vec<Effect> {
         if let Some(manager) = &self.connections {
             self.connections_cursor = manager.tree.cursor;
         }
@@ -43,7 +53,8 @@ impl App {
             .as_ref()
             .is_some_and(|manager| manager.close)
         {
-            self.connections = None;
+            return self.drop_connections();
         }
+        Vec::new()
     }
 }

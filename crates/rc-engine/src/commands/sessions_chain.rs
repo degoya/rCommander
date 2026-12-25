@@ -53,16 +53,25 @@ impl<'a> Carrier<'a> {
     }
 }
 
+/// How a chain signs in, the same for each of its sessions but the last.
+#[derive(Clone, Copy)]
+pub(super) struct Login<'a> {
+    /// Whether a locked vault may open the unlock dialog.
+    pub announce: bool,
+    pub cancel: &'a CancellationToken,
+    /// What uses the secrets sources lend.
+    pub leases: &'a Arc<LeaseClaim>,
+    /// Whether the last session offers its connection's stored key and nothing else (RC-130-82).
+    pub key_alone: bool,
+}
+
 impl Engine {
     /// A new session for the SSH connection `connection`, through its jump hosts when it names
-    /// one, outside the pool; and the way it took. What sources lend for any of them is used by
-    /// `leases`, the whole chain's.
+    /// one, outside the pool; and the way it took.
     pub(super) async fn open_chain(
         &self,
         connection: Connection,
-        announce: bool,
-        cancel: &CancellationToken,
-        leases: &Arc<LeaseClaim>,
+        login: Login<'_>,
     ) -> Result<(SshSession, Way), EngineError> {
         let chain = self.db()?.jump_chain(connection.id).await?;
         if chain.len() > MAX_JUMPS {
@@ -73,7 +82,7 @@ impl Engine {
         let total = chain.len() + 1;
         let hops: Vec<String> = chain.iter().map(|hop| hop.name.clone()).collect();
         // Before the first connection: without the chosen proxy there is none.
-        let proxy = match self.proxy_for(&chain, &connection, announce).await {
+        let proxy = match self.proxy_for(&chain, &connection, login.announce).await {
             Ok(proxy) => proxy,
             Err(error) => {
                 return Err(match chain.first() {
@@ -103,9 +112,10 @@ impl Engine {
                     &hop,
                     Carrier::of(via.take(), proxy.as_ref()),
                     Some(label.clone()),
-                    announce,
-                    cancel,
-                    leases,
+                    Login {
+                        key_alone: false,
+                        ..login
+                    },
                 )
                 .await
                 .map_err(|error| error.at_hop(&label))?;
@@ -118,14 +128,7 @@ impl Engine {
             name: connection.name.clone(),
         });
         let session = self
-            .hop_session(
-                &connection,
-                Carrier::of(via, proxy.as_ref()),
-                label,
-                announce,
-                cancel,
-                leases,
-            )
+            .hop_session(&connection, Carrier::of(via, proxy.as_ref()), label, login)
             .await?;
         let entry = proxy.as_ref().map(|proxy| &proxy.entry);
         let route = Some(Route::to(&stops, &connection).behind(entry));
@@ -167,11 +170,18 @@ impl Engine {
         connection: &Connection,
         carrier: Carrier<'_>,
         hop: Option<HopLabel>,
-        announce: bool,
-        cancel: &CancellationToken,
-        leases: &Arc<LeaseClaim>,
+        login: Login<'_>,
     ) -> Result<SshSession, EngineError> {
-        let prefs: SessionPrefs = self.session_prefs(connection.id).await?;
+        let Login {
+            announce,
+            cancel,
+            leases,
+            key_alone,
+        } = login;
+        let mut prefs: SessionPrefs = self.session_prefs(connection.id).await?;
+        if key_alone {
+            prefs.auth_order = vec![AuthKind::Key];
+        }
         // The user name goes first: a source that may lend an account is asked before.
         let mut kinds = Vec::new();
         if Self::password_logs_in(connection) && prefs.auth_order.contains(&AuthKind::Password) {

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use crate::OpsError;
 
-/// Moves `path` into the recycle bin, refusing network paths, whose "recycle bin" would delete
-/// permanently without a word. A link or a junction goes there itself, never what it points to:
+/// Moves `path` into the recycle bin, refusing network paths, which have none
+/// (`trash_unavailable`). A link or a junction goes there itself, never what it points to:
 /// only its parent is canonicalised (to tell a mapped drive's share), as the crate does.
 pub(super) fn trash(path: &Path) -> Result<(), OpsError> {
     let long = rc_vfs::long_path(path);

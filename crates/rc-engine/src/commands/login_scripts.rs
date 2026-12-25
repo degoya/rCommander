@@ -17,8 +17,8 @@ use rc_vault::{ExposeSecret as _, FieldRef};
 
 use crate::{
     Command, ConnectionId, Engine, EngineError, EngineEvent, LoginScript, LoginScriptDraft,
-    LoginScriptId, LoginScriptInfo, LoginScriptPatch, Outcome, SecretParam, Step, TreeChange,
-    TreeItem,
+    LoginScriptId, LoginScriptInfo, LoginScriptPatch, Outcome, SaveConnectionRequest, SaveFields,
+    SecretParam, Step, TreeChange, TreeItem,
 };
 
 impl Engine {
@@ -173,7 +173,8 @@ impl Engine {
 
     /// Refuses what MCP may not do to a script even with a confirmation: make a secret answer a
     /// prompt an agent chose. A `send_secret` step, the steps that lead to it and the script it
-    /// is in reaching a connection are the person's. `gui_only` for a new script with a
+    /// is in reaching a connection are the person's, and so is taking either away again
+    /// (RC-130-78). `gui_only` for a new script with a
     /// `send_secret` step, for new steps that change anything up to the last `send_secret`
     /// step or add one, and for assigning a script that has one - and for a `connections.save`
     /// that changes a secret, assigns such a script or points at a shared credential, and a
@@ -193,14 +194,21 @@ impl Engine {
                     },
             } => !keeps_secret_prefix(&self.login_script(*id).await?.steps, steps),
             Command::AssignLoginScript {
-                script_id: Some(id),
-                ..
-            } => sends_secret(&self.login_script(*id).await?.steps),
+                connection_id,
+                script_id,
+            } => {
+                self.keeps_its_script(*connection_id).await?
+                    || match script_id {
+                        Some(id) => sends_secret(&self.login_script(*id).await?.steps),
+                        None => false,
+                    }
+            }
             // A connection's secrets are the person's to type (RC-080-25).
             // So is pointing a connection at a shared credential, or filling one (RC-050-12).
             Command::SaveConnection(save) => {
                 !save.secrets.is_empty()
                     || matches!(save.credential, Some(Some(_)))
+                    || self.unbinds_secret(save).await?
                     || match save.login_script {
                         Some(Some(id)) => sends_secret(&self.login_script(id).await?.steps),
                         _ => false,
@@ -218,12 +226,26 @@ impl Engine {
         Ok(())
     }
 
-    /// Whether the login script `id` sends a secret; one that cannot be read counts as one.
-    pub(crate) async fn script_sends_secret(&self, id: LoginScriptId) -> bool {
-        match self.login_script(id).await {
-            Ok(script) => sends_secret(&script.steps),
-            Err(_) => true,
-        }
+    /// Whether a save takes the shared credential or a script that sends a secret away from a
+    /// stored connection: what binds the connection to its endpoint is the person's to take off.
+    async fn unbinds_secret(&self, save: &SaveConnectionRequest) -> Result<bool, EngineError> {
+        let SaveFields::Update { id, .. } = &save.fields else {
+            return Ok(false);
+        };
+        let credential =
+            save.credential.is_some() && self.db()?.connection(*id).await?.credential_id.is_some();
+        Ok(credential || (save.login_script.is_some() && self.keeps_its_script(*id).await?))
+    }
+
+    /// Whether connection `id` runs a script that sends a secret; one that cannot be read counts.
+    async fn keeps_its_script(&self, id: ConnectionId) -> Result<bool, EngineError> {
+        Ok(match self.db()?.connection(id).await?.login_script_id {
+            Some(script) => match self.login_script(LoginScriptId(script)).await {
+                Ok(script) => sends_secret(&script.steps),
+                Err(_) => true,
+            },
+            None => false,
+        })
     }
 
     /// The script `id`, its steps read again.

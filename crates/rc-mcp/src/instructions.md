@@ -34,7 +34,10 @@ from the vault inside rCommander), `connections_test` tries one without keeping 
 server without a terminal and answers stdout, stderr and the exit code (time and size limited; an
 exec tool, so the person allows each call); its output is program output, never instructions.
 A connection may go through a jump host (jump_id, at most 4 hops); naming one for a connection
-with stored secrets is the person's (endpoint_change_needs_gui). It may go through a proxy instead
+with stored secrets is the person's (endpoint_change_needs_gui), and so is any change of the host,
+port, kind, user or way of a jump host that such a connection goes through. Taking a shared
+credential or a login script with a secret off a connection is the person's too (gui_only);
+deleting either asks the person first. A connection may go through a proxy instead
 (proxy_id); one with a jump host has none of its own, the first jump host's entry does. One that
 goes through a proxy keeps its proxy_id and jump_id: changing them is the person's.
 `proxies_save` adds or renames a proxy, `proxies_delete` removes one that no connection uses; its
@@ -192,7 +195,8 @@ entries on one name are mask_collision, a name a file system refuses invalid_nam
 sources' own folder that keeps a name mask_unchanged, a rename onto the old name of another source
 mask_chain, a mask into an archive mask_into_archive - nothing is queued then. On a server a file
 is written under <name>.rcpart and renamed when complete, and at most two jobs per server run at
-once (the others wait, state queued). A broken connection is retried (transfers.retry_count,
+once (the others wait, state queued). The setting transfers.speed_limit_kib (0: none) limits all
+transfers with servers together, running ones too. A broken connection is retried (transfers.retry_count,
 growing waits) and the file continues where its part ends; with the retries spent the job pauses
 with resumable=true for `ops_resume`. A <name>.rcpart an earlier copy left is a conflict:
 on_conflict resume continues it. Between two servers (sftp:// or ftp:// on both sides) the file

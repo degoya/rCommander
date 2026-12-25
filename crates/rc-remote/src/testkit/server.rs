@@ -216,12 +216,7 @@ impl Handler {
 
     fn authorized(&self, key: &PublicKey) -> Auth {
         self.attempt();
-        if self
-            .options
-            .authorized
-            .iter()
-            .any(|known| known.key_data() == key.key_data())
-        {
+        if self.options.accepts(key) {
             Auth::Accept
         } else {
             Auth::reject()

@@ -8,7 +8,8 @@
 //! hangs never holds its caller. The calls take turns (RC-080-70): a call that ran out of time
 //! still runs on its thread until the device answers, and the next one - a retry of a delete -
 //! starts only after it, never beside it; one that waits past its own limit fails as timed out
-//! without having started.
+//! without having started. A download has no turn; the device may be silent for the listing limit
+//! before one of its reads fails (RC-130-79).
 //!
 //! What MTP has not, this backend refuses before the device is asked: appending, setting times
 //! or attributes, moving between folders, creating or removing a storage, files in the device's
@@ -21,10 +22,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        Arc, Mutex, MutexGuard,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -51,7 +49,7 @@ pub struct DeviceFs {
     /// Held by the call on the device's blocking thread until it returns.
     turn: Arc<tokio::sync::Mutex<()>>,
     /// Downloads whose reader is open now (`pipe.rs`).
-    downloads: Arc<AtomicUsize>,
+    downloads: Arc<pipe::Downloads>,
 }
 
 /// What a path names: the device itself, or one of its objects.
@@ -295,7 +293,10 @@ impl Vfs for DeviceFs {
         match self.resolve(&names(path)?, path).await? {
             (Node::Object(object), _) if !object.folder => {
                 let (session, open) = (Arc::clone(&self.session), Arc::clone(&self.downloads));
-                pipe::download(session, object.id, object.size, path, open).await
+                // Not the request limit: a device may prepare a large file before its first block.
+                // The listing limit allows for work that grows with what is asked for.
+                let limit = self.timeouts.listing;
+                pipe::download(session, object.id, object.size, path, open, limit).await
             }
             _ => Err(VfsError::IsADirectory {
                 path: path.to_path_buf(),
@@ -314,7 +315,7 @@ impl Vfs for DeviceFs {
         size: u64,
     ) -> Result<WriteStream> {
         let target = self.target(path, mode).await?;
-        if self.downloads.load(Ordering::SeqCst) > 0 {
+        if self.downloads.any_open() {
             // A download of this device holds its one thread until its reader takes the bytes:
             // an upload streamed now would wait behind it for bytes that come from that reader.
             return write::spool(target);

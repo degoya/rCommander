@@ -148,3 +148,10 @@ path = "fuzz_targets/rar_listing.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "rdm_import"
+path = "fuzz_targets/rdm_import.rs"
+test = false
+doc = false
+bench = false

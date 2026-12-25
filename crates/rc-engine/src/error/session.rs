@@ -46,4 +46,12 @@ pub enum SessionError {
     /// The proxy a connection goes through has a user name and no stored password (RC-130-76).
     #[error("no password is stored for the proxy {proxy:?}; the person stores it in rCommander")]
     ProxyPasswordMissing { proxy: String },
+    /// The connection's sign-in is not its own to change (RC-130-82).
+    #[error(
+        "key sign-in is set up only for an SSH connection with its own stored password or key, not one with a shared credential, an agent, a key file, a certificate or a secret source"
+    )]
+    KeySetupNotPossible,
+    /// The connection or the question is not what the person was shown (RC-130-82).
+    #[error("the connection changed after the question; start again")]
+    KeySetupStale,
 }

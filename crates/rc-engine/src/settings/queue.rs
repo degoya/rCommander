@@ -4,15 +4,16 @@ use serde_json::Value;
 
 use super::{
     COPY_LINKS_KEY, SettingSpec, TRANSFER_BUFFER_KEY, TRANSFER_PER_CONNECTION_KEY,
-    TRANSFER_RETRY_COUNT_KEY, TRANSFER_RETRY_DELAY_KEY, TRANSFER_TOTAL_KEY, setting,
-    stored_setting,
+    TRANSFER_RETRY_COUNT_KEY, TRANSFER_RETRY_DELAY_KEY, TRANSFER_SPEED_LIMIT_KEY,
+    TRANSFER_TOTAL_KEY, setting, stored_setting,
 };
 use crate::Engine;
 
 impl Engine {
     /// Hands the `transfers.*` settings to the operations queue (RC-060-05, the retries of
     /// RC-060-07). Read before each copy or move is submitted, so a change counts from the next
-    /// one; without a database the queue keeps its defaults.
+    /// one; without a database the queue keeps its defaults. The speed limit alone also counts as it
+    /// is set ([`Engine::apply_speed_limit`]).
     pub(crate) async fn apply_transfer_settings(&self) {
         let Ok(db) = self.db() else {
             return;
@@ -32,6 +33,7 @@ impl Engine {
                 .and_then(|value| usize::try_from(value).ok())
                 .unwrap_or(1);
         }
+        self.apply_speed_limit().await;
         let [buffer_kib, per_connection, total, attempts, delay_secs] = numbers;
         self.inner
             .ops
@@ -40,6 +42,20 @@ impl Engine {
             attempts: u32::try_from(attempts).unwrap_or(u32::MAX),
             delay: std::time::Duration::from_secs(u64::try_from(delay_secs).unwrap_or(1)),
         });
+    }
+
+    /// Hands the queue the stored speed limit, `transfers.speed_limit_kib`: the transfers that run
+    /// take it at once (RC-130-83). Read and handed over under one lock, so a value read before a
+    /// change never lands after it.
+    pub(super) async fn apply_speed_limit(&self) {
+        let _turn = self.inner.speed_limit_turn.lock().await;
+        let Ok(db) = self.db() else {
+            return;
+        };
+        if let Some(kib) = stored_setting(db, TRANSFER_SPEED_LIMIT_KEY).await {
+            let kib = kib.as_u64().unwrap_or(0);
+            self.inner.ops.set_speed_limit(kib.saturating_mul(1024));
+        }
     }
 
     /// What a copy or a move does with a link to a folder (`ops.copy_links`, RC-080-63): stored,
@@ -55,3 +71,7 @@ impl Engine {
             .map_or_else(rc_ops::CopyLinks::default, rc_ops::CopyLinks::from_setting)
     }
 }
+
+#[cfg(test)]
+#[path = "queue_tests.rs"]
+mod tests;

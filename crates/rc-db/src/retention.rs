@@ -89,8 +89,9 @@ pub const DURABLE_TABLES: &[(&str, &str)] = &[
     (
         "connections",
         "one row per saved connection, with its encrypted secrets (0006), the source an \
-         import read it from (0007), its jump host (0028) and its proxy (0039); a person or \
-         an import adds them, a person removes them",
+         import read it from (0007), its jump host (0028), its proxy (0039) and at most one new \
+         address its inventory names (0040); a person or an import adds them, a person removes \
+         them",
     ),
     (
         "credentials",

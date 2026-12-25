@@ -38,6 +38,8 @@ pub(crate) struct FakeDevice {
     pub(crate) listings: AtomicUsize,
     /// Milliseconds every call waits before it answers: a device that hangs.
     pub(crate) stall: AtomicU64,
+    /// Milliseconds a download waits before every chunk after its first.
+    pub(crate) pace: AtomicU64,
     /// Calls waiting out their stall right now, and the most there ever were at once.
     running: AtomicUsize,
     pub(crate) most_at_once: AtomicUsize,
@@ -72,6 +74,7 @@ impl FakeDevice {
             gone: AtomicBool::new(false),
             listings: AtomicUsize::new(0),
             stall: AtomicU64::new(0),
+            pace: AtomicU64::new(0),
             running: AtomicUsize::new(0),
             most_at_once: AtomicUsize::new(0),
             hold: AtomicBool::new(false),
@@ -215,6 +218,7 @@ impl Session for FakeDevice {
             if !sink(chunk) {
                 break;
             }
+            std::thread::sleep(Duration::from_millis(self.pace.load(Ordering::SeqCst)));
         }
         Ok(())
     }

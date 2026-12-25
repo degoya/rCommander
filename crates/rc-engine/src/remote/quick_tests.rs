@@ -290,6 +290,21 @@ async fn disconnect_closes_a_quick_connection_and_drops_its_secrets() {
     );
 }
 
+/// An archive the person holds open there is no way in either.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mcp_reads_no_open_archive_of_a_quick_connection() {
+    let harness = harness().await;
+    let id = quick_id(&harness).await;
+    let root = crate::remote::sftp::archive_tests::archive_on(&harness, id).await;
+    assert!(harness.engine.archive_fs(&root.backend).is_ok());
+    let engine = &harness.engine;
+    let refused = crate::read_guard::as_mcp(async { engine.archive_fs(&root.backend) }).await;
+    let Err(error) = refused else {
+        panic!("the archive is the person's");
+    };
+    assert_eq!(error.code(), "connection_not_found");
+}
+
 #[tokio::test]
 async fn mcp_sees_no_quick_connection_by_its_id() {
     let harness = harness().await;

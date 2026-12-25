@@ -16,13 +16,22 @@ use std::sync::Arc;
 use rc_vfs::BackendId;
 
 use crate::{
-    ConnectionId, Engine, EngineError, EngineEvent, PanelId,
+    Connection, ConnectionId, Engine, EngineError, EngineEvent, PanelId,
     sessions::{Live, Route, SessionChange},
 };
 
 /// The routes of the connections something is open on, read before a change.
 #[derive(Default)]
 pub(crate) struct OpenRoutes(Vec<(ConnectionId, Route)>);
+
+/// A connection's way as it is stored now.
+pub(crate) struct StoredWay {
+    /// The connection, with its shared credential's user.
+    pub target: Connection,
+    /// Its jump hosts, the first one first.
+    pub hops: Vec<Connection>,
+    pub route: Route,
+}
 
 impl Engine {
     /// The route connection `id` has now, its shared credential's user and its proxy included;
@@ -34,6 +43,12 @@ impl Engine {
         if self.is_quick(id) {
             return Ok(None);
         }
+        Ok(Some(self.stored_way(id).await?.route))
+    }
+
+    /// The stored route of connection `id` with the server and the jump hosts it was made from:
+    /// what is shown of a way is the way that is compared later (RC-130-82).
+    pub(crate) async fn stored_way(&self, id: ConnectionId) -> Result<StoredWay, EngineError> {
         let target = self
             .with_shared_user(self.db()?.connection(id).await?)
             .await?;
@@ -44,7 +59,12 @@ impl Engine {
             }
         }
         let proxy = self.proxy_of(&hops, &target).await?;
-        Ok(Some(Route::to(&hops, &target).behind(proxy.as_ref())))
+        let route = Route::to(&hops, &target).behind(proxy.as_ref());
+        Ok(StoredWay {
+            target,
+            hops,
+            route,
+        })
     }
 
     /// The routes of every connection a panel shows, a session, a remote backend or a port

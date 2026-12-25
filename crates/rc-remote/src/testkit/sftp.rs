@@ -21,7 +21,7 @@ use russh_sftp::protocol::{
     StatusCode, Version,
 };
 
-use super::{SftpRequests, sftp_files as files};
+use super::{SftpFaults, SftpRequests, sftp_files as files};
 
 /// The rename that replaces its target; version "1".
 const POSIX_RENAME: &str = "posix-rename@openssh.com";
@@ -56,6 +56,8 @@ pub struct SftpServe {
     pub posix_rename: bool,
     /// Every request but the data (`READ`, `WRITE`, `READDIR`), as it arrives.
     pub requests: SftpRequests,
+    /// What it does wrong, set while it runs (RC-130-82).
+    pub faults: SftpFaults,
     /// `sudo` on the same server, for its files as root (RC-120-78); none when `None`.
     pub sudo: Option<super::Sudo>,
 }
@@ -72,6 +74,7 @@ impl SftpServe {
             fold_case: false,
             posix_rename: false,
             requests: SftpRequests::default(),
+            faults: SftpFaults::default(),
             sudo: None,
         }
     }
@@ -245,7 +248,8 @@ impl russh_sftp::server::Handler for Served {
 
     async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
         self.options.requests.note("lstat", &path);
-        let attrs = attrs(fs::symlink_metadata(self.local(&path)))?;
+        let mut attrs = attrs(fs::symlink_metadata(self.local(&path)))?;
+        self.options.faults.own(&self.absolute(&path), &mut attrs);
         Ok(Attrs { id, attrs })
     }
 
@@ -310,7 +314,13 @@ impl russh_sftp::server::Handler for Served {
         offset: u64,
         data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
+        let cut = self.options.faults.cut(data.len());
         let file = self.file(&handle)?;
+        if let Some((kept, answer)) = cut {
+            file.write_all(&data[..kept])
+                .map_err(|error| status(&error))?;
+            return Err(answer);
+        }
         let written = file
             .seek(SeekFrom::Start(offset))
             .and_then(|_| file.write_all(&data));
@@ -371,10 +381,10 @@ impl russh_sftp::server::Handler for Served {
         &mut self,
         id: u32,
         path: String,
-        _attrs: FileAttributes,
+        attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
         self.options.requests.note("mkdir", &path);
-        done(id, fs::create_dir(self.local(&path)))
+        done(id, files::make_dir(&self.local(&path), &attrs))
     }
 
     async fn rmdir(&mut self, id: u32, path: String) -> Result<Status, Self::Error> {

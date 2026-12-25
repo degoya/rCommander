@@ -4,7 +4,10 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{MAX_TEXT, NO_PACKER, SettingKind, SettingSpec};
+use super::{
+    MAX_TEXT, NO_PACKER, SettingKind, SettingSpec, TRANSFER_SPEED_LIMIT_KEY,
+    transfers::MIN_SPEED_LIMIT_KIB,
+};
 
 /// The longest font family name a setting takes; real ones are far shorter.
 const MAX_FONT_NAME: usize = 128;
@@ -51,6 +54,17 @@ impl SettingSpec {
                 .as_bool()
                 .map(Value::Bool)
                 .ok_or_else(|| "expected true or false".to_owned()),
+            // 0 is no limit, and between it and the smallest limit there is none (RC-130-83).
+            SettingKind::Int { max, .. }
+                if self.key == TRANSFER_SPEED_LIMIT_KEY
+                    && value
+                        .as_i64()
+                        .is_some_and(|number| (1..MIN_SPEED_LIMIT_KIB).contains(&number)) =>
+            {
+                Err(format!(
+                    "expected 0 for no limit or a whole number from {MIN_SPEED_LIMIT_KIB} to {max}"
+                ))
+            }
             SettingKind::Int { min, max, .. } => match value.as_i64() {
                 Some(number) if (min..=max).contains(&number) => Ok(Value::from(number)),
                 _ => Err(format!("expected a whole number from {min} to {max}")),

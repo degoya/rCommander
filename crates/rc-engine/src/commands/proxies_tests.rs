@@ -256,10 +256,14 @@ async fn a_proxy_that_is_gone_or_stands_on_an_inner_entry_ends_the_connect() {
     let mut dangling = bench.db.connection(id).await.expect("there");
     dangling.proxy_id = Some(ProxyId(99));
     let leases = bench.engine.lease_claim();
-    let opened = bench
-        .engine
-        .open_chain(dangling.clone(), false, &CancellationToken::new(), &leases)
-        .await;
+    let cancel = CancellationToken::new();
+    let login = crate::commands::sessions_chain::Login {
+        announce: false,
+        cancel: &cancel,
+        leases: &leases,
+        key_alone: false,
+    };
+    let opened = bench.engine.open_chain(dangling.clone(), login).await;
     assert_eq!(
         opened.map(|_| ()).expect_err("gone").code(),
         "proxy_not_found"

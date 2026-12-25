@@ -10,8 +10,10 @@ mod form;
 mod form_controls;
 mod form_labels;
 mod forwards;
+mod held;
 mod import;
 mod inventory;
+mod key_setup;
 mod login_password;
 mod menu;
 mod plugin_connection;
@@ -126,7 +128,10 @@ pub fn body<'a>(manager: &'a ConnectionManager, tokens: &'static Tokens) -> Elem
             // The inventories page (RC-100-39), unless the vault's prompt is asked over it.
             (None, None, None) if manager.prompt.is_none() && manager.inventory.is_some() => {
                 let page = manager.inventory.as_ref().expect("checked in the guard");
-                (inventory::page(page, tokens), inventory::actions(page))
+                (
+                    inventory::page(manager, page, tokens),
+                    inventory::actions(page),
+                )
             }
             // The page of the secret sources' addresses (RC-130-11), as the inventories'.
             (None, None, None) if manager.prompt.is_none() && manager.source_access.is_some() => {

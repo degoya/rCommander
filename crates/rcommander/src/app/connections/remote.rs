@@ -127,8 +127,9 @@ impl App {
             }
             _ => return Vec::new(),
         };
-        self.connections = None;
-        vec![Effect::Dispatch(panel, vec![command])]
+        let mut effects = self.drop_connections();
+        effects.push(Effect::Dispatch(panel, vec![command]));
+        effects
     }
 }
 

@@ -18,7 +18,8 @@
 //! A job that meets an existing target or a failing file asks its caller a [`Question`] and
 //! waits for [`Queue::answer`]; [`JobOptions`] answers in advance (MCP always does). Pause,
 //! resume and cancel act between two buffers of a file; a cancelled or failed file is removed,
-//! never left half written. Headless: the GUI's dialogs (RC-010-07) answer through the engine.
+//! never left half written. A job whose code panics ends as failed like any other (`job_panicked`,
+//! RC-130-80). Headless: the GUI's dialogs (RC-010-07) answer through the engine.
 //!
 //! A copy to or from a server resumes (RC-060-07, `resume.rs`): a lost connection keeps its part
 //! file, is retried with a growing wait on a backend the [`Reconnect`] hook opens again, and the
@@ -32,6 +33,9 @@
 //! specs to save ([`Queue::list_specs`]) and put back with [`Queue::load`]. An operation of
 //! several sources can run as one job per source ([`per_item`], [`Queue::submit_batch`]), whose
 //! answers "for all" and cancels reach each other as they did inside one job (RC-010-14).
+//!
+//! One speed limit holds for everything the queue moves to and from servers (`speed.rs`,
+//! RC-130-83, [`Queue::set_speed_limit`]): every such stream takes its bytes from one account.
 //!
 //! A rename job ([`JobKind::rename`]) carries out a multi-rename's steps in their order, never
 //! onto an existing name, and stops at the first failing step; a [`StepJournal`] given to
@@ -59,6 +63,7 @@ mod archive_test;
 mod arrivals;
 mod attributes;
 mod case_rename;
+mod caught;
 mod checksum;
 mod conflict;
 mod control;
@@ -89,6 +94,7 @@ mod same_place;
 mod scan;
 mod seen;
 mod servers;
+mod speed;
 mod staging;
 mod start_over;
 mod stream_pair;
@@ -142,6 +148,7 @@ pub use scan::{
 };
 pub use seen::SeenFiles;
 pub use servers::JobServers;
+pub use speed::MIN_SPEED_LIMIT;
 pub use staging::{Unreplaced, replace_by_rename};
 pub use trash::{SystemTrash, Trash};
 pub use update::{ArchiveRelease, UpdateSettings};

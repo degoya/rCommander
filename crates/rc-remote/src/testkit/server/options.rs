@@ -1,5 +1,7 @@
 //! What the test server accepts and offers ([`ServerOptions`]).
 
+use std::path::PathBuf;
+
 use russh::{
     MethodKind, Preferred, kex,
     keys::{PrivateKey, PublicKey},
@@ -18,6 +20,8 @@ pub struct ServerOptions {
     pub user: Option<String>,
     /// The public keys accepted for every user.
     pub authorized: Vec<PublicKey>,
+    /// An `authorized_keys` file whose keys are accepted too, read at every login (RC-130-82).
+    pub authorized_keys: Option<PathBuf>,
     /// The methods offered to the client.
     pub methods: Vec<MethodKind>,
     /// After the login, try to open channels towards the client ([`super::TestServer::probes`]).
@@ -43,6 +47,23 @@ impl ServerOptions {
         self.user.as_deref().is_none_or(|only| only == user)
     }
 
+    /// Whether `key` is accepted: one of the fixed keys, or one the served file holds, read as
+    /// lines of a plain key without options.
+    pub(super) fn accepts(&self, key: &PublicKey) -> bool {
+        let filed = self
+            .authorized_keys
+            .as_deref()
+            .and_then(|file| std::fs::read_to_string(file).ok())
+            .unwrap_or_default();
+        self.authorized
+            .iter()
+            .any(|known| known.key_data() == key.key_data())
+            || filed
+                .lines()
+                .filter_map(|line| PublicKey::from_openssh(line).ok())
+                .any(|known| known.key_data() == key.key_data())
+    }
+
     /// A server with `host_key` that takes [`testkit::PASSWORD`] and the fixtures' client keys over
     /// `password`, `publickey` and `keyboard-interactive`.
     #[must_use]
@@ -52,6 +73,7 @@ impl ServerOptions {
             password: Some(testkit::PASSWORD.to_owned()),
             user: None,
             authorized: testkit::client_public_keys(),
+            authorized_keys: None,
             methods: vec![
                 MethodKind::Password,
                 MethodKind::PublicKey,

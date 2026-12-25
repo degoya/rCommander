@@ -406,6 +406,11 @@ impl App {
                 self.exchange_answered(Ask::for_code(code));
                 Phase::Failed(error_text(code))
             }
+            // Created meanwhile, by a try that failed after it or elsewhere: it is unlocked instead.
+            Err("vault_exists") => {
+                self.exchange_answered(Some(Ask::Unlock));
+                Phase::Failed(error_text("vault_exists"))
+            }
             // The two commands answer nothing else.
             Ok(_) => Phase::Done(String::new()),
             Err(code) => Phase::Failed(error_text(code)),

@@ -108,3 +108,23 @@ async fn a_reader_that_stops_stops_the_unpacking() {
         .expect("the producer stops mid-entry")
         .expect("join");
 }
+
+/// RC-130-79: with a password sevenz-rust2 suspects it behind every failed read.
+#[test]
+fn a_lost_connection_is_no_wrong_password() {
+    let suspected = sevenz_rust2::Error::MaybeBadPassword;
+    let path = Path::new("a.7z");
+    let lost = crate::VfsError::Io {
+        path: path.to_path_buf(),
+        source: std::io::Error::from(std::io::ErrorKind::ConnectionAborted),
+    };
+    let error = super::seven_error_kind(suspected(lost.into_io()), path, true);
+    assert!(
+        matches!(&error, crate::VfsError::Io { source, .. }
+            if source.kind() == std::io::ErrorKind::ConnectionAborted),
+        "{error:?}"
+    );
+    let garbled = std::io::Error::from(std::io::ErrorKind::InvalidData);
+    let error = super::seven_error_kind(suspected(garbled), path, true);
+    assert_eq!(error.code(), "password_wrong");
+}

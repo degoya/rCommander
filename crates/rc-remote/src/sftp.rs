@@ -23,11 +23,14 @@
 //! As root (RC-120-78, `root.rs`) the same protocol runs over two `exec` channels on which `sudo`
 //! started the server's `sftp-server`.
 //!
+//! The user's `authorized_keys` gets one line for a key made here (`authorized_keys.rs`, RC-130-82).
+//!
 //! An upload creates its file owner-only (`0600`) and gives it [`SftpLimits::upload_mode`] only
 //! once it is complete (RC-080-67): while the transfer runs, nobody else on the server reads it,
 //! whatever the server's umask. A file that exists keeps its rights; the copy's `preserve` sets
 //! the source's afterwards where it keeps them.
 
+mod authorized_keys;
 mod case;
 mod change;
 mod error;
@@ -40,6 +43,9 @@ mod vfs;
 
 use std::time::Duration;
 
+pub use authorized_keys::{
+    KeyLook, KeyPlace, KeyStop, KeyTrouble, KeyWritten, MAX_AUTHORIZED_KEYS,
+};
 pub use case::SftpCase;
 pub use error::{SFTP_LISTING_TOO_LARGE, SFTP_PROTOCOL, SFTP_TIMEOUT, SFTP_UNAVAILABLE, SftpError};
 pub use root::{

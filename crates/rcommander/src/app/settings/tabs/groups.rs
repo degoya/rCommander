@@ -397,6 +397,7 @@ pub const PAGES: &[(Page, &[Group])] = &[
                     "queue.tools_at_once",
                     "transfers.max_running",
                     "transfers.per_connection",
+                    "transfers.speed_limit_kib",
                 ],
             ),
             (

@@ -182,6 +182,8 @@ pub(super) fn argument_label<'a>(tool: &str, name: &'a str) -> &'a str {
         (_, "item_place") => t!("mcp_confirm.shown.item_place"),
         (_, "script_name") => t!("mcp_confirm.shown.script_name"),
         (_, "runs") => t!("mcp_confirm.shown.runs"),
+        (_, "terminal_panel") => t!("mcp_confirm.shown.terminal_panel"),
+        (_, "terminal_shell") => t!("mcp_confirm.shown.terminal_shell"),
         (_, "delete_last_copies") => t!("mcp_confirm.shown.delete_last_copies"),
         ("ops_copy" | "ops_move" | "archives_extract" | "archives_pack", "entries") => {
             t!("mcp_confirm.shown.entries")

@@ -24,7 +24,7 @@ use super::{
     safety::Budget,
     session::{Feed, Request, not_found},
     sevenz_memory,
-    source::{SeekReader, Source, io_error},
+    source::{SeekReader, Source, carries_vfs_error, io_error},
     tree::{RawEntry, RawKind, file_time, permission_bits, readonly_mode},
 };
 use crate::{Result, VfsError};
@@ -330,6 +330,9 @@ fn seven_error(error: SevenError, path: &Path, with_password: bool) -> VfsError 
 fn seven_error_kind(error: SevenError, path: &Path, with_password: bool) -> VfsError {
     let path = path.to_path_buf();
     match error {
+        // With a password the crate suspects it behind every failed read; one of the archive file
+        // itself says nothing about it.
+        SevenError::MaybeBadPassword(error) if carries_vfs_error(&error) => io_error(error, &path),
         SevenError::PasswordRequired | SevenError::MaybeBadPassword(_) if with_password => {
             VfsError::PasswordWrong { path }
         }

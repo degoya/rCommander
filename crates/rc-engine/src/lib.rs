@@ -206,6 +206,8 @@ struct Inner {
     /// Serializes storing a secret and removing the vault, so no secret lands in a removed one,
     /// and every write that makes a connection hold a secret with MCP's endpoint check.
     secret_writes: tokio::sync::Mutex<()>,
+    /// Serializes reading the stored speed limit with handing it to `ops`.
+    speed_limit_turn: tokio::sync::Mutex<()>,
     /// The drives and what they answered.
     drives: drives::DriveCatalog,
     /// The judge MCP dispatches run under ([`Engine::attach_read_judge`]).
@@ -346,6 +348,7 @@ impl Engine {
                 agent_sources: OnceLock::new(),
                 known_secrets: Mutex::new(Arc::default()),
                 secret_writes: tokio::sync::Mutex::new(()),
+                speed_limit_turn: tokio::sync::Mutex::new(()),
                 drives,
                 read_judge: OnceLock::new(),
                 write_judge: Arc::default(),

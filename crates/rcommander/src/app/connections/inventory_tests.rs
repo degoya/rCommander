@@ -27,6 +27,7 @@ fn source(last_sync_at: Option<&str>) -> InventorySource {
         last_sync_at: last_sync_at.map(str::to_owned),
         last_outcome: None,
         slots: vec!["api_token".into()],
+        held: 0,
     }
 }
 

@@ -69,6 +69,8 @@ struct Inner {
     hooks: Mutex<Hooks>,
     /// One job at a time per archive file (RC-130-28).
     turns: crate::update::place::ArchiveTurns,
+    /// What the jobs share of the lines to the servers (RC-130-83).
+    speed: Arc<crate::speed::SpeedLimit>,
 }
 
 /// What the queue is given to keep transfers and reopen servers (RC-060-07).
@@ -108,6 +110,7 @@ impl Queue {
                 sink,
                 hooks: Mutex::new(Hooks::default()),
                 turns: crate::update::place::ArchiveTurns::default(),
+                speed: Arc::default(),
             }),
         }
     }

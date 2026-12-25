@@ -9,7 +9,7 @@
 use iced::{Task, window};
 use rc_engine::{
     EngineEvent,
-    settings::{QUEUE_WINDOW_OWN_KEY, stored_bool},
+    settings::{QUEUE_WINDOW_OWN_KEY, TRANSFER_SPEED_LIMIT_KEY, stored_bool},
 };
 
 use super::QueueMsg;
@@ -18,7 +18,7 @@ use crate::app::{App, Effect, Message, dialog_windows::DialogWindow, field_walk}
 impl App {
     /// The queue's share of every message before any dialog's: the focus moving between the
     /// windows (and the app's return from another program, `refocus.rs`), a changed
-    /// `queue.window_own`, and the keys while its own window has the keyboard.
+    /// `queue.window_own` or speed limit, and the keys while its own window has the keyboard.
     pub(in crate::app) fn queue_window_first(&mut self, message: &Message) -> Option<Vec<Effect>> {
         match message {
             Message::Queue(QueueMsg::Focused(id, focused)) => {
@@ -29,6 +29,14 @@ impl App {
             Message::Refocus(switches) => Some(self.refresh_on_return(*switches)),
             Message::Engine(EngineEvent::SettingChanged { key }) if key == QUEUE_WINDOW_OWN_KEY => {
                 Some(vec![Effect::Task(self.queue_own_task())])
+            }
+            // The queue has the new speed limit by now, whoever set it (RC-130-83); the event goes
+            // on to the settings.
+            Message::Engine(EngineEvent::SettingChanged { key })
+                if key == TRANSFER_SPEED_LIMIT_KEY =>
+            {
+                self.refresh_queue_window();
+                None
             }
             Message::Key(_) | Message::KeyCaptured(_)
                 if self.queue_window.is_some()

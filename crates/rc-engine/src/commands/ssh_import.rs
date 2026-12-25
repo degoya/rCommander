@@ -107,14 +107,14 @@ impl Engine {
                 alias: alias.clone(),
             }));
         }
-        let mut candidates = ssh_config_apply::candidates(&found, hosts);
+        let candidates = ssh_config_apply::candidates(&found, hosts);
         let target = folder_id.map_or_else(
             || ImportTarget::RootFolderNamed(DEFAULT_FOLDER.to_owned()),
             ImportTarget::Folder,
         );
         let source = ssh_config_apply::source_of(&canonical);
         let result = self
-            .import_group(&source, &target, &mut candidates, dry_run)
+            .import_group(&source, &target, &candidates, dry_run)
             .await?;
         let mut report = ssh_config_apply::report(shown, dry_run, &found, &candidates, result);
         // The jump hosts and the forwards, once every host is written (RC-110-03).

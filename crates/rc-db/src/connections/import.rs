@@ -18,8 +18,9 @@ use sqlx::{Connection as _, SqliteConnection};
 use crate::{
     Db,
     connections::{
-        Connection, ConnectionDraft, ConnectionError, ConnectionId, FolderId, MAX_DEPTH,
-        TreeResult, connection_from_row,
+        Connection, ConnectionDraft, ConnectionError, ConnectionId, EndpointRule, FolderId,
+        MAX_DEPTH, TreeResult, connection_from_row,
+        endpoint::carries_secrets,
         folders::require_folder,
         select_connections,
         validate::{self, Fields},
@@ -96,9 +97,28 @@ impl Db {
         candidates: &[ImportCandidate],
         dry_run: bool,
     ) -> TreeResult<ImportResult> {
+        self.import_connections_with(source, target, candidates, dry_run, EndpointRule::Free)
+            .await
+    }
+
+    /// [`Db::import_connections`] under `rule`: with [`EndpointRule::KeepWhileSecretsHeld`] a
+    /// candidate that would update a connection holding a secret, or a jump host in front of
+    /// one, is refused (`endpoint_change_needs_gui`), judged in the import's own transaction.
+    ///
+    /// # Errors
+    ///
+    /// As [`Db::import_connections`].
+    pub async fn import_connections_with(
+        &self,
+        source: &str,
+        target: &ImportTarget,
+        candidates: &[ImportCandidate],
+        dry_run: bool,
+        rule: EndpointRule,
+    ) -> TreeResult<ImportResult> {
         if dry_run {
             let mut reader = self.readers().acquire().await?;
-            let planned = plan(&mut reader, source, target, candidates).await?;
+            let planned = plan(&mut reader, source, target, candidates, rule).await?;
             return Ok(ImportResult {
                 folder: planned.folder,
                 folder_created: false,
@@ -111,7 +131,7 @@ impl Db {
             mut folder,
             mut statuses,
             fields,
-        } = plan(&mut tx, source, target, candidates).await?;
+        } = plan(&mut tx, source, target, candidates, rule).await?;
         let mut folder_created = false;
         for ((candidate, status), fields) in candidates.iter().zip(&mut statuses).zip(&fields) {
             let (true, Some(fields)) = (candidate.selected, fields) else {
@@ -161,6 +181,7 @@ async fn plan(
     source: &str,
     target: &ImportTarget,
     candidates: &[ImportCandidate],
+    rule: EndpointRule,
 ) -> TreeResult<Plan> {
     let folder = resolve_target(connection, target).await?;
     let imported = imported(connection, source).await?;
@@ -180,6 +201,16 @@ async fn plan(
             _ if !seen.insert(candidate.key.as_str()) => name_taken(),
             (Ok(fields), Some(existing)) if same_source_values(existing, fields) => {
                 ImportStatus::Unchanged { id: existing.id }
+            }
+            (Ok(_), Some(existing))
+                if rule == EndpointRule::KeepWhileSecretsHeld
+                    && carries_secrets(connection, existing.id).await? =>
+            {
+                ImportStatus::Refused {
+                    code: ConnectionError::EndpointChangeNeedsGui { id: existing.id }
+                        .code()
+                        .to_owned(),
+                }
             }
             (Ok(_), Some(existing)) => ImportStatus::Update { id: existing.id },
             (Ok(fields), None) => {

@@ -267,11 +267,101 @@ async fn a_jump_host_behind_a_proxy_stays_in_front_under_the_rule() {
     ] {
         refused(db.update_connection_with(id, &patch, KEEP).await, id);
     }
-    // A chain without a proxy is as it was: free without a secret.
+    // Without the proxy the secret at the end still holds the chain (RC-130-78).
     db.update_connection(bastion, &way(None, Some(0)))
         .await
         .expect("the window's change is free");
-    db.update_connection_with(inner, &way(Some(direct.0), None), KEEP)
+    refused(
+        db.update_connection_with(inner, &way(Some(direct.0), None), KEEP)
+            .await,
+        inner,
+    );
+}
+
+/// RC-130-78: a jump host keeps its endpoint and way while a connection behind it holds a secret.
+#[tokio::test]
+async fn a_jump_host_keeps_its_endpoint_while_a_secret_is_behind_it() {
+    let db = Db::open_in_memory().await.expect("open");
+    let office = proxy(&db, "office").await;
+    let mut chain = Vec::new();
+    // Four hops, the most a chain may have, and the connection they lead to.
+    for name in ["first", "second", "third", "fourth", "web"] {
+        let id = connection(&db, name).await;
+        if let Some(front) = chain.last().copied() {
+            let ConnectionId(front) = front;
+            db.update_connection(id, &way(Some(front), None))
+                .await
+                .expect("the chain");
+        }
+        chain.push(id);
+    }
+    let other = connection(&db, "other").await;
+    let (first, third, web) = (chain[0], chain[2], chain[4]);
+    db.update_connection_with(first, &host("a.example.org"), KEEP)
         .await
-        .expect("no proxy in front");
+        .expect("no secret behind it yet");
+
+    store_password(&db, web).await;
+    for id in [first, third] {
+        for patch in [
+            host("evil.example.org"),
+            ConnectionPatch {
+                port: Some(2222),
+                ..ConnectionPatch::default()
+            },
+            ConnectionPatch {
+                username: Some("mallory".to_owned()),
+                ..ConnectionPatch::default()
+            },
+            way(Some(other.0), None),
+        ] {
+            refused(db.update_connection_with(id, &patch, KEEP).await, id);
+        }
+    }
+    refused(
+        db.update_connection_with(first, &way(None, Some(office.0)), KEEP)
+            .await,
+        first,
+    );
+    assert!(db.carries_secrets(first).await.expect("look"));
+    assert!(!db.carries_secrets(other).await.expect("look"));
+    let error = db.carries_secrets(ConnectionId(999)).await;
+    assert!(matches!(
+        error,
+        Err(ConnectionError::ConnectionNotFound { .. })
+    ));
+    // A name is no way, and the person in the window is free.
+    let renamed = ConnectionPatch {
+        name: Some("gate".to_owned()),
+        ..ConnectionPatch::default()
+    };
+    db.update_connection_with(first, &renamed, KEEP)
+        .await
+        .expect("a rename");
+    db.update_connection(first, &host("b.example.org"))
+        .await
+        .expect("the window's change is free");
+}
+
+/// What sends a secret without storing one with the connection counts behind a jump host too.
+#[tokio::test]
+async fn a_script_that_sends_a_secret_behind_a_jump_host_counts() {
+    let db = Db::open_in_memory().await.expect("open");
+    let gate = connection(&db, "gate").await;
+    let web = connection(&db, "web").await;
+    db.update_connection(web, &way(Some(gate.0), None))
+        .await
+        .expect("behind it");
+    run_script(
+        &db,
+        web,
+        "login",
+        r#"[{"step":"send_secret","secret":"password"}]"#,
+    )
+    .await;
+    refused(
+        db.update_connection_with(gate, &host("a.example.org"), KEEP)
+            .await,
+        gate,
+    );
 }

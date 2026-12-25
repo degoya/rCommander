@@ -11,7 +11,7 @@ mod comment;
 mod compare;
 mod compare_edit;
 pub(crate) mod connection_routes;
-mod connections;
+pub(crate) mod connections;
 mod connections_duplicate;
 mod connections_save;
 mod connections_themes;
@@ -50,6 +50,7 @@ mod import_group;
 pub(crate) mod io_cancel;
 #[cfg(test)]
 mod jump_test_support;
+mod key_setup;
 mod last_copies;
 mod list_file;
 mod load_list;

@@ -10,7 +10,8 @@
 //! ([`rc_ops::ArchiveRelease`], RC-110-05). A RAR opens only with an UnRAR program found and only
 //! from a file of this machine (`unrar.rs`, RC-120-08). A file no built-in format claims is asked
 //! of the installed packer plugins' manifests, and opened through the one that claims it
-//! (`plugins/packer.rs`, RC-120-40).
+//! (`plugins/packer.rs`, RC-120-40). An archive on a server whose session was lost and opened again
+//! is opened anew on the new one (RC-130-79).
 
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -174,10 +175,21 @@ impl Engine {
             return Err(EngineError::BackendUnavailable);
         };
         self.root_for_call(backend)?;
+        // One held open is as closed to an MCP call as its quick connection.
+        if let BackendId::Sftp { connection_id, .. } = outer.backend {
+            self.quick_for_call(crate::ConnectionId(connection_id))?;
+        }
+        // One without a backend now leaves an open archive as it is.
+        let server = outer
+            .backend
+            .is_server()
+            .then(|| self.vfs(outer).ok())
+            .flatten();
         {
             let mut open = self.inner.archives.lock();
             if let Some(at) = open.iter().position(|(id, _)| id == backend)
                 && let Some(found) = open.remove(at)
+                && server.as_ref().is_none_or(|now| found.1.reads_through(now))
             {
                 let fs = Arc::clone(&found.1);
                 open.push_front(found);
@@ -205,9 +217,9 @@ impl Engine {
             settings,
         ));
         let as_vfs: Arc<dyn Vfs> = Arc::<ArchiveFs>::clone(&fs);
-        self.inner
-            .ops
-            .register(backend.clone(), Backend::new(as_vfs));
+        // Named after its server, so a job never goes on in another one's archive (RC-130-23).
+        let registered = Backend::new(as_vfs).on_server(self.inner.ops.server_of(&outer.backend));
+        self.inner.ops.register(backend.clone(), registered);
         let mut open = self.inner.archives.lock();
         open.retain(|(id, _)| id != backend);
         open.push_front((backend.clone(), Arc::clone(&fs)));

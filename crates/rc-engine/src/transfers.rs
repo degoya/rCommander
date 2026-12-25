@@ -76,10 +76,11 @@ impl Engine {
                 rows.push(row);
             }
         }
+        // Also without a row: the queue window shows the speed limit from the start (RC-130-83).
+        self.apply_transfer_settings().await;
         if rows.is_empty() {
             return Ok(Vec::new());
         }
-        self.apply_transfer_settings().await;
         // The rows of one batch together, in the order of their first row.
         let mut groups: Vec<(Option<BatchId>, Vec<SavedJob>)> = Vec::new();
         let mut dropped = Vec::new();

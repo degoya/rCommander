@@ -69,13 +69,13 @@ pub enum ConnectionError {
     /// A key path or start directory is longer than [`super::MAX_PATH_CHARS`] characters.
     #[error("the {field} is longer than {max} characters")]
     PathTooLong { field: &'static str, max: usize },
-    /// The change would point a connection that holds a secret at another host, port, kind or
-    /// user, or give one behind a proxy another way
+    /// The change would point a connection that holds a secret, or a jump host in front of one, at
+    /// another host, port, kind or user, or give one behind a proxy another way
     /// ([`super::EndpointRule::KeepWhileSecretsHeld`]); only the person in the window
     /// does that. The same code as the engine's own refusal.
     #[error(
-        "connection {id} holds a secret or goes through a proxy; only the person in rCommander's \
-         window changes where it connects and the way there"
+        "connection {id} holds a secret, leads to a connection that does or goes through a proxy; \
+         only the person in rCommander's window changes where it connects and the way there"
     )]
     EndpointChangeNeedsGui { id: ConnectionId },
     /// The jump host would be the connection itself, or one whose chain leads back to it

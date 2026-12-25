@@ -15,13 +15,14 @@ pub use rc_ops::{AT_ONCE, DEFAULT_LIST, QueueEntry, QueueList, QueueListId, Reor
 pub use rc_ops::{
     Answer, ApplyTo, AttributeFailure, AttributeReport, ConflictChoice, CopyLinks, DeleteMode,
     DirUsage, ErrorChoice, ErrorPolicy, Failure, JobChange, JobId, JobKind, JobOptions,
-    JobSnapshot, JobState, Progress, Question,
+    JobSnapshot, JobState, MIN_SPEED_LIMIT, Progress, Question,
 };
 pub use rc_ops::{EntryInfo, JobReport, check_name};
 /// What the jobs of an MCP call ask before each step of a multi-rename.
 pub use rc_ops::{RenameGuard, RenameVerdict, RenamedAs, Written};
 /// The login-script model and engine: templates, `run_script`, `rehearse`.
 pub use rc_remote::login_script;
+pub use rc_remote::sftp::{KeyPlace, KeyStop, KeyTrouble};
 pub use rc_remote::ssh::{AuthKind, AuthUsed, ExecOutput, PtyStream, SshChannel, open_pty_shell};
 pub use rc_remote::{
     AgentError, AgentIdentity, AgentSource, AgentSourceKind, OfferedKey, WindowsAgents,
@@ -134,7 +135,8 @@ pub use crate::secrets::{
     SecretParam, SecretRef, SecretScrubber, StoredKey,
 };
 pub use crate::sessions::{
-    ChannelLease, SessionChange, SessionChannel, SessionPrefs, SessionStatus, SessionTestReport,
+    ChannelLease, KeyLineState, KeySetupOutcome, KeySetupPlan, KeySetupReport, KeySetupStep,
+    KeySignIn, SessionChange, SessionChannel, SessionPrefs, SessionStatus, SessionTestReport,
     SshState,
 };
 

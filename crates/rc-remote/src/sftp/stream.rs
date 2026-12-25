@@ -6,14 +6,15 @@
 //! `connection_lost` or `sftp_timeout` (a [`VfsError`] inside the I/O error, which
 //! [`VfsError::from_io`] gets back) and marks the backend closed - so the operations queue knows
 //! the connection went, keeps the part file and resumes on a new session. Any other error passes
-//! unchanged; the server's own texts stay out of it as before.
+//! unchanged; the server's own texts stay out of it as before. A file read out of order - a zip or
+//! 7z on the server - is the same stream with its seeks (RC-130-79).
 //!
 //! An upload that created its file owner-only gives it its rights when it shuts down cleanly
 //! ([`Settle`], RC-080-67); one that breaks off leaves the part owner-only.
 
 use std::{
     future::Future,
-    io,
+    io::{self, SeekFrom},
     path::PathBuf,
     pin::Pin,
     sync::{
@@ -27,7 +28,7 @@ use russh_sftp::{
     client::{RawSftpSession, error::Error, fs::File},
     protocol::FileAttributes,
 };
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, ReadBuf};
+use tokio::io::{AsyncRead, AsyncSeek, AsyncWrite, AsyncWriteExt as _, ReadBuf};
 
 use super::error::SftpError;
 
@@ -140,6 +141,29 @@ impl AsyncRead for TransferFile {
             return Poll::Ready(Err(over()));
         };
         match Pin::new(file).poll_read(context, buffer) {
+            Poll::Ready(Err(error)) => Poll::Ready(Err(this.typed(error))),
+            other => other,
+        }
+    }
+}
+
+impl AsyncSeek for TransferFile {
+    fn start_seek(self: Pin<&mut Self>, position: SeekFrom) -> io::Result<()> {
+        let this = self.get_mut();
+        let Some(file) = this.file.as_mut() else {
+            return Err(over());
+        };
+        Pin::new(file)
+            .start_seek(position)
+            .map_err(|error| this.typed(error))
+    }
+
+    fn poll_complete(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<u64>> {
+        let this = self.get_mut();
+        let Some(file) = this.file.as_mut() else {
+            return Poll::Ready(Err(over()));
+        };
+        match Pin::new(file).poll_complete(context) {
             Poll::Ready(Err(error)) => Poll::Ready(Err(this.typed(error))),
             other => other,
         }

@@ -3,9 +3,12 @@
 
 use std::sync::Arc;
 
-use rc_db::inventory::{
-    INVENTORY_SECRET_COLUMN, INVENTORY_SECRETS_TABLE, InventoryEntry, InventorySource,
-    InventorySourceDraft, InventorySourceId, InventorySync, SyncStatus,
+use rc_db::{
+    connections::EndpointRule,
+    inventory::{
+        INVENTORY_SECRET_COLUMN, INVENTORY_SECRETS_TABLE, InventoryEntry, InventorySource,
+        InventorySourceDraft, InventorySourceId, InventorySync, SyncStatus,
+    },
 };
 use rc_plugin_api::inventory::{InventoryHost, Protocol};
 use rc_plugin_host::{
@@ -27,7 +30,7 @@ use crate::{
     plugin_admin::PluginBase, plugins::failure_code, secret_sources::refused_ports,
 };
 
-/// The most refusals a report names; the rest are only counted.
+/// The most refusals, and the most changed addresses, a report names; the rest are only counted.
 pub const MAX_REFUSALS_SHOWN: usize = 20;
 
 /// What a paid inventory answers without a valid licence key (RC-100-40): `access-denied` with
@@ -35,7 +38,11 @@ pub const MAX_REFUSALS_SHOWN: usize = 20;
 /// licence (RC-100-36); it only names the answer.
 pub const INVENTORY_UNLICENSED: &str = "inventory_unlicensed";
 
-fn answer(outcome: InventoryOutcome) -> Outcome {
+/// Why a report names a host whose new address is held back: the code of a refused change of the
+/// endpoint.
+const HELD: &str = "endpoint_change_needs_gui";
+
+pub(super) fn answer(outcome: InventoryOutcome) -> Outcome {
     Outcome::Inventory(Box::new(outcome))
 }
 
@@ -58,11 +65,15 @@ impl Engine {
     }
 
     /// `inventory.refresh`: asks the source's plugin for its hosts and syncs the folder with
-    /// them; with `preview` only the plan. A failure is recorded with the source.
+    /// them; with `preview` only the plan. Under `rule` the sync of an agent (RC-130-78) and of the
+    /// schedule (RC-130-84) holds back the new address of a connection that holds or leads to a
+    /// stored secret, and the window hears of one held for the first time. A failure is recorded
+    /// with the source.
     pub(crate) async fn refresh_inventory(
         &self,
         id: InventorySourceId,
         preview: bool,
+        rule: EndpointRule,
     ) -> Result<Outcome, EngineError> {
         let db = self.db()?;
         let source = db.inventory_source(id).await?;
@@ -82,7 +93,7 @@ impl Engine {
             self.open_routes().await
         };
         let done = db
-            .sync_inventory(id, &entries, &listed.skipped_ids, preview)
+            .sync_inventory_with(id, &entries, &listed.skipped_ids, preview, rule)
             .await?;
         // A host the inventory moved is another server, as after a change in the window; one it
         // only renamed or put into another folder keeps what is open.
@@ -94,17 +105,21 @@ impl Engine {
             created = report.created,
             updated = report.updated,
             missing = report.missing,
+            held = report.held,
             skipped = report.skipped,
             "inventory synced"
         );
         if !preview
-            && (report.created + report.updated + report.missing > 0)
+            && (report.created + report.updated + report.missing > 0 || done.held_changed)
             && let Some(folder) = done.folder
         {
             self.publish(EngineEvent::ConnectionTree {
                 item: TreeItem::Folder(folder),
                 change: TreeChange::Updated,
             });
+        }
+        if !preview && done.newly_held > 0 {
+            self.announce_held_addresses().await;
         }
         Ok(answer(InventoryOutcome::Synced(report)))
     }
@@ -357,7 +372,8 @@ pub(super) fn entry(host: &InventoryHost) -> InventoryEntry {
     }
 }
 
-/// The numbers of a sync, and its first refusals by the host's name.
+/// The numbers of a sync, its first changed addresses, and its first refusals and held addresses
+/// by the host's name.
 pub(super) fn report(
     source: InventorySourceId,
     preview: bool,
@@ -373,6 +389,7 @@ pub(super) fn report(
             SyncStatus::Refused { code } => Some((entry.name.clone(), code.clone())),
             _ => None,
         })
+        .chain(done.held.iter().map(|name| (name.clone(), HELD.to_owned())))
         .take(MAX_REFUSALS_SHOWN)
         .collect();
     InventoryReport {
@@ -387,6 +404,14 @@ pub(super) fn report(
         skipped: listed.skipped,
         refused,
         refusals,
+        held: done.held.len(),
+        moved: done.moves.len(),
+        moves: done
+            .moves
+            .iter()
+            .take(MAX_REFUSALS_SHOWN)
+            .cloned()
+            .collect(),
         folder: done.folder,
     }
 }

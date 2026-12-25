@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path};
 
-use rc_db::Db;
+use rc_db::{Db, connections::ImportStatus};
 
 use super::super::ssh_import::LocalUser;
 use crate::test_support;
@@ -177,4 +177,38 @@ async fn a_forward_that_was_not_added_is_named_in_the_report() {
         ["127.0.0.1:9000 \u{2192} late:90"]
     );
     assert_eq!(forwards(&engine, &web).await.len(), MAX_FORWARDS);
+}
+
+/// RC-130-78: an agent's import leaves a jump host alone while a connection behind it holds a
+/// secret; without one, and from the window, it is updated.
+#[tokio::test]
+async fn an_mcp_import_keeps_a_jump_host_in_front_of_a_secret() {
+    let (root, engine) = setup().await;
+    import(&engine, root.path(), false).await;
+    let web = connection(&engine, "web").await;
+    let config = root.path().join("home/tester/.ssh/config");
+    let to = |host: &str| fs::write(&config, CONFIG.replace("bastion.example.org", host));
+
+    to("free.example.org").expect("config");
+    crate::read_guard::as_mcp(import(&engine, root.path(), false)).await;
+    let moved = connection(&engine, "bastion").await;
+    assert_eq!(moved.host, "free.example.org");
+
+    let db = engine.db().expect("db");
+    let kind = crate::SecretKind::Password;
+    db.set_connection_secret(web.id, kind, Some(b"ciphertext".as_slice()))
+        .await
+        .expect("a stored secret");
+    to("elsewhere.example.org").expect("config");
+    let held = crate::read_guard::as_mcp(import(&engine, root.path(), false)).await;
+    assert!(
+        matches!(&held.hosts[0].status, ImportStatus::Refused { code } if code == "endpoint_change_needs_gui"),
+        "{:?}",
+        held.hosts[0].status
+    );
+    let kept = connection(&engine, "bastion").await;
+    assert_eq!(kept.host, "free.example.org");
+    import(&engine, root.path(), false).await;
+    let moved = connection(&engine, "bastion").await;
+    assert_eq!(moved.host, "elsewhere.example.org");
 }

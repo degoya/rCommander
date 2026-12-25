@@ -290,10 +290,9 @@ async fn a_delete_of_the_last_copies_is_said_in_the_question() {
         harness.settle().await;
         let question = harness.app.mcp_questions.first().expect("a question");
         assert_eq!(view::deletes_last_copies(question), flag == "true");
-        assert_ne!(
-            view::argument_label("ops_delete", "delete_last_copies"),
-            "delete_last_copies"
-        );
+        for name in ["delete_last_copies", "terminal_panel", "terminal_shell"] {
+            assert_ne!(view::argument_label("ops_delete", name), name);
+        }
         harness.press("Escape").await;
         assert_eq!(call.await.expect("joins"), McpVerdict::Denied);
     }

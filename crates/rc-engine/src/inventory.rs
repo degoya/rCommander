@@ -8,13 +8,14 @@
 //! builds the plugin for the call, asks `list`, and hands the checked hosts to
 //! `Db::sync_inventory`; nothing is cached.
 //!
-//! `inventory.sources` and `inventory.refresh` reach MCP; setting a source up, changing it or
-//! storing its token is the person's (`GuiOnly`). The first sync of a source is previewed in the
-//! window; the schedule (`inventory.refresh_minutes`, `schedule.rs`) syncs only sources synced
-//! before.
+//! `inventory.sources` and `inventory.refresh` reach MCP; setting a source up, changing it,
+//! storing its token or taking over a held address (`held.rs`) is the person's (`GuiOnly`). The
+//! first sync of a source is previewed in the window; the schedule (`inventory.refresh_minutes`,
+//! `schedule.rs`) syncs only sources synced before.
 
 mod commands;
 mod error;
+mod held;
 mod schedule;
 
 use serde::{Deserialize, Serialize};
@@ -22,12 +23,12 @@ use serde::{Deserialize, Serialize};
 pub use commands::MAX_REFUSALS_SHOWN;
 pub use error::InventorySourceError;
 pub use rc_db::inventory::{
-    InventoryEntry, InventoryLink, InventorySource, InventorySourceDraft, InventorySourceId,
-    InventorySync, SyncStatus,
+    AddressMove, HeldAddress, InventoryEntry, InventoryLink, InventorySource, InventorySourceDraft,
+    InventorySourceId, InventorySync, SeenAddress, SyncStatus,
 };
 pub use schedule::SCHEDULE_TICK;
 
-use crate::{FolderId, SecretParam};
+use crate::{ConnectionId, FolderId, SecretParam};
 
 /// The parameters of `inventory.source_save`: a new source when `id` is `None`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,8 +85,17 @@ pub struct InventoryReport {
     /// and those the sync refused (a name taken, a duplicate id).
     pub skipped: usize,
     pub refused: usize,
-    /// The first refusals: the host's name and the code why.
+    /// The first refusals, then the first held addresses: the host's name and the code why.
     pub refusals: Vec<(String, String)>,
+    /// Hosts whose new address is held back for the person (RC-130-84); their name and folder
+    /// are taken, so they count under `updated` or `unchanged` as well.
+    #[serde(default)]
+    pub held: usize,
+    /// Connections that get, or would get, another address, and the first of them.
+    #[serde(default)]
+    pub moved: usize,
+    #[serde(default)]
+    pub moves: Vec<AddressMove>,
     /// The source's folder.
     pub folder: Option<FolderId>,
 }
@@ -105,6 +115,12 @@ pub enum InventoryOutcome {
     Saved { source: InventorySource },
     /// `inventory.source_delete`.
     Deleted { source: InventorySourceId },
+    /// `inventory.take_over`: the connections with their new address, and how many kept theirs
+    /// because another one is held by now, or none.
+    TakenOver {
+        taken: Vec<ConnectionId>,
+        changed: usize,
+    },
 }
 
 #[cfg(test)]

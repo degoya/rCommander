@@ -251,10 +251,10 @@ impl Engine {
                 },
             })
             .collect();
-        for mut group in groups(found, only) {
+        for group in groups(found, only) {
             let target = group_target(DEFAULT_FOLDER, &group.folders);
             let result = self
-                .import_group(source, &target, &mut group.candidates, dry_run)
+                .import_group(source, &target, &group.candidates, dry_run)
                 .await?;
             for ((at, candidate), status) in group
                 .members

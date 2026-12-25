@@ -34,9 +34,10 @@ use tokio::{
     sync::{Mutex, OwnedMutexGuard, mpsc},
 };
 
-use crate::recover::LockOrRecover as _;
+use crate::recover::{LockOrRecover as _, LogPanic as _};
 use crate::{
     OpsError,
+    caught::caught,
     control::Control,
     runner::{Runner, Step},
     versions::Ending,
@@ -258,6 +259,24 @@ impl Runner {
         both(read, write).await
     }
 
+    /// [`Runner::land_streams`]; a panic in it stops the job as failed (RC-130-80), so the caller
+    /// clears away what was written as after any other stop.
+    pub(crate) async fn land(
+        &mut self,
+        item: &Item,
+        streams: Streams,
+        pair: Option<OwnedMutexGuard<()>>,
+        to: &Path,
+        hasher: blake3::Hasher,
+        before: u64,
+    ) -> Result<(), Step> {
+        let landing = self.land_streams(item, streams, pair, to, hasher, before);
+        match caught(landing).await.log_panic("ops.copy") {
+            Ok(landed) => landed,
+            Err(_) => Err(self.job.panicked(&self.src_path(&item.path)).into()),
+        }
+    }
+
     /// One file's streams to their end, the same for a fresh copy and a continued part: the FTP
     /// turn (`pair`, [`Runner::one_ftp_pair`]) let go now that both streams are open, the
     /// [`Runner::pump`], the writer shut down - after a failure too, whose error then counts,
@@ -265,7 +284,7 @@ impl Runner {
     /// only lets go, as one that was to hand the file over at its end -, both
     /// streams let go, and [`Runner::check_copy`] on what landed at `to`, where `before`
     /// bytes were already.
-    pub(crate) async fn land(
+    async fn land_streams(
         &mut self,
         item: &Item,
         streams: Streams,
@@ -318,7 +337,7 @@ impl Runner {
     }
 
     /// The write side: every buffer of `drain` into `writer`, with a pause and cancel check
-    /// before each, counted as progress.
+    /// before each - each piece of it under a speed limit -, counted as progress.
     async fn drain_into(
         &mut self,
         drain: &mut Drain,
@@ -332,18 +351,23 @@ impl Runner {
             let Some(chunk) = next else {
                 return Ok((hasher.finalize(), written));
             };
-            self.checkpoint().await?;
-            let bytes = chunk.bytes();
+            let mut rest = chunk.bytes();
             if self.options.verify {
-                hasher.update(bytes);
+                hasher.update(rest);
             }
-            let wrote = self.job.control.or_cancel(writer.write_all(bytes)).await?;
-            if let Err(error) = wrote {
-                return Err(self.target_failed(error, to));
+            // The whole buffer at once, unless the speed limit counts what is written.
+            while !rest.is_empty() {
+                let (piece, later) = rest.split_at(rest.len().min(self.way.piece()));
+                self.checkpoint().await?;
+                let wrote = self.job.control.or_cancel(writer.write_all(piece)).await?;
+                if let Err(error) = wrote {
+                    return Err(self.target_failed(error, to));
+                }
+                written += piece.len() as u64;
+                self.progress.count(piece.len() as u64);
+                self.tick(false);
+                rest = later;
             }
-            written += bytes.len() as u64;
-            self.progress.count(bytes.len() as u64);
-            self.tick(false);
             drain.give_back(chunk);
         }
     }

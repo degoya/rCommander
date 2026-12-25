@@ -164,6 +164,8 @@ codes! {
         EngineError::Session(SessionError::RootFilesNoServer) => "root_files_no_server",
         EngineError::Session(SessionError::RootServerPathInvalid) => "root_server_path_invalid",
         EngineError::Session(SessionError::ProxyPasswordMissing { .. }) => "proxy_password_missing",
+        EngineError::Session(SessionError::KeySetupNotPossible) => "key_setup_not_possible",
+        EngineError::Session(SessionError::KeySetupStale) => "key_setup_stale",
         EngineError::SavedQueueNotFound { .. } => "saved_queue_not_found",
         EngineError::SavedQueueChanged { .. } => "queue_changed",
         EngineError::QueueListEmpty => "queue_list_empty",

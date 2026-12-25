@@ -3,7 +3,8 @@
 //! restart - may be handed another server's. It goes on only where it began.
 //!
 //! The caller names the server a backend reaches when it registers it ([`Backend::on_server`]);
-//! the queue only compares the names. A backend without one is not compared.
+//! the queue only compares the names. A backend without one is not compared. An archive on a server
+//! is opened again with it (RC-130-79) and named after it.
 
 use std::{io, sync::Arc};
 
@@ -107,6 +108,14 @@ fn refuses(error: &OpsError) -> bool {
         if source.kind() == io::ErrorKind::PermissionDenied)
 }
 
+/// Whether what is read from `id` comes from a server, an archive on one included.
+fn reads_a_server(id: &BackendId) -> bool {
+    match id {
+        BackendId::Archive { outer, .. } => reads_a_server(&outer.backend),
+        other => is_remote(other),
+    }
+}
+
 impl Runner {
     /// The job's server backends as the [`Reconnect`] hook has them now; one that cannot be had
     /// stays, and the next attempt fails and counts. One on another server ends the job.
@@ -117,18 +126,26 @@ impl Runner {
         let began = self.servers.clone();
         let src_id = self.src_id.clone();
         let mut again = Again::Tried;
-        if is_remote(&src_id) {
+        let mut opened = None;
+        if reads_a_server(&src_id) {
             match reopened(hook.as_ref(), &src_id, began.source.as_deref()).await? {
-                Opened::Again(vfs) => self.src = vfs,
+                Opened::Again(vfs) => {
+                    self.src = self.way.source(Arc::clone(&vfs));
+                    opened = Some(vfs);
+                }
                 Opened::Refused => again = Again::Refused,
                 Opened::Later => {}
             }
         }
         match self.dst_id.clone() {
-            Some(dst_id) if dst_id == src_id => self.dst = Arc::clone(&self.src),
+            Some(dst_id) if dst_id == src_id => {
+                if let Some(vfs) = opened {
+                    self.dst = self.way.target(vfs);
+                }
+            }
             Some(dst_id) if is_remote(&dst_id) => {
                 match reopened(hook.as_ref(), &dst_id, began.target.as_deref()).await? {
-                    Opened::Again(vfs) => self.dst = vfs,
+                    Opened::Again(vfs) => self.dst = self.way.target(vfs),
                     Opened::Refused => again = Again::Refused,
                     Opened::Later => {}
                 }

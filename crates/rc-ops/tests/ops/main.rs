@@ -11,6 +11,7 @@
 
 mod support;
 
+mod archive_lost_server;
 mod archive_test;
 mod archive_update;
 mod archive_update_state;
@@ -26,6 +27,7 @@ mod device_transfer;
 mod errors;
 mod external_tools;
 mod extract;
+mod job_panics;
 mod junctions;
 mod late_target;
 mod left_out;
@@ -66,6 +68,8 @@ mod server_delete;
 mod server_requests;
 mod sftp_case;
 mod sftp_transfer;
+mod speed_limit;
+mod speed_limit_ways;
 mod start_over;
 mod sync_before_remove;
 mod system_copy;

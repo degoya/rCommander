@@ -90,6 +90,7 @@ asks by.
 | `inventory.source_delete` | gui_only | omitted: GUI only: human decision | Remove an inventory source and its stored token; its connections stay |
 | `inventory.source_save` | gui_only | omitted: GUI only: human decision | Set up or change an inventory source: plugin, address, folder and the token it sends |
 | `inventory.sources` | read | `inventory_sources` | The inventory sources with their last sync, and the installed inventory plugins; never a token |
+| `inventory.take_over` | gui_only | omitted: GUI only: human decision | Take over the new addresses an inventory names for connections with stored secrets, as they were shown |
 | `login_scripts.assign` | exec | `login_scripts_assign` | Set the login script a connection types after it logged in, or none |
 | `login_scripts.clear_secret` | gui_only | omitted: GUI only: human decision | Remove a secret stored with a login script |
 | `login_scripts.create` | write (exec when it brings steps) | `login_scripts_create` | Add a login script: steps that wait for prompts and send text or stored secrets |
@@ -209,6 +210,8 @@ asks by.
 | `secrets.sources` | read | `credential_sources_list` | The installed secret sources and whether each answers; with a connection, its references |
 | `connections.connect` | write | `connections_connect` | Open the SSH session of a connection: host key checked, login by agent, key or password from the vault |
 | `connections.disconnect` | write | `connections_disconnect` | Close the SSH or FTP session of a connection, or cancel its setup; panels showing the server go back to a local folder |
+| `connections.key_setup` | gui_only | omitted: GUI only: human decision | Look at an SSH connection's server and ask whether its key sign-in is set up; changes nothing |
+| `connections.key_setup_answer` | gui_only | omitted: GUI only: human decision | Answer that question: yes stores the key, enters its public half on the server and signs in with it |
 | `connections.root_files` | read | omitted: only says what connections.set_root_files, a human decision, set | Whether an SSH connection shows its server's files as root, and where its sftp-server is |
 | `connections.session_prefs` | read | `connections_session_prefs` | A connection's SSH session settings: auth order, agent key, keepalive, idle close |
 | `connections.set_root_files` | gui_only | omitted: GUI only: human decision | Show an SSH connection's files as root over sudo, or as its login again |
@@ -370,7 +373,7 @@ asks by.
 | `scan.save_report` | gui_only | omitted: GUI only: human decision | Save the report of a virus check as a new text file |
 | `scan.test_scanner` | gui_only | omitted: GUI only: human decision | Try the virus scanner with the harmless test pattern and a harmless text |
 
-359 commands: 230 covered, 129 omitted.
+362 commands: 230 covered, 132 omitted.
 
 ## The server's own tools
 

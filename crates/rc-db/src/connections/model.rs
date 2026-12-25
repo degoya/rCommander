@@ -409,6 +409,10 @@ pub struct ConnectionTree {
     /// (RC-100-63); the engine fills it in, the database's tree leaves it empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bar_folders: Vec<FolderId>,
+    /// The new addresses an inventory names that wait for the person (RC-130-84); the engine
+    /// fills them in for the window, the database's tree and an MCP answer have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<crate::inventory::HeldAddress>,
 }
 
 /// A folder with what it holds, in display order.

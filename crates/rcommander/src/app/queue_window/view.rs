@@ -3,9 +3,9 @@
 //! theme's selection, a running job marked by an accent stripe and its state in the accent, its
 //! file under its path and its bytes, speed and time left at the right edge (RC-010-26), the
 //! context menu over the list (`menu_view.rs`), the cursor job's counts or how many jobs are
-//! marked under the list with the running jobs' speed together beside them, the keys, and one row
-//! of buttons: the selection's at the left, the whole queue's - one pause or resume button - and
-//! Close at the right.
+//! marked under the list with the running jobs' speed together and the speed limit (`speed.rs`)
+//! beside them, the keys, and one row of buttons: the selection's at the left, the whole queue's -
+//! one pause or resume button - and Close at the right.
 
 use iced::{
     Element, Length,
@@ -159,10 +159,15 @@ impl App {
                     .color(tokens.text_secondary)
                     .width(Length::Fill),
                 fit::prose(together).color(tokens.text_secondary),
+                super::speed::control(window, tokens),
             ]
-            .spacing(16),
+            .spacing(16)
+            .align_y(iced::Alignment::Center),
         ]
         .spacing(10);
+        if let Some(field) = &window.limit_field {
+            body = body.push(super::speed::field(field, tokens));
+        }
         if let Some(confirm) = &window.confirm {
             let (question, yes, no) = confirm.texts();
             // Enter says yes.

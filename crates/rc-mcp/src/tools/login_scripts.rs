@@ -293,7 +293,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Set the login script a connection runs after its SSH login, or none without script_id. Exec: the script will type into the server, so the first call answers with a question and a confirmation code; ask the person, and only if they agree call again with confirmation set to the code. A script with a send_secret step is assigned by the person in rCommander (gui_only). Answers the connection. Errors: gui_only, connection_not_found, login_script_not_found."
+        description = "Set the login script a connection runs after its SSH login, or none without script_id. Exec: the script will type into the server, so the first call answers with a question and a confirmation code; ask the person, and only if they agree call again with confirmation set to the code. A script with a send_secret or send_totp step is assigned, replaced and taken off by the person in rCommander (gui_only). Answers the connection. Errors: gui_only, connection_not_found, login_script_not_found."
     )]
     pub(crate) async fn login_scripts_assign(
         &self,

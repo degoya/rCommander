@@ -249,6 +249,11 @@ pub enum EngineEvent {
     LeaseNotReturned {
         name: String,
     },
+    /// An inventory sync held back a new address no sync had named before (RC-130-84); `count`
+    /// is how many wait for the person by now.
+    AddressesHeld {
+        count: usize,
+    },
     /// A checksum dialog is wanted for a panel (`checksum.dialog`, RC-020-05); the window opens
     /// it for the panel's selection.
     ChecksumDialog {

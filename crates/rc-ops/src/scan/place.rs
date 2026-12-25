@@ -134,7 +134,7 @@ impl Runner {
         let began = self.servers.target.clone();
         let opened = reopened(hook.as_ref(), &outer.backend, began.as_deref());
         if let Opened::Again(vfs) = self.job.control.or_cancel(opened).await?? {
-            self.dst = vfs;
+            self.dst = self.way.target(vfs);
             self.enter_marked_archive();
         }
         Ok(())

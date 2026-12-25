@@ -4,7 +4,10 @@
 
 use std::sync::Arc;
 
-use super::{Queue, QueueListId, task::run};
+use super::{
+    Queue, QueueListId,
+    task::{run, watched},
+};
 use crate::{JobSnapshot, JobSpec, OpsError, SeenFiles, journal::StepJournal, runner::Resumption};
 
 /// What a job carries beside its spec; a restart does not keep it.
@@ -42,8 +45,10 @@ impl Queue {
             ..Resumption::default()
         };
         let backends = (setup_src, setup_dst);
-        let setup = self.setup(&job, spec.options, backends, carried, resume);
-        tokio::spawn(run(job, spec.kind, lane, setup));
+        let setup = self.setup(&job, &spec, backends, carried, resume);
+        let (watching, new_files) = (Arc::clone(&job), setup.new_files.clone());
+        let work = run(job, spec.kind, lane, setup);
+        tokio::spawn(watched(watching, new_files, work));
         Ok(snapshot)
     }
 

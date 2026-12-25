@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.53.0
+
+- New: Set up key sign-in enters a key on your SSH server, so you sign in without the password. You see the exact line first. The key stays in the vault, your password keeps working.
+- New: one speed limit for all transfers with servers, in the queue window or the settings. It works at once, also for running transfers. There is no limit until you set one.
+- When a server inventory names a new address for a connection with stored passwords or keys, the automatic sync now waits for you. One click takes it over.
+- An AI assistant's question about a terminal now names the panel, the shell and the server. Jump hosts of connections with stored passwords or keys are changed in the window.
+- A job that hits a program error now ends as failed with a clear message, and the jobs behind it start. Before, it stayed on running.
+- If the connection breaks while an archive on a server is read, you are told so. Before, it could look like a damaged archive. After reconnecting, the open archive works again.
+- A phone or camera that stops answering no longer blocks a copy without an end: after 5 minutes of silence you are told so.
+- Small fixes: a second Ctrl+C during a download from a server, and exports or imports that failed after setting a master password.
+
 ## 0.52.0
 
 - New: save a search in Find files under a name and use it again with one click. The start folders are kept only if you wish. AI assistants can use your saved searches as well.

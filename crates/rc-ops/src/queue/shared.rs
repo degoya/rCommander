@@ -5,14 +5,14 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
-use rc_vfs::ArchivePassword;
+use rc_vfs::{ArchivePassword, VfsPath};
 use tokio::sync::{oneshot, watch};
 
 use super::batch::Batch;
 use crate::recover::LockOrRecover as _;
 use crate::{
-    Answer, EventSink, JobChange, JobEvent, JobId, JobSnapshot, JobSpec, JobState, OpsError,
-    Progress, Question, check_name, control::Control, runner::Stop,
+    Answer, ErrorPolicy, EventSink, Failure, JobChange, JobEvent, JobId, JobSnapshot, JobSpec,
+    JobState, OpsError, Progress, Question, check_name, control::Control, runner::Stop,
 };
 
 pub(crate) struct JobShared {
@@ -250,6 +250,21 @@ impl JobShared {
         };
         self.emit(JobChange::Progress { progress });
         self.emit(JobChange::Finished { state });
+        self.done.send_replace(true);
+    }
+
+    /// How the job ends when its code panicked at `at` (RC-130-80): as after a failing file, nobody
+    /// asked, so `on_error: cancel` stops the jobs of its batch too.
+    pub(crate) fn panicked(&self, at: &VfsPath) -> Stop {
+        if self.update(|snapshot| snapshot.options.on_error) == ErrorPolicy::Cancel {
+            self.cancel_siblings();
+        }
+        Stop::Failed(Box::new(Failure::new(at, &OpsError::JobPanicked)))
+    }
+
+    /// Wakes whoever waits for the end, when a panicking event sink kept [`JobShared::finish`]
+    /// from it.
+    pub(super) fn wake(&self) {
         self.done.send_replace(true);
     }
 

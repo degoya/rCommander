@@ -140,7 +140,7 @@ pub use schema::{HIDE_SINGLE_LANE_KEY, SHOW_AT_ONCE_KEY, TOOLS_AT_ONCE_KEY, TOTA
 pub use schema::{MACOS_CMD_AS_CTRL_KEY, MACOS_LOOK_KEY};
 pub use schema::{
     TRANSFER_BUFFER_KEY, TRANSFER_PER_CONNECTION_KEY, TRANSFER_RETRY_COUNT_KEY,
-    TRANSFER_RETRY_DELAY_KEY, TRANSFER_TOTAL_KEY,
+    TRANSFER_RETRY_DELAY_KEY, TRANSFER_SPEED_LIMIT_KEY, TRANSFER_TOTAL_KEY,
 };
 pub use schema::{
     UPDATE_AUTO_KEY, UPDATE_CHANNEL_KEY, UPDATE_CHECK_KEY, UPDATE_IDLE_KEY, UPDATE_INTERVAL_KEY,
@@ -396,6 +396,10 @@ impl Engine {
         }
         if [SORT_NAMES_KEY, SORT_NUMBERS_KEY, SORT_FOLDERS_KEY].contains(&spec.key) {
             self.name_order_changed().await;
+        }
+        // The running transfers with servers go on at the new pace (RC-130-83).
+        if spec.key == TRANSFER_SPEED_LIMIT_KEY {
+            self.apply_speed_limit().await;
         }
         // Archives open from now on under the new decoder memory (RC-080-35).
         if spec.key == DECODER_MEMORY_KEY {

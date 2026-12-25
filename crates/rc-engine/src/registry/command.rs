@@ -46,7 +46,7 @@ use crate::workspaces::WorkspaceId;
 // The own commands and the Start menu (RC-100-86).
 use crate::user_commands::{StartItemDraft, StartItemId, UserCommandDraft, UserCommandId};
 // The inventory group's parameters (RC-100-39).
-use crate::inventory::{InventorySourceId, InventorySourceRequest};
+use crate::inventory::{InventorySourceId, InventorySourceRequest, SeenAddress};
 // A secret source's address and access (RC-130-11).
 use crate::secret_sources::SourceAccessRequest;
 // The connections of connection plugins (RC-130-09).

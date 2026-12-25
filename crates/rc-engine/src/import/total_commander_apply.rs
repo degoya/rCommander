@@ -184,15 +184,44 @@ impl Engine {
         if dry_run {
             return Ok(rows);
         }
+        let written = self.write_tc_hotlist(&mut rows, &found, &mut folders).await;
+        // Entries written before a failure stay, so the windows read the list again then too.
+        if !matches!(written, Ok(false)) {
+            self.publish(EngineEvent::HotlistChanged);
+        }
+        written?;
+        // A submenu made for what it holds although it was not chosen itself.
+        for row in rows
+            .iter_mut()
+            .filter(|row| row.folder && row.status == TcRowStatus::New)
+        {
+            let mut path = row.folders.clone();
+            path.push(row.name.clone());
+            if folders.get(&path_key(&path)).copied().flatten().is_some() {
+                row.status = TcRowStatus::Created;
+            }
+        }
+        Ok(rows)
+    }
+
+    /// Writes the selected new and changed `rows`, each with its row in the hotlist in `found`;
+    /// whether anything was written. An error leaves what was written before it.
+    async fn write_tc_hotlist(
+        &self,
+        rows: &mut [TcHotlistRow],
+        found: &[Option<i64>],
+        folders: &mut HashMap<Vec<String>, Option<i64>>,
+    ) -> Result<bool, EngineError> {
+        let db = self.db()?;
         let mut changed = false;
-        for (row, there) in rows.iter_mut().zip(&found) {
+        for (row, there) in rows.iter_mut().zip(found) {
             if !row.selected || !matches!(row.status, TcRowStatus::New | TcRowStatus::Update) {
                 continue;
             }
             let done = if row.folder {
                 let mut path = row.folders.clone();
                 path.push(row.name.clone());
-                self.hotlist_folder(&mut folders, &path).await?;
+                self.hotlist_folder(folders, &path).await?;
                 TcRowStatus::Created
             } else if let (TcRowStatus::Update, Some(id)) = (&row.status, *there) {
                 let patch = HotlistPatch {
@@ -203,7 +232,7 @@ impl Engine {
                 db.update_hotlist(id, &patch).await?;
                 TcRowStatus::Updated
             } else {
-                let parent = self.hotlist_folder(&mut folders, &row.folders).await?;
+                let parent = self.hotlist_folder(folders, &row.folders).await?;
                 let path = location(row.path.as_deref().unwrap_or_default())?;
                 let target = row.target.as_deref().map(location).transpose()?;
                 db.add_hotlist(&NewHotlistItem {
@@ -218,21 +247,7 @@ impl Engine {
             row.status = done;
             changed = true;
         }
-        // A submenu made for what it holds although it was not chosen itself.
-        for row in rows
-            .iter_mut()
-            .filter(|row| row.folder && row.status == TcRowStatus::New)
-        {
-            let mut path = row.folders.clone();
-            path.push(row.name.clone());
-            if folders.get(&path_key(&path)).copied().flatten().is_some() {
-                row.status = TcRowStatus::Created;
-            }
-        }
-        if changed {
-            self.publish(EngineEvent::HotlistChanged);
-        }
-        Ok(rows)
+        Ok(changed)
     }
 
     /// The hotlist folder of the submenu path `names` below [`DEFAULT_FOLDER`], made with the

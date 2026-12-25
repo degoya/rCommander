@@ -341,6 +341,10 @@ mod pair_tests;
 mod paths_tests;
 
 #[cfg(test)]
+#[path = "sftp_archive_tests.rs"]
+pub(crate) mod archive_tests;
+
+#[cfg(test)]
 #[path = "sftp_case_tests.rs"]
 mod case_tests;
 

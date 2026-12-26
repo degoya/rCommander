@@ -224,6 +224,7 @@ asks by.
 | `ssh.exec` | exec | `ssh_exec` | Run one command on an SSH connection without a terminal: stdout, stderr and the exit code, under a time and size limit |
 | `terminal.open_ssh` | exec | `terminal_open` | Start a shell on an SSH connection's server in a terminal session, after its login script |
 | `terminal.close` | destructive | `terminal_close` | End a terminal session and its program (whatever runs in it is lost) |
+| `terminal.find` | read | omitted: opens a bar in the window for the person's keyboard; terminal_read_screen returns the text to look in | Open the search bar over a terminal, to look for a text on its screen and in the lines above |
 | `terminal.list` | read | `terminal_list` | The open terminal sessions and the shells a new one can run |
 | `terminal.maximize` | exec | omitted: purely visual, a toggle of the window's layout; terminal_read_screen reads the terminal at any width | Lay a panel's terminal over both panels, or back (a shell starts when the panel shows its files) |
 | `terminal.open` | exec | `terminal_open` | Start a local shell in a terminal session, in a panel's folder by default |
@@ -373,7 +374,7 @@ asks by.
 | `scan.save_report` | gui_only | omitted: GUI only: human decision | Save the report of a virus check as a new text file |
 | `scan.test_scanner` | gui_only | omitted: GUI only: human decision | Try the virus scanner with the harmless test pattern and a harmless text |
 
-362 commands: 230 covered, 132 omitted.
+363 commands: 230 covered, 133 omitted.
 
 ## The server's own tools
 

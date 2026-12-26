@@ -2,6 +2,7 @@
 //! it.
 
 use std::{
+    ffi::{OsStr, OsString},
     fs, io,
     path::Path,
     time::{Duration, SystemTime},
@@ -91,4 +92,23 @@ pub(super) fn make_link(target: &str, link: &Path) -> io::Result<()> {
 #[cfg(not(unix))]
 pub(super) fn make_link(_target: &str, _link: &Path) -> io::Result<()> {
     Err(io::Error::from(io::ErrorKind::Unsupported))
+}
+
+/// The entry of `dir` that `name` stands for when case does not count, one that differs from it
+/// only in ASCII case; `None` when `name` itself is there or nothing matches, so it is taken as
+/// written.
+pub(super) fn folded(dir: &Path, name: &OsStr) -> Option<OsString> {
+    if fs::symlink_metadata(dir.join(name)).is_ok() {
+        return None;
+    }
+    let wanted = name.to_str()?;
+    fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .find(|found| {
+            found
+                .to_str()
+                .is_some_and(|found| found.eq_ignore_ascii_case(wanted))
+        })
 }

@@ -104,6 +104,8 @@ pub const MENUS: &[Menu] = &[
             Entry("terminal.open"),
             Entry("panel.open_terminal_here"),
             Entry("panel.toggle_terminal"),
+            // The search in its output (RC-130-88).
+            Entry("terminal.find"),
             Separator,
             Entry("queue.window"),
         ],

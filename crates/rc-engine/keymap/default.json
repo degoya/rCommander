@@ -44,6 +44,7 @@
   { "keys": "Ctrl+Shift+[Backquote]", "command": "terminal.open" },
   { "keys": "Ctrl+[Quote]", "command": "terminal.maximize", "when": "always" },
   { "keys": "Ctrl+Alt+V", "command": "terminal.paste_image", "when": "always" },
+  { "keys": "Ctrl+Shift+G", "command": "terminal.find", "when": "terminal" },
   { "keys": "Ctrl+S", "command": "panel.filter" },
   { "keys": "Ctrl+Shift+S", "command": "panel.filter", "name": "filter_last", "params": {"last": true} },
   { "keys": "Ctrl+F10", "command": "panel.file_filter", "name": "file_filter_all", "params": {"filter": {"kind": "all"}} },

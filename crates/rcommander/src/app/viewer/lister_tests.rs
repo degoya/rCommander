@@ -50,6 +50,7 @@ fn page(top: u64, lines: &[&str]) -> Result<Page, &'static str> {
     Ok(Page {
         top,
         end: top + 10,
+        eof: false,
         lines: lines.iter().map(|line| (*line).to_owned()).collect(),
         mark: None,
         raw: Vec::new(),

@@ -25,6 +25,9 @@ serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+# The search in a terminal's output takes a letter and its composed form for one
+# (`session/search/text.rs`, RC-130-88).
+unicode-normalization.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 # A closed terminal's program that ignores the hang-up gets SIGTERM, then SIGKILL, to its

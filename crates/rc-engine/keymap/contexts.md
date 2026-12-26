@@ -128,6 +128,7 @@ The drive menu lists every drive, also those behind the drive bar's `»`.
 | N | Next file: of the panel, or of the marked files you opened the viewer with |
 | P | Previous file of the same |
 | F2 | Read the file again |
+| Shift+F | Follow the file: show new lines as it grows, or stop |
 | F7, Ctrl+F | Search for text, with or without case, or for hex bytes |
 | F3 | Find next |
 | Shift+F3 | Find previous |
@@ -290,12 +291,13 @@ When you synchronize folders:
 
 ### Terminal (only in rCommander)
 
-Every key goes to the shell, except the keys in this table and these three:
+Every key goes to the shell, except the keys in this table and these four:
 
 - the key that switches between file list and terminal: Ctrl+Ö or Ctrl+^, on a US keyboard Ctrl+; or
   Ctrl+`, on a French one Ctrl+²
 - the terminal over the whole window: Ctrl+Ä, on a US keyboard Ctrl+'
 - the list of the terminal's sessions: Ctrl+Shift+A
+- the search in the terminal's output: Ctrl+Shift+G, on a Mac also Cmd+F
 
 | Key | Action |
 | --- | --- |
@@ -309,6 +311,8 @@ Every key goes to the shell, except the keys in this table and these three:
 | Right click without a selection | Paste (Windows) |
 | Shift+mouse | Select text even while a program such as Claude Code or vim takes the mouse |
 | Shift+PgUp, Shift+PgDn, mouse wheel | Scroll back through the history |
+| Enter, Shift+Enter | In the search bar: the next match, the one before |
+| Esc | In the search bar: close it, the terminal has the keyboard again |
 | 1-9 | In the shell choice: start that shell |
 | Enter | In the shell choice: start the shell under the cursor |
 | Esc | In the shell choice: cancel |
@@ -316,7 +320,8 @@ Every key goes to the shell, except the keys in this table and these three:
 A program that takes the mouse gets the wheel, the middle and the right button itself. Examples are tmux
 with `mouse on`, htop and Midnight Commander. Hold Shift to keep them for the terminal.
 
-You can turn off most of these keys under **Settings > Terminal > Copy and paste**.
+You can turn off most of these keys under **Settings > Terminal > Copy and paste**, and the search
+under **Settings > Terminal > Shell**.
 
 ### Function-key bar and mouse
 

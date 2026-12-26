@@ -1,5 +1,6 @@
 //! The page Transfers: the copy buffer, how many transfers run at once, how a broken connection
-//! is retried (RC-060-05, RC-060-07), the speed limit for servers (RC-130-83), and the queue (RC-010-14, owner 2026-10-18).
+//! is retried (RC-060-05, RC-060-07), the speed limit for servers (RC-130-83), whether an SSH server
+//! copies its own files (RC-130-87), and the queue (RC-010-14, owner 2026-10-18).
 //!
 //! One job per item: on, a copy, move or delete of several sources, from the window or over MCP,
 //! becomes one job per source in the queue, in their order, each paused, moved and cancelled
@@ -29,6 +30,8 @@ pub const TRANSFER_TOTAL_KEY: &str = "transfers.max_running";
 pub const TRANSFER_SPEED_LIMIT_KEY: &str = "transfers.speed_limit_kib";
 /// The smallest limit there is. Below it a server could take the pauses for a dead connection.
 pub const MIN_SPEED_LIMIT_KIB: i64 = (rc_ops::MIN_SPEED_LIMIT / 1024) as i64;
+/// Whether an SSH server that can copies the files that stay on it itself (RC-130-87).
+pub const TRANSFER_COPY_ON_SERVER_KEY: &str = "transfers.copy_on_server";
 /// How often a transfer whose connection broke is retried before it pauses (RC-060-07).
 pub const TRANSFER_RETRY_COUNT_KEY: &str = "transfers.retry_count";
 /// The wait before the first retry, in seconds; each further one doubles it.
@@ -103,6 +106,16 @@ pub(super) const SPEED_LIMIT: SettingSpec = SettingSpec {
     },
     label: "setting.transfers.speed_limit_kib",
     help: "setting.transfers.speed_limit_kib.help",
+    protected: false,
+    restart: false,
+};
+
+pub(super) const COPY_ON_SERVER: SettingSpec = SettingSpec {
+    key: TRANSFER_COPY_ON_SERVER_KEY,
+    page: SettingPage::Transfers,
+    kind: SettingKind::Bool { default: true },
+    label: "setting.transfers.copy_on_server",
+    help: "setting.transfers.copy_on_server.help",
     protected: false,
     restart: false,
 };

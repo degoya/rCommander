@@ -3,9 +3,9 @@
 use serde_json::Value;
 
 use super::{
-    COPY_LINKS_KEY, SettingSpec, TRANSFER_BUFFER_KEY, TRANSFER_PER_CONNECTION_KEY,
-    TRANSFER_RETRY_COUNT_KEY, TRANSFER_RETRY_DELAY_KEY, TRANSFER_SPEED_LIMIT_KEY,
-    TRANSFER_TOTAL_KEY, setting, stored_setting,
+    COPY_LINKS_KEY, SettingSpec, TRANSFER_BUFFER_KEY, TRANSFER_COPY_ON_SERVER_KEY,
+    TRANSFER_PER_CONNECTION_KEY, TRANSFER_RETRY_COUNT_KEY, TRANSFER_RETRY_DELAY_KEY,
+    TRANSFER_SPEED_LIMIT_KEY, TRANSFER_TOTAL_KEY, setting, stored_setting,
 };
 use crate::Engine;
 
@@ -34,6 +34,10 @@ impl Engine {
                 .unwrap_or(1);
         }
         self.apply_speed_limit().await;
+        let on_server = stored_setting(db, TRANSFER_COPY_ON_SERVER_KEY).await;
+        self.inner
+            .ops
+            .set_copy_on_server(on_server.as_ref().and_then(Value::as_bool).unwrap_or(true));
         let [buffer_kib, per_connection, total, attempts, delay_secs] = numbers;
         self.inner
             .ops

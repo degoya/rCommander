@@ -1,4 +1,5 @@
-//! Terminal sessions (RC-040-01, RC-040-02); a terminal over the whole window (RC-040-05).
+//! Terminal sessions (RC-040-01, RC-040-02); a terminal over the whole window (RC-040-05); the
+//! search in its output (RC-130-88).
 
 use super::{CommandClass, CommandSpec};
 
@@ -8,6 +9,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         id: "terminal.close",
         class: CommandClass::Destructive,
         summary: "End a terminal session and its program (whatever runs in it is lost)",
+    },
+    CommandSpec {
+        id: "terminal.find",
+        class: CommandClass::Read,
+        summary: "Open the search bar over a terminal, to look for a text on its screen and in the lines above",
     },
     CommandSpec {
         id: "terminal.list",
@@ -53,6 +59,14 @@ macro_rules! commands {
     ($next:ident, $rest:tt, { $($done:tt)* }) => {
         $next! { $rest, { $($done)*
             "terminal.close" => CloseTerminal { terminal: TermId },
+            /// The search bar over the terminal (RC-130-88), announced as
+            /// [`crate::EngineEvent::FindInTerminal`]. What is looked for is typed in the window
+            /// and never part of a command.
+            "terminal.find" => FindInTerminal {
+                /// The terminal the active panel shows by default.
+                #[serde(default)]
+                terminal: Option<TermId>,
+            },
             "terminal.list" => ListTerminals {},
             /// The panel's terminal over the whole width of the window, or the two panels again;
             /// a panel showing its files turns to its terminal first, as `panel.toggle_terminal`.

@@ -84,6 +84,8 @@ pub struct Page {
     pub top: u64,
     /// Where the byte after the page is.
     pub end: u64,
+    /// Whether the page reaches the end of the file it was read from.
+    pub eof: bool,
     pub lines: Vec<String>,
     pub mark: Option<Span>,
     /// The text view's lines as read, each with its start: what a document's tokens are counted
@@ -157,6 +159,7 @@ pub async fn page(
         ViewMode::Image => Ok(Page {
             top,
             end: top,
+            eof: false,
             lines: Vec::new(),
             mark: None,
             raw: Vec::new(),
@@ -240,6 +243,7 @@ async fn text_page(
     Ok(Page {
         top,
         end: page.end,
+        eof: page.end >= file.size(),
         lines,
         mark: span,
         raw: page.lines,
@@ -307,6 +311,7 @@ async fn rows_page(
     Ok(Page {
         top,
         end,
+        eof: end >= size,
         lines,
         mark: span,
         raw: Vec::new(),

@@ -32,7 +32,11 @@ async fn rooted(rule: SudoRule) -> Rooted {
     std::fs::create_dir(disk.path().join("root")).expect("root's home");
     std::fs::write(disk.path().join("root/secret"), b"root only").expect("a file");
     let sudo = Sudo::new(rule, disk.path());
-    let fixture = Fixture::start(|serve| serve.sudo = Some(sudo.clone())).await;
+    let fixture = Fixture::start(|serve| {
+        serve.sudo = Some(sudo.clone());
+        serve.copy_data = true;
+    })
+    .await;
     let program = fixture.local("usr/lib/openssh");
     std::fs::create_dir_all(&program).expect("folder");
     std::fs::write(program.join("sftp-server"), b"").expect("the program");
@@ -227,4 +231,22 @@ async fn an_overwritten_file_keeps_its_owner_and_rights() {
         0o755,
         "no file becomes one that runs as root"
     );
+}
+
+/// RC-130-87: a copy the server makes would not be given its owner, rights and time over the open
+/// handle, so there is none as root: the caller streams.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_server_copies_nothing_as_root() {
+    let rooted = rooted(SudoRule::Free).await;
+    let vfs = rooted.vfs(None).await;
+    let watch = std::sync::Arc::new(rc_vfs::CopyWatch::new());
+    let refused = vfs
+        .copy_file(Path::new("/root/secret"), Path::new("/root/copy"), watch)
+        .await;
+    assert!(
+        matches!(refused, Err(rc_vfs::VfsError::Unsupported { .. })),
+        "{refused:?}"
+    );
+    assert!(!rooted.disk.path().join("root/copy").exists());
 }

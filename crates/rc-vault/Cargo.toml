@@ -17,7 +17,15 @@ secrecy.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 zeroize.workspace = true
+
+# The key's page, locked against swapping (`page.rs`, RC-130-85).
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["mman"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_Memory"] }
 
 [dev-dependencies]
 # The envelope's round trip over any key, field and content (RC-110-70).
@@ -25,6 +33,8 @@ proptest.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tempfile.workspace = true
+# The log line of a refused lock.
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

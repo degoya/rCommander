@@ -50,3 +50,29 @@ fn a_new_file_is_made_with_the_rights_it_is_to_get_at_most() {
     assert_eq!(CopyWatch::made_with(Some(0o400)).new_file_mode(), 0o600);
     assert_eq!(CopyWatch::made_with(Some(0o4755)).new_file_mode(), 0o644);
 }
+
+/// RC-130-87: a copy that is a series of requests waits in a pause without holding a thread - this
+/// runtime has only one, on which the pause is lifted.
+#[tokio::test(start_paused = true)]
+async fn an_async_copy_waits_in_a_pause_and_ends_on_a_cancel() {
+    let watch = Arc::new(CopyWatch::new());
+    assert!(watch.may_go_on().await);
+    watch.set_paused(true);
+    let waiting = tokio::spawn({
+        let watch = Arc::clone(&watch);
+        async move { watch.may_go_on().await }
+    });
+    tokio::time::sleep(super::PAUSED_LOOK * 4).await;
+    assert!(!waiting.is_finished(), "held");
+    watch.set_paused(false);
+    assert!(waiting.await.expect("goes on"));
+
+    watch.set_paused(true);
+    let waiting = tokio::spawn({
+        let watch = Arc::clone(&watch);
+        async move { watch.may_go_on().await }
+    });
+    tokio::time::sleep(super::PAUSED_LOOK * 4).await;
+    watch.cancel();
+    assert!(!waiting.await.expect("ends"), "cancelled in the pause");
+}

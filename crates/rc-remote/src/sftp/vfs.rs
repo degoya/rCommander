@@ -13,8 +13,8 @@ use std::{
 
 use async_trait::async_trait;
 use rc_vfs::{
-    Capabilities, Entry, Listed, ReadStream, Result, SeekStream, SetAttributes, Settled, Vfs,
-    VfsError, WriteMode, WriteStream,
+    Capabilities, CopyWatch, Entry, Listed, ReadStream, Result, SeekStream, SetAttributes, Settled,
+    Vfs, VfsError, WriteMode, WriteStream,
 };
 use russh::{ChannelMsg, ChannelStream, client::Msg};
 use russh_sftp::{
@@ -29,8 +29,8 @@ use tokio::{
 
 use super::{
     RootChannel, SftpCase, SftpLimits, case,
-    change::POSIX_RENAME,
     error::{SftpError, into_vfs},
+    offers::Offers,
     path::wire_path,
     stream::TransferFile,
 };
@@ -57,8 +57,8 @@ pub struct SftpVfs {
     case_sensitive: bool,
     /// Whether these are root's files (`root.rs`).
     pub(super) root: bool,
-    /// Whether the server offers `posix-rename@openssh.com`, a rename that replaces (`change.rs`).
-    pub(super) posix_rename: bool,
+    /// The extensions the server offers.
+    pub(super) offers: Offers,
     /// Set once a call or a file stream found the session gone.
     lost: Arc<AtomicBool>,
     /// The SSH session's end ([`crate::SshSession::closed_signal`]), when the caller gave it.
@@ -148,10 +148,7 @@ impl SftpVfs {
             .init()
             .await
             .map_err(|error| session_failure(&error, secs))?;
-        let posix_rename = version
-            .extensions
-            .get(POSIX_RENAME)
-            .is_some_and(|version| version == "1");
+        let offers = Offers::of(&version);
         let files = SftpSession::new_with_config(files, config)
             .await
             .map_err(|error| session_failure(&error, secs))?;
@@ -167,13 +164,7 @@ impl SftpVfs {
             (SftpCase::Detect, Ok(wire)) => case::detect(&raw, &wire).await,
             (SftpCase::Detect, Err(_)) => true,
         };
-        tracing::debug!(
-            case_sensitive,
-            ?case,
-            posix_rename,
-            root,
-            "SFTP backend opened"
-        );
+        tracing::debug!(case_sensitive, ?case, ?offers, root, "SFTP backend opened");
         Ok(Self {
             raw: Arc::new(raw),
             files,
@@ -181,7 +172,7 @@ impl SftpVfs {
             limits,
             case_sensitive,
             root,
-            posix_rename,
+            offers,
             lost: Arc::new(AtomicBool::new(false)),
             gone: None,
             _held: None,
@@ -412,6 +403,11 @@ impl Vfs for SftpVfs {
             return self.open_as_root(path, Settled::default()).await;
         }
         self.open_upload(path, mode).await
+    }
+
+    /// By the server itself (`server_copy.rs`, RC-130-87).
+    async fn copy_file(&self, from: &Path, to: &Path, watch: Arc<CopyWatch>) -> Result<u64> {
+        self.copy_on_server(from, to, &watch).await
     }
 
     async fn mkdir(&self, path: &Path, recursive: bool) -> Result<()> {

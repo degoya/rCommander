@@ -5,6 +5,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-26
+
+### Added
+
+- **Copies within an SSH server are made by the server** (RC-130-87): a file of 1 MiB or more copied from one folder to
+  another over the same connection no longer goes through this computer, where the server offers `copy-data` (OpenSSH 9.0 or
+  newer). Progress, pause, cancel, the overwrite rules, times and rights stay as they are. Where the server cannot or
+  refuses, the file is copied as before. As root, with "verify after copy" and between two connections it always is. The
+  speed limit does not apply to it. `transfers.copy_on_server`, on by default, on the page Transfers, tab Servers. A move
+  onto another file system of the server, which failed before, is now a copy whose source goes afterwards.
+- **Search in a terminal's output** (RC-130-88): Ctrl+Shift+G, on a Mac also Cmd+F, or "Find in terminal" in the menu
+  Commands opens a small search bar over the terminal. It finds the typed text on the screen and in the lines above it,
+  also across a wrapped line, marks every match and frames the current one. Enter and Shift+Enter go on and back, Esc
+  closes. The matches stay on their text while output arrives; above 10,000 the count ends in `+`. The switch is
+  `terminal.search` (on); off, the key goes to the program. No MCP tool: the text looked for stays with the person.
+- **Follow a growing log file in the viewer** (RC-130-86): Shift+F, or *Follow* in the title row of Lister and Quick
+  View, shows new lines as they are written, on this computer and on SFTP and FTP servers; off when a file opens. Only the
+  growth is read, in bounded memory. Scrolled up, or with text selected, the view stands still; at the end it runs along.
+  A file shortened, replaced or made again is shown anew. While the file or its server is away the text stays and the
+  status line says so; following never asks for a password and never reopens a session that was
+  closed. A log coloured by the log viewer plugin is followed without its colours. `viewer.follow` (on) offers it.
+
+### Changed
+
+- **The vault's key stays out of the page file** (RC-130-85, #54): while the vault is unlocked its key lies in a memory page
+  of its own that the system does not swap out (`VirtualLock` on Windows, `mlock` on Linux and macOS). Where the system
+  refuses, the vault opens as before and the log says so once. Not covered: the credentials of open sessions, the
+  cipher's own copy of the key, hibernation and crash dumps.
+- **Changed terminal keys reach open terminals** (RC-130-88): a key changed in the settings now also works in terminals that
+  are already open, not only in new ones.
+
 ## [0.53.0] - 2026-12-25
 
 ### Added

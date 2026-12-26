@@ -8,7 +8,8 @@
 //! through a few buffers into `open_write` on the target backend, reading and writing at once
 //! (`stream_pair.rs`, RC-060-06), so local to local, local to a server and server to server
 //! (with no file in between, two servers or one) are the same code. From disk to disk a file of
-//! 1 MiB or more goes through the operating system's own copy instead, behind the same trait
+//! 1 MiB or more goes through the operating system's own copy instead, and within one SSH server
+//! through the server's (RC-130-87), behind the same trait
 //! ([`rc_vfs::Vfs::copy_file`], `system_copy.rs`, RC-110-65). A [`Queue`] holds
 //! the backends by [`rc_vfs::BackendId`] ([`Queue::register`]), runs jobs one after another per
 //! target backend - a few at once per server, a file written there under a part name until it is

@@ -193,6 +193,15 @@ impl Lister {
         self.find.bar.take().is_none()
     }
 
+    /// Another file stands in the place of the one searched (RC-130-86): a search still running
+    /// through that stops, and F3 begins anew.
+    pub(super) fn forget_match(&mut self) {
+        if let Some(cancel) = &self.find.running {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self.find.last = None;
+    }
+
     /// The running search's progress in percent of the file.
     pub fn search_percent(&self) -> Option<u64> {
         self.find.running.as_ref()?;

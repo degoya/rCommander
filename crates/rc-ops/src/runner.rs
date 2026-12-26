@@ -98,6 +98,8 @@ pub(crate) struct Setup {
     pub(crate) job: Arc<JobShared>,
     pub(crate) options: JobOptions,
     pub(crate) buffer_size: usize,
+    /// A server copies its own files (`system_copy.rs`, RC-130-87).
+    pub(crate) copy_on_server: bool,
     pub(crate) progress_interval: std::time::Duration,
     pub(crate) src_id: BackendId,
     pub(crate) src: Arc<dyn Vfs>,
@@ -143,6 +145,8 @@ pub(crate) struct Runner {
     pub(crate) job: Arc<JobShared>,
     pub(crate) options: JobOptions,
     pub(crate) buffer_size: usize,
+    /// A server copies its own files, until one says that it does not (RC-130-87).
+    pub(crate) copy_on_server: bool,
     /// The stream pair's buffers, made once for all the job's files (RC-080-45).
     pub(crate) buffers: Buffers,
     pub(crate) src_id: BackendId,
@@ -227,6 +231,7 @@ impl Runner {
             job: setup.job,
             options: setup.options,
             buffer_size: setup.buffer_size.max(1),
+            copy_on_server: setup.copy_on_server,
             buffers: Buffers::default(),
             src_id: setup.src_id,
             src: setup.src,

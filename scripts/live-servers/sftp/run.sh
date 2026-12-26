@@ -10,7 +10,7 @@
 #   scripts/live-servers/sftp/run.sh <filter>...     # nextest's filters, e.g. `resume` or `-E 'test(=x)'`
 #
 # Environment:
-#   RC_LIVE_SFTP_PORT_BASE  the first of the thirteen ports on 127.0.0.1 (default 2201)
+#   RC_LIVE_SFTP_PORT_BASE  the first of the fourteen ports on 127.0.0.1 (default 2201)
 #   RC_LIVE_SFTP_BIG_MB     the size of the random file each server holds (default 300)
 #   RC_LIVE_SFTP_KEEP=1     leave the servers running afterwards (ctl.sh down removes them)
 #   RC_JOBS, RC_TEST_THREADS, and the lock's variables: see scripts/lib/jobs.sh and lock.sh

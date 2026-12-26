@@ -116,6 +116,12 @@ impl App {
         let Some(command) = self.keymap.lookup(&chord, view).cloned() else {
             return Vec::new();
         };
+        // A terminal's program got the key already, unless the search in it is on and another key
+        // was chosen for it (RC-130-88).
+        let finds = self.find_is_on() && self.shown_terminal(active).is_some();
+        if captured && !finds && matches!(command, Command::FindInTerminal { .. }) {
+            return Vec::new();
+        }
         self.run_bound(command)
     }
 

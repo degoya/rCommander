@@ -27,12 +27,15 @@
 //! - **Drawn without the lock.** A frame copies the cells that show anything while the terminal
 //!   is locked and draws them after (RC-080-46); a wide glyph spans its two cells, a combining
 //!   mark stays with its glyph.
+//! - **The matches of a search** (RC-130-88, [`Terminal::set_search`]) are marked in the view, the
+//!   current one with a frame.
 //! - Dropped: links (opening URLs from program output), the `open` and `anyhow` dependencies.
 
 mod bindings;
 mod draw;
 mod font;
 mod input;
+mod marks;
 mod snapshot;
 mod terminal;
 mod theme;

@@ -1,9 +1,10 @@
-//! Drawing a panel's terminal: the bar of its sessions over the terminal widget, or the shell
-//! picker, or the question before a multi-line paste in the widget's place.
+//! Drawing a panel's terminal: the bar of its sessions over the terminal widget - the search bar
+//! in the widget's corner while it is open -, or the shell picker, or the question before a
+//! multi-line paste in the widget's place.
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Space, column, container, mouse_area, row, text},
+    widget::{Space, Stack, column, container, mouse_area, row, text},
 };
 use rc_engine::{PanelId, PanelView, TerminalInfo};
 use rc_term_widget::TerminalView;
@@ -39,9 +40,14 @@ impl App {
             (Some((waiting, pasted)), Some(shown)) if *waiting == shown => {
                 paste_view(pasted, tokens)
             }
-            _ => match shown.and_then(|terminal| self.terms.widgets.get(&terminal)) {
-                Some(widget) => container(TerminalView::show(widget).map(widget_message))
-                    .padding(4)
+            _ => match shown.and_then(|terminal| {
+                let widget = self.terms.widgets.get(&terminal)?;
+                Some((widget, self.find_bar(terminal, tokens)))
+            }) {
+                // Always a stack: the widget keeps its state when the search bar comes and goes.
+                Some((widget, bar)) => Stack::new()
+                    .push(container(TerminalView::show(widget).map(widget_message)).padding(4))
+                    .push(bar)
                     .into(),
                 None => Space::new().width(Length::Fill).height(Length::Fill).into(),
             },

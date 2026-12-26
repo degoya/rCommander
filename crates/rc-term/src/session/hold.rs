@@ -36,7 +36,8 @@ impl TermSession {
     /// notice of rCommander's own, such as a login script that timed out. `\r\n` ends a line.
     pub fn show_local(&self, text: &str) {
         let mut parser: Processor = Processor::new();
-        parser.advance(&mut *self.shared.term.lock(), text.as_bytes());
+        self.shared
+            .feed(|term| parser.advance(term, text.as_bytes()));
         self.shared.notify(TermEvent::Wakeup);
     }
 }

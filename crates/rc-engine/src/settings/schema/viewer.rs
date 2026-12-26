@@ -14,10 +14,15 @@
 //! how many days before its end a certificate warns (RC-110-08); neither is protected - the
 //! report never shows private key material either way, and that is no setting. How long Quick
 //! View waits for the cursor to rest on a server, a device or in an archive before it reads the
-//! entry (RC-110-28); not protected: it only trades a wait for requests.
+//! entry (RC-110-28); not protected: it only trades a wait for requests. Whether the viewer offers
+//! to follow a growing file (RC-130-86), not protected: it reads the file shown and opens no
+//! connection.
 
 use super::{Choice, SettingKind, SettingPage, SettingSpec};
 
+/// Whether Lister and Quick View offer to follow a file that grows (RC-130-86); a file opens
+/// without following either way.
+pub const FOLLOW_KEY: &str = "viewer.follow";
 /// Whether Lister and Quick View show a `.md` or `.markdown` file as a formatted preview.
 pub const MARKDOWN_PREVIEW_KEY: &str = "viewer.markdown_preview";
 /// Whether the Markdown preview selects and copies its text.
@@ -179,6 +184,16 @@ pub(super) const STEP_THROUGH_SELECTION: SettingSpec = SettingSpec {
     kind: SettingKind::Bool { default: true },
     label: "setting.viewer.step_through_selection",
     help: "setting.viewer.step_through_selection.help",
+    protected: false,
+    restart: false,
+};
+
+pub(super) const FOLLOW: SettingSpec = SettingSpec {
+    key: FOLLOW_KEY,
+    page: SettingPage::Viewer,
+    kind: SettingKind::Bool { default: true },
+    label: "setting.viewer.follow",
+    help: "setting.viewer.follow.help",
     protected: false,
     restart: false,
 };

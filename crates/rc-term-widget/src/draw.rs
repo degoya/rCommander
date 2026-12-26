@@ -83,7 +83,24 @@ pub(crate) fn screen(frame: &mut Frame, terminal: &Terminal, snapshot: &Snapshot
         }
     }
     run.flush(frame, cell);
+    for mark in &snapshot.framed {
+        let columns = mark.last.saturating_sub(mark.first) + 1;
+        let at = Point::new(
+            mark.first as f32 * cell.width + FRAME / 2.0,
+            mark.row as f32 * cell.height + FRAME / 2.0,
+        );
+        let size = Size::new(columns as f32 * cell.width - FRAME, cell.height - FRAME);
+        frame.stroke(
+            &Path::rectangle(at, size),
+            Stroke::default()
+                .with_width(FRAME)
+                .with_color(snapshot.frame),
+        );
+    }
 }
+
+/// The width of the frame round a search's current match, inside its cells.
+const FRAME: f32 = 2.0;
 
 /// The glyph of `drawn` at the cell `at`: centred in its cell, or over both cells of a wide one.
 fn draw_glyph(frame: &mut Frame, terminal: &Terminal, drawn: &Cell, at: Point, fg: Color) {

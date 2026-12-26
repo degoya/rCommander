@@ -12,8 +12,8 @@ use rc_remote::{
     sftp::SftpLimits,
     ssh::{SessionOptions, SshTarget},
     testkit::{
-        MemoryCredentials, MemoryGate, PASSWORD, ServerOptions, SftpRequests, SftpServe,
-        TestServer, host_key_a,
+        MemoryCredentials, MemoryGate, PASSWORD, ServerOptions, SftpFaults, SftpRequests,
+        SftpServe, TestServer, host_key_a,
     },
 };
 use secrecy::SecretString;
@@ -32,6 +32,9 @@ pub struct Sftp {
     pub vfs: Arc<SftpVfs>,
     /// What the server was asked (RC-120-27).
     pub requests: SftpRequests,
+    /// What the server does wrong, and what crossed the line (RC-130-87).
+    pub faults: SftpFaults,
+    limits: SftpLimits,
 }
 
 impl Sftp {
@@ -58,40 +61,37 @@ impl Sftp {
         Self::serving(served, serve, SftpLimits::default()).await
     }
 
+    /// A server that copies its own files (RC-130-87) and is otherwise as `adjust` makes it.
+    pub async fn copying(limits: SftpLimits, adjust: impl FnOnce(&mut SftpServe)) -> Self {
+        let served = build_tempdir();
+        let mut serve = SftpServe::new(served.path());
+        serve.copy_data = true;
+        adjust(&mut serve);
+        Self::serving(served, serve, limits).await
+    }
+
+    /// Another session to the same server, as after a lost connection. The caller keeps it.
+    pub async fn again(&self) -> (Arc<SftpVfs>, SshSession) {
+        connect(self.server.port, self.limits).await
+    }
+
     async fn serving(served: tempfile::TempDir, serve: SftpServe, limits: SftpLimits) -> Self {
         let requests = serve.requests.clone();
+        let faults = serve.faults.clone();
         let server = TestServer::start(ServerOptions {
             sftp: Some(serve),
             ..ServerOptions::new(host_key_a())
         })
         .await;
-        let target = SshTarget {
-            host: "127.0.0.1".to_owned(),
-            port: server.port,
-            user: "tester".to_owned(),
-        };
-        let credentials = MemoryCredentials {
-            password: Some(PASSWORD.to_owned()),
-            ..MemoryCredentials::default()
-        };
-        let session = SshSession::connect(
-            &target,
-            &SessionOptions::default(),
-            Arc::new(MemoryGate::trusting(&host_key_a())),
-            &credentials,
-            &CancellationToken::new(),
-        )
-        .await
-        .expect("session");
-        let names = session.open_channel().await.expect("channel");
-        let files = session.open_channel().await.expect("channel");
-        let vfs = SftpVfs::connect(names, files, limits).await.expect("sftp");
+        let (vfs, session) = connect(server.port, limits).await;
         Self {
             server,
             served,
             _session: session,
-            vfs: Arc::new(vfs),
+            vfs,
             requests,
+            faults,
+            limits,
         }
     }
 
@@ -99,6 +99,32 @@ impl Sftp {
     pub fn on_disk(&self, path: &str) -> PathBuf {
         self.served.path().join(path.trim_start_matches('/'))
     }
+}
+
+/// A backend on a session of its own to the server at `port`.
+async fn connect(port: u16, limits: SftpLimits) -> (Arc<SftpVfs>, SshSession) {
+    let target = SshTarget {
+        host: "127.0.0.1".to_owned(),
+        port,
+        user: "tester".to_owned(),
+    };
+    let credentials = MemoryCredentials {
+        password: Some(PASSWORD.to_owned()),
+        ..MemoryCredentials::default()
+    };
+    let session = SshSession::connect(
+        &target,
+        &SessionOptions::default(),
+        Arc::new(MemoryGate::trusting(&host_key_a())),
+        &credentials,
+        &CancellationToken::new(),
+    )
+    .await
+    .expect("session");
+    let names = session.open_channel().await.expect("channel");
+    let files = session.open_channel().await.expect("channel");
+    let vfs = SftpVfs::connect(names, files, limits).await.expect("sftp");
+    (Arc::new(vfs), session)
 }
 
 /// An FTP server without TLS, and a backend logged in to it.

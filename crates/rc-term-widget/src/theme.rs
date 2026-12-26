@@ -170,6 +170,15 @@ impl Theme {
         self.background
     }
 
+    pub(crate) fn foreground(&self) -> Color {
+        self.foreground
+    }
+
+    /// The palette's yellow, which marks the matches of a search (`marks.rs`).
+    pub(crate) fn yellow(&self) -> Color {
+        self.indexed[NamedColor::Yellow as usize]
+    }
+
     fn named(&self, named: NamedColor) -> Color {
         let index = named as usize;
         match named {

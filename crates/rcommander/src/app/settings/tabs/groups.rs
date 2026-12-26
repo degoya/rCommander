@@ -161,6 +161,7 @@ pub const PAGES: &[(Page, &[Group])] = &[
                     "viewer.exif",
                     "viewer.picture_megapixels",
                     "viewer.step_through_selection",
+                    "viewer.follow",
                     "viewer.quick_view_pause_ms",
                 ],
             ),
@@ -274,6 +275,7 @@ pub const PAGES: &[(Page, &[Group])] = &[
                     "terminal.panel_follows",
                     "terminal.shell_integration",
                     "terminal.end_programs_on_close",
+                    "terminal.search",
                 ],
             ),
             (
@@ -407,6 +409,7 @@ pub const PAGES: &[(Page, &[Group])] = &[
                     "ftp.ask_plaintext",
                     "sftp.case_sensitivity",
                     "sftp.upload_rights",
+                    "transfers.copy_on_server",
                     "inventory.refresh_minutes",
                 ],
             ),

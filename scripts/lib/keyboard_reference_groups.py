@@ -202,6 +202,7 @@ GROUPS = [
             "terminal.open",
             "terminal.maximize",
             "terminal.paste_image",
+            "terminal.find",
             "cmdline_insert_name",
             "cmdline_insert_path",
             "cmdline_insert_folder",

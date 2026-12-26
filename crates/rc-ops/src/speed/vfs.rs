@@ -1,5 +1,6 @@
 //! A file system whose files are read, and where it is said so written, under the speed limit.
-//! Everything else goes to the file system below as it is.
+//! Everything else goes to the file system below as it is - a server's copy of its own files too
+//! ([`Vfs::copy_file`], RC-130-87): their contents do not cross the line the limit is for.
 
 use std::{path::Path, sync::Arc, time::SystemTime};
 

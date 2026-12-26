@@ -38,6 +38,8 @@ fn terminal_commands_have_the_classes_their_effects_need() {
     assert_eq!(class("terminal.send_input"), CommandClass::Exec);
     assert_eq!(class("terminal.close"), CommandClass::Destructive);
     assert_eq!(class("terminal.list"), CommandClass::Read);
+    // It opens a bar in the window; the text is typed there (RC-130-88).
+    assert_eq!(class("terminal.find"), CommandClass::Read);
     // The screen shows what was typed there: MCP asks before reading it (RC-080-66).
     assert_eq!(class("terminal.read_screen"), CommandClass::Destructive);
 }

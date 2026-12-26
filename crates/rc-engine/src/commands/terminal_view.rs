@@ -32,6 +32,20 @@ impl Engine {
         self.infos(|owner| owner.panel == panel && owner.active)
     }
 
+    /// `terminal.find`: announces the search for `terminal`, or the one the active panel shows in
+    /// place of its files; without one it does nothing.
+    pub(crate) fn find_in_terminal(&self, terminal: Option<TermId>) -> Outcome {
+        let panel = self.resolve(None);
+        let shown = terminal.or_else(|| {
+            let shows = self.state().panel(panel).view == PanelView::Terminal;
+            self.shown_terminal(panel).filter(|_| shows)
+        });
+        if let Some(terminal) = shown {
+            self.publish(EngineEvent::FindInTerminal { terminal });
+        }
+        Outcome::Panel(self.snapshot(Some(panel)))
+    }
+
     /// `panel.toggle_terminal`: a panel showing its files shows its terminal - the session it
     /// showed if that still runs and fits the folder, else its newest running one that fits,
     /// else a new shell in the panel's folder (the distribution's in a WSL share, else the

@@ -9,8 +9,9 @@ use alacritty_terminal::{
     vte::ansi::{Color as AnsiColor, CursorShape, NamedColor},
 };
 use iced::Color;
+use rc_term::Mark;
 
-use crate::theme::Theme;
+use crate::{marks::Looks, theme::Theme};
 
 /// One cell that draws a background, a glyph, a line or the cursor.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,11 +50,17 @@ pub(crate) struct Snapshot {
     pub cells: Vec<Cell>,
     pub cursor: Option<Cursor>,
     pub background: Color,
+    /// The current match of a search, a mark per row, and the colour of its frame.
+    pub framed: Vec<Mark>,
+    pub frame: Color,
 }
 
 impl Snapshot {
-    /// Copies what `term` shows; held under the terminal's lock, so it only copies.
-    pub(crate) fn take<T: EventListener>(theme: &Theme, term: &Term<T>) -> Self {
+    /// Copies what `term` shows, with `marks` - a search's matches in the order of the text - in
+    /// their colours; held under the terminal's lock, so it only copies.
+    pub(crate) fn take<T: EventListener>(theme: &Theme, term: &Term<T>, marks: &[Mark]) -> Self {
+        let looks = Looks::new(theme);
+        let mut ahead = marks.iter().peekable();
         let content = term.renderable_content();
         let display_offset = content.display_offset;
         let background = theme.background();
@@ -74,9 +81,24 @@ impl Snapshot {
             if flags.intersects(Flags::DIM | Flags::DIM_BOLD) {
                 fg.a *= 0.7;
             }
-            if flags.contains(Flags::INVERSE)
-                || selection.is_some_and(|range| range.contains(indexed.point))
-            {
+            let selected = selection.is_some_and(|range| range.contains(indexed.point));
+            while ahead
+                .next_if(|mark| (mark.row, mark.last) < (row, column))
+                .is_some()
+            {}
+            let mark = ahead
+                .peek()
+                .filter(|mark| mark.row == row && mark.first <= column);
+            if let Some(mark) = mark {
+                // Whatever the program coloured there: a match reads and looks like one.
+                let look = if mark.current {
+                    looks.current
+                } else {
+                    looks.other
+                };
+                (fg, bg) = (look.text, look.fill);
+            }
+            if selected || (mark.is_none() && flags.contains(Flags::INVERSE)) {
                 std::mem::swap(&mut fg, &mut bg);
             }
             if indexed.point == cursor_point && shape != CursorShape::Hidden {
@@ -109,6 +131,8 @@ impl Snapshot {
             cells,
             cursor,
             background,
+            framed: marks.iter().filter(|mark| mark.current).copied().collect(),
+            frame: looks.frame,
         }
     }
 }

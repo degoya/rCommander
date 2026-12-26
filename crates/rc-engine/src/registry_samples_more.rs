@@ -161,6 +161,7 @@ pub(super) fn more() -> Vec<Command> {
             panel: Some(PanelId::Right),
         },
         Command::PasteImage { terminal: None },
+        Command::FindInTerminal { terminal: None },
         Command::ArchiveList {
             panel: Some(PanelId::Right),
             path: None,

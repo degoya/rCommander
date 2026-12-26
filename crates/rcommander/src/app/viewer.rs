@@ -10,6 +10,8 @@
 //!
 //! - `lister.rs` - one file's view: mode, encoding, place, page; `find.rs` - its search bar;
 //!   `copy.rs` - Ctrl+A and Ctrl+C over its whole text (RC-110-06).
+//! - `follow.rs` - following a file that grows, `follow_view.rs` its switch and its words
+//!   (RC-130-86); `key_press.rs` - a key brought to its lister; `zoom.rs` - the picture's size.
 //! - `load.rs` - the reads behind it; `picture.rs` - decoding a picture within limits.
 //! - `quick.rs` - Quick View's state, `quick_follow.rs` - it following the cursor once that
 //!   rested (RC-110-28); `draw.rs` - drawing both; `window.rs` - Lister's window.
@@ -36,7 +38,10 @@ pub(in crate::app) mod document;
 mod draw;
 mod exif;
 mod find;
+mod follow;
+mod follow_view;
 mod inspector;
+mod key_press;
 mod keys;
 mod last_page;
 pub(in crate::app) mod links;
@@ -59,6 +64,7 @@ mod tree_view;
 mod views;
 mod walk;
 mod window;
+mod zoom;
 
 use iced::{Size, widget::text_editor::Action};
 use rc_engine::{
@@ -69,6 +75,7 @@ use self::{
     dock::{Columns, Dock, DockRead},
     document::DocumentMessage,
     find::FindOption,
+    follow::{FollowAllowed, News},
     inspector::InspectorMsg,
     keys::ListerKey,
     lister::Lister,
@@ -99,6 +106,8 @@ pub struct Viewers {
     pub text_zoom: TextZoom,
     /// `plugins.viewer_token_colors` (RC-100-10).
     pub token_colors: TokenColors,
+    /// `viewer.follow` (RC-130-86).
+    pub follow: FollowAllowed,
     /// `viewer.quick_view_pause_ms` (RC-110-28).
     pub quick_pause: QuickPause,
     /// The columns beside the panels (RC-120-39).
@@ -185,6 +194,10 @@ pub enum ViewerMessage {
     Document(u64, DocumentMessage),
     /// `plugins.viewer_token_colors` read.
     TokenColors(bool),
+    /// What a look at a followed file found, by the turn it was asked under (RC-130-86).
+    Follow(u64, u64, News),
+    /// `viewer.follow` read.
+    FollowAllowed(bool),
     /// What the viewer plugin made of the file (RC-100-13).
     Plugin(u64, PluginOpened),
 }
@@ -220,6 +233,9 @@ impl App {
                 if key == VIEWER_TOKEN_COLORS_KEY =>
             {
                 Some(vec![Effect::Task(self.token_colors_task())])
+            }
+            Message::Engine(EngineEvent::SettingChanged { key }) if follow::concerns(key) => {
+                Some(vec![Effect::Task(self.follow_allowed_task())])
             }
             Message::Engine(EngineEvent::SettingChanged { key }) if quick_follow::concerns(key) => {
                 Some(vec![Effect::Task(self.quick_pause_task())])
@@ -306,6 +322,7 @@ impl App {
         let id = match &message {
             ViewerMessage::TextSize(message) => return self.on_text_size(message.clone()),
             ViewerMessage::TokenColors(on) => return self.on_token_colors(*on),
+            ViewerMessage::FollowAllowed(on) => return self.on_follow_allowed(*on),
             ViewerMessage::QuickRested(turn) => return self.quick_rested(*turn),
             ViewerMessage::QuickPause(pause) => {
                 self.viewers.quick_pause = *pause;
@@ -336,6 +353,7 @@ impl App {
             | ViewerMessage::Page(id, ..)
             | ViewerMessage::Picture(id, ..)
             | ViewerMessage::Found(id, _)
+            | ViewerMessage::Follow(id, ..)
             | ViewerMessage::Editor(id, _)
             | ViewerMessage::Key(id, _)
             | ViewerMessage::Copied(id, _)
@@ -345,10 +363,12 @@ impl App {
             | ViewerMessage::BarSubmit(id)
             | ViewerMessage::Toggle(id, _) => *id,
         };
+        let allowed = self.viewers.follow.0;
         // An answer for a viewer closed meanwhile goes nowhere.
         let Some(lister) = self.viewers.lister_mut(id) else {
             return Vec::new();
         };
+        lister.follow.allowed = allowed;
         let requests = match message {
             ViewerMessage::Preview(_, message) => return self.on_preview(id, message),
             ViewerMessage::Opened(_, Ok(opened)) => lister.opened(opened),
@@ -364,6 +384,7 @@ impl App {
                 Vec::new()
             }
             ViewerMessage::Found(_, news) => lister.found(news),
+            ViewerMessage::Follow(_, turn, news) => lister.followed(turn, news),
             ViewerMessage::Editor(_, action) => lister.editor(action),
             ViewerMessage::Key(_, key) => return self.lister_does(id, key),
             ViewerMessage::Copied(_, copied) => return lister.copied(copied),
@@ -388,6 +409,7 @@ impl App {
             | ViewerMessage::Inspector(_)
             | ViewerMessage::TextSize(_)
             | ViewerMessage::TokenColors(_)
+            | ViewerMessage::FollowAllowed(_)
             | ViewerMessage::Plugin(..) => Vec::new(),
         };
         self.run(id, requests)
@@ -404,85 +426,6 @@ impl App {
         viewers.walks.push((id, Walk::of(files, marked)));
         viewers.open.push(Lister::new(id, panel, path.clone()));
         vec![self.open_file(id, path)]
-    }
-
-    /// A key for the open Lister `id`; `captured` when the search bar's field took it, where
-    /// only Escape counts.
-    fn lister_key(&mut self, id: u64, chord: &Chord, captured: bool) -> Vec<Effect> {
-        let Some(key) = keys::action(chord) else {
-            return Vec::new();
-        };
-        if captured && key != ListerKey::Close {
-            return Vec::new();
-        }
-        let Some(lister) = self.viewers.open.iter_mut().find(|lister| lister.id == id) else {
-            return Vec::new();
-        };
-        match key {
-            ListerKey::Close => {
-                if lister.escape() {
-                    self.viewers.open.retain(|lister| lister.id != id);
-                }
-                Vec::new()
-            }
-            ListerKey::NextFile => self.step_file(id, true),
-            ListerKey::PreviousFile => self.step_file(id, false),
-            _ => self.lister_does(id, key),
-        }
-    }
-
-    /// A key for the lister `id`, and the bar's field focused when the key opened it.
-    fn lister_does(&mut self, id: u64, key: ListerKey) -> Vec<Effect> {
-        if let Some(effects) = self.text_size_key(id, key) {
-            return effects;
-        }
-        let Some(lister) = self.viewers.lister_mut(id) else {
-            return Vec::new();
-        };
-        let requests = lister.key(key);
-        let bar_opened =
-            lister.find.bar.is_some() && matches!(key, ListerKey::Search | ListerKey::GoTo);
-        let mut effects = self.run(id, requests);
-        if bar_opened {
-            effects.push(Effect::FocusHere(draw::BAR_ID));
-        }
-        effects
-    }
-
-    /// A key while the Quick View panel is the active one, or the preview column has the
-    /// keyboard: the viewer's keys scroll and switch it; Escape, N, P and every other key stay
-    /// the panels' - Escape in the column gives the keyboard back.
-    fn quick_key(&mut self, chord: &Chord) -> Option<Vec<Effect>> {
-        let quick = self.viewers.quick.as_ref()?;
-        let docked = quick.docked;
-        let QuickShown::File(lister) = &quick.shown else {
-            // A docked Quick View without a file gives the keyboard back to the list.
-            self.viewers.dock.keys &= !docked;
-            return None;
-        };
-        if !self.quick_has_keys(quick) || self.prompt.is_some() {
-            return None;
-        }
-        let key = keys::action(chord)?;
-        if docked && key == ListerKey::Close {
-            let id = lister.id;
-            return Some(self.dock_escape(id));
-        }
-        // With the text size keys off, Ctrl+NumAdd and Ctrl+NumSubtract are the panel's again;
-        // Ctrl+A and Ctrl+C are, unless a preview selects.
-        let given_back = (key.sizes_text() && !self.viewers.text_zoom.enabled)
-            || (matches!(key, ListerKey::SelectAll | ListerKey::Copy)
-                && lister.selection().is_none());
-        if given_back
-            || matches!(
-                key,
-                ListerKey::Close | ListerKey::NextFile | ListerKey::PreviousFile
-            )
-        {
-            return None;
-        }
-        let id = lister.id;
-        Some(self.lister_does(id, key))
     }
 }
 

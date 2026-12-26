@@ -4,6 +4,12 @@ use super::Coverage;
 
 pub(super) const ROWS: &[(&str, Coverage)] = &[
     ("terminal.close", Coverage::Covered("terminal_close")),
+    (
+        "terminal.find",
+        Coverage::Omitted(
+            "opens a bar in the window for the person's keyboard; terminal_read_screen returns the text to look in",
+        ),
+    ),
     ("terminal.list", Coverage::Covered("terminal_list")),
     (
         "terminal.maximize",

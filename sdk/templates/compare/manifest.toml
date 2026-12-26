@@ -22,7 +22,7 @@ description = "Compares two key=value files by key, whatever their order."
 author = "Your name"
 license = "MIT"
 # The first rCommander release that accepts this plugin's `api_version`.
-min_app_version = "0.53.0"
+min_app_version = "0.54.0"
 
 # A setting the person chooses on the plugin's page in Settings -> Plugins; src/guest.rs reads it
 # through the contract's `settings`, which only a plugin that declares a setting may import.

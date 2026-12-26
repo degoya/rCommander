@@ -3,6 +3,7 @@
 //!
 //! - [`FileWindow`] reads windows of a file through a bounded block cache; nothing ever loads a
 //!   whole file.
+//! - [`follow`] watches a file that grows and reads what was added (RC-130-86).
 //! - [`encoding`] detects the text encoding (byte-order mark, UTF-16 shape, UTF-8 validity,
 //!   else Windows-1252) and decodes a window that may cut a character at either end; [`cp437`]
 //!   is DOS's code page, and which files open in it (`viewer.dos_extensions`).
@@ -23,6 +24,7 @@ pub mod cert;
 pub mod cp437;
 pub mod encoding;
 pub mod exif;
+pub mod follow;
 pub mod hex;
 mod line_index;
 pub mod memory_text;
@@ -41,8 +43,9 @@ pub(crate) mod test_support;
 pub use cp437::{dos_extensions, is_dos_file};
 pub use encoding::{
     DETECT_BYTES, Decoded, Detected, TextEncoding, decode_text, decode_window, detect, detect_dos,
-    detect_whole,
+    detect_growing, detect_whole,
 };
+pub use follow::{Followed, Follower, Trouble};
 pub use hex::{BYTES_PER_ROW, HexRow};
 pub use line_index::{LineIndex, MAX_CHECKPOINTS, STEP_BYTES};
 pub use read::{HexWindow, ReadHexRequest, ReadTextRequest, TextWindow};

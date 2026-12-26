@@ -15,7 +15,6 @@ use std::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicU64, Ordering},
     },
-    time::Instant,
 };
 
 use alacritty_terminal::{
@@ -174,6 +173,9 @@ struct Shared {
     events: broadcast::Sender<TermEvent>,
     /// The folder and the prompt; held while the app or the user types (`cwd_sync.rs`).
     sync: Mutex<CwdSync>,
+    /// Which text a line of the terminal is, while something is looked for in it
+    /// (`session/lines.rs`, RC-130-88). Taken after the terminal's lock, never before it.
+    lines: Mutex<Lines>,
 }
 
 impl TermSession {
@@ -199,6 +201,7 @@ impl TermSession {
             state: watch::Sender::new(SessionState::Running),
             events,
             sync: Mutex::new(CwdSync::new(options.cwd, local_host_names().to_vec())),
+            lines: Mutex::new(Lines::new(options.scrollback)),
         });
         let backend: Arc<dyn TermBackend> = Arc::from(spawned.backend);
         let pump = tokio::spawn(pump(
@@ -306,7 +309,7 @@ impl TermSession {
             return Err(TermError::Exited);
         }
         self.backend.resize(size)?;
-        self.shared.term.lock().resize(size);
+        self.shared.resize(size);
         *lock(&self.shared.size) = size;
         self.shared.notify(TermEvent::Wakeup);
         Ok(())
@@ -333,19 +336,6 @@ impl TermSession {
     /// Ends the program; [`Self::wait_exit`] then returns.
     pub fn shutdown(&self) {
         self.backend.shutdown();
-    }
-
-    /// Waits until the program has ended and its output is in the terminal; its exit code.
-    pub async fn wait_exit(&self) -> Option<u32> {
-        let mut state = self.shared.state.subscribe();
-        match state.wait_for(|state| state.is_exited()).await {
-            Ok(state) => match *state {
-                SessionState::Exited { code } => code,
-                SessionState::Running => None,
-            },
-            // The sender lives in `self`; it cannot be gone while we wait.
-            Err(_) => None,
-        }
     }
 
     /// Whether the pump has stopped: after the end, nothing of the session runs any more.
@@ -463,7 +453,7 @@ async fn pump(
             event = output.recv() => match event {
                 Some(BackendEvent::Output(bytes)) => {
                     let shown = shared.scan(&*backend, &mut scanner, &bytes, &mut forward);
-                    parser.advance(&mut *shared.term.lock(), shown);
+                    shared.feed(|term| parser.advance(term, shown));
                     shared.notify(TermEvent::Wakeup);
                 }
                 Some(BackendEvent::Exited(code)) => break code,
@@ -471,7 +461,7 @@ async fn pump(
             },
             () = until(sync_deadline) => {
                 // A synchronized update the program never closed: show what it drew.
-                parser.stop_sync(&mut *shared.term.lock());
+                shared.feed(|term| parser.stop_sync(term));
                 shared.notify(TermEvent::Wakeup);
             }
         }
@@ -480,19 +470,18 @@ async fn pump(
     shared.notify(TermEvent::Exited(code));
 }
 
-/// Sleeps until `deadline`, or forever without one.
-async fn until(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => tokio::time::sleep_until(deadline.into()).await,
-        None => std::future::pending().await,
-    }
-}
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock_or_recover("session.mutex")
 }
 
 mod hold;
+mod lines;
+mod search;
+mod wait;
+
+use lines::Lines;
+pub use search::{MAX_QUERY, Mark, SearchQuery, SearchStatus, TermSearch};
+use wait::until;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]

@@ -35,6 +35,7 @@ const ROWS: &[(&str, Icon)] = &[
     ("panel.toggle_terminal", Icon::Terminal),
     ("terminal.open", Icon::Terminal),
     ("terminal.maximize", Icon::Terminal),
+    ("terminal.find", Icon::Search),
     ("copy", Icon::Copy),
     ("copy_here", Icon::Copy),
     ("move", Icon::Move),

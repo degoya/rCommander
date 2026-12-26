@@ -7,7 +7,9 @@
 //! So are the folds and the order of the favorites column's sections (`view.favorites_fold`,
 //! `view.favorites_move`).
 
-use rc_vfs::{VfsError, VfsPath};
+use std::sync::Arc;
+
+use rc_vfs::{Vfs, VfsError, VfsPath};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -160,6 +162,17 @@ impl Engine {
     pub async fn open_for_view(&self, path: &VfsPath) -> Result<FileWindow, EngineError> {
         let vfs = self.attended_vfs(path)?;
         Ok(FileWindow::open(vfs, path.path.clone()).await?)
+    }
+
+    /// The backend of `path` as it is open now, for a [`crate::viewer::Follower`]'s next step:
+    /// never opens a connection, so nobody is asked for a password by a file that is followed
+    /// (RC-130-86). Asked before every step, since a person's reconnect makes a new one.
+    ///
+    /// # Errors
+    ///
+    /// No connection to its server is open.
+    pub fn vfs_to_follow(&self, path: &VfsPath) -> Result<Arc<dyn Vfs>, EngineError> {
+        self.vfs(path)
     }
 }
 

@@ -56,6 +56,10 @@ impl App {
         if crate::app::terminal_copy::concerns(key) {
             return vec![Effect::Task(self.terminal_copy_task())];
         }
+        // The search in a terminal's output (RC-130-88).
+        if crate::app::terminal_pane::find::concerns(key) {
+            return vec![Effect::Task(self.find_task())];
+        }
         if key == rc_engine::settings::WARN_SECRET_PROMPT_KEY {
             return vec![Effect::Task(self.login_scripts_warn_task())];
         }
@@ -150,9 +154,11 @@ impl App {
     }
 
     /// The keymap in force, read: the keys run it from now, and the palette, the context menus
-    /// and the function-key bar read it; the menu bar's entries show its keys.
+    /// and the function-key bar read it; the menu bar's entries show its keys, and the terminals
+    /// leave the chords it names to the window.
     pub(in crate::app) fn keymap_read(&mut self, keymap: Keymap) -> Vec<Effect> {
         self.keymap = keymap;
+        self.reserve_terminal_keys();
         vec![Effect::Task(self.relabel_menu_bar())]
     }
 

@@ -207,6 +207,10 @@ pub enum EngineEvent {
     PasteImage {
         terminal: TermId,
     },
+    /// The search bar is wanted over `terminal` (`terminal.find`, Ctrl+Shift+G, RC-130-88).
+    FindInTerminal {
+        terminal: TermId,
+    },
     /// The connection manager is wanted (`connections.manager`, Ctrl+F); the window opens it.
     ConnectionManager,
     /// The context menu of a panel's selection is wanted (`panel.context_menu`, Shift+F10 and

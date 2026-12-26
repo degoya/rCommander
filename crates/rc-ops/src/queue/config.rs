@@ -65,6 +65,8 @@ pub struct QueueConfig {
     pub scheduling: Scheduling,
     /// Bytes per read and write of a copy.
     pub buffer_size: usize,
+    /// Whether a server copies the files that stay on it itself, where it can (RC-130-87).
+    pub copy_on_server: bool,
     /// Jobs that run at once on one server's connection (RC-060-05).
     pub per_connection: usize,
     /// Jobs that run at once in all lanes together.
@@ -84,6 +86,7 @@ impl Default for QueueConfig {
         Self {
             scheduling: Scheduling::default(),
             buffer_size: DEFAULT_BUFFER_SIZE,
+            copy_on_server: true,
             per_connection: DEFAULT_PER_CONNECTION,
             max_running: DEFAULT_MAX_RUNNING,
             progress_interval: Duration::from_millis(100),

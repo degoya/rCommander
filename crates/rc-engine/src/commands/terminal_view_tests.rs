@@ -47,6 +47,22 @@ async fn show_files_needs_no_terminal_and_announces_the_view() {
     assert_eq!(code(engine.dispatch(missing).await), "terminal_not_found");
 }
 
+/// The search is a terminal's: over a file list `terminal.find` opens nothing (RC-130-88).
+#[tokio::test]
+async fn find_is_announced_for_a_terminal_only() {
+    let (_root, engine) = engine().await;
+    let mut events = engine.subscribe();
+    let find = |terminal| engine.dispatch(Command::FindInTerminal { terminal });
+    find(None).await.expect("does nothing");
+    assert!(events.try_recv().is_err());
+    let terminal = TermId(7);
+    find(Some(terminal)).await.expect("announced");
+    assert_eq!(
+        events.try_recv().expect("an event"),
+        EngineEvent::FindInTerminal { terminal }
+    );
+}
+
 #[cfg(unix)]
 mod with_a_shell {
     use std::time::Duration;

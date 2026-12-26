@@ -171,7 +171,8 @@ impl Runner {
         // An MCP job writes no file where MCP never writes (`write_guard.rs`).
         self.admit_write(&placement.dest, Written::File).await?;
         let part = part_path(&placement.dest);
-        // Disk to disk, the system's own copy where it can (`system_copy.rs`, RC-110-65).
+        // Disk to disk the system's own copy where it can, within a server the server's
+        // (`system_copy.rs`, RC-110-65, RC-130-87).
         if let Some(moved) = self.copy_by_system(item, placement).await? {
             return Ok(moved);
         }
@@ -240,7 +241,7 @@ impl Runner {
     /// Whether the rename whose answer a lost connection took had happened (RC-120-95): the part
     /// is gone and a file of its `length` has the target's name. The file is then not sent again,
     /// only to find itself in the way.
-    async fn took_its_name(&self, part: &Path, dest: &Path, length: u64) -> bool {
+    pub(crate) async fn took_its_name(&self, part: &Path, dest: &Path, length: u64) -> bool {
         matches!(self.dst.stat(part).await, Err(VfsError::NotFound { .. }))
             && matches!(self.dst.stat(dest).await, Ok(there) if !there.is_dir_like() && there.size == length)
     }

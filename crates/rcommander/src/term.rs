@@ -74,8 +74,9 @@ pub fn shell_label(profile: &ShellProfile) -> String {
 /// and window keys on character keys and on keys named by place - the toggle, `Ctrl+[Semicolon]`
 /// (Ctrl+O-umlaut on a German layout) and `Ctrl+[Backquote]` (Ctrl+` on US), the terminal over the whole window,
 /// `Ctrl+[Quote]` (Ctrl+A-umlaut), and the list of the sessions, Ctrl+Shift+A (`term_tests` holds
-/// that there are no others).
-pub fn reserved_keys(keymap: &Keymap) -> Vec<ReservedKey> {
+/// that there are no others). With `finds` (`terminal.search`) the `terminal` bindings too: the
+/// search's Ctrl+Shift+G (RC-130-88), the program's while it is off.
+pub fn reserved_keys(keymap: &Keymap, finds: bool) -> Vec<ReservedKey> {
     let bindings = keymap
         .bindings()
         .iter()
@@ -84,7 +85,7 @@ pub fn reserved_keys(keymap: &Keymap) -> Vec<ReservedKey> {
     bindings
         .chain(window)
         .filter(|(chord, when)| {
-            *when == KeyContext::Always
+            (*when == KeyContext::Always || (finds && *when == KeyContext::Terminal))
                 && (chord.key.chars().count() == 1 || chord.code().is_some())
         })
         .map(|(chord, _)| {
@@ -101,14 +102,27 @@ pub fn reserved_keys(keymap: &Keymap) -> Vec<ReservedKey> {
 }
 
 /// The widget's look: the chosen terminal font ([`font`]) and the theme's terminal colours;
-/// `reserved` stays with the app, `copy` is how it copies (`terminal.copy_*`).
-pub fn settings(tokens: &Tokens, reserved: Vec<ReservedKey>, copy: CopySettings) -> Settings {
+/// `reserved` stays with the app, `copy` is how it copies (`terminal.copy_*`), `finds` whether
+/// it can be searched (`terminal.search`).
+pub fn settings(
+    tokens: &Tokens,
+    reserved: Vec<ReservedKey>,
+    copy: CopySettings,
+    finds: bool,
+) -> Settings {
     Settings {
         font: font(),
         palette: theme::terminal_palette(tokens),
         reserved,
         copy,
+        cmd_f_finds: cmd_f_finds(finds),
     }
+}
+
+/// Whether Cmd+F opens the search: on a Mac, where Cmd is never the program's, while the search is
+/// on (`finds`).
+pub fn cmd_f_finds(finds: bool) -> bool {
+    cfg!(target_os = "macos") && finds
 }
 
 /// The terminal's font in force (RC-010-17): Cascadia Mono at 13 until another is chosen.

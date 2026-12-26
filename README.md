@@ -7,7 +7,8 @@
 
 A two-panel file manager written in Rust.
 
-- Two panels with tabs; each panel shows either the file list or a terminal. The lists offer a
+- Two panels with tabs; each panel shows either the file list or a terminal, whose output can be
+  searched. The lists offer a
   folder tree, thumbnails, git status, your own column sets, and refresh themselves when a
   folder changes. Beside them, optional columns: your drives and servers on the left (with your
   standard folders and foldable sections on request, a share there with a button that disconnects
@@ -24,7 +25,8 @@ A two-panel file manager written in Rust.
   for two-factor logins, stored encrypted behind an optional master password; inventory plugins
   keep connections in step with NetBox, Proxmox or another system, and a secret source plugin can
   take a password from a password manager or a server when a connection opens.
-- Copying local to remote and remote to remote over SFTP and FTP/FTPS, with rename masks;
+- Copying local to remote and remote to remote over SFTP and FTP/FTPS, with rename masks; within
+  one SSH server the server copies larger files itself, if it can;
   multi-rename; files on a server open for editing through a local copy whose saves go back up.
   SSH connections can go through jump hosts or a SOCKS5 or HTTP proxy, forward ports and log in
   with OpenSSH user certificates.
@@ -41,7 +43,7 @@ A two-panel file manager written in Rust.
   the file's extension or its whole name - and show Office documents, the text of PDFs and the
   details of pictures, audio and video. Built in: certificates and keys with their checks (no
   private key is ever shown), coloured .env and other credential files that no plugin sees, and
-  a Markdown preview with coloured code.
+  a Markdown preview with coloured code. A log file can be followed as it grows, also on a server.
 - A check for viruses, off until you switch it on: it hands the files you select to the virus
   scanner your computer already has (on Linux and macOS ClamAV) and shows what that scanner says.
   rCommander has no virus scanner of its own, and "No finding" is no promise that a file is

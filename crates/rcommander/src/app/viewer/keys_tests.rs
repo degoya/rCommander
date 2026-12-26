@@ -61,6 +61,7 @@ fn scrolling_and_image_keys() {
     assert_eq!(key("F"), Some(ListerKey::Fit));
     assert_eq!(key("R"), Some(ListerKey::RotateRight));
     assert_eq!(key("Shift+R"), Some(ListerKey::RotateLeft));
+    assert_eq!(key("Shift+F"), Some(ListerKey::Follow));
 }
 
 /// RC-020-12: Ctrl with `+`, `=`, NumAdd, `-`, NumSubtract and 0 sizes the text; on a German

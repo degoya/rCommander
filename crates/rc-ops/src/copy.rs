@@ -412,7 +412,8 @@ impl Runner {
             if mode == WriteMode::Truncate {
                 self.apart(item, dest).await?;
             }
-            // A move to another disk: the system's copy where it can (RC-110-65).
+            // A move to another disk: the system's copy where it can, on a server the server's
+            // (RC-110-65, RC-130-87).
             let placement = Placement::new(dest.to_path_buf(), mode);
             if let Some(moved) = self.copy_by_system(item, &placement).await? {
                 return Ok(moved);

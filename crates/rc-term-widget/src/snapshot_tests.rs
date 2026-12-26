@@ -1,10 +1,10 @@
 use alacritty_terminal::{
     Term, event::VoidListener, term::Config, term::cell::Flags, vte::ansi::Processor,
 };
-use rc_term::TermSize;
+use rc_term::{Mark, TermSize};
 
 use super::{Snapshot, glyph, screen_row};
-use crate::{ColorPalette, theme::Theme};
+use crate::{ColorPalette, marks::Looks, theme::Theme};
 
 fn term_with(bytes: &[u8]) -> Term<VoidListener> {
     let size = TermSize { rows: 3, cols: 10 };
@@ -39,7 +39,7 @@ fn a_row_in_the_history_is_on_screen_once_scrolled_back() {
 #[test]
 fn the_snapshot_holds_what_the_frame_draws() {
     let term = term_with("ab\u{4e2d}c e\u{301}".as_bytes());
-    let snapshot = Snapshot::take(&Theme::new(&ColorPalette::default()), &term);
+    let snapshot = Snapshot::take(&Theme::new(&ColorPalette::default()), &term, &[]);
     let cells: Vec<(usize, usize, &str, bool)> = snapshot
         .cells
         .iter()
@@ -58,4 +58,49 @@ fn the_snapshot_holds_what_the_frame_draws() {
     );
     let cursor = snapshot.cursor.expect("a cursor");
     assert_eq!((cursor.row, cursor.column, cursor.wide), (0, 7, false));
+}
+
+/// A match has its own colours, whatever the program chose, also under blanks; the current one
+/// is framed. Everything else is drawn as without a search.
+#[test]
+fn matches_have_their_colours_on_every_cell() {
+    let term = term_with(b"a\x1b[33;43mb c\x1b[0md\r\n\x1b[7mxy");
+    let theme = Theme::new(&ColorPalette::default());
+    let looks = Looks::new(&theme);
+    let mark = |row, first, last, current| Mark {
+        row,
+        first,
+        last,
+        current,
+    };
+    let marks = [mark(0, 1, 3, true), mark(1, 0, 0, false)];
+    let plain = Snapshot::take(&theme, &term, &[]);
+    let snapshot = Snapshot::take(&theme, &term, &marks);
+    let colours = |snapshot: &Snapshot, row, column| {
+        snapshot
+            .cells
+            .iter()
+            .find(|cell| (cell.row, cell.column) == (row, column))
+            .map(|cell| (cell.fg, cell.bg))
+    };
+    for column in 1..=3 {
+        assert_eq!(
+            colours(&snapshot, 0, column),
+            Some((looks.current.text, looks.current.fill)),
+            "{column}"
+        );
+    }
+    assert_eq!(
+        colours(&snapshot, 1, 0),
+        Some((looks.other.text, looks.other.fill)),
+        "also where the program swapped the colours"
+    );
+    for (row, column) in [(0, 0), (0, 4), (1, 1)] {
+        assert_eq!(
+            colours(&snapshot, row, column),
+            colours(&plain, row, column)
+        );
+    }
+    assert_eq!(snapshot.framed, [marks[0]]);
+    assert!(plain.framed.is_empty());
 }

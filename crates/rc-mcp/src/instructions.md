@@ -200,8 +200,9 @@ transfers with servers together, running ones too. A broken connection is retrie
 growing waits) and the file continues where its part ends; with the retries spent the job pauses
 with resumable=true for `ops_resume`. A <name>.rcpart an earlier copy left is a conflict:
 on_conflict resume continues it. Between two servers (sftp:// or ftp:// on both sides) the file
-streams through rCommander with no local copy; failures[].target names the target when it was the
-target that failed.
+streams through rCommander with no local copy; within one sftp:// connection the server copies files
+of 1 MiB or more itself where it can (setting transfers.copy_on_server, on by default), which the
+speed limit does not slow. failures[].target names the target when it was the target that failed.
 
 `connections_list` answers the tree in display order: folders (id, name, parent_id, sort_order, with
 their folders, connections and credentials) and the root's connections and credentials. A

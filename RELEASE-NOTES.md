@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.54.0
+
+- New: follow a log file as it grows. Press Shift+F in the viewer and new lines appear, on your computer and on SFTP and FTP servers. Scroll up and the view stands still.
+- New: search in a terminal's output with Ctrl+Shift+G, on a Mac also Cmd+F. It finds text on the screen and in the lines above it, and marks every match.
+- New: files copied within one SSH server are copied by the server itself, if it can. The contents no longer go through your computer.
+- Moving files to another disk of the same SSH server now works. The original is removed only when the copy is complete.
+- While the vault is unlocked, its key is kept out of the page file, if your system allows it. The log says so if not.
+- That covers the vault's key only. It does not cover the credentials of open connections, hibernation or crash reports.
+- Each of the three new functions can be switched off in the settings.
+- Changed terminal keys now also work in terminals that are already open.
+
 ## 0.53.0
 
 - New: Set up key sign-in enters a key on your SSH server, so you sign in without the password. You see the exact line first. The key stays in the vault, your password keeps working.

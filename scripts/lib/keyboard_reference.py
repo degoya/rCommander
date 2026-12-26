@@ -75,7 +75,7 @@ macOS**. Ctrl then shows as \u2303.
 PANEL_KEYS = """## Keys of the panels
 
 These keys work while the active panel shows its files. While it shows a terminal, the keys go to the
-shell, except those marked *also in a terminal*.
+shell, except those marked *also in a terminal* or *only in a terminal*.
 
 *Name* is what you enter for a key's action in a [command of your own](../using/commands).
 """
@@ -201,12 +201,23 @@ def rows_by_name(keymap: list, names: dict) -> list[dict]:
             continue
         keys = chord(row["keys"])
         always = row.get("when") == "always"
+        # "terminal": a chord only a terminal has.
+        terminal = row.get("when") == "terminal"
         known = next((known for known in rows if known["name"] == name), None)
         if known:
             known["keys"].append(keys)
             known["always"] = known["always"] or always
+            known["terminal"] = known["terminal"] or terminal
         else:
-            rows.append({"name": name, "keys": [keys], "label": label(names, name), "always": always})
+            rows.append(
+                {
+                    "name": name,
+                    "keys": [keys],
+                    "label": label(names, name),
+                    "always": always,
+                    "terminal": terminal,
+                }
+            )
     return rows
 
 
@@ -222,7 +233,8 @@ def check_groups(rows: list[dict]) -> None:
 
 
 def action(row: dict) -> str:
-    return cell(row["label"]) + (" (also in a terminal)" if row["always"] else "")
+    where = " (also in a terminal)" if row["always"] else " (only in a terminal)" if row["terminal"] else ""
+    return cell(row["label"]) + where
 
 
 def sentence(text: str) -> str:

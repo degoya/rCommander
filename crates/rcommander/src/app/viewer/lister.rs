@@ -22,9 +22,11 @@ use rc_engine::{
 
 use super::{
     document::Document,
+    follow::Follow,
     keys::{ListerKey, Scroll},
     load::{Layout, Opened, Page, Picture, Seek},
     markdown::{self, Markdown},
+    zoom::Zoom,
 };
 use crate::i18n::{self, t};
 
@@ -32,10 +34,6 @@ use crate::i18n::{self, t};
 const TAB_WIDTHS: [usize; 3] = [8, 4, 2];
 /// Columns ArrowLeft and ArrowRight move the text without wrap.
 const SIDE_STEP: usize = 8;
-/// Zoom steps of the image view.
-const ZOOM_STEP: f32 = 1.25;
-const ZOOM_MIN: f32 = 0.05;
-const ZOOM_MAX: f32 = 16.0;
 
 /// What a lister needs read; the window runs it and hands the answer back.
 #[derive(Debug, Clone)]
@@ -71,6 +69,8 @@ pub enum Request {
     Children(Option<u64>),
     /// A document's text, written by its plugin on the first switch to it (RC-100-29).
     Text,
+    /// The next look at the followed file (RC-130-86).
+    Follow,
 }
 
 /// The picture of the image view.
@@ -81,24 +81,6 @@ pub enum Shown {
     Loading,
     Ready(Picture),
     Failed(&'static str),
-}
-
-/// How the picture is shown: fit to the window, or at a scale; turned by quarters.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Zoom {
-    pub fit: bool,
-    pub scale: f32,
-    pub turns: u8,
-}
-
-impl Default for Zoom {
-    fn default() -> Self {
-        Self {
-            fit: true,
-            scale: 1.0,
-            turns: 0,
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -134,10 +116,14 @@ pub struct Lister {
     pub document: Option<Document>,
     /// Ctrl+A took the whole text, not just the page (`copy.rs`).
     pub(super) whole: bool,
+    /// Following the file while it grows (`follow.rs`, RC-130-86).
+    pub follow: Follow,
     /// Raised when the lister goes: its plugin's running call and every later one end
     /// (RC-100-13).
     plugin_stop: Arc<AtomicBool>,
     generation: u64,
+    /// The latest page request answered: another one is on its way while the two differ.
+    answered: u64,
     /// The latest picture asked for: a reload asks again, and the older answer is dropped.
     picture_generation: u64,
 }
@@ -177,9 +163,11 @@ impl Lister {
             preview_at: 0.0,
             document: None,
             whole: false,
+            follow: Follow::default(),
             plugin_stop: Arc::new(AtomicBool::new(false)),
             path,
             generation: 0,
+            answered: 0,
             picture_generation: 0,
         }
     }
@@ -260,6 +248,7 @@ impl Lister {
             }
             return Vec::new();
         }
+        let seek = self.follow_seek(seek, mark.is_some());
         self.generation += 1;
         vec![Request::Page {
             generation: self.generation,
@@ -274,6 +263,7 @@ impl Lister {
         if generation != self.generation {
             return Vec::new();
         }
+        self.answered = generation;
         match page {
             Ok(page) => {
                 self.top = page.top;
@@ -293,16 +283,24 @@ impl Lister {
                     });
                 }
                 self.keep_whole();
+                let more = self.follow_paged(page.eof);
                 if let Some(document) = &mut self.document {
                     document.spans.set_page(page.raw);
                 }
-                self.recolor()
+                let mut requests = self.recolor();
+                requests.extend(more);
+                requests
             }
             Err(code) => {
                 self.failed(code);
                 Vec::new()
             }
         }
+    }
+
+    /// Whether a page asked for has not come yet.
+    pub(super) fn page_waits(&self) -> bool {
+        self.generation != self.answered
     }
 
     /// The file's picture arrived; one for an older request than the latest - of the file before
@@ -382,6 +380,7 @@ impl Lister {
             ListerKey::GoTo => self.open_bar(super::find::BarKind::GoTo),
             ListerKey::FindNext => self.find_again(Direction::Forward),
             ListerKey::FindPrevious => self.find_again(Direction::Backward),
+            ListerKey::Follow => self.toggle_follow(),
             ListerKey::ZoomIn | ListerKey::ZoomOut | ListerKey::Fit => {
                 self.zoom_key(key);
                 Vec::new()
@@ -439,7 +438,10 @@ impl Lister {
             Scroll::LineDown => Seek::Down(1),
             Scroll::PageUp => Seek::Up(page),
             Scroll::PageDown => Seek::Down(page),
-            Scroll::Start => Seek::At(0),
+            Scroll::Start => {
+                self.follow.stay();
+                Seek::At(0)
+            }
             Scroll::End => Seek::End,
             Scroll::Left | Scroll::Right if self.wrap || self.mode != ViewMode::Text => {
                 return Vec::new();
@@ -454,34 +456,6 @@ impl Lister {
             }
         };
         self.show(seek, None)
-    }
-
-    fn zoom_key(&mut self, key: ListerKey) {
-        let zoom = &mut self.zoom;
-        match key {
-            ListerKey::Fit => {
-                zoom.fit = !zoom.fit;
-                zoom.scale = 1.0;
-            }
-            ListerKey::ZoomIn => {
-                let scale = if zoom.fit {
-                    1.0
-                } else {
-                    zoom.scale * ZOOM_STEP
-                };
-                zoom.scale = scale.min(ZOOM_MAX);
-                zoom.fit = false;
-            }
-            _ => {
-                let scale = if zoom.fit {
-                    1.0
-                } else {
-                    zoom.scale / ZOOM_STEP
-                };
-                zoom.scale = scale.max(ZOOM_MIN);
-                zoom.fit = false;
-            }
-        }
     }
 }
 

@@ -91,13 +91,12 @@ impl<'a> TerminalView<'a> {
             } => (key, *physical_key, *modifiers, text),
             _ => return false,
         };
-        if self
-            .term
-            .reserved
-            .iter()
-            .any(|reserved| reserved.matches(key, physical, modifiers))
-        {
+        if self.term.is_reserved(key, physical, modifiers) {
             return false;
+        }
+        if self.term.cmd_f_finds && input::is_cmd_f(key, modifiers) {
+            shell.publish(Event::Find(self.term.id()));
+            return true;
         }
         if self.term.copy.ctrl_c && input::is_ctrl_c(key, modifiers) && self.copy(clipboard, true) {
             return true;
@@ -366,7 +365,7 @@ impl Widget<Event, Theme, iced::Renderer> for TerminalView<'_> {
             let snapshot = {
                 let shared = self.term.session().term();
                 let term = shared.lock();
-                Snapshot::take::<EventProxy>(&self.term.theme, &term)
+                Snapshot::take::<EventProxy>(&self.term.theme, &term, &self.term.marks(&term))
             };
             draw::screen(frame, self.term, &snapshot, state.focus);
         });

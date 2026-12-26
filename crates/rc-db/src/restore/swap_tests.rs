@@ -174,34 +174,48 @@ async fn a_failed_rename_keeps_what_only_the_wal_held() {
 
 /// RC-130-68: the program ends right after the rename. The kept database is whole by itself, and
 /// it is what comes back when the restored file is not in its place.
-#[tokio::test]
-async fn an_exchange_cut_off_keeps_what_only_the_wal_held() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let path = staged_with_a_wal(dir.path()).await;
-    let waiting = staged_restore_path(&path);
-    let mut file = tokio::fs::File::open(&waiting).await.expect("open");
-    let digest = held::digest(&mut file).await.expect("digest");
-    let renamed = async {
-        while waiting.exists() {
-            tokio::task::yield_now().await;
+///
+/// The exchange must not reach its end: the last look at the file, the one step after the rename,
+/// runs on the runtime's blocking threads, and the only one is held until the exchange was dropped.
+#[test]
+fn an_exchange_cut_off_keeps_what_only_the_wal_held() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = staged_with_a_wal(dir.path()).await;
+        let waiting = staged_restore_path(&path);
+        let mut file = tokio::fs::File::open(&waiting).await.expect("open");
+        let digest = held::digest(&mut file).await.expect("digest");
+        let renamed = async {
+            while waiting.exists() {
+                tokio::task::yield_now().await;
+            }
+        };
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let holding = tokio::task::spawn_blocking(move || held.recv());
+        tokio::select! {
+            biased;
+            result = swap_in(&mut file, digest, &waiting, &path) => {
+                panic!("the exchange was not cut off: {result:?}")
+            }
+            () = renamed => {}
         }
-    };
-    tokio::select! {
-        biased;
-        result = swap_in(&mut file, digest, &waiting, &path) => {
-            panic!("the exchange was not cut off: {result:?}")
-        }
-        () = renamed => {}
-    }
-    drop(file);
-    assert!(previous_path(&path).is_file());
-    assert!(!has_sidecars(&path), "nothing to replay into the new file");
+        release.send(()).expect("the thread waits");
+        holding.await.expect("joined").expect("released");
+        drop(file);
+        assert!(previous_path(&path).is_file());
+        assert!(!has_sidecars(&path), "nothing to replay into the new file");
 
-    // Between the two moves of a file system without hard links there is only the kept file.
-    std::fs::rename(&path, dir.path().join("later")).expect("take away");
-    assert!(restore_interrupted(&path));
-    assert!(!apply_pending_restore(&path).await.expect("undo"));
-    assert_eq!(state_of(&path).await.as_deref(), Some("late"));
+        // Between the two moves of a file system without hard links there is only the kept file.
+        std::fs::rename(&path, dir.path().join("later")).expect("take away");
+        assert!(restore_interrupted(&path));
+        assert!(!apply_pending_restore(&path).await.expect("undo"));
+        assert_eq!(state_of(&path).await.as_deref(), Some("late"));
+    });
 }
 
 /// RC-130-68: while another connection keeps the WAL from being taken in, nothing is exchanged and

@@ -37,6 +37,7 @@ mod mouse;
 mod panel_lists;
 mod path_bar;
 mod plugins;
+mod programs;
 mod quick_search;
 pub(super) mod remote_edit;
 pub(super) mod scan;
@@ -107,8 +108,8 @@ pub use themes::{CONNECTION_THEMES_KEY, THEME_DARK_KEY, THEME_KEY, THEME_LIGHT_K
 pub use transfers::{
     HIDE_SINGLE_LANE_KEY, ONE_JOB_PER_ITEM_KEY, QUEUE_WINDOW_OWN_KEY, SHOW_AT_ONCE_KEY,
     STRIP_ROWS_KEY, TOOLS_AT_ONCE_KEY, TOTAL_SPEED_KEY, TRANSFER_BUFFER_KEY,
-    TRANSFER_PER_CONNECTION_KEY, TRANSFER_RETRY_COUNT_KEY, TRANSFER_RETRY_DELAY_KEY,
-    TRANSFER_SPEED_LIMIT_KEY, TRANSFER_TOTAL_KEY,
+    TRANSFER_COPY_ON_SERVER_KEY, TRANSFER_PER_CONNECTION_KEY, TRANSFER_RETRY_COUNT_KEY,
+    TRANSFER_RETRY_DELAY_KEY, TRANSFER_SPEED_LIMIT_KEY, TRANSFER_TOTAL_KEY,
 };
 pub use update::{
     UPDATE_AUTO_KEY, UPDATE_CHANNEL_KEY, UPDATE_CHECK_KEY, UPDATE_IDLE_KEY, UPDATE_INTERVAL_KEY,
@@ -147,8 +148,7 @@ pub const VIEWER_KEY: &str = "files.viewer";
 pub const EDITOR_KEY: &str = "files.editor";
 /// Whether Num+, Num- and Shift+F2 select folders too, not only files (RC-020-08).
 pub const SELECT_FOLDERS_KEY: &str = "selection.include_folders";
-/// Whether Space moves the cursor to the next entry after flipping its selection, as Insert
-/// does; off, the cursor stays on the entry (owner, 2026-10-24).
+/// Whether Space moves the cursor on after flipping a selection, as Insert (owner, 2026-10-24).
 pub const SPACE_MOVES_DOWN_KEY: &str = "selection.space_moves_down";
 /// Whether a panel's terminal follows the panel's folder (RC-040-04).
 pub const FOLLOW_PANEL_KEY: &str = "terminal.follow_panel";
@@ -225,6 +225,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     viewer::TEXT_ZOOM_KEEP,
     viewer::EXIF,
     viewer::STEP_THROUGH_SELECTION,
+    viewer::FOLLOW,
     viewer::CERTIFICATES,
     viewer::CERT_EXPIRY_WARNING_DAYS,
     viewer::QUICK_VIEW_PAUSE,
@@ -330,15 +331,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         protected: false,
         restart: false,
     },
-    SettingSpec {
-        key: FOLLOW_PANEL_KEY,
-        page: SettingPage::Terminal,
-        kind: SettingKind::Bool { default: true },
-        label: "setting.terminal.follow_panel",
-        help: "setting.terminal.follow_panel.help",
-        protected: false,
-        restart: false,
-    },
+    terminal::FOLLOW_PANEL,
     SettingSpec {
         key: PANEL_FOLLOWS_KEY,
         page: SettingPage::Terminal,
@@ -351,6 +344,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     terminal::INTEGRATION,
     login_scripts::WARN_SECRET_PROMPT,
     terminal::END_PROGRAMS,
+    terminal::SEARCH,
     terminal::COPY_CTRL_C,
     terminal::COPY_RIGHT_CLICK,
     terminal::COPY_ON_SELECT,
@@ -381,15 +375,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     mcp::AUDIT_LOG,
     mcp::CODE_MODE,
     // Protected: the program that runs on F3 and F4 is a person's choice, never an agent's.
-    SettingSpec {
-        key: VIEWER_KEY,
-        page: SettingPage::Programs,
-        kind: SettingKind::Path { default: "" },
-        label: "setting.files.viewer",
-        help: "setting.files.viewer.help",
-        protected: true,
-        restart: false,
-    },
+    programs::VIEWER,
     SettingSpec {
         key: FILE_ICONS_KEY,
         page: SettingPage::FileLists,
@@ -402,15 +388,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         protected: false,
         restart: false,
     },
-    SettingSpec {
-        key: EDITOR_KEY,
-        page: SettingPage::Programs,
-        kind: SettingKind::Path { default: "" },
-        label: "setting.files.editor",
-        help: "setting.files.editor.help",
-        protected: true,
-        restart: false,
-    },
+    programs::EDITOR,
     git::PROGRAM,
     archive::UNRAR_PATH,
     associations::FILE_ASSOCIATIONS,
@@ -423,6 +401,7 @@ pub const SETTINGS: &[SettingSpec] = &[
     transfers::PER_CONNECTION,
     transfers::TOTAL,
     transfers::SPEED_LIMIT,
+    transfers::COPY_ON_SERVER,
     transfers::RETRY_COUNT,
     transfers::RETRY_DELAY,
     keys::CONFIRM_QUIT,

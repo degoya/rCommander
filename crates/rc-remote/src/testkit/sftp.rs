@@ -9,7 +9,6 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    ffi::{OsStr, OsString},
     fs::{self, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
@@ -17,24 +16,18 @@ use std::{
 
 use russh::{Channel, server::Msg};
 use russh_sftp::protocol::{
-    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Packet, SftpHandle, Status,
-    StatusCode, Version,
+    Attrs, Data, ExtendedReply, File, FileAttributes, Handle, Name, OpenFlags, Packet, SftpHandle,
+    Status, StatusCode, Version,
 };
 
-use super::{SftpFaults, SftpRequests, sftp_files as files};
+use super::{
+    SftpFaults, SftpRequests,
+    sftp_copy::{self, COPY_DATA, CopyData, STATVFS, wire_string},
+    sftp_files as files,
+};
 
 /// The rename that replaces its target; version "1".
 const POSIX_RENAME: &str = "posix-rename@openssh.com";
-
-/// The next string of an extended request's data: a length and its bytes.
-fn wire_string(rest: &mut &[u8]) -> Option<String> {
-    let all = *rest;
-    let (len, tail) = all.split_first_chunk::<4>()?;
-    let len = usize::try_from(u32::from_be_bytes(*len)).ok()?;
-    let (text, tail) = tail.split_at_checked(len)?;
-    *rest = tail;
-    String::from_utf8(text.to_vec()).ok()
-}
 
 /// The most bytes one `READ` answers.
 const READ_MAX: u32 = 256 * 1024;
@@ -54,6 +47,11 @@ pub struct SftpServe {
     pub fold_case: bool,
     /// Offers `posix-rename@openssh.com`, the rename that replaces, as OpenSSH does (RC-110-25).
     pub posix_rename: bool,
+    /// Offers `copy-data`, a copy the server makes itself (RC-130-87).
+    pub copy_data: bool,
+    /// A folder that is a file system of its own, told through `statvfs@openssh.com`: nothing is
+    /// renamed into or out of it. Without one that extension is not offered.
+    pub mounted: Option<String>,
     /// Every request but the data (`READ`, `WRITE`, `READDIR`), as it arrives.
     pub requests: SftpRequests,
     /// What it does wrong, set while it runs (RC-130-82).
@@ -73,6 +71,8 @@ impl SftpServe {
             block: 100,
             fold_case: false,
             posix_rename: false,
+            copy_data: false,
+            mounted: None,
             requests: SftpRequests::default(),
             faults: SftpFaults::default(),
             sudo: None,
@@ -158,7 +158,7 @@ impl Served {
         for component in Path::new(&self.absolute(wire)).components() {
             if let Component::Normal(name) = component {
                 let found = if self.options.fold_case {
-                    folded(&path, name)
+                    files::folded(&path, name)
                 } else {
                     None
                 };
@@ -180,6 +180,18 @@ impl Served {
             Some(Opened::File(file)) => Ok(file),
             _ => Err(StatusCode::Failure),
         }
+    }
+
+    /// The open file of `handle` once more, for a request on two of them.
+    fn shared(&mut self, handle: &SftpHandle) -> Result<fs::File, StatusCode> {
+        let file = self.file(handle)?;
+        file.try_clone().map_err(|error| status(&error))
+    }
+
+    /// Whether `wire` lies on the second file system ([`SftpServe::mounted`]).
+    fn on_mounted(&self, wire: &str) -> bool {
+        let mounted = self.options.mounted.as_deref();
+        mounted.is_some_and(|mounted| Path::new(&self.absolute(wire)).starts_with(mounted))
     }
 
     fn entry(&self, dir: &Path, name: String) -> File {
@@ -210,6 +222,16 @@ impl russh_sftp::server::Handler for Served {
                 .extensions
                 .insert(POSIX_RENAME.to_owned(), "1".to_owned());
         }
+        if self.options.copy_data {
+            version
+                .extensions
+                .insert(COPY_DATA.to_owned(), "1".to_owned());
+        }
+        if self.options.mounted.is_some() {
+            version
+                .extensions
+                .insert(STATVFS.to_owned(), "2".to_owned());
+        }
         Ok(version)
     }
 
@@ -220,14 +242,29 @@ impl russh_sftp::server::Handler for Served {
         data: Vec<u8>,
     ) -> Result<Packet, Self::Error> {
         self.options.requests.note("extended", &request);
-        if !self.options.posix_rename || request != POSIX_RENAME {
-            return Err(StatusCode::OpUnsupported);
-        }
         let mut rest = data.as_slice();
+        match request.as_str() {
+            COPY_DATA if self.options.copy_data => {
+                let copy = CopyData::parse(&data).ok_or(StatusCode::BadMessage)?;
+                let (from, to) = (self.shared(&copy.from)?, self.shared(&copy.to)?);
+                copy.run(from, to, &self.options.faults).await?;
+                return Ok(Packet::Status(ok(id)));
+            }
+            STATVFS if self.options.mounted.is_some() => {
+                let path = wire_string(&mut rest).ok_or(StatusCode::BadMessage)?;
+                let data = sftp_copy::statvfs(u64::from(self.on_mounted(&path)));
+                return Ok(Packet::ExtendedReply(ExtendedReply { id, data }));
+            }
+            POSIX_RENAME if self.options.posix_rename => {}
+            _ => return Err(StatusCode::OpUnsupported),
+        }
         let (Some(oldpath), Some(newpath)) = (wire_string(&mut rest), wire_string(&mut rest))
         else {
             return Err(StatusCode::BadMessage);
         };
+        if self.on_mounted(&oldpath) != self.on_mounted(&newpath) {
+            return Err(StatusCode::Failure);
+        }
         let (from, to) = (self.local(&oldpath), self.local(&newpath));
         done(id, fs::rename(from, to)).map(Packet::Status)
     }
@@ -304,6 +341,7 @@ impl russh_sftp::server::Handler for Served {
             return Err(StatusCode::Eof);
         }
         data.truncate(read);
+        self.options.faults.sent(read);
         Ok(Data { id, data })
     }
 
@@ -400,7 +438,8 @@ impl russh_sftp::server::Handler for Served {
     ) -> Result<Status, Self::Error> {
         self.options.requests.note("rename", &oldpath);
         let (from, to) = (self.local(&oldpath), self.local(&newpath));
-        if fs::symlink_metadata(&to).is_ok() {
+        let apart = self.on_mounted(&oldpath) != self.on_mounted(&newpath);
+        if apart || fs::symlink_metadata(&to).is_ok() {
             return Err(StatusCode::Failure);
         }
         done(id, fs::rename(from, to))
@@ -445,23 +484,4 @@ impl russh_sftp::server::Handler for Served {
     ) -> Result<Status, Self::Error> {
         done(id, files::make_link(&targetpath, &self.local(&linkpath)))
     }
-}
-
-/// The entry of `dir` that `name` stands for when case does not count, one that differs from it
-/// only in ASCII case; `None` when `name` itself is there or nothing matches, so it is taken as
-/// written.
-fn folded(dir: &Path, name: &OsStr) -> Option<OsString> {
-    if fs::symlink_metadata(dir.join(name)).is_ok() {
-        return None;
-    }
-    let wanted = name.to_str()?;
-    fs::read_dir(dir)
-        .ok()?
-        .filter_map(Result::ok)
-        .map(|entry| entry.file_name())
-        .find(|found| {
-            found
-                .to_str()
-                .is_some_and(|found| found.eq_ignore_ascii_case(wanted))
-        })
 }

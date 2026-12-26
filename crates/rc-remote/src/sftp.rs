@@ -23,6 +23,9 @@
 //! As root (RC-120-78, `root.rs`) the same protocol runs over two `exec` channels on which `sudo`
 //! started the server's `sftp-server`.
 //!
+//! A file copied within one server is copied by the server itself where it offers `copy-data`
+//! (`server_copy.rs`, RC-130-87).
+//!
 //! The user's `authorized_keys` gets one line for a key made here (`authorized_keys.rs`, RC-130-82).
 //!
 //! An upload creates its file owner-only (`0600`) and gives it [`SftpLimits::upload_mode`] only
@@ -35,9 +38,11 @@ mod case;
 mod change;
 mod error;
 mod listing;
+mod offers;
 mod owner;
 pub(crate) mod path;
 mod root;
+mod server_copy;
 mod stream;
 mod vfs;
 

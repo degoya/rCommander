@@ -173,6 +173,7 @@ impl App {
         if let Some(effects) = self.queue_window_intercept(message) {
             return Some(effects);
         }
-        None
+        // The search bar over the active panel's terminal, under every dialog (RC-130-88).
+        self.find_intercept(message)
     }
 }

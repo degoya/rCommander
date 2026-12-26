@@ -1,4 +1,5 @@
-//! The speed limit for servers as a setting (RC-130-83): its range, and the queue it reaches.
+//! The speed limit for servers as a setting (RC-130-83): its range, and the queue it reaches. And
+//! whether a server copies its own files (RC-130-87).
 
 use rc_db::Db;
 use serde_json::{Value, json};
@@ -70,4 +71,29 @@ async fn the_stored_limit_holds_from_the_start() {
         .await
         .expect("nothing to restore");
     assert_eq!(engine.ops().speed_limit(), 200 * KIB);
+}
+
+/// RC-130-87: on until it is switched off, and the next copy goes by it.
+#[tokio::test]
+async fn a_server_copies_its_own_files_unless_it_is_switched_off() {
+    let (_dir, engine) = engine_with(Db::open_in_memory().await.expect("db")).await;
+    let spec = setting(TRANSFER_COPY_ON_SERVER_KEY).expect("a row");
+    assert_eq!(spec.default_value(), json!(true));
+    assert!(!spec.protected, "as its neighbours");
+    let switch = async |value: Value| {
+        let command = Command::SetSetting {
+            key: TRANSFER_COPY_ON_SERVER_KEY.into(),
+            value,
+        };
+        engine.dispatch(command).await.map(|_| ())
+    };
+    engine.apply_transfer_settings().await;
+    assert!(engine.ops().copies_on_server());
+    for on in [false, true] {
+        switch(json!(on)).await.expect("stored");
+        engine.apply_transfer_settings().await;
+        assert_eq!(engine.ops().copies_on_server(), on);
+    }
+    let refused = switch(json!("no")).await.expect_err("refused");
+    assert_eq!(refused.code(), "setting_invalid");
 }

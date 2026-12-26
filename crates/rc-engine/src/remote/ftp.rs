@@ -380,6 +380,10 @@ mod tests;
 #[path = "ftp_panel_tests.rs"]
 mod panel_tests;
 
+#[cfg(test)]
+#[path = "ftp_follow_tests.rs"]
+mod follow_tests;
+
 #[cfg(all(test, unix))]
 #[path = "ftp_links_tests.rs"]
 mod links_tests;

@@ -20,12 +20,12 @@
 #   scripts/live-servers/sftp/ctl.sh sftp-log <role>     # its SFTP log (the resume servers only)
 #   scripts/live-servers/sftp/ctl.sh port <role>         # its port on 127.0.0.1
 #
-# The roles and their ports (RC_LIVE_SFTP_PORT_BASE, default 2201, and the twelve after it); the
+# The roles and their ports (RC_LIVE_SFTP_PORT_BASE, default 2201, and the thirteen after it); the
 # tests read the same table (crates/rc-engine/tests/live/mod.rs):
 #   a 0, b 1 (the second server of server to server), keys 2, drop 3, spent 4, restart 5, hang 6,
 #   alive 7 (keepalive and reconnect), faults-list 8, faults-copy 9, faults-term 10 (one fault
 #   case each), many 11 (a folder of 100 000 entries, also on faults-list), lost 12 (dropped
-#   sessions, RC-060-01)
+#   sessions, RC-060-01), follow 13 (a growing log, RC-130-86)
 #
 # Environment:
 #   RC_LIVE_SFTP_PORT_BASE  the first port (default 2201)
@@ -37,7 +37,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="rc-live-sftp"
 IMAGE="$PREFIX-server:local"
 NETWORK="$PREFIX-net"
-ROLES=(a b keys drop spent restart hang alive faults-list faults-copy faults-term many lost)
+ROLES=(a b keys drop spent restart hang alive faults-list faults-copy faults-term many lost follow)
 BASE="${RC_LIVE_SFTP_PORT_BASE:-2201}"
 BIG_MB="${RC_LIVE_SFTP_BIG_MB:-300}"
 

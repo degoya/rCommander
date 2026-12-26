@@ -3,7 +3,12 @@
 //! Version 3 answers "already exists", "is a directory" and "not empty" with a bare failure, so
 //! each refusal is explained by looking at the path and its parent, as FTP does.
 
-use std::{io::SeekFrom, path::Path, sync::Arc, time::SystemTime};
+use std::{
+    io::{self, SeekFrom},
+    path::Path,
+    sync::Arc,
+    time::SystemTime,
+};
 
 use rc_vfs::{Entry, Result, SetAttributes, Settled, VfsError, WriteMode, WriteStream};
 use russh_sftp::{
@@ -140,7 +145,12 @@ impl SftpVfs {
 
     /// Why creating `path` failed; `exclusive` when an existing entry is the conflict (a new
     /// directory, `CreateNew`). Only a vague refusal is looked into.
-    async fn explain_create(&self, path: &Path, error: Error, exclusive: bool) -> VfsError {
+    pub(super) async fn explain_create(
+        &self,
+        path: &Path,
+        error: Error,
+        exclusive: bool,
+    ) -> VfsError {
         if !is_vague(&error) {
             return self.fail(error, path);
         }
@@ -183,7 +193,7 @@ impl SftpVfs {
     /// `posix-rename@openssh.com` (OpenSSH does): the old file is never gone before the new one
     /// has its name. Another server gets the plain `RENAME`, which answers `AlreadyExists`.
     pub(super) async fn rename_onto(&self, from: &Path, to: &Path) -> Result<()> {
-        if !self.posix_rename {
+        if !self.offers.posix_rename {
             return self.rename_entry(from, to).await;
         }
         let (wire_from, wire_to) = (wire_path(from)?, wire_path(to)?);
@@ -221,7 +231,32 @@ impl SftpVfs {
                 path: to.to_path_buf(),
             };
         }
+        if is_vague(&error) && self.on_two_file_systems(from, to).await {
+            return VfsError::Io {
+                path: from.to_path_buf(),
+                source: io::ErrorKind::CrossesDevices.into(),
+            };
+        }
         self.fail(error, from)
+    }
+
+    /// Whether `from` and `to` lie on two file systems of the server, between which nothing is
+    /// renamed (RC-130-87): the server's answer to such a rename is a bare failure, and a move is to
+    /// copy instead. Known only where the server tells its file systems apart (`statvfs@openssh.com`).
+    async fn on_two_file_systems(&self, from: &Path, to: &Path) -> bool {
+        let (Some(from), Some(to)) = (from.parent(), to.parent()) else {
+            return false;
+        };
+        if !self.offers.statvfs || from == to {
+            return false;
+        }
+        let (Ok(from), Ok(to)) = (wire_path(from), wire_path(to)) else {
+            return false;
+        };
+        match tokio::join!(self.raw.statvfs(from), self.raw.statvfs(to)) {
+            (Ok(from), Ok(to)) => from.fs_id != to.fs_id,
+            _ => false,
+        }
     }
 
     pub(super) async fn remove_one_file(&self, path: &Path) -> Result<()> {

@@ -2,7 +2,9 @@
 //! RC-110-65) and its caller share while it runs. The copy runs on a blocking thread in one call
 //! the caller cannot step through as it steps through a stream; the watch is how it still sees
 //! the bytes go and still pauses and cancels the copy - the system's copy looks at it between two
-//! of its pieces (`CopyFileExW`'s progress routine, one `copy_file_range` call).
+//! of its pieces (`CopyFileExW`'s progress routine, one `copy_file_range` call). A copy an SSH server
+//! makes itself (RC-130-87) is a series of requests instead of a thread; it asks the same watch
+//! between two of them ([`CopyWatch::may_go_on`]).
 
 use std::{
     sync::{
@@ -92,6 +94,20 @@ impl CopyWatch {
                 return true;
             }
             std::thread::sleep(PAUSED_LOOK);
+        }
+    }
+
+    /// [`CopyWatch::go_on`] for a copy that is no thread of its own but a series of requests
+    /// (SFTP, RC-130-87): it waits without holding a worker.
+    pub async fn may_go_on(&self) -> bool {
+        loop {
+            if self.is_cancelled() {
+                return false;
+            }
+            if !self.is_paused() {
+                return true;
+            }
+            tokio::time::sleep(PAUSED_LOOK).await;
         }
     }
 }

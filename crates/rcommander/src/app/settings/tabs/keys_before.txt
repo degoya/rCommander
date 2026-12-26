@@ -198,6 +198,7 @@ terminal.paste_ctrl_v
 terminal.paste_image
 terminal.paste_right_click
 terminal.refresh_panels_on_prompt
+terminal.search
 terminal.shell_integration
 terminal.shift_selects
 thumbnails.cache_mb
@@ -206,6 +207,7 @@ thumbnails.explorer
 thumbnails.remote
 thumbnails.size
 transfers.buffer_kib
+transfers.copy_on_server
 transfers.max_running
 transfers.per_connection
 transfers.retry_count
@@ -232,6 +234,7 @@ viewer.certificates
 viewer.dos_extensions
 viewer.dos_tight_lines
 viewer.exif
+viewer.follow
 viewer.font
 viewer.font_size
 viewer.markdown_code_highlight

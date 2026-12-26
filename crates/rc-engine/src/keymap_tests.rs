@@ -181,6 +181,20 @@ fn a_terminal_gets_every_key_but_the_toggle_and_the_maximize() {
         always, toggles,
         "only the toggle, the maximize and the image paste leave a terminal"
     );
+    // The search is the terminal's own chord: the file list does not have it (RC-130-88).
+    let find = chord("Ctrl+Shift+G");
+    let of_terminals: Vec<&Chord> = keymap
+        .bindings()
+        .iter()
+        .filter(|binding| binding.when == KeyContext::Terminal)
+        .map(|binding| &binding.chord)
+        .collect();
+    assert_eq!(of_terminals, [&find]);
+    assert_eq!(
+        keymap.lookup(&find, PanelView::Terminal),
+        Some(&Command::FindInTerminal { terminal: None })
+    );
+    assert_eq!(keymap.lookup(&find, PanelView::Files), None);
     for binding in keymap.bindings() {
         if binding.when == KeyContext::Files {
             assert_eq!(

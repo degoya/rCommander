@@ -262,11 +262,12 @@ impl App {
     /// with the notice. The document is attached before the first reads run, so a picture
     /// asked for is the document's, not the file's.
     pub(super) fn on_plugin(&mut self, id: u64, opened: PluginOpened) -> Vec<Effect> {
-        let colors = self.viewers.token_colors.0;
+        let (colors, follow) = (self.viewers.token_colors.0, self.viewers.follow.0);
         let (engine, db) = (self.engine.clone(), self.db.clone());
         let Some(lister) = self.viewers.lister_mut(id) else {
             return Vec::new();
         };
+        lister.follow.allowed = follow;
         match opened {
             PluginOpened::Fallback { opened, notice } => {
                 let requests = take(lister, opened);

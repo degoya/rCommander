@@ -155,7 +155,22 @@ pub fn decode_text(bytes: &[u8]) -> (Detected, String) {
 /// UTF-8, and box-drawing art in CP437 is hardly ever valid UTF-8.
 #[must_use]
 pub fn detect_dos(head: &[u8]) -> Detected {
-    let detected = detect(head);
+    as_dos(detect(head), head)
+}
+
+/// As [`detect`], or as [`detect_dos`] with `dos`, for a file that is still written to: also a
+/// short head may end in half a character, whose rest is not there yet (RC-130-86).
+#[must_use]
+pub fn detect_growing(head: &[u8], dos: bool) -> Detected {
+    let detected = detect_in(head, false);
+    if dos {
+        as_dos(detected, head)
+    } else {
+        detected
+    }
+}
+
+fn as_dos(detected: Detected, head: &[u8]) -> Detected {
     let ascii = detected.encoding == TextEncoding::Utf8 && detected.bom_len == 0 && head.is_ascii();
     if ascii || detected.encoding == TextEncoding::Windows1252 {
         Detected::chosen(TextEncoding::Cp437, head)

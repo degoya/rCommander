@@ -33,12 +33,8 @@ use rc_engine::{
 use serde_json::Value;
 
 use super::{
-    ViewerMessage,
-    keys::ListerKey,
-    lister::{Lister, Zoom},
-    markdown::scroll_id,
-    quick::QuickShown,
-    wrap,
+    ViewerMessage, keys::ListerKey, lister::Lister, markdown::scroll_id, quick::QuickShown, wrap,
+    zoom::Zoom,
 };
 use crate::{
     app::{App, Effect, Message, dialog_windows::DialogWindow},

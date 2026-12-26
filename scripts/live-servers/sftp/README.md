@@ -8,7 +8,9 @@ reconnect after a hang and a restart (RC-060-01), a folder of 100 000 entries (R
 servers paused, killed or stopped mid-listing, mid-upload and mid-terminal (RC-080-04), a file
 opened with F4, saved in its copy and uploaded again - its mode kept, a link to it still a link
 (RC-110-01), a folder checked for viruses by a scripted scanner (RC-130-65), and a key entered on
-the server that then signs in alone (RC-130-82). Beside
+the server that then signs in alone (RC-130-82), and a copy within a server that the server makes
+itself, told by the traffic of its container (RC-130-87), and a growing log followed through rotation
+and a lost session (RC-130-86). Beside
 them `crates/rcommander/tests/live_mcp.rs` starts the binary as `rcommander mcp`, headless, with a
 data folder of its own: the connection tree, a listing of the server, a copy up and one down byte
 for byte, `ssh_exec` refused without a person and run with a confirmation code, a server whose
@@ -41,8 +43,8 @@ The servers, one container each (`rc-live-sftp-<role>`, network `rc-live-sftp-ne
 server to server, shell, vault), `keys` 2203 (gets a new host key mid-test), `drop` 2204,
 `spent` 2205, `restart` 2206, `hang` 2207 (one resume test each; their SFTP log names the offset
 of every read), `alive` 2208 (keepalive and reconnect), `faults-list` 2209, `faults-copy` 2210,
-`faults-term` 2211 (one fault case each), `many` 2212 (the 100 000 entries, untouched), `lost`
-2213 (dropped sessions). The first seven hold `/home/tester/big.bin`, `RC_LIVE_SFTP_BIG_MB` (300)
+`faults-term` 2211 (one fault case each), `many` 2212 (the 100 000 entries, untouched; copies within the server beside them), `lost`
+2213 (dropped sessions), `follow` 2214 (a growing log). The first seven hold `/home/tester/big.bin`, `RC_LIVE_SFTP_BIG_MB` (300)
 MiB of random bytes; `many` and `faults-list` hold `/home/tester/many`, 100 000 empty files.
 
 On a CI runner, which runs one job, `RC_NO_LOCK=1` and `RC_MIN_FREE_MB=0` skip the build lock

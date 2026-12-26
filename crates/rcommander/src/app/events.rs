@@ -66,6 +66,7 @@ impl App {
             | EngineEvent::ButtonBarFocus { .. } => self.button_bar_event(&event),
             EngineEvent::MaximizeTerminal { panel } => self.toggle_maximized(panel),
             EngineEvent::PasteImage { terminal } => self.paste_image(terminal),
+            EngineEvent::FindInTerminal { terminal } => self.open_find(terminal),
             // A long listing broke off after it was shown: the panel keeps what arrived.
             EngineEvent::ListingFailed { panel, ref code } => {
                 self.pane_mut(panel).error = Some(crate::i18n::error_text(code));
@@ -112,6 +113,7 @@ impl App {
         // After the panel copied the engine's state: a terminal that left the panel, or a panel
         // that left the keyboard, lays the panels side by side again.
         self.maximized_follows(&event);
+        self.find_follows();
         effects
     }
 
@@ -126,6 +128,7 @@ impl App {
             effects.extend(self.terminal_wanted(panel, false));
             effects.extend(self.tree_follows_panel(panel, PanelChange::Navigated));
         }
+        self.find_follows();
         self.read_remote_edits();
         effects.extend(self.resync_jobs());
         effects

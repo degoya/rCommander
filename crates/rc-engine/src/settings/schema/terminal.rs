@@ -4,7 +4,7 @@
 //! window it opened) keeps running. Windows only: elsewhere the PTY's end hangs them up. Not
 //! protected: it ends no more than the person's own terminal.
 
-use super::{INTEGRATION_KEY, SettingKind, SettingPage, SettingSpec};
+use super::{FOLLOW_PANEL_KEY, INTEGRATION_KEY, SettingKind, SettingPage, SettingSpec};
 
 pub(super) const INTEGRATION: SettingSpec = SettingSpec {
     key: INTEGRATION_KEY,
@@ -68,6 +68,29 @@ pub const PASTE_IMAGE_KEY: &str = "terminal.paste_image";
 /// Shift with the mouse selects text even while a program takes the mouse, as in Windows
 /// Terminal.
 pub const SHIFT_SELECTS_KEY: &str = "terminal.shift_selects";
+
+/// The search in a terminal's output (RC-130-88, Ctrl+Shift+G); off, the chord is the program's.
+pub const SEARCH_KEY: &str = "terminal.search";
+
+pub(super) const SEARCH: SettingSpec = SettingSpec {
+    key: SEARCH_KEY,
+    page: SettingPage::Terminal,
+    kind: SettingKind::Bool { default: true },
+    label: "setting.terminal.search",
+    help: "setting.terminal.search.help",
+    protected: false,
+    restart: false,
+};
+
+pub(super) const FOLLOW_PANEL: SettingSpec = SettingSpec {
+    key: FOLLOW_PANEL_KEY,
+    page: SettingPage::Terminal,
+    kind: SettingKind::Bool { default: true },
+    label: "setting.terminal.follow_panel",
+    help: "setting.terminal.follow_panel.help",
+    protected: false,
+    restart: false,
+};
 
 pub(super) const COPY_CTRL_C: SettingSpec = SettingSpec {
     key: COPY_CTRL_C_KEY,

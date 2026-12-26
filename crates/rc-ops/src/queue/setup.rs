@@ -84,6 +84,7 @@ impl Queue {
             job: Arc::clone(job),
             options,
             buffer_size: config.buffer_size,
+            copy_on_server: config.copy_on_server,
             progress_interval: config.progress_interval,
             src_id: source.0,
             src: way.source(seen(source.1.vfs)),
@@ -134,6 +135,18 @@ impl Queue {
     #[must_use]
     pub fn speed_limit(&self) -> u64 {
         self.inner.speed.rate()
+    }
+
+    /// Whether the copies started from now on within one server are made by the server itself, where
+    /// it can (`system_copy.rs`, RC-130-87).
+    pub fn set_copy_on_server(&self, on: bool) {
+        lock(&self.inner.config).copy_on_server = on;
+    }
+
+    /// What [`Queue::set_copy_on_server`] says.
+    #[must_use]
+    pub fn copies_on_server(&self) -> bool {
+        self.config().copy_on_server
     }
 
     /// The store, the reconnect hook and the read guards as set now.

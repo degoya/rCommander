@@ -55,14 +55,14 @@ fn there_is_always_a_shell_to_offer() {
 
 /// The chords a terminal leaves to the app are the toggle's, the key right of L by place
 /// (RC-100-48) and the key left of 1 by place, the maximize's (RC-040-05), the key beside it by place,
-/// and the list of the sessions (RC-080-16), Ctrl+Shift+A; nothing else.
+/// the search in the output (RC-130-88), Ctrl+Shift+G, and the list of the sessions (RC-080-16),
+/// Ctrl+Shift+A; nothing else. With the search off its chord is the program's.
 #[test]
 fn the_reserved_keys_are_the_toggle_the_maximize_and_the_session_list() {
     use iced::keyboard::Modifiers;
     use rc_engine::Keymap;
     use rc_term_widget::ReservedKey;
 
-    let reserved = reserved_keys(&Keymap::standard());
     let toggle = |character: &str| ReservedKey {
         character: character.to_owned(),
         modifiers: Modifiers::CTRL,
@@ -76,14 +76,20 @@ fn the_reserved_keys_are_the_toggle_the_maximize_and_the_session_list() {
         character: "v".to_owned(),
         modifiers: Modifiers::CTRL | Modifiers::ALT,
     };
-    assert_eq!(
-        reserved,
-        [
-            toggle("[Semicolon]"),
-            toggle("[Backquote]"),
-            toggle("[Quote]"),
-            image,
-            list
-        ]
-    );
+    let find = ReservedKey {
+        character: "g".to_owned(),
+        modifiers: Modifiers::CTRL | Modifiers::SHIFT,
+    };
+    let mut expected = vec![
+        toggle("[Semicolon]"),
+        toggle("[Backquote]"),
+        toggle("[Quote]"),
+        image,
+        find.clone(),
+        list,
+    ];
+    let keymap = Keymap::standard();
+    assert_eq!(reserved_keys(&keymap, true), expected);
+    expected.retain(|key| *key != find);
+    assert_eq!(reserved_keys(&keymap, false), expected);
 }

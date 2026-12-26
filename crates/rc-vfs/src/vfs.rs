@@ -166,14 +166,16 @@ pub trait Vfs: Send + Sync {
     /// Copies the file `from` to `to`, a new file of this backend, through the operating
     /// system's own copy (RC-110-65): on the local backend `CopyFileExW` on Windows - within one
     /// share the server copies - and `copy_file_range` on Linux - a reflink where the file system
-    /// has one. Only the contents arrive (on Windows with the file's other streams): `to` gets no
+    /// has one. On an SSH server the server copies, where it offers `copy-data` (RC-130-87). Only the
+    /// contents arrive (on Windows with the file's other streams): `to` gets no
     /// time and no attribute of `from`, as a file written through [`Vfs::open_write`] does not.
     /// `watch` sees the bytes as they go, holds the copy while it is paused and stops it once
     /// cancelled (`cancelled`). The length of `to` when done.
     ///
-    /// `to` must not exist (`already_exists`). Whatever else fails, nothing is left at `to`.
-    /// `Unsupported` - the default, a file system or platform without such a call - comes before
-    /// anything was written: the caller streams the file instead.
+    /// `to` must not exist (`already_exists`). Whatever else fails, nothing is left at `to` - but where
+    /// the connection to a server was lost, which only the caller can clear once it is back.
+    /// `Unsupported` - the default, a file system, platform or server without such a call - says that
+    /// the next file would fare no better: the caller streams the files instead.
     async fn copy_file(&self, from: &Path, _to: &Path, _watch: Arc<CopyWatch>) -> Result<u64> {
         Err(VfsError::Unsupported {
             path: from.to_path_buf(),

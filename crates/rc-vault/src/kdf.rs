@@ -1,5 +1,6 @@
 //! The key derivation: argon2id over the master password and a random salt, and the key it
-//! yields, which lives in memory only and is zeroized when dropped.
+//! yields, which lives in memory only - in a page kept out of the swap space where the system
+//! allows it (`page`) - and is zeroized when dropped.
 
 use std::fmt;
 
@@ -8,6 +9,7 @@ use rand::Rng as _;
 use rc_db::VaultMeta;
 use zeroize::Zeroize as _;
 
+use crate::page::KeyMemory;
 use crate::recover::LogPanic as _;
 use crate::{MasterPassword, Result, VaultError};
 
@@ -165,26 +167,35 @@ impl KdfParams {
     }
 }
 
-/// The derived key. Boxed so moving it copies no key bytes; zeroized on drop.
-pub(crate) struct VaultKey(Box<[u8; KEY_LEN]>);
+/// The derived key, in memory of its own ([`KeyMemory`]) so moving it copies no key bytes;
+/// zeroized on drop, before that memory is unlocked and freed.
+pub(crate) struct VaultKey(KeyMemory);
 
 impl VaultKey {
     pub(crate) fn bytes(&self) -> &[u8] {
-        self.0.as_slice()
+        self.0.bytes()
     }
 
     /// A key from fixed bytes, for the cipher tests.
     #[cfg(test)]
     pub(crate) fn from_bytes(bytes: [u8; KEY_LEN]) -> Self {
-        Self(Box::new(bytes))
+        let mut memory = KeyMemory::new();
+        memory.bytes_mut().copy_from_slice(&bytes);
+        Self(memory)
+    }
+
+    /// A key in `memory`, for the tests of memory the system would not lock.
+    #[cfg(test)]
+    pub(crate) fn from_memory(memory: KeyMemory) -> Self {
+        Self(memory)
     }
 }
 
 impl Drop for VaultKey {
     fn drop(&mut self) {
-        self.0.zeroize();
+        self.0.bytes_mut().zeroize();
         #[cfg(test)]
-        wipe_hook::record(self.0.as_slice());
+        wipe_hook::record(self.0.bytes());
     }
 }
 
@@ -241,9 +252,9 @@ pub(crate) fn derive_key(
     )
     .map_err(|_| VaultError::BadParameters)?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
-    let mut key = VaultKey(Box::new([0_u8; KEY_LEN]));
+    let mut key = VaultKey(KeyMemory::new());
     argon
-        .hash_password_into(password.as_bytes(), salt, key.0.as_mut_slice())
+        .hash_password_into(password.as_bytes(), salt, key.0.bytes_mut())
         .map_err(|_| VaultError::BadParameters)?;
     Ok(key)
 }

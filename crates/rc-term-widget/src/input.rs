@@ -44,6 +44,13 @@ pub(crate) fn is_ctrl_v(key: &Key, modifiers: Modifiers) -> bool {
     is_plain_ctrl(key, modifiers, "v")
 }
 
+/// Whether `key` with `modifiers` is a plain Cmd+F, the Mac's key to find something, which no
+/// program in a terminal gets (RC-130-88).
+pub(crate) fn is_cmd_f(key: &Key, modifiers: Modifiers) -> bool {
+    matches!(key, Key::Character(character) if character.to_lowercase() == "f")
+        && modifiers == Modifiers::LOGO
+}
+
 fn is_plain_ctrl(key: &Key, modifiers: Modifiers, letter: &str) -> bool {
     matches!(key, Key::Character(character) if character.to_lowercase() == letter)
         && modifiers == Modifiers::CTRL

@@ -58,6 +58,8 @@ pub enum ListerKey {
     TextReset,
     /// F: the image fit to the window, or at 100 %.
     Fit,
+    /// Shift+F: the file followed while it grows, or no more (RC-130-86).
+    Follow,
     /// R and Shift+R: the image turned a quarter right or left (not saved).
     RotateRight,
     RotateLeft,
@@ -134,6 +136,7 @@ pub fn action(chord: &Chord) -> Option<ListerKey> {
         "NumSubtract" | "-" if ctrl => K::TextSmaller,
         "0" if ctrl => K::TextReset,
         "f" if plain => K::Fit,
+        "f" if shift => K::Follow,
         "r" if plain => K::RotateRight,
         "r" if shift => K::RotateLeft,
         _ => return None,

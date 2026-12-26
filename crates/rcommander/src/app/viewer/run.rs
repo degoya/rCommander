@@ -79,6 +79,7 @@ impl App {
                         wrap(ViewerMessage::Reloaded(id, opened))
                     })
                 }
+                Request::Follow => self.follow_task(lister),
                 Request::CopyAll => {
                     Task::perform(copy::whole_text(file, lister.detected), move |copied| {
                         wrap(ViewerMessage::Copied(id, copied))

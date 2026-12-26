@@ -396,6 +396,8 @@ impl App {
         let text_zoom = app.text_zoom_task();
         // Whether a plugin document's text shows its colours (RC-100-10).
         let token_colors = app.token_colors_task();
+        // Whether the viewer offers to follow a file that grows (RC-130-86).
+        let follow = app.follow_allowed_task();
         // How long Quick View waits for the cursor on a server (RC-110-28).
         let quick_pause = app.quick_pause_task();
         // Which of the columns beside the panels stand (RC-120-39); the preview column reads
@@ -406,8 +408,8 @@ impl App {
         let favorites = app.favorites_task();
         // Whether tabs are dragged and the menus show their keys (RC-010-24).
         let tabs = app.tabs_settings_task();
-        // How the terminals copy their selection (RC-040-07).
-        let terminal_copy = app.terminal_copy_task();
+        // How the terminals copy (RC-040-07), and whether they can be searched (RC-130-88).
+        let terminal_copy = Task::batch([app.terminal_copy_task(), app.find_task()]);
         // The quick search's settings and the command line's history (RC-010-08).
         let cmdline = super::cmdline::load(app.db.clone());
         // The workspaces: the palette's rows, the menu, an active one's themes (RC-100-68);
@@ -464,6 +466,7 @@ impl App {
                 access_keys,
                 text_zoom,
                 token_colors,
+                follow,
                 quick_pause,
                 columns,
                 favorites,

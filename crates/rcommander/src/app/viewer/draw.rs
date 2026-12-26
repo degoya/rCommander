@@ -30,10 +30,12 @@ use rc_engine::{
 use super::{
     ViewerMessage, copy,
     find::{BarKind, FindOption},
-    lister::{Lister, Shown, Zoom},
+    follow_view,
+    lister::{Lister, Shown},
     quick::{DirSummary, Quick, QuickShown},
     spans::{self, SpanHighlighter},
     tree_view, wrap,
+    zoom::Zoom,
 };
 use crate::{
     app::{App, Message, file_list::divider},
@@ -150,6 +152,7 @@ fn lister_view<'a>(
         lister,
         line(lister.name()).font(theme::UI_FONT_STRONG).into(),
     );
+    let title = follow_view::beside(lister, title);
     let mut parts: Vec<Element<'a, Message>> = vec![
         container(title)
             .padding([4, 8])
@@ -360,6 +363,9 @@ fn status_text(lister: &Lister) -> String {
     if let Some(percent) = lister.search_percent() {
         return t!("viewer.searching", percent = percent);
     }
+    if let Some(trouble) = follow_view::trouble(lister) {
+        return trouble.to_owned();
+    }
     if let Some(note) = &lister.note {
         return note.clone();
     }
@@ -385,7 +391,7 @@ fn status_text(lister: &Lister) -> String {
         };
     }
     let percent = (lister.share() * 100.0).round() as u32;
-    t!(
+    let status = t!(
         "viewer.status_text",
         mode = mode_label(lister.mode),
         encoding = lister.detected.encoding.label(),
@@ -393,7 +399,12 @@ fn status_text(lister: &Lister) -> String {
         position = format::count(lister.top),
         size = format::size(lister.size()),
         percent = percent
-    )
+    );
+    if lister.follow.is_on() {
+        t!("viewer.status_following", status = status)
+    } else {
+        status
+    }
 }
 
 fn mode_label(mode: ViewMode) -> &'static str {

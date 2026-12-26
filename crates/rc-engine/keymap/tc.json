@@ -4,6 +4,7 @@
   { "keys": "Ctrl+Shift+[Semicolon]", "kind": "own", "why": "a new terminal with a shell choice, on the toggle's key" },
   { "keys": "Ctrl+Shift+[Backquote]", "kind": "own", "why": "a new terminal with a shell choice on the key left of 1 too" },
   { "keys": "Ctrl+[Quote]", "kind": "own", "why": "the active terminal over the whole window width and back, on the key beside the toggle's: Ctrl+Ä on a German keyboard (owner 2026-10-18), Ctrl+' on a US one" },
+  { "keys": "Ctrl+Shift+G", "kind": "own", "why": "the search in a terminal's output (RC-130-88), only while the panel shows a terminal: Ctrl+F belongs to the program there and Ctrl+Shift+F closes the connection; Total Commander has no terminal panel" },
   { "keys": "Ctrl+Shift+C", "kind": "own", "why": "copies the full paths of the selection; TC has the command (cm_CopyFullNamesToClip) without a default key" },
   { "keys": "Ctrl+Shift+P", "kind": "own", "why": "the command palette, as VS Code: every command by name, also the ones without a key" },
   { "keys": "Ctrl+Shift+T", "kind": "own", "why": "opens the last closed tab again, as web browsers do, beside Ctrl+T (owner 2026-12-24, RC-130-74)" },

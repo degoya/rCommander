@@ -16,6 +16,8 @@
 //! or the paste question is open every key is theirs. Ctrl+Shift+O-umlaut (Ctrl+Shift+` on a US
 //! layout: `terminal.open` without a shell) asks for the shell first when there is more than one.
 
+pub(super) mod find;
+
 use std::collections::BTreeMap;
 
 use iced::Task;
@@ -52,6 +54,8 @@ pub enum TermMessage {
     Copy(CopySettings),
     /// A step of pasting the clipboard's image as a path (`terminal_image.rs`).
     Image(super::terminal_image::ImageMsg),
+    /// The search in a terminal's output (`terminal_pane/find.rs`).
+    Find(find::FindMsg),
 }
 
 /// The shell picker: for which panel, and the row the arrows stand on.
@@ -73,6 +77,8 @@ pub struct TermPanes {
     pub maximized: Option<PanelId>,
     /// How the widgets copy (`terminal_copy.rs`).
     pub(super) copy: CopySettings,
+    /// The search in a terminal's output (RC-130-88).
+    pub(super) find: find::Find,
 }
 
 impl TermPanes {
@@ -102,7 +108,10 @@ impl App {
                 if let Some(widget) = self.terms.widgets.get(&terminal) {
                     widget.redraw();
                 }
+                return self.find_redraw(terminal);
             }
+            // Cmd+F on a Mac.
+            TermMessage::Widget(WidgetEvent::Find(terminal)) => return self.open_find(terminal),
             TermMessage::Widget(WidgetEvent::Paste(terminal, text)) => {
                 self.terms.paste = Some((terminal, text));
             }
@@ -138,6 +147,7 @@ impl App {
             TermMessage::Pick(index) => return self.pick(index),
             TermMessage::Copy(copy) => self.set_terminal_copy(copy),
             TermMessage::Image(message) => return self.on_image(message),
+            TermMessage::Find(message) => return self.on_find(message),
             TermMessage::CancelPick => {
                 if let Some(picker) = self.terms.picker.take() {
                     return vec![Effect::FocusTerminal(picker.panel)];
@@ -362,8 +372,11 @@ impl App {
         self.info = Some(text);
     }
 
-    /// Drops the widget of a session that is gone, and a paste waiting for it.
+    /// Drops the widget of a session that is gone, a paste waiting for it and the search in it.
     fn forget(&mut self, terminal: TermId) {
+        if self.find_terminal() == Some(terminal) {
+            self.drop_find();
+        }
         self.terms.widgets.remove(&terminal);
         if self
             .terms
@@ -384,9 +397,9 @@ impl App {
             let Some(session) = self.engine.terminal_session(terminal) else {
                 return Task::none();
             };
-            let reserved = term::reserved_keys(&self.keymap);
+            let reserved = term::reserved_keys(&self.keymap, self.find_is_on());
             let tokens = terminal_tokens(&self.engine, terminal, self.dark);
-            let settings = term::settings(tokens, reserved, self.terms.copy);
+            let settings = term::settings(tokens, reserved, self.terms.copy, self.find_is_on());
             self.terms
                 .widgets
                 .insert(terminal, Terminal::new(session, &settings));
@@ -404,6 +417,10 @@ impl App {
             .shown_terminal(panel)
             .and_then(|terminal| self.terms.widgets.get(&terminal))
         {
+            // A click into the search bar made the panel the active one: its field keeps the keys.
+            Some(widget) if self.find_terminal() == self.shown_terminal(panel) => {
+                find::keep_in_field(Some(widget.widget_id().clone()))
+            }
             Some(widget) => TerminalView::focus(widget.widget_id().clone()),
             None => Task::none(),
         }

@@ -6,14 +6,14 @@ use std::{
     sync::Arc,
 };
 
-use alacritty_terminal::{event::Event as TermUiEvent, grid::Scroll, term::ClipboardType};
+use alacritty_terminal::{Term, event::Event as TermUiEvent, grid::Scroll, term::ClipboardType};
 use iced::{
     Font, Size, Subscription,
     futures::{Stream, StreamExt, stream},
     keyboard::{Key, Modifiers, key::Physical},
     widget::canvas::Cache,
 };
-use rc_term::{TermEvent, TermId, TermSession};
+use rc_term::{EventProxy, Mark, TermEvent, TermId, TermSearch, TermSession};
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 use crate::{
@@ -37,6 +37,8 @@ pub enum Event {
     /// bytes - a longer text never comes; the app writes it when [`CopySettings::osc52`] allows,
     /// and only for the terminal it shows.
     Copy(TermId, String),
+    /// Cmd+F on macOS while [`Settings::cmd_f_finds`]: the app opens its search.
+    Find(TermId),
 }
 
 /// A chord the app keeps for itself: the widget neither sends it to the program nor captures
@@ -131,6 +133,8 @@ pub struct Settings {
     pub palette: ColorPalette,
     pub reserved: Vec<ReservedKey>,
     pub copy: CopySettings,
+    /// Cmd+F asks the app to look for something ([`Event::Find`]); only the Mac has the key.
+    pub cmd_f_finds: bool,
 }
 
 /// One session in a widget. Keys, pastes and mouse reports go to the session; its output comes
@@ -143,6 +147,9 @@ pub struct Terminal {
     pub(crate) bindings: BindingsLayout,
     pub(crate) reserved: Vec<ReservedKey>,
     pub(crate) copy: CopySettings,
+    pub(crate) cmd_f_finds: bool,
+    /// What is looked for in the session, to mark its matches.
+    search: Option<Arc<TermSearch>>,
     /// The drawn screen, until the session or the look changes.
     pub(crate) cache: Cache,
 }
@@ -158,6 +165,8 @@ impl Terminal {
             bindings: BindingsLayout::default(),
             reserved: settings.reserved.clone(),
             copy: settings.copy,
+            cmd_f_finds: settings.cmd_f_finds,
+            search: None,
             cache: Cache::default(),
         }
     }
@@ -193,6 +202,33 @@ impl Terminal {
     /// New ways to copy, from the app's settings.
     pub fn set_copy(&mut self, copy: CopySettings) {
         self.copy = copy;
+    }
+
+    /// The chords the app keeps from now on, and whether Cmd+F is one.
+    pub fn set_reserved(&mut self, reserved: Vec<ReservedKey>, cmd_f_finds: bool) {
+        self.reserved = reserved;
+        self.cmd_f_finds = cmd_f_finds;
+    }
+
+    /// Marks the matches of `search`, a search in this terminal's session; `None` marks nothing.
+    pub fn set_search(&mut self, search: Option<Arc<TermSearch>>) {
+        self.search = search;
+        self.redraw();
+    }
+
+    /// The matches in the view of `term`, this terminal's, locked by the caller.
+    pub(crate) fn marks(&self, term: &Term<EventProxy>) -> Vec<Mark> {
+        self.search
+            .as_ref()
+            .map_or_else(Vec::new, |search| search.marks(term))
+    }
+
+    /// Whether the app keeps this key press: the terminal takes no part in it. Every other one
+    /// is the terminal's.
+    pub(crate) fn is_reserved(&self, key: &Key, physical: Physical, modifiers: Modifiers) -> bool {
+        self.reserved
+            .iter()
+            .any(|reserved| reserved.matches(key, physical, modifiers))
     }
 
     /// Draws the screen again on the next frame.

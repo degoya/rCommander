@@ -7,6 +7,7 @@
 //! lock and dropping the [`Vault`] zeroize it.
 //!
 //! - `kdf`: argon2id and the in-memory key.
+//! - `page`: the memory page that key lies in, locked against swapping where the system allows it.
 //! - `aead`: one value as `v1 | nonce | ciphertext`, XChaCha20-Poly1305 with a fresh 192-bit
 //!   random nonce per write and `"<table>/<column>/<row id>"` as associated data, so a value
 //!   copied into another row or column does not decrypt there.
@@ -25,6 +26,7 @@ mod aead;
 mod envelope;
 mod error;
 mod kdf;
+mod page;
 mod recover;
 mod rekey;
 mod state;

@@ -19,7 +19,7 @@ use std::{
     time::SystemTime,
 };
 
-use rc_vfs::{EntryKind, ReadStream, TargetKind, Vfs, VfsError};
+use rc_vfs::{Entry, EntryKind, ReadStream, TargetKind, Vfs, VfsError};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::recover::LockOrRecover as _;
@@ -62,25 +62,13 @@ impl FileWindow {
     pub async fn open(vfs: Arc<dyn Vfs>, path: impl Into<PathBuf>) -> Result<Self, VfsError> {
         let path = path.into();
         let entry = vfs.stat(&path).await?;
-        match entry.kind {
-            EntryKind::Dir
-            | EntryKind::Symlink {
-                target_kind: Some(TargetKind::Dir),
-                ..
-            } => return Err(VfsError::IsADirectory { path }),
-            EntryKind::Other
-            | EntryKind::Symlink {
-                target_kind: Some(TargetKind::Other),
-                ..
-            } => {
-                return Err(VfsError::Unsupported {
-                    path,
-                    operation: "viewing a device, socket or pipe",
-                });
-            }
-            EntryKind::File | EntryKind::Symlink { .. } => {}
-        }
-        Ok(Self {
+        viewable(&path, &entry)?;
+        Ok(Self::over(vfs, path, &entry))
+    }
+
+    /// The file `entry` describes at `path`, its kind already checked: nothing is read.
+    pub(super) fn over(vfs: Arc<dyn Vfs>, path: PathBuf, entry: &Entry) -> Self {
+        Self {
             vfs,
             path,
             size: entry.size,
@@ -88,7 +76,74 @@ impl FileWindow {
             seekable: AtomicBool::new(true),
             resumable: AtomicBool::new(true),
             cache: Mutex::new(BlockCache::default()),
-        })
+        }
+    }
+
+    /// Whether the file is read through `vfs` itself, not another session of the same server.
+    pub(super) fn reads_through(&self, vfs: &Arc<dyn Vfs>) -> bool {
+        Arc::ptr_eq(&self.vfs, vfs)
+    }
+
+    /// The same file as `entry` finds it now, read through `vfs`, with the blocks this window
+    /// holds: only the last one goes when the file is larger than it was, being half of itself
+    /// now ([`FileWindow::filled`] completes it). For a file that only grew (RC-130-86).
+    pub(super) fn moved_on(&self, vfs: Arc<dyn Vfs>, entry: &Entry) -> Self {
+        let next = Self {
+            seekable: AtomicBool::new(self.seekable.load(Ordering::Relaxed)),
+            resumable: AtomicBool::new(self.resumable.load(Ordering::Relaxed)),
+            ..Self::over(vfs, self.path.clone(), entry)
+        };
+        let whole = self.size / BLOCK_SIZE as u64;
+        let kept: VecDeque<_> = self
+            .cache()
+            .blocks
+            .iter()
+            .filter(|(index, data)| {
+                // A block cut short was read while the file was shorter for a moment.
+                (*index < whole && data.len() == BLOCK_SIZE)
+                    || (*index == whole && entry.size == self.size)
+            })
+            .cloned()
+            .collect();
+        next.cache().blocks = kept;
+        next
+    }
+
+    /// This window, `size` bytes long, with the blocks that `bytes`, read at `from`, make: whole
+    /// ones, the one at the end of the file, and the one `before` held the start of.
+    pub(super) fn filled(
+        mut self,
+        before: Option<&Self>,
+        from: u64,
+        bytes: &[u8],
+        size: u64,
+    ) -> Self {
+        self.size = size;
+        let block = BLOCK_SIZE as u64;
+        let read_to = size.min(from + bytes.len() as u64);
+        if read_to > from {
+            for index in from / block..=(read_to - 1) / block {
+                let start = index * block;
+                let end = size.min(start + block);
+                if end > read_to {
+                    continue;
+                }
+                let mut data = Vec::with_capacity(BLOCK_SIZE);
+                if start < from {
+                    let head = usize::try_from(from - start).unwrap_or(usize::MAX);
+                    let held = before.and_then(|before| before.cache().get(index));
+                    let Some(held) = held.filter(|held| held.len() >= head) else {
+                        continue;
+                    };
+                    data.extend_from_slice(&held[..head]);
+                }
+                let first = usize::try_from(start.max(from) - from).unwrap_or(usize::MAX);
+                let last = usize::try_from(end - from).unwrap_or(usize::MAX);
+                data.extend_from_slice(&bytes[first..last]);
+                self.cache().insert(index, Arc::from(data));
+            }
+        }
+        self
     }
 
     /// The file's path on its backend.
@@ -229,35 +284,80 @@ impl FileWindow {
     ///
     /// The backend failed to open the file or to seek in it.
     pub async fn stream_from(&self, offset: u64) -> Result<ReadStream, VfsError> {
-        let io = |error| VfsError::from_io(error, &self.path);
-        if self.seekable.load(Ordering::Relaxed) {
-            match self.vfs.open_read_seekable(&self.path).await {
-                Ok(mut stream) => {
-                    stream.seek(SeekFrom::Start(offset)).await.map_err(io)?;
-                    return Ok(Box::new(stream));
-                }
-                Err(VfsError::Unsupported { .. }) => self.seekable.store(false, Ordering::Relaxed),
-                Err(error) => return Err(error),
-            }
-        }
-        if offset > 0 && self.resumable.load(Ordering::Relaxed) {
-            match self.vfs.open_read_at(&self.path, offset).await {
-                Ok(stream) => return Ok(stream),
-                Err(VfsError::Unsupported { .. }) => self.resumable.store(false, Ordering::Relaxed),
-                Err(error) => return Err(error),
-            }
+        if let Some(stream) = self.started_at(offset).await? {
+            return Ok(stream);
         }
         let mut stream = self.vfs.open_read(&self.path).await?;
         // A stream that ends before `offset` stays at its end: reads answer nothing.
         tokio::io::copy(&mut (&mut stream).take(offset), &mut tokio::io::sink())
             .await
-            .map_err(io)?;
+            .map_err(|error| VfsError::from_io(error, &self.path))?;
         Ok(stream)
+    }
+
+    /// The file's contents from `offset` on where the backend begins there, sought or started;
+    /// `None` when the bytes before it would have to be read and thrown away.
+    ///
+    /// # Errors
+    ///
+    /// As [`FileWindow::stream_from`].
+    pub(super) async fn started_at(&self, offset: u64) -> Result<Option<ReadStream>, VfsError> {
+        if self.seekable.load(Ordering::Relaxed) {
+            match self.vfs.open_read_seekable(&self.path).await {
+                Ok(mut stream) => {
+                    stream
+                        .seek(SeekFrom::Start(offset))
+                        .await
+                        .map_err(|error| VfsError::from_io(error, &self.path))?;
+                    return Ok(Some(Box::new(stream)));
+                }
+                Err(VfsError::Unsupported { .. }) => self.seekable.store(false, Ordering::Relaxed),
+                Err(error) => return Err(error),
+            }
+        }
+        if offset == 0 {
+            return self.vfs.open_read(&self.path).await.map(Some);
+        }
+        if self.resumable.load(Ordering::Relaxed) {
+            match self.vfs.open_read_at(&self.path, offset).await {
+                Ok(stream) => return Ok(Some(stream)),
+                Err(VfsError::Unsupported { .. }) => self.resumable.store(false, Ordering::Relaxed),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(None)
     }
 
     fn cache(&self) -> std::sync::MutexGuard<'_, BlockCache> {
         self.cache.lock_or_recover("source.cache")
     }
+}
+
+/// Refuses what a viewer cannot show: a directory, and a device, socket or pipe.
+pub(super) fn viewable(path: &Path, entry: &Entry) -> Result<(), VfsError> {
+    match entry.kind {
+        EntryKind::Dir
+        | EntryKind::Symlink {
+            target_kind: Some(TargetKind::Dir),
+            ..
+        } => {
+            return Err(VfsError::IsADirectory {
+                path: path.to_path_buf(),
+            });
+        }
+        EntryKind::Other
+        | EntryKind::Symlink {
+            target_kind: Some(TargetKind::Other),
+            ..
+        } => {
+            return Err(VfsError::Unsupported {
+                path: path.to_path_buf(),
+                operation: "viewing a device, socket or pipe",
+            });
+        }
+        EntryKind::File | EntryKind::Symlink { .. } => {}
+    }
+    Ok(())
 }
 
 /// The most recently used blocks, the latest first.

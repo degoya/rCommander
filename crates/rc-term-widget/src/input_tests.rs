@@ -401,3 +401,20 @@ fn a_paste_with_a_control_character_but_a_tab_asks() {
     assert!(!acts_beyond_typing("a\tb"), "a tab is typed as it is");
     assert!(!acts_beyond_typing("caf\u{e9} \u{65e5}\u{672c}"));
 }
+
+/// Cmd+F asks for the search; nothing else with an F does (RC-130-88).
+#[test]
+fn only_a_plain_cmd_f_finds() {
+    let f = Key::Character("f".into());
+    assert!(is_cmd_f(&f, Modifiers::LOGO));
+    for modifiers in [
+        Modifiers::empty(),
+        Modifiers::CTRL,
+        Modifiers::CTRL | Modifiers::SHIFT,
+        Modifiers::LOGO | Modifiers::SHIFT,
+        Modifiers::ALT,
+    ] {
+        assert!(!is_cmd_f(&f, modifiers), "{modifiers:?}");
+    }
+    assert!(!is_cmd_f(&Key::Character("g".into()), Modifiers::LOGO));
+}

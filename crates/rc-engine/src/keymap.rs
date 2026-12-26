@@ -185,6 +185,9 @@ pub enum KeyContext {
     Files,
     /// Whatever the active panel shows.
     Always,
+    /// While the active panel shows a terminal: a chord for the terminal itself (RC-130-88). The
+    /// file list does not have it.
+    Terminal,
 }
 
 impl KeyContext {
@@ -192,7 +195,11 @@ impl KeyContext {
     /// the file list's keys it does not use itself (the window's tree, RC-100-88).
     #[must_use]
     pub fn applies(self, view: PanelView) -> bool {
-        self == Self::Always || view != PanelView::Terminal
+        match self {
+            Self::Files => view != PanelView::Terminal,
+            Self::Always => true,
+            Self::Terminal => view == PanelView::Terminal,
+        }
     }
 }
 

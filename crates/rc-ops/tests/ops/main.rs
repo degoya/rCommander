@@ -64,6 +64,8 @@ mod scan_archives;
 mod scan_arrived;
 mod scan_far;
 mod scan_stop;
+mod server_copy;
+mod server_copy_lost;
 mod server_delete;
 mod server_requests;
 mod sftp_case;

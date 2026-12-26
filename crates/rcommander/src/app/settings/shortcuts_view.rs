@@ -185,6 +185,7 @@ fn key_row<'a>(
     let when = match row.when {
         KeyContext::Files => t!("settings.shortcuts.when.files"),
         KeyContext::Always => t!("settings.shortcuts.when.always"),
+        KeyContext::Terminal => t!("settings.shortcuts.when.terminal"),
     };
     // A theme key whose theme was deleted since (RC-100-55).
     let gone = themes::missing(&row.name, known);

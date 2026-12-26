@@ -28,7 +28,7 @@ pub const MASTER: &str = "live test master password";
 
 /// The servers, in the order of their ports from `RC_LIVE_SFTP_PORT_BASE`; the same table as
 /// `scripts/live-servers/sftp/ctl.sh`.
-const ROLES: [&str; 13] = [
+const ROLES: [&str; 14] = [
     "a",
     "b",
     "keys",
@@ -42,6 +42,7 @@ const ROLES: [&str; 13] = [
     "faults-term",
     "many",
     "lost",
+    "follow",
 ];
 
 /// What `run.sh` exports.

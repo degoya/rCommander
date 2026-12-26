@@ -5,6 +5,7 @@ macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
             Command::CloseTerminal { terminal } => on_heap(|| $self.close_terminal(terminal)).await,
+            Command::FindInTerminal { terminal } => Ok($self.find_in_terminal(terminal)),
             Command::ListTerminals {} => Ok(on_heap(|| $self.list_terminals()).await),
             Command::MaximizeTerminal { panel } => on_heap(|| $self.maximize_terminal(panel)).await,
             Command::OpenTerminal {

@@ -17,6 +17,7 @@ pub mod https;
 mod proxy;
 pub mod server;
 mod sftp;
+mod sftp_copy;
 mod sftp_faults;
 mod sftp_files;
 mod sftp_log;

@@ -22,6 +22,9 @@
 //! [`TermSession::follow`] types a `cd` ([`cd_line`]) only then. The shell integration that makes
 //! a shell say so is handed over at its start ([`Integration`]).
 //!
+//! A text is looked for on the screen and in the lines above it with [`TermSession::search`]
+//! (RC-130-88): in bounded steps beside the output, its matches bound to their text.
+//!
 //! [`Term`]: alacritty_terminal::Term
 
 mod backend;
@@ -55,8 +58,8 @@ pub use local_pty::{LocalCommand, spawn_local};
 pub use quote::{ShellSyntax, cd_line};
 pub use screen::{CursorPos, ScreenText, screen_text};
 pub use session::{
-    DEFAULT_SCROLLBACK, EventProxy, InputHook, SessionInfo, SessionOptions, SessionState,
-    TermEvent, TermId, TermSession,
+    DEFAULT_SCROLLBACK, EventProxy, InputHook, MAX_QUERY, Mark, SearchQuery, SearchStatus,
+    SessionInfo, SessionOptions, SessionState, TermEvent, TermId, TermSearch, TermSession,
 };
 pub use shells::{Platform, ShellEnv, ShellProfile, detect_shells, local_shells};
 pub use tap::{TAP_QUEUE, Tap, tap};

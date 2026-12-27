@@ -277,6 +277,30 @@ async fn quitting_names_the_changed_copies() {
     assert!(harness.app.quit.leaving);
 }
 
+/// An update waits for the window's end when the question comes: Cancel takes it back and says
+/// so, the settings' page included, instead of a button that stays locked (RC-130-89).
+#[tokio::test]
+async fn cancel_takes_an_update_back_that_waits_for_the_end() {
+    let (root, mut harness) =
+        harness_with(vec![edit(2, "b.conf", RemoteEditState::Changed, None)]).await;
+    let engine = harness.app.engine().clone();
+    engine.pretend_update_handed(root.path().join("data"));
+    assert!(harness.app.update_waits_for_the_end());
+    harness
+        .send(Message::Engine(EngineEvent::Quit { unfinished: 0 }))
+        .await;
+    assert_eq!(harness.app.quit.asking, Some(0), "asked");
+    assert!(harness.app.update_waits_for_the_end(), "not answered yet");
+    harness.send(Message::Quit(QuitMsg::Cancel)).await;
+    // The task's work, as the runtime does it for the window.
+    engine.withdraw_update().await;
+    assert!(!harness.app.quit.leaving && !harness.app.update_waits_for_the_end());
+    let (_, code) = engine.update_install_failure().expect("told");
+    assert_eq!(code, "update.withdrawn");
+    let effects = harness.app.on_quit(QuitMsg::Cancel);
+    assert!(effects.is_empty(), "nothing more to take back");
+}
+
 #[test]
 fn the_question_names_three_and_counts_the_rest() {
     let edits: Vec<RemoteEditInfo> = (1..=5)

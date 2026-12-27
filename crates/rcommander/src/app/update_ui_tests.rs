@@ -2,8 +2,11 @@
 //! notice's texts, "What's new" opening the Updates page, the page taking the engine's status.
 //! Whether a notice shows at all is the engine's `notice_of` (`rc-engine`'s `updates_tests.rs`).
 
-use rc_engine::{DownloadState, UpdateNotice, UpdateStatus};
+use rc_engine::{
+    DownloadState, EngineEvent, InstallProgress, InstallStep, UpdateNotice, UpdateStatus,
+};
 
+use super::page_view::{InstallShown, failure_line, install_line, install_status};
 use super::{
     PageAction, PageButton, UpdateMsg, changelog_url, manager_line, notice_actions, notice_line,
     page_buttons, up_to_date,
@@ -214,7 +217,7 @@ fn primary(buttons: &[PageButton]) -> PageButton {
 /// and "Install and restart" can be pressed as soon as a package is offered.
 #[test]
 fn a_portable_installation_installs_with_one_button() {
-    let buttons = page_buttons(&portable());
+    let buttons = page_buttons(&portable(), false);
     assert_eq!(
         actions(&buttons),
         [
@@ -232,7 +235,7 @@ fn a_portable_installation_installs_with_one_button() {
         },
         ..portable()
     };
-    let buttons = page_buttons(&ready);
+    let buttons = page_buttons(&ready, false);
     assert_eq!(primary(&buttons).action, PageAction::Install);
     assert!(primary(&buttons).enabled);
     // While it downloads or waits for its download, the button rests; a failure frees it.
@@ -250,7 +253,10 @@ fn a_portable_installation_installs_with_one_button() {
             ..portable()
         },
     ] {
-        assert!(!primary(&page_buttons(&waiting)).enabled, "{waiting:?}");
+        assert!(
+            !primary(&page_buttons(&waiting, false)).enabled,
+            "{waiting:?}"
+        );
     }
     let failed = UpdateStatus {
         download: DownloadState::Failed {
@@ -258,13 +264,13 @@ fn a_portable_installation_installs_with_one_button() {
         },
         ..portable()
     };
-    assert!(primary(&page_buttons(&failed)).enabled);
+    assert!(primary(&page_buttons(&failed, false)).enabled);
     // A busy queue: "Install once the queue is empty", never pressable.
     let busy = UpdateStatus {
         queue_busy: true,
         ..portable()
     };
-    let main = primary(&page_buttons(&busy));
+    let main = primary(&page_buttons(&busy, false));
     assert_eq!(main.action, PageAction::InstallWhenEmpty);
     assert!(!main.enabled);
     // Without an offer there is nothing to install.
@@ -272,13 +278,100 @@ fn a_portable_installation_installs_with_one_button() {
         offer: None,
         ..portable()
     };
-    assert!(!primary(&page_buttons(&nothing)).enabled);
+    assert!(!primary(&page_buttons(&nothing, false)).enabled);
+}
+
+fn at(step: InstallStep) -> InstallProgress {
+    InstallProgress {
+        version: "9.1.0".to_owned(),
+        step,
+    }
+}
+
+/// While an install runs, the button rests whatever the status read before it says (#55).
+#[test]
+fn the_button_rests_while_an_install_runs() {
+    let ready = UpdateStatus {
+        download: DownloadState::Ready {
+            file: "rcommander-9.1.0.zip".to_owned(),
+        },
+        ..portable()
+    };
+    assert!(primary(&page_buttons(&ready, false)).enabled);
+    assert!(!primary(&page_buttons(&ready, true)).enabled);
+}
+
+/// The engine's event alone brings the open page up to date, before the status is read.
+#[tokio::test]
+async fn the_open_page_shows_an_install_at_the_engines_word() {
+    let (root, mut harness) = Harness::temp_with_db().await;
+    harness.send(Message::Update(UpdateMsg::WhatsNew)).await;
+    let engine = harness.app.engine().clone();
+    engine.pretend_update_handed(root.path().join("data"));
+    let _ = harness.app.apply(Message::Engine(EngineEvent::Update));
+    let dialog = harness.app.settings.as_ref().expect("open");
+    let running = dialog.install().running.as_ref().expect("shown");
+    assert_eq!(running.step, InstallStep::Restarting);
+}
+
+/// Every step says that rCommander restarts by itself and what runs now, each in its own words.
+#[test]
+fn every_step_of_an_install_is_told() {
+    let steps = [
+        InstallStep::Downloading,
+        InstallStep::WaitingForQueue,
+        InstallStep::Preparing,
+        InstallStep::SavingDatabase,
+        InstallStep::StartingUpdater,
+        InstallStep::Restarting,
+    ];
+    let mut lines: Vec<String> = steps.map(|step| install_line(&at(step))).to_vec();
+    for line in &lines {
+        assert!(line.contains("9.1.0"), "{line}");
+        assert!(line.contains("restarts by itself"), "{line}");
+    }
+    lines.dedup();
+    assert_eq!(lines.len(), steps.len(), "{lines:?}");
+    // The status bar has room for one sentence and promises no restart while it still waits.
+    for step in steps {
+        let line = install_status(&at(step));
+        let waits = matches!(
+            step,
+            InstallStep::Downloading | InstallStep::WaitingForQueue
+        );
+        assert_eq!(line.contains("restarts by itself"), !waits, "{line}");
+    }
+}
+
+/// A failure says its reason on the page; not beside a new try, nor twice for a failed download.
+#[test]
+fn a_failed_install_says_why_on_the_page() {
+    let failed = InstallShown {
+        running: None,
+        failed: Some(("9.1.0".to_owned(), "update.not_enough_space".to_owned())),
+    };
+    let line = failure_line(&portable(), &failed).expect("a line");
+    let reason = crate::i18n::error_text("update.not_enough_space");
+    assert!(line.contains("9.1.0") && line.contains(&reason), "{line}");
+    let again = InstallShown {
+        running: Some(at(InstallStep::Preparing)),
+        ..failed.clone()
+    };
+    assert_eq!(failure_line(&portable(), &again), None);
+    let download = UpdateStatus {
+        download: DownloadState::Failed {
+            code: "update.download_failed".to_owned(),
+        },
+        ..portable()
+    };
+    assert_eq!(failure_line(&download, &failed), None);
+    assert_eq!(failure_line(&portable(), &InstallShown::default()), None);
 }
 
 /// An unknown installation does not install itself: "Download" is its main button.
 #[test]
 fn an_unknown_installation_only_downloads() {
-    let buttons = page_buttons(&offered(status()));
+    let buttons = page_buttons(&offered(status()), false);
     assert_eq!(
         actions(&buttons),
         [
@@ -303,7 +396,7 @@ fn a_managers_installation_keeps_download_and_copies_its_command() {
         install_command: Some("scoop update rcommander".to_owned()),
         ..status()
     });
-    let buttons = page_buttons(&scoop);
+    let buttons = page_buttons(&scoop, false);
     assert_eq!(
         actions(&buttons),
         [

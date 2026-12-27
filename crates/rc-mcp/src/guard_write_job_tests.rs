@@ -20,6 +20,17 @@ async fn finished(context: &McpContext, answer: &Value) -> JobSnapshot {
         .expect("known")
 }
 
+/// The tools' jobs wait in the default list from now on: by default they start at once, which a
+/// paused list does not hold.
+async fn in_the_queue(built: &Built) {
+    built
+        .context
+        .db
+        .set("queue.tools_at_once", &false)
+        .await
+        .expect("set");
+}
+
 /// The archive is another one when the held job starts: its protected entry is refused, the
 /// others are unpacked.
 #[tokio::test]
@@ -49,9 +60,11 @@ async fn an_archive_exchanged_while_the_job_waits_is_judged_again() {
     let refused = call(&client, "archives_extract", refused).await;
     assert_eq!(refused["code"], "protected_target", "{refused}");
 
+    in_the_queue(&built).await;
     built.engine.ops().pause_list(0).expect("the default list");
     let queued = json!({ "archives": ["a.zip"], "target": "out" });
     let queued = call(&client, "archives_extract", queued).await;
+    assert_eq!(queued["state"], "queued", "held: {queued}");
     fs::rename(at("b.zip"), at("a.zip")).expect("exchanged");
     built.engine.ops().start_list(0).expect("started");
 
@@ -141,12 +154,7 @@ async fn renamed_after(
     fs::write(fixture.root().join("repo/.git/hooks/pre-commit"), b"h").expect("write");
     fs::write(fixture.root().join("prepared/a.txt"), b"a").expect("write");
     let built = fixture.build().await;
-    built
-        .context
-        .db
-        .set("queue.tools_at_once", &false)
-        .await
-        .expect("set");
+    in_the_queue(&built).await;
     let client = built.client().await;
     built.engine.ops().pause_list(0).expect("the default list");
     let renamed = json!({ "names": names, "new_names": new_names });

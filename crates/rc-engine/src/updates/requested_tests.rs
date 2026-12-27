@@ -19,7 +19,7 @@ use crate::updates::DownloadState;
 use crate::updates::tests::{served_with, signed_for, status_of};
 use crate::{Command, Engine, EngineEvent, Outcome, settings};
 
-const VERSION: &str = "99.0.0";
+pub(in crate::updates) const VERSION: &str = "99.0.0";
 const ARCHIVE: &[u8] = b"the next version's archive";
 
 fn artifact_url() -> String {
@@ -47,16 +47,20 @@ impl rc_update::Fetcher for Gated {
     }
 }
 
-struct Setup {
-    root: TempDir,
-    engine: Engine,
-    launches: Arc<AtomicUsize>,
-    gate: Arc<Semaphore>,
+pub(in crate::updates) struct Setup {
+    pub(in crate::updates) root: TempDir,
+    pub(in crate::updates) engine: Engine,
+    pub(in crate::updates) launches: Arc<AtomicUsize>,
+    pub(in crate::updates) gate: Arc<Semaphore>,
 }
 
 /// An engine offered [`VERSION`] (the archive served unless `archive` is false), a portable
 /// installation, `update.auto_install` as `auto`, and downloads behind a gate with `permits`.
-async fn offered(archive: bool, auto: Option<&str>, permits: usize) -> Setup {
+pub(in crate::updates) async fn offered(
+    archive: bool,
+    auto: Option<&str>,
+    permits: usize,
+) -> Setup {
     let fetcher = MemoryFetcher::new();
     let manifest = signed_for(
         VERSION,
@@ -95,7 +99,11 @@ async fn offered(archive: bool, auto: Option<&str>, permits: usize) -> Setup {
 }
 
 /// Waits until `done` holds for the status, or fails after five seconds.
-async fn until(engine: &Engine, what: &str, done: impl Fn(&crate::UpdateStatus) -> bool) {
+pub(in crate::updates) async fn until(
+    engine: &Engine,
+    what: &str,
+    done: impl Fn(&crate::UpdateStatus) -> bool,
+) {
     for _ in 0..500 {
         if done(&engine.update_status().await) {
             return;
@@ -106,7 +114,10 @@ async fn until(engine: &Engine, what: &str, done: impl Fn(&crate::UpdateStatus) 
 }
 
 /// Whether the engine asks the window to end within `wait`.
-async fn quits(events: &mut broadcast::Receiver<EngineEvent>, wait: Duration) -> bool {
+pub(in crate::updates) async fn quits(
+    events: &mut broadcast::Receiver<EngineEvent>,
+    wait: Duration,
+) -> bool {
     tokio::time::timeout(wait, async {
         loop {
             match events.recv().await {
@@ -245,7 +256,7 @@ async fn an_installation_that_does_not_update_itself_is_refused() {
 }
 
 /// The offer's download, ready after the check of the default `on_quit`; the file's path.
-async fn downloaded(setup: &Setup) -> std::path::PathBuf {
+pub(in crate::updates) async fn downloaded(setup: &Setup) -> std::path::PathBuf {
     until(&setup.engine, "the download", |status| {
         matches!(status.download, DownloadState::Ready { .. })
     })

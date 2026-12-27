@@ -152,7 +152,7 @@ impl SettingsDialog {
             // The self-update's state over its switches (RC-100-05).
             Some(draft) if self.page == Page::Updates => form(
                 column![
-                    crate::app::update_ui::page(self.updates.as_deref(), tokens),
+                    crate::app::update_ui::page(self.updates.as_deref(), &self.install, tokens),
                     page_view(self.page, tab, found, draft, tokens),
                 ]
                 .spacing(16)

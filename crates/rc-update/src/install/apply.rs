@@ -2,7 +2,8 @@
 //! hidden from a copy of the program in `<data>/update/updater/`.
 //!
 //! 1. Holds the updater lock for its whole life; waits until no window holds the instance lock
-//!    (at most [`INSTANCE_WAIT_SECS`]) - the window ended as `app.quit` ends it.
+//!    (at most [`INSTANCE_WAIT_SECS`]) - the window ended as `app.quit` ends it. A window that
+//!    stays takes the update back in the journal; the updater then ends without a change.
 //! 2. Checks the artifact once more and the program folder (writable, twice the artifact free);
 //!    a refusal here changes nothing and starts the old version again.
 //! 3. Unpacks from the handle that was hashed and switches (`portable.rs`).
@@ -106,16 +107,24 @@ fn apply(
     if let Err(error) = journal.plan.validate() {
         return journal.end(Phase::Failed, error.code, error.detail);
     }
-    if !InstanceLock::wait_until_free(data, waits.instance)? {
+    match await_end(data, waits.instance)? {
+        End::Free => {}
         // The old window still runs: nothing changed, and nothing is started.
-        return journal.end(
-            Phase::Failed,
-            "update.app_did_not_end",
-            format!(
-                "a window still ran after {} seconds",
-                waits.instance.as_secs()
-            ),
-        );
+        End::StillRuns => {
+            return journal.end(
+                Phase::Failed,
+                "update.app_did_not_end",
+                format!(
+                    "a window still ran after {} seconds",
+                    waits.instance.as_secs()
+                ),
+            );
+        }
+        // The window took the update back and wrote so itself.
+        End::Withdrawn(ended) => {
+            *journal = *ended;
+            return Ok(());
+        }
     }
     let install = journal.plan.install_dir.clone();
     let fit = steps::verify_artifact(&journal.plan)
@@ -155,6 +164,35 @@ fn apply(
             Ok(())
         }
         Err((code, detail)) => take_back(journal, Some(child), code, detail),
+    }
+}
+
+/// How the wait for the old window ended.
+enum End {
+    Free,
+    StillRuns,
+    /// The journal is no longer handed over (`Engine::withdraw_update`).
+    Withdrawn(Box<Journal>),
+}
+
+/// Waits up to `limit` until no window runs, and looks every [`POLL`] whether the update was
+/// taken back; that counts also when the window ended right after it.
+fn await_end(data: &Path, limit: Duration) -> Result<End> {
+    let started = Instant::now();
+    loop {
+        let left = limit.saturating_sub(started.elapsed());
+        let free = InstanceLock::wait_until_free(data, left.min(POLL))?;
+        if let Ok(Some(read)) = Journal::read(data)
+            && read.phase != Phase::Handed
+        {
+            return Ok(End::Withdrawn(Box::new(read)));
+        }
+        if free {
+            return Ok(End::Free);
+        }
+        if left.is_zero() {
+            return Ok(End::StillRuns);
+        }
     }
 }
 

@@ -236,6 +236,25 @@ async fn an_update_asks_first_and_installs_after_the_answer() {
     assert!(!harness.app.compare_unsaved());
 }
 
+/// Changes made while the update was handed over: the update is taken back meanwhile and asked
+/// for again after the answer; Cancel leaves none that installs at a later quit (RC-130-89).
+#[tokio::test]
+async fn changes_at_the_end_of_a_hand_over_ask_for_the_update_again() {
+    let root = trees();
+    let mut harness = changed(&root).await;
+    let engine = harness.app.engine().clone();
+    engine.pretend_update_handed(root.path().join("data"));
+    let effects = harness
+        .app
+        .apply(Message::Engine(EngineEvent::Quit { unfinished: 0 }));
+    assert_eq!(asked(&harness), Some(Ask::Unsaved(Then::Install)));
+    assert!(
+        matches!(effects.last(), Some(Effect::Task(_))),
+        "taken back"
+    );
+    assert!(!harness.app.quit.leaving);
+}
+
 /// With the dialogs in windows of their own and the keyboard elsewhere, no dialog is "open": the
 /// changes alone keep the idle update waiting, and quitting brings their window to the front.
 #[tokio::test]

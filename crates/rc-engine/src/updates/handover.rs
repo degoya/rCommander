@@ -19,7 +19,7 @@ use rc_update::install::{
     Phase, Plan, process, steps, update_dir, updater_running,
 };
 
-use super::{DownloadState, RUNNING, UpdateRefusal};
+use super::{DownloadState, InstallStep, RUNNING, UpdateRefusal};
 use crate::recover::LogPanic as _;
 use crate::{Engine, EngineError, EngineEvent, Outcome};
 
@@ -43,8 +43,15 @@ impl Engine {
 
     /// `update.install`: hands the downloaded offer to the updater and asks the window to end;
     /// without the verified download it starts the download and installs once it is ready.
+    /// Asked again while an install is under way it does nothing; one that fails on its way shows
+    /// why in the window ([`Engine::install_failed`]), as one asked before its download does.
     pub(crate) async fn install_update(&self) -> Result<Outcome, EngineError> {
+        if self.update_install_progress().is_some() {
+            return self.update_status_outcome().await;
+        }
         if self.jobs_unfinished() {
+            // The page's button says so from now on.
+            self.publish(EngineEvent::Update);
             return Err(Self::update_refused(UpdateRefusal::new(
                 "update.queue_busy",
                 "jobs run or wait in the queue; the update installs once it is empty",
@@ -59,16 +66,12 @@ impl Engine {
                 .map_err(Self::update_refused)?;
             return self.update_status_outcome().await;
         }
-        if !self
-            .hand_over_update(true)
-            .await
-            .map_err(Self::update_refused)?
-        {
-            self.publish(EngineEvent::UpdateHeld);
-            return self.update_status_outcome().await;
+        match self.hand_over_update(true).await {
+            // The window ends as `app.quit` ends it; the queue is empty.
+            Ok(true) => self.publish(EngineEvent::Quit { unfinished: 0 }),
+            Ok(false) => self.publish(EngineEvent::UpdateHeld),
+            Err(refusal) => self.install_failed(&refusal),
         }
-        // The window ends as `app.quit` ends it; the queue is empty.
-        self.publish(EngineEvent::Quit { unfinished: 0 });
         self.update_status_outcome().await
     }
 
@@ -163,6 +166,7 @@ impl Engine {
                     }
                 }
             };
+            let mut failed = None;
             let install = {
                 let mut state = engine.desk_state();
                 state.progress = None;
@@ -173,7 +177,9 @@ impl Engine {
                     Err(error) => {
                         tracing::warn!(code = error.code(), %error, "the update download failed");
                         // A failed download drops a requested install: the person asks again.
-                        state.install_requested = false;
+                        if std::mem::take(&mut state.install_requested) {
+                            failed = Some(UpdateRefusal::new(error.code(), error.to_string()));
+                        }
                         DownloadState::Failed {
                             code: error.code().to_owned(),
                         }
@@ -182,6 +188,9 @@ impl Engine {
                 state.install_requested
             };
             engine.publish(EngineEvent::Update);
+            if let Some(refusal) = failed {
+                engine.install_failed(&refusal);
+            }
             if install {
                 engine.finish_requested_install().await;
             }
@@ -217,16 +226,8 @@ impl Engine {
     /// unless it is ending already.
     pub(crate) async fn hand_over_update(&self, start_new: bool) -> Result<bool, UpdateRefusal> {
         let started = self.installs_itself()?;
-        let (offer, handed) = {
-            let state = self.desk_state();
-            (state.stored.offer.clone(), state.handed)
-        };
-        if handed {
-            return Err(UpdateRefusal::new(
-                "update.handed",
-                "the update is handed to the updater already",
-            ));
-        }
+        let handing = self.begin_hand_over(start_new).await?;
+        let offer = self.desk_state().stored.offer.clone();
         let offer = offer
             .ok_or_else(|| UpdateRefusal::new("update.no_offer", "no newer version is offered"))?;
         not_older(&offer.version)?;
@@ -261,6 +262,7 @@ impl Engine {
             .map(std::path::Path::to_path_buf)
             .ok_or_else(|| UpdateRefusal::new("update.not_started", "the database is in memory"))?;
         // The database copy first, always: the way back must never be missing.
+        handing.at(InstallStep::SavingDatabase);
         let pre_update = update_dir(&data_dir).join(PRE_UPDATE_DIR);
         tokio::fs::create_dir_all(&pre_update)
             .await
@@ -285,6 +287,7 @@ impl Engine {
             let _ = tokio::fs::remove_file(&copy).await;
             return Ok(false);
         }
+        handing.at(InstallStep::StartingUpdater);
         let plan = Plan {
             kind: started.installation.kind,
             from_version: RUNNING.to_owned(),
@@ -317,7 +320,10 @@ impl Engine {
         }
         self.desk_state().handed = true;
         tracing::info!(version = %offer.version, start_new, "the update is handed to the updater");
-        self.publish(EngineEvent::Update);
+        // A new try, so its end is told anew, the same as the last one's too.
+        self.store_update_state(|stored| stored.announced = None)
+            .await;
+        drop(handing);
         self.watch_hand_over(data_dir);
         Ok(true)
     }
@@ -339,7 +345,11 @@ impl Engine {
                 }
             }
             engine.note_update_result(&data_dir).await;
-            engine.desk_state().handed = false;
+            {
+                let mut state = engine.desk_state();
+                state.handed = false;
+                state.withdrawn = false;
+            }
             engine.publish(EngineEvent::Update);
         });
     }

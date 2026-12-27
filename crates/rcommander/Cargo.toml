@@ -133,6 +133,8 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+# An update handed over without an updater, for the tests of the way out (RC-130-89).
+rc-engine = { path = "../rc-engine", features = ["test-support"] }
 # The error-code lists the i18n test holds against the catalogue.
 rc-ops = { path = "../rc-ops" }
 # A signed viewer package for the Plugins page's tests (RC-100-09).

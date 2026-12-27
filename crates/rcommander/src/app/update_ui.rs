@@ -27,12 +27,13 @@ use std::{
 };
 
 use iced::{
-    Element, Subscription, Task,
+    Alignment, Element, Subscription, Task,
     futures::{Stream, stream},
     widget::{Space, button, row, text},
 };
 use rc_engine::{
-    Command, DownloadState, Engine, EngineEvent, UpdateNotice, UpdateStatus, about::AboutLinkKind,
+    Command, DownloadState, Engine, EngineEvent, InstallStep, UpdateNotice, UpdateStatus,
+    about::AboutLinkKind,
 };
 
 use super::{
@@ -49,7 +50,7 @@ use crate::{
 #[path = "update_ui_page.rs"]
 mod page_view;
 
-pub(in crate::app) use page_view::page;
+pub(in crate::app) use page_view::{InstallShown, page};
 #[cfg(test)]
 use page_view::{PageAction, PageButton, manager_line, page_buttons, up_to_date};
 
@@ -63,7 +64,8 @@ pub enum UpdateMsg {
     Started,
     /// Half a minute passed: "install when idle" looks.
     Tick,
-    /// The look ended; a hand-over ends the window through the engine's `Quit`.
+    /// The look ended, or an update was taken back; a hand-over ends the window through the
+    /// engine's `Quit`.
     Looked,
     /// "What's new": the settings on the Updates page.
     WhatsNew,
@@ -107,6 +109,8 @@ impl App {
         match message {
             Message::Update(message) => Some(self.on_update(message.clone())),
             Message::Engine(EngineEvent::Update | EngineEvent::UpdateProgress { .. }) => {
+                // At once, before the status is read: the click is answered here (#55).
+                self.show_install();
                 Some(match self.settings {
                     Some(_) => vec![status_task(&self.engine)],
                     None => Vec::new(),
@@ -212,9 +216,38 @@ impl App {
                 if let Some(dialog) = self.settings.as_mut() {
                     dialog.set_updates(status);
                 }
+                self.show_install();
                 Vec::new()
             }
         }
+    }
+
+    /// The open settings show the install as the engine knows it now.
+    fn show_install(&mut self) {
+        let shown = InstallShown::of(&self.engine);
+        if let Some(dialog) = self.settings.as_mut() {
+            dialog.set_install(shown);
+        }
+    }
+
+    /// Whether an update waits for this window to end.
+    pub(super) fn update_waits_for_the_end(&self) -> bool {
+        self.engine
+            .update_install_progress()
+            .is_some_and(|install| install.step == InstallStep::Restarting)
+    }
+
+    /// The window stays after all: an update that waits for its end is taken back, so the button
+    /// works again and the reason shows. Nothing without one.
+    pub(super) fn take_update_back(&self) -> Vec<Effect> {
+        if !self.update_waits_for_the_end() {
+            return Vec::new();
+        }
+        let engine = self.engine.clone();
+        vec![Effect::Task(Task::perform(
+            async move { engine.withdraw_update().await },
+            |()| wrap(UpdateMsg::Looked),
+        ))]
     }
 
     /// Whether something open keeps the update from installing while idle: a dialog, the
@@ -273,8 +306,22 @@ pub(super) fn notice_actions(notice: &UpdateNotice, first: &'static str) -> Noti
     }
 }
 
-/// The notice at the status bar's left, with its two actions; nothing without one.
+/// The notice at the status bar's left, with its two actions; nothing without one. While an
+/// install runs, that and its step, whatever started it and whether or not the settings are open.
 pub(super) fn notice<'a>(app: &App, tokens: &'static Tokens) -> Element<'a, Message> {
+    if let Some(install) = app.engine.update_install_progress() {
+        let line = label_or_glyph(page_view::install_status(&install))
+            .size(theme::STATUS_SIZE)
+            .color(tokens.accent_text)
+            .wrapping(text::Wrapping::None);
+        return row![
+            theme::spinner::spinner(tokens.accent_text),
+            theme::fit::tip(line, page_view::install_line(&install), tokens),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .into();
+    }
     let Some(notice) = app.engine.update_notice() else {
         return Space::new().into();
     };

@@ -173,6 +173,8 @@ pub struct SettingsDialog {
     columns: columns_page::ColumnsPage,
     /// What the Updates page shows, read when the dialog opens and after each change.
     updates: Option<Box<rc_engine::UpdateStatus>>,
+    /// The install under way or its failure, over the page's buttons.
+    install: super::update_ui::InstallShown,
     /// The bytes the thumbnails' disk cache holds, once measured (RC-100-89).
     thumbnail_cache: Option<u64>,
 }
@@ -194,6 +196,7 @@ impl SettingsDialog {
             themes: themes_page::ThemesPage::default(),
             columns: columns_page::ColumnsPage::default(),
             updates: None,
+            install: super::update_ui::InstallShown::default(),
             thumbnail_cache: None,
         }
     }

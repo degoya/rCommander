@@ -12,6 +12,15 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.55.0
+
+- Install and restart now shows at once that the update is being installed, which step is running, and that rCommander opens again by itself.
+- You will see this from the next update on. While you update to 0.55.0, the version you are leaving still shows its old messages.
+- If an update cannot be installed, you are told why, and the button works again.
+- If you cancel the question before quitting, the waiting update is taken back at once. Before, the button stayed locked for up to a minute and a half.
+- Clicking twice no longer starts the installation twice.
+- The buttons on the Updates page are no longer cut off. In German, the last one was.
+
 ## 0.54.0
 
 - New: follow a log file as it grows. Press Shift+F in the viewer and new lines appear, on your computer and on SFTP and FTP servers. Scroll up and the view stands still.

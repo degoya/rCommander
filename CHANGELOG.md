@@ -5,6 +5,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-27
+
+### Changed
+
+- **"Install and restart" says at once what it does** (RC-130-89, #55): from the click on, the Updates page and the status
+  bar show that the update is being installed and that rCommander restarts by itself, with a turning circle and the step:
+  downloading, waiting for the queue, checking the file, backing up the database, starting the installation, restarting.
+  No percentages. The button rests meanwhile, and a second click or the command from the palette starts nothing.
+
+### Fixed
+
+- **An install that does not go ahead says why, and the button works again** (RC-130-89, #55): on the Updates page as well as
+  in the status bar, also for a failed download with the settings closed and for the same reason a second time. Cancel in
+  the question before quitting now takes the waiting update back at once; before, the button stayed locked for up to a
+  minute and a half.
+- The buttons of the Updates page go on in a second line where they do not fit; in German "Install and restart" was cut
+  off at the right edge (RC-130-89).
+- Two installs asked for at the same moment no longer start two updaters (RC-130-89).
+
 ## [0.54.0] - 2026-12-26
 
 ### Added

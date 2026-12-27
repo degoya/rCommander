@@ -10,7 +10,7 @@ use rc_engine::{
 
 use super::SettingsDialog;
 use crate::{
-    app::Message,
+    app::{Message, update_ui::InstallShown},
     i18n::{error_text, lookup, t},
     theme::{
         Tokens,
@@ -31,6 +31,17 @@ fn reason(status: &UpdateStatus) -> Option<String> {
 }
 
 impl SettingsDialog {
+    /// The install under way or its failure, for the Updates page.
+    pub(in crate::app) fn set_install(&mut self, install: InstallShown) {
+        self.install = install;
+    }
+
+    /// What [`Self::set_install`] set last.
+    #[cfg(test)]
+    pub(in crate::app) fn install(&self) -> &InstallShown {
+        &self.install
+    }
+
     /// Locks or frees the automatic install's choice by the status read last; nothing before
     /// both the settings and the status are there.
     pub(super) fn lock_updates(&mut self) {

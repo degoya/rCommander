@@ -4,10 +4,10 @@
 //! unknown one only downloads.
 
 use iced::{
-    Element,
-    widget::{Column, Row, column},
+    Alignment, Element,
+    widget::{Column, Row, row},
 };
-use rc_engine::{DownloadState, UpdateStatus};
+use rc_engine::{DownloadState, Engine, InstallProgress, InstallStep, UpdateStatus};
 
 use super::{UpdateMsg, wrap};
 use crate::app::Message;
@@ -22,10 +22,71 @@ use crate::{
     },
 };
 
+/// What the page says about an install: the one under way, or why the last did not go ahead.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::app) struct InstallShown {
+    pub(super) running: Option<InstallProgress>,
+    /// The version and the reason's code.
+    pub(super) failed: Option<(String, String)>,
+}
+
+impl InstallShown {
+    /// What `engine` knows now; it reads no disk.
+    pub(super) fn of(engine: &Engine) -> Self {
+        Self {
+            running: engine.update_install_progress(),
+            failed: engine.update_install_failure(),
+        }
+    }
+}
+
+/// The step an install is at, in words.
+fn step_line(step: InstallStep) -> &'static str {
+    match step {
+        InstallStep::Downloading => t!("update.install.downloading"),
+        InstallStep::WaitingForQueue => t!("update.install.waiting"),
+        InstallStep::Preparing => t!("update.install.preparing"),
+        InstallStep::SavingDatabase => t!("update.install.saving"),
+        InstallStep::StartingUpdater => t!("update.install.starting"),
+        InstallStep::Restarting => t!("update.install.restarting"),
+    }
+}
+
+/// The install under way in words: what is installed, that it restarts, and the step it is at.
+pub(super) fn install_line(install: &InstallProgress) -> String {
+    let running = t!("update.install.running", version = install.version);
+    format!("{running} {}", step_line(install.step))
+}
+
+/// The same in the status bar's one short line: what it still waits for, then that it installs
+/// and restarts. The whole is in its tooltip.
+pub(super) fn install_status(install: &InstallProgress) -> String {
+    match install.step {
+        InstallStep::Downloading | InstallStep::WaitingForQueue => {
+            step_line(install.step).to_owned()
+        }
+        _ => t!("update.install.running", version = install.version),
+    }
+}
+
+/// Why the last install did not go ahead; the failed download has a line of its own.
+pub(super) fn failure_line(status: &UpdateStatus, install: &InstallShown) -> Option<String> {
+    if install.running.is_some() || matches!(status.download, DownloadState::Failed { .. }) {
+        return None;
+    }
+    let (version, code) = install.failed.as_ref()?;
+    Some(t!(
+        "update.notice.failed",
+        version = version,
+        reason = error_text(code)
+    ))
+}
+
 /// The Updates page above its switches: what runs, the last check, the offer with its notes and
 /// the buttons.
 pub(in crate::app) fn page<'a>(
     status: Option<&UpdateStatus>,
+    install: &InstallShown,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let Some(status) = status else {
@@ -68,13 +129,26 @@ pub(in crate::app) fn page<'a>(
         None => {}
     }
     page = page.push(hint(download_line(&status.download)));
-    if status.install_after_download {
+    if status.install_after_download && install.running.is_none() {
         page = page.push(hint(t!("update.page.install_after_download").to_owned()));
     }
     if status.offer.is_some() && status.install_kind == "portable" {
         page = page.push(hint(t!("update.page.install_ends").to_owned()));
     }
-    page.push(buttons(status)).into()
+    if let Some(failure) = failure_line(status, install) {
+        page = page.push(prose(failure).color(tokens.status.danger));
+    }
+    if let Some(running) = &install.running {
+        page = page.push(
+            row![
+                theme::spinner::spinner(tokens.accent_text),
+                prose(install_line(running)),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        );
+    }
+    page.push(buttons(status, install.running.is_some())).into()
 }
 
 /// "Update it with Scoop: scoop update rcommander" for a manager's installation.
@@ -147,7 +221,9 @@ pub(super) struct PageButton {
 /// The page's buttons in their order (RC-100-84): a portable installation has one button for
 /// download and install, "Install and restart"; a package manager's keeps "Download" and copies
 /// its command; an unknown one only downloads.
-pub(super) fn page_buttons(status: &UpdateStatus) -> Vec<PageButton> {
+///
+/// While an install runs (`installing`) the main button rests.
+pub(super) fn page_buttons(status: &UpdateStatus, installing: bool) -> Vec<PageButton> {
     let artifact = status
         .offer
         .as_ref()
@@ -174,7 +250,7 @@ pub(super) fn page_buttons(status: &UpdateStatus) -> Vec<PageButton> {
     } else if status.queue_busy {
         button(PageAction::InstallWhenEmpty, false, true)
     } else {
-        let waiting = running || status.installing || status.install_after_download;
+        let waiting = running || installing || status.installing || status.install_after_download;
         button(PageAction::Install, artifact && !waiting, true)
     });
     buttons
@@ -182,51 +258,53 @@ pub(super) fn page_buttons(status: &UpdateStatus) -> Vec<PageButton> {
 
 /// The page's buttons, each a stop of the focus ring (`layout`'s helpers); one that cannot act
 /// now is drawn disabled.
-fn buttons<'a>(status: &UpdateStatus) -> Element<'a, Message> {
-    let row = page_buttons(status)
-        .into_iter()
-        .fold(Row::new().spacing(8), |row, shown| {
-            let (icon, caption, message) = match shown.action {
-                PageAction::CheckNow => (
-                    Icon::Refresh,
-                    t!("update.page.check_now"),
-                    UpdateMsg::CheckNow,
-                ),
-                PageAction::Download => (
-                    Icon::Download,
-                    t!("update.page.download"),
-                    UpdateMsg::Download,
-                ),
-                PageAction::OpenFolder => (
-                    Icon::Open,
-                    t!("update.page.open_folder"),
-                    UpdateMsg::OpenFolder,
-                ),
-                PageAction::CopyAddress => (
-                    Icon::Copy,
-                    t!("update.page.copy_address"),
-                    UpdateMsg::CopyAddress,
-                ),
-                PageAction::CopyCommand => (
-                    Icon::Copy,
-                    t!("update.page.copy_command"),
-                    UpdateMsg::CopyCommand,
-                ),
-                PageAction::Install => {
-                    (Icon::Resume, t!("update.page.install"), UpdateMsg::Install)
-                }
-                PageAction::InstallWhenEmpty => (
-                    Icon::Resume,
-                    t!("update.page.install_when_empty"),
-                    UpdateMsg::Install,
-                ),
-            };
-            let message = shown.enabled.then(|| wrap(message));
-            row.push(if shown.primary {
-                layout::primary_icon_button(icon, caption, message)
-            } else {
-                layout::secondary_icon_button(icon, caption, message)
-            })
-        });
-    column![row].into()
+fn buttons<'a>(status: &UpdateStatus, installing: bool) -> Element<'a, Message> {
+    let row =
+        page_buttons(status, installing)
+            .into_iter()
+            .fold(Row::new().spacing(8), |row, shown| {
+                let (icon, caption, message) = match shown.action {
+                    PageAction::CheckNow => (
+                        Icon::Refresh,
+                        t!("update.page.check_now"),
+                        UpdateMsg::CheckNow,
+                    ),
+                    PageAction::Download => (
+                        Icon::Download,
+                        t!("update.page.download"),
+                        UpdateMsg::Download,
+                    ),
+                    PageAction::OpenFolder => (
+                        Icon::Open,
+                        t!("update.page.open_folder"),
+                        UpdateMsg::OpenFolder,
+                    ),
+                    PageAction::CopyAddress => (
+                        Icon::Copy,
+                        t!("update.page.copy_address"),
+                        UpdateMsg::CopyAddress,
+                    ),
+                    PageAction::CopyCommand => (
+                        Icon::Copy,
+                        t!("update.page.copy_command"),
+                        UpdateMsg::CopyCommand,
+                    ),
+                    PageAction::Install => {
+                        (Icon::Resume, t!("update.page.install"), UpdateMsg::Install)
+                    }
+                    PageAction::InstallWhenEmpty => (
+                        Icon::Resume,
+                        t!("update.page.install_when_empty"),
+                        UpdateMsg::Install,
+                    ),
+                };
+                let message = shown.enabled.then(|| wrap(message));
+                row.push(if shown.primary {
+                    layout::primary_icon_button(icon, caption, message)
+                } else {
+                    layout::secondary_icon_button(icon, caption, message)
+                })
+            });
+    // A second line where the words are longer: the main button stands last.
+    row.wrap().vertical_spacing(8).into()
 }

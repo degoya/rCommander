@@ -185,7 +185,7 @@ impl App {
             }
             return Vec::new();
         }
-        if let Some(asked) = self.unsaved_first(Then::Quit) {
+        if let Some(asked) = self.unsaved_before_the_end() {
             self.quit.asking = None;
             return asked;
         }
@@ -211,12 +211,16 @@ impl App {
             // The question closes at once, so a second click cannot send it again.
             QuitMsg::Confirm if self.quit.asking.take().is_some() => {
                 // The diff window and the editor windows work on beside the question.
-                return match self.unsaved_first(Then::Quit) {
+                return match self.unsaved_before_the_end() {
                     Some(asked) => asked,
                     None => self.leave(),
                 };
             }
-            QuitMsg::Confirm | QuitMsg::Cancel => self.quit.asking = None,
+            QuitMsg::Confirm => self.quit.asking = None,
+            QuitMsg::Cancel => {
+                self.quit.asking = None;
+                return self.take_update_back();
+            }
             QuitMsg::GpuLost => return vec![Effect::Task(self.gpu_loss_task())],
             QuitMsg::Restart(true) if !self.quit.leaving => {
                 gpu_loss::want_restart();
@@ -225,6 +229,18 @@ impl App {
             QuitMsg::Restart(_) => {}
         }
         Vec::new()
+    }
+
+    /// The question of a window with changes not saved before the app ends. An update that waits
+    /// for the end is taken back meanwhile and asked for again after Save or Discard: a Cancel
+    /// leaves nothing behind that would install at a later quit.
+    fn unsaved_before_the_end(&mut self) -> Option<Vec<Effect>> {
+        if !self.update_waits_for_the_end() {
+            return self.unsaved_first(Then::Quit);
+        }
+        let mut asked = self.unsaved_first(Then::Install)?;
+        asked.extend(self.take_update_back());
+        Some(asked)
     }
 
     /// The message box's text; it says so when the restart loses changes not saved, whose own

@@ -56,7 +56,11 @@ impl Engine {
 
     /// The window ends (`app.quit`, its X, Alt+F4): with `on_quit` or `when_idle` and a
     /// downloaded offer, the updater installs it without starting it. Whether it was handed over.
+    /// A hand-over at work is waited for: the window's way out has a limit of its own.
     pub async fn update_on_quit(&self) -> bool {
+        if self.hand_over_done().await {
+            return true;
+        }
         let (mode, ready, installs_itself, failed_before) = self.auto_moment().await;
         let moment = Moment {
             mode,
@@ -66,7 +70,7 @@ impl Engine {
             jobs: self.jobs_unfinished(),
             ..Moment::default()
         };
-        if auto_install::on_quit(&moment).is_err() || self.desk_state().handed {
+        if auto_install::on_quit(&moment).is_err() {
             return false;
         }
         match self.hand_over_update(false).await {
@@ -103,7 +107,7 @@ impl Engine {
             state.waiting = decided.err();
             decided
         };
-        if decided.is_err() || self.desk_state().handed {
+        if decided.is_err() || self.update_install_progress().is_some() {
             return false;
         }
         match self.hand_over_update(true).await {

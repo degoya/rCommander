@@ -21,13 +21,14 @@ impl Engine {
         self.installs_itself()?;
         let running = {
             let mut state = self.desk_state();
-            if state.handed {
+            if state.step.is_some() || state.handed {
                 return Err(UpdateRefusal::new(
                     "update.handed",
                     "the update is handed to the updater already",
                 ));
             }
             state.install_requested = true;
+            state.failed = None;
             matches!(state.download, DownloadState::Running { .. })
         };
         if !running {
@@ -104,24 +105,11 @@ impl Engine {
                 self.publish(EngineEvent::UpdateHeld);
                 self.publish(EngineEvent::Update);
             }
-            Err(refusal) => {
-                tracing::warn!(code = refusal.code(), %refusal, "the requested update was not installed");
-                {
-                    let mut state = self.desk_state();
-                    let version = state
-                        .stored
-                        .offer
-                        .as_ref()
-                        .map(|offer| offer.version.clone())
-                        .unwrap_or_default();
-                    state.failed = Some((version, refusal.code().to_owned()));
-                }
-                self.publish(EngineEvent::Update);
-            }
+            Err(refusal) => self.install_failed(&refusal),
         }
     }
 }
 
 #[cfg(test)]
 #[path = "requested_tests.rs"]
-mod tests;
+pub(super) mod tests;

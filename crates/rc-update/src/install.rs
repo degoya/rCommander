@@ -125,6 +125,7 @@ pub const INSTALL_CODES: &[&str] = &[
     "update.not_confirmed",
     "update.confirm_timeout",
     "update.app_did_not_end",
+    "update.withdrawn",
     "update.updater_did_not_start",
     "update.interrupted",
     "update.rollback_failed",

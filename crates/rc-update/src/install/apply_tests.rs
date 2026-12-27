@@ -54,6 +54,39 @@ fn a_window_that_does_not_end_leaves_everything_as_it_was() {
     fixture.assert_old();
 }
 
+/// The window took the update back while the updater waited for its end: the updater goes soon,
+/// long before its limit, and changes and starts nothing - also when the window ends right after.
+#[test]
+fn an_update_the_window_took_back_changes_nothing() {
+    for window_stays in [true, false] {
+        let mut fixture = Fixture::zip();
+        let mut window = InstanceLock::share(&fixture.data).expect("lock");
+        assert!(window.is_some(), "free");
+        fixture.journal.write().expect("journal");
+        let journal_path = Journal::path(&fixture.data);
+        let waits = Waits {
+            instance: Duration::from_secs(60),
+            ..no_wait()
+        };
+        let started = Instant::now();
+        let updater = std::thread::spawn(move || run_with(&journal_path, &plenty, waits));
+        std::thread::sleep(Duration::from_millis(200));
+        let mut handed = fixture.stored();
+        handed
+            .end(Phase::Failed, "update.withdrawn", "the window did not end")
+            .expect("taken back");
+        if !window_stays {
+            window.take();
+        }
+        assert_eq!(updater.join().expect("no panic").expect("run"), 1);
+        assert!(started.elapsed() < Duration::from_secs(30), "it waited on");
+        let stored = fixture.stored();
+        assert_eq!(stored.phase, Phase::Failed);
+        assert_eq!(stored.reason.as_deref(), Some("update.withdrawn"));
+        fixture.assert_old();
+    }
+}
+
 /// T-SWAP: an artifact exchanged after the check is never unpacked.
 #[test]
 fn an_artifact_swapped_after_the_check_is_not_unpacked() {

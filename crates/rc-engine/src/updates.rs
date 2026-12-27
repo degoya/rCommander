@@ -18,6 +18,7 @@ mod auto;
 mod check;
 mod config;
 mod handover;
+mod progress;
 mod requested;
 mod status;
 mod task;
@@ -37,6 +38,7 @@ use rc_update::{
     sign::TrustStore,
 };
 
+pub use progress::{InstallProgress, InstallStep};
 pub use status::{DownloadState, LastUpdate, UpdateRefusal, UpdateStatus};
 
 use crate::recover::LockOrRecover as _;
@@ -75,6 +77,15 @@ struct DeskState {
     dismissed: Option<String>,
     /// The update was handed to the updater; the window ends now.
     handed: bool,
+    /// The hand-over was taken back; `handed` until its updater is gone (`progress.rs`).
+    withdrawn: bool,
+    /// The hand-over is made while quitting: nothing starts again after it.
+    at_quit: bool,
+    /// What the hand-over at work does; one at a time.
+    step: Option<InstallStep>,
+    /// The tests read every step told here; looking at `step` could miss a short one.
+    #[cfg(test)]
+    steps_told: Vec<InstallStep>,
     /// "Install and restart" was clicked before the download was there (RC-100-84): installed
     /// once it is ready, dropped when it fails.
     install_requested: bool,
@@ -138,6 +149,15 @@ pub fn notice_of(
         version: offer.version.clone(),
         on_quit,
     })
+}
+
+impl DeskState {
+    /// The hand-over at work is at `step`.
+    fn at_step(&mut self, step: InstallStep) {
+        self.step = Some(step);
+        #[cfg(test)]
+        self.steps_told.push(step);
+    }
 }
 
 impl Engine {

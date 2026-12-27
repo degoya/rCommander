@@ -70,7 +70,10 @@ pub use crate::state::{
     Selection,
 };
 /// The self-update (RC-100-05 ... RC-100-07).
-pub use crate::updates::{DownloadState, LastUpdate, UpdateNotice, UpdateRefusal, UpdateStatus};
+pub use crate::updates::{
+    DownloadState, InstallProgress, InstallStep, LastUpdate, UpdateNotice, UpdateRefusal,
+    UpdateStatus,
+};
 pub use rc_update::Offer as UpdateOffer;
 // The engine's own types moved here from `lib.rs`, to keep it under 500 lines.
 pub use crate::archives::{ArchiveInfo, archive_file, shown_path};

@@ -21,6 +21,7 @@ use crate::{
         Message,
         field_walk::ring_settings_tests::{settings_open, settings_window},
         settings::{Page, SettingsMessage},
+        update_ui::UpdateMsg,
     },
     locale, theme,
 };
@@ -137,7 +138,12 @@ async fn every_tab_holds_its_texts(language: &str) {
                 .load_font(std::borrow::Cow::Borrowed(font));
         }
     }
-    let (_root, mut harness) = settings_open().await;
+    let (root, mut harness) = settings_open().await;
+    // The Updates page with an install at its longest sentence (RC-130-89).
+    let engine = harness.app.engine().clone();
+    engine.pretend_update_handed(root.path().join("data"));
+    let status = UpdateMsg::Status(Box::new(engine.update_status().await));
+    harness.send(Message::Update(status)).await;
     let mut outside = Vec::new();
     for page in Page::ALL {
         harness

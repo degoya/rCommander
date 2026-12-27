@@ -216,7 +216,7 @@ impl Engine {
             install_command: started
                 .and_then(|started| started.installation.kind.update_command())
                 .map(str::to_owned),
-            installing: state.handed,
+            installing: state.handed && !state.withdrawn,
             install_after_download: state.install_requested,
             queue_busy,
             last_update: journal,
@@ -269,8 +269,11 @@ impl Engine {
                     .unwrap_or_else(|| "update.failed".to_owned());
                 tracing::warn!(version = %target, code = %reason, "the update did not go ahead");
                 self.desk_state().failed = Some((target.clone(), reason));
-                self.store_update_state(|stored| stored.record_failure(&target))
-                    .await;
+                // One the person took back is no failure: it may still install by itself.
+                if journal.reason.as_deref() != Some(super::progress::WITHDRAWN) {
+                    self.store_update_state(|stored| stored.record_failure(&target))
+                        .await;
+                }
             }
             _ => {}
         }

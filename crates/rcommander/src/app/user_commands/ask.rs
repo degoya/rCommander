@@ -11,12 +11,12 @@ use iced::{
     Element,
     widget::{column, text_input},
 };
-use rc_engine::{AskRequest, AskSource, Command};
+use rc_engine::{AskRequest, AskSource, Command, McpPin};
 
 use super::{UcMsg, focus};
 use crate::{
     app::{App, Effect, Message, escape::escape, field_walk},
-    i18n::t,
+    i18n::{error_text, t},
     theme::{self, Tokens, fit, icon::Icon, layout},
 };
 
@@ -29,6 +29,10 @@ pub struct Ask {
     pub request: AskRequest,
     /// The parameters as typed; the stored ones without the `?` at first.
     pub text: String,
+    /// The panels' folders, which the placeholders are filled in from (RC-130-94).
+    folders: Vec<McpPin>,
+    /// Why Run did nothing.
+    pub error: Option<&'static str>,
 }
 
 /// What the question's field and buttons say.
@@ -80,13 +84,28 @@ impl App {
     /// the keyboard in its field.
     pub(in crate::app) fn ask_params(&mut self, request: AskRequest) -> Vec<Effect> {
         let text = request.params.clone();
-        self.user_commands.ask = Some(Ask { request, text });
+        let folders = self.folders(request.panel, true);
+        self.user_commands.ask = Some(Ask {
+            request,
+            text,
+            folders,
+            error: None,
+        });
         vec![focus(ASK_FIELD)]
     }
 
     /// A message of the question; Run and Cancel close it at once, so a second click sends
-    /// nothing.
+    /// nothing. Run runs nothing once a panel shows another folder: the program would get files
+    /// of that one.
     pub(in crate::app) fn on_ask(&mut self, message: AskMsg) -> Vec<Effect> {
+        let ask = self.user_commands.ask.as_ref();
+        let left = ask.is_some_and(|ask| self.left_folders(&ask.folders));
+        if message == AskMsg::Run && left {
+            if let Some(ask) = self.user_commands.ask.as_mut() {
+                ask.error = Some("folder_changed");
+            }
+            return Vec::new();
+        }
         match message {
             AskMsg::Input(typed) => {
                 if let Some(ask) = self.user_commands.ask.as_mut() {
@@ -137,7 +156,7 @@ impl App {
         let title = fit::label(t!("user_commands.ask.title")).font(theme::UI_FONT_STRONG);
         Some(layout::dialog_card(
             Message::dialog_head(title),
-            self.ask_body()?,
+            self.ask_body(tokens)?,
             layout::SMALL_DIALOG_WIDTH,
             tokens,
         ))
@@ -145,7 +164,7 @@ impl App {
 
     /// The question's text, field and buttons while it is open: on its card, or filling a window
     /// of its own.
-    pub(in crate::app) fn ask_body(&self) -> Option<Element<'_, Message>> {
+    pub(in crate::app) fn ask_body(&self, tokens: &'static Tokens) -> Option<Element<'_, Message>> {
         let ask = self.user_commands.ask.as_ref()?;
         // field-label: the question over it (`user_commands.ask.text`)
         let field = text_input("", &ask.text)
@@ -169,7 +188,11 @@ impl App {
             [],
         );
         let text = t!("user_commands.ask.text", title = ask.request.title.as_str());
-        Some(column![fit::prose(text), field, buttons].spacing(10).into())
+        let mut body = column![fit::prose(text), field].spacing(10);
+        if let Some(code) = ask.error {
+            body = body.push(fit::prose(error_text(code)).color(tokens.status.danger));
+        }
+        Some(body.push(buttons).into())
     }
 }
 

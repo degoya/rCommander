@@ -281,3 +281,85 @@ async fn counted_folders_stay_by_name_with_the_switch_on() {
     engine.dispatch(sort_by_size(false)).await.expect("sort");
     assert_eq!(names(&engine), ["small", "big", "z.txt"], "off: by size");
 }
+
+/// RC-130-91: what the ignore list hides is not counted, so a switch of the list drops the
+/// numbers counted before it.
+#[tokio::test]
+async fn a_switch_of_the_ignore_list_drops_the_counted_sizes() {
+    let (_root, engine) = engine().await;
+    assert!(engine.attach_db(rc_db::Db::open_in_memory().await.expect("db")));
+    engine
+        .dispatch(Command::CountDirContent { panel: None })
+        .await
+        .expect("count");
+    assert_eq!(settled(&engine).await.len(), 2);
+    let switch = |enabled| Command::ToggleIgnoreList { enabled };
+    engine.dispatch(switch(Some(true))).await.expect("on");
+    assert!(engine.panel(PanelId::Left).dir_sizes.is_empty());
+}
+
+/// RC-130-91: with other hidden files, another sort or a quick filter it is the same folder, and
+/// the numbers stay.
+#[tokio::test]
+async fn hidden_files_a_sort_and_a_filter_keep_the_counted_sizes() {
+    let (_root, engine) = engine().await;
+    engine
+        .dispatch(Command::CountDirContent { panel: None })
+        .await
+        .expect("count");
+    let counted = settled(&engine).await;
+    engine.toggle_hidden(Some(true)).await.expect("hidden");
+    assert_eq!(settled(&engine).await, counted, "hidden files");
+    engine.dispatch(sort_by_size(true)).await.expect("sort");
+    assert_eq!(settled(&engine).await, counted, "a sort");
+    engine.filter(None, Some("sm"), false).expect("filter");
+    engine.refresh(None).await.expect("read again");
+    assert_eq!(names(&engine), ["small"]);
+    assert_eq!(settled(&engine).await, counted, "a filter");
+}
+
+/// Issue #59 on Windows: a folder written into a moment ago stands in the listing above it with
+/// its older time until somebody opens it, and the count is the first to do that.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_folder_written_a_moment_ago_keeps_its_counted_size() {
+    let (root, engine) = engine().await;
+    let mut made = Vec::new();
+    for number in 0..10 {
+        let folder = root.path().join(format!("new{number}"));
+        std::fs::create_dir(&folder).expect("mkdir");
+        made.push(folder);
+    }
+    // Past the clock's tick: the time of making the folder is another one.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    for folder in &made {
+        std::fs::write(folder.join("f"), "xyz").expect("write");
+    }
+    let times = || -> Vec<_> {
+        std::fs::read_dir(root.path())
+            .expect("list")
+            .map(|entry| entry.expect("entry").metadata().expect("time"))
+            .map(|meta| meta.modified().expect("time"))
+            .collect()
+    };
+    let refresh = Command::Refresh { panel: None };
+    engine.dispatch(refresh).await.expect("read by hand");
+    let before = times();
+    engine
+        .dispatch(Command::CountDirContent { panel: None })
+        .await
+        .expect("count");
+    let counted = settled(&engine).await;
+    assert_eq!(counted.len(), 12);
+    let corrected = before
+        .iter()
+        .zip(times())
+        .filter(|(before, after)| *before != after)
+        .count();
+    engine.toggle_hidden(Some(true)).await.expect("hidden");
+    assert_eq!(
+        settled(&engine).await,
+        counted,
+        "{corrected} times corrected in the listing"
+    );
+}

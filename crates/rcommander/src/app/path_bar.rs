@@ -27,6 +27,7 @@ use super::{
     drive_bar::{DriveMessage, free_bytes},
     file_list::divider,
     keys::{PROMPT_ID, PromptKind},
+    scan::file_url,
 };
 use crate::theme::{self, Tokens, ellipsis::visible};
 
@@ -89,7 +90,8 @@ impl App {
     /// A panel's directory as text: the path here, `sftp://<name>/<path>` or
     /// `ftp://<name>/<path>` on a server, `device://<name>/<path>` on a portable device,
     /// `<scheme>:///<path>` in a plugin's tree, `<scheme>://<id>/<path>` in that of a connection -
-    /// what the path prompt and the copy dialog start with and the engine takes back.
+    /// what the path prompt starts with and the engine takes back; the copy dialog's is
+    /// [`App::target_text`].
     pub(super) fn location_text(&self, path: &VfsPath) -> String {
         let prefix = match &path.backend {
             BackendId::Plugin { .. } => Some(self.plugin_prefix(&path.backend)),
@@ -105,6 +107,21 @@ impl App {
                 format!("{prefix}/{}", names.join("/"))
             }
             None => path.path.display().to_string(),
+        }
+    }
+
+    /// The folder `path` as the copy and move dialogs of a panel in `source` offer it: a server's
+    /// as `sftp://<name>/...`, so the target keeps its backend, one of this computer as its path.
+    /// The engine reads the text against `source`. There a path without a drive - any on Unix -
+    /// is one of the source's file system, so from an archive, a server, a device or a plugin's
+    /// tree this computer is named with it: `file:///<path>` (RC-130-96).
+    pub(super) fn target_text(&self, source: &VfsPath, path: &VfsPath) -> String {
+        let text = self.location_text(path);
+        let crosses = source.backend != BackendId::Local && path.backend == BackendId::Local;
+        if crosses && !cfg!(windows) {
+            file_url(&text)
+        } else {
+            text
         }
     }
 

@@ -158,6 +158,7 @@ impl App {
             command: Command::OpsDelete(request),
             follow: FollowUp::Refresh,
             background: false,
+            folders: Vec::new(),
         })]
     }
 
@@ -227,7 +228,7 @@ fn written(path: &VfsPath) -> Option<String> {
 
 /// `file:///<path>` as `rc_engine::file_url` reads it: the three characters it takes for its own
 /// are escaped.
-pub(super) fn file_url(path: &str) -> String {
+pub(in crate::app) fn file_url(path: &str) -> String {
     let path = path
         .replace('%', "%25")
         .replace('?', "%3F")

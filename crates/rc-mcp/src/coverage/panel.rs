@@ -35,6 +35,10 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
     ("panel.get_state", Coverage::Covered("get_panel_state")),
     ("panel.git_status", Coverage::Covered("panel_git_status")),
     ("panel.invert_selection", Coverage::Covered("panel_select")),
+    (
+        "panel.leave_drive",
+        Coverage::Omitted("the window's own once a drive was unplugged; navigate shows any folder"),
+    ),
     ("panel.list_dir", Coverage::Covered("list_dir")),
     (
         "panel.move_cursor",

@@ -8,8 +8,10 @@
 //! same way: while one list question is open no other starts, the last list stands in, and the
 //! late list is stored and announced when it comes (RC-080-47).
 
+mod gone;
+
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard,
@@ -54,6 +56,10 @@ struct Known {
     drives: Vec<RawDrive>,
     /// What each drive answered, by id.
     slots: HashMap<String, Slot>,
+    /// The local drives of the lists so far, the missing ones too (RC-130-93).
+    seen: gone::Seen,
+    /// The drives whose root is being looked at.
+    standing: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -178,6 +184,7 @@ impl DriveCatalog {
                 known
                     .slots
                     .retain(|id, slot| slot.waiting || drives.iter().any(|d| &d.id == id));
+                known.seen.listed(&drives, Instant::now());
                 known.drives = drives;
             }
             // Before the event: who lists again on it asks anew instead of finding this question.

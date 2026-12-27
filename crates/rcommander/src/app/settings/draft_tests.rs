@@ -1,6 +1,6 @@
 use rc_engine::{
     CommandClass, RetentionLimits, RetentionStatus, SETTINGS, SettingValue,
-    settings::{SHELL_KEY, THEME_KEY},
+    settings::{SELECT_FOLDERS_KEY, SHELL_KEY, THEME_KEY},
 };
 use rc_mcp::{Policy, Rule};
 use serde_json::{Value, json};
@@ -19,6 +19,22 @@ fn value(key: &str, value: Value) -> SettingValue {
         protected: false,
         restart: false,
     }
+}
+
+/// RC-130-92: a switch stored elsewhere shows in the open dialog and is no change of it; one the
+/// person edited keeps what they chose.
+#[test]
+fn a_setting_stored_elsewhere_shows_unless_it_was_edited() {
+    let mut draft = Draft::new(loaded());
+    draft.stored_elsewhere(SELECT_FOLDERS_KEY, &json!(true));
+    assert!(draft.on(SELECT_FOLDERS_KEY));
+    assert_eq!(draft.changes(), Ok(Changes::default()));
+
+    draft.edit(SELECT_FOLDERS_KEY, Field::Bool(false));
+    draft.stored_elsewhere(SELECT_FOLDERS_KEY, &json!(true));
+    assert!(!draft.on(SELECT_FOLDERS_KEY), "the edit stays");
+    let changes = draft.changes().expect("valid");
+    assert_eq!(changes.settings, [(SELECT_FOLDERS_KEY, json!(false))]);
 }
 
 fn loaded() -> Loaded {

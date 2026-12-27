@@ -289,6 +289,7 @@ impl Engine {
         vfs.stat(&target.path).await?;
         let comments = change(&vfs, &dir, &name, comment).await?;
         let file = dir.join(DESCRIPTION_FILE);
+        self.sizes_changed(std::slice::from_ref(&file));
         self.refresh_showing(std::slice::from_ref(&file)).await;
         let comment = comments.get(&name);
         Ok(Outcome::CommentSet {

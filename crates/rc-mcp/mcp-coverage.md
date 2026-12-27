@@ -132,6 +132,7 @@ asks by.
 | `panel.get_state` | read | `get_panel_state` | A panel's path, cursor, selection and entry count; which panel is active |
 | `panel.git_status` | read | `panel_git_status` | The git marks and branch a panel knows of its folder; starts no process |
 | `panel.invert_selection` | read | `panel_select` | Select the entries of a panel that are not selected, and deselect the others |
+| `panel.leave_drive` | read | omitted: the window's own once a drive was unplugged; navigate shows any folder | Leave a drive that was unplugged for the folder the panel showed last on a local drive that is there, else the home folder; anywhere else nothing happens |
 | `panel.list_dir` | read | `list_dir` | The entries of a directory (a panel's by default), with content plugin fields on request, without moving a panel |
 | `panel.move_cursor` | read | omitted: a keyboard step; set_cursor reaches any entry by index or name, and a page depends on the window | Move a panel's cursor a step: up, down, a page, to the first or last entry |
 | `panel.navigate` | read | `navigate` | Show another directory in a panel (absolute, relative or ..) |
@@ -374,7 +375,7 @@ asks by.
 | `scan.save_report` | gui_only | omitted: GUI only: human decision | Save the report of a virus check as a new text file |
 | `scan.test_scanner` | gui_only | omitted: GUI only: human decision | Try the virus scanner with the harmless test pattern and a harmless text |
 
-363 commands: 230 covered, 133 omitted.
+364 commands: 230 covered, 134 omitted.
 
 ## The server's own tools
 

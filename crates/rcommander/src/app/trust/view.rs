@@ -104,5 +104,5 @@ fn buttons<'a, Q: Question>(
             layout::secondary_icon_button(icon, label, message)
         }
     });
-    layout::button_row(None, buttons.collect::<Vec<_>>(), [])
+    layout::deliberate_button_row(None, buttons.collect::<Vec<_>>(), [])
 }

@@ -6,7 +6,7 @@ use iced::{Element, widget::Column};
 use super::{ScanMsg, StartDialog, wrap};
 use crate::{
     app::Message,
-    i18n::t,
+    i18n::{error_text, t},
     theme::{Tokens, fit, icon::Icon, layout},
 };
 
@@ -27,6 +27,9 @@ pub fn body<'a>(dialog: &'a StartDialog, tokens: &'static Tokens) -> Element<'a,
                 wrap(ScanMsg::Archives(on))
             }))
             .push(fit::help_line(t!("scan.start.archives_help"), tokens));
+    }
+    if let Some(code) = dialog.error {
+        content = content.push(fit::prose(error_text(code)).color(tokens.status.danger));
     }
     let check = layout::primary_icon_button(
         Icon::Test,

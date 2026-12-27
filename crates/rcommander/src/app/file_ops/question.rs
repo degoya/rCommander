@@ -22,6 +22,7 @@ use crate::{
     theme::{
         self, Tokens,
         fit::{self, line},
+        focus::arrows,
         icon::Icon,
         layout::{button_row, secondary_button, secondary_button_with_id, secondary_icon_button},
     },
@@ -114,12 +115,15 @@ pub(super) fn card<'a>(job: &'a Tracked, tokens: &'static Tokens) -> Card<'a> {
                 )
                 .push(buttons);
             let title = line(t!("ops.error.title")).font(theme::UI_FONT_STRONG);
-            (title.into(), body.into())
+            (title.into(), arrows::group_unasked(body))
         }
         // How much a virus check would load over a network (RC-130-65).
         Some(Question::ScanVolume(volume)) => {
             let title = line(volume_view::title()).font(theme::UI_FONT_STRONG);
-            (title.into(), volume_view::body(id, volume, tokens))
+            (
+                title.into(),
+                arrows::group_unasked(volume_view::body(id, volume, tokens)),
+            )
         }
         // An archive's password is asked by the archive dialogs (`archive_ops`).
         Some(Question::Password { .. }) | None => (Space::new().into(), Space::new().into()),
@@ -270,6 +274,7 @@ fn conflict_card<'a>(
             for_all: false,
         })),
     );
-    let body = body.push(button_row(None, [cancel], extra));
-    (line(title).font(theme::UI_FONT_STRONG).into(), body.into())
+    // The answers stand in several rows: the arrows walk them all, with Rename to and Cancel.
+    let body = arrows::group_unasked(body.push(button_row(None, [cancel], extra)));
+    (line(title).font(theme::UI_FONT_STRONG).into(), body)
 }

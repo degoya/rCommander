@@ -178,6 +178,8 @@ async fn an_archive_file_asks_first() {
         panel: PanelId::Left,
         place: None,
         archives: Some(false),
+        folders: harness.app.folders(PanelId::Left, false),
+        error: None,
     };
     assert_eq!(harness.app.tools.scan.start, Some(open));
     let escaped = harness.app.apply(Message::Key(chord("Escape")));
@@ -193,12 +195,34 @@ async fn an_archive_file_asks_first() {
     assert!(harness.app.info.is_some());
 }
 
+/// The files are the panel's: once it shows another folder, nothing there is checked.
+#[tokio::test]
+async fn the_start_dialog_checks_nothing_in_another_folder() {
+    let root = tempfile::tempdir().expect("temp dir");
+    std::fs::create_dir(root.path().join("sub")).expect("mkdir");
+    let mut harness = on_a_file(root.path(), "a.zip").await;
+    known::set_on(true);
+    let _ = harness.app.start_scan(PanelId::Left);
+    let navigate = Command::Navigate {
+        panel: Some(PanelId::Left),
+        path: "sub".into(),
+    };
+    let engine = harness.app.engine().clone();
+    engine.dispatch(navigate).await.expect("navigated");
+    harness.settle().await;
+    assert!(harness.app.apply(Message::Key(chord("Enter"))).is_empty());
+    let open = harness.app.tools.scan.start.as_ref().expect("still open");
+    assert_eq!(open.error, Some("folder_changed"));
+}
+
 #[tokio::test]
 async fn the_start_dialog_walks_its_ring() {
     let dialog = StartDialog {
         panel: PanelId::Left,
         place: Some("sftp://server/folder".into()),
         archives: Some(false),
+        folders: Vec::new(),
+        error: None,
     };
     let mut screen = Screen::new(start_view::overlay(&dialog, theme::tokens(false))).await;
     let stops = walk_round(&mut screen, "virus check question");

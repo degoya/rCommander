@@ -80,6 +80,12 @@ pub enum EngineEvent {
     /// The drives were read again, or a drive answered late; the drive bar reads them again
     /// (`drives.list`).
     Drives,
+    /// The drive `drive` (its label) is gone and the panel shows another folder instead
+    /// (RC-130-93); the window says so.
+    DriveLeft {
+        panel: PanelId,
+        drive: String,
+    },
     /// The drive menu of a panel is wanted (`panel.drive_menu`, Alt+F1 and Alt+F2); the window
     /// opens it.
     DriveMenu {

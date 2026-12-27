@@ -27,13 +27,13 @@ use rc_vfs::{BackendId, Entry};
 use super::{
     App, Message,
     context_menu::{self, ContextMessage},
-    keys::PromptKind,
+    keys::{FoldersBox, FoldersMsg, PromptKind},
     panel::Pane,
     resize::Resize,
 };
 use crate::{
     i18n::{counted::Counted, t},
-    theme::{self, Tokens, fit, fonts},
+    theme::{self, Tokens, fit, fonts, layout},
 };
 
 mod columns;
@@ -54,7 +54,7 @@ use rows::{About, Layout, RowState, brief_cell, cell, entry_row, parent_row};
 use scrollbar::ScrollBar;
 use shown::Shown;
 
-/// The kept masks shown beside the mask prompt; ArrowUp reaches the others.
+/// The kept masks shown below the mask prompt's field; ArrowUp reaches the others.
 const RECENT_MASKS: usize = 4;
 
 impl App {
@@ -186,13 +186,10 @@ impl App {
                     PromptKind::TabTitle(_) | PromptKind::Path => t!("prompt.tab_title"),
                 };
                 let field = super::path_bar::prompt_field(label, &prompt.text);
-                if !prompt.kind.takes_masks() {
-                    return column![divider(tokens), container(field).padding([4, 12])].into();
+                if prompt.kind.takes_masks() {
+                    return self.mask_prompt(field, prompt.folders, tokens);
                 }
-                row![field, self.recent_masks(tokens)]
-                    .spacing(12)
-                    .align_y(Alignment::Center)
-                    .into()
+                field
             }
             _ => status_text(pane, tokens),
         };
@@ -221,7 +218,34 @@ fn clickable(
 }
 
 impl App {
-    /// The newest kept masks beside the mask prompt; a click takes one.
+    /// The mask prompt of Num+ and Num-: its field, and below it the box "Also folders" and the
+    /// newest kept masks in the room it leaves.
+    fn mask_prompt<'a>(
+        &'a self,
+        field: Element<'a, Message>,
+        folders: FoldersBox,
+        tokens: &'static Tokens,
+    ) -> Element<'a, Message> {
+        let also_folders =
+            layout::check(t!("prompt.folders"), folders.on(), folders.known(), |on| {
+                Message::PromptFolders(FoldersMsg::Set(on))
+            });
+        let below = row![
+            also_folders,
+            container(self.recent_masks(tokens))
+                .width(Length::Fill)
+                .clip(true),
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center);
+        // Marked as a dialog card: Tab walks its focus ring, and Alt with the box's letter ticks it.
+        let card = container(column![field, below].spacing(6))
+            .id(theme::DIALOG_ID)
+            .padding([4, 12]);
+        column![divider(tokens), card].into()
+    }
+
+    /// The newest kept masks below the mask prompt's field; a click takes one.
     fn recent_masks(&self, tokens: &'static Tokens) -> Element<'_, Message> {
         let masks = self.mask_history.iter().take(RECENT_MASKS).map(|mask| {
             mouse_area(

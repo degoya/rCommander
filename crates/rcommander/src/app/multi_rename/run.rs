@@ -166,6 +166,7 @@ impl App {
             panel: dialog.panel,
             follow: FollowUp::Refresh,
             background: true,
+            folders: Vec::new(),
             result: Ok(vec![queued.job]),
             detail: None,
             refused: None,

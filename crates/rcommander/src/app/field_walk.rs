@@ -28,7 +28,8 @@ pub fn tab(chord: &Chord) -> Option<bool> {
     (chord.key == "Tab" && !chord.ctrl && !chord.alt).then_some(chord.shift)
 }
 
-/// Whether `chord` is a key a stop of the focus ring takes - Enter, Space, an arrow. Captured
+/// Whether `chord` is a key a stop of the focus ring takes - Enter, Space, an arrow, which also
+/// goes from button to button (`theme::focus::arrows`). Captured
 /// (`Message::KeyCaptured`), a stop or a field used it: the dialog must not act on it again.
 pub fn taken(chord: &Chord) -> bool {
     matches!(
@@ -374,6 +375,14 @@ mod ring_mnemonics_tests;
 #[cfg(test)]
 #[path = "focus_ring_access_tests.rs"]
 mod ring_access_tests;
+
+#[cfg(test)]
+#[path = "focus_ring_arrows_tests.rs"]
+mod ring_arrows_tests;
+
+#[cfg(test)]
+#[path = "focus_ring_unasked_tests.rs"]
+pub(super) mod ring_unasked_tests;
 
 #[cfg(test)]
 #[path = "focus_ring_filters_tests.rs"]

@@ -15,7 +15,7 @@ use rc_engine::{
     settings::{CHECKSUM_ENTER_KEY, stored_bool},
 };
 
-use super::{ChecksumMsg, verify_job};
+use super::ChecksumMsg;
 use crate::app::{App, Effect, Message};
 
 /// Whether a changed setting is `checksum.enter_verifies`.
@@ -45,7 +45,7 @@ impl App {
         };
         let panel = target.unwrap_or(panel);
         let name = self.verified_on_enter(self.pane(panel).state.cursor_entry()?)?;
-        Some(vec![verify_job(panel, name, false)])
+        Some(vec![self.verify_job(panel, name, false)])
     }
 
     /// A double click on `row` of `panel`: the click and the open ([`App::pointing`]), or on a
@@ -63,7 +63,7 @@ impl App {
         match name {
             Some(name) => vec![
                 self.pointing(panel, row, false),
-                verify_job(panel, name, false),
+                self.verify_job(panel, name, false),
             ],
             None => vec![self.pointing(panel, row, true)],
         }

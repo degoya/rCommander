@@ -35,7 +35,7 @@ use super::{
 };
 use crate::{
     i18n::t,
-    theme::{self, Tokens, fit, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus::arrows, icon::Icon, layout},
 };
 
 /// The number of the next save, over every window and for the whole run.
@@ -383,7 +383,7 @@ pub fn view<'a, M>(
         ))
         .spacing(layout::BUTTON_SPACING)
         .align_y(Alignment::Center);
-    container(row).id(theme::DIALOG_ID).into()
+    container(arrows::group(row)).id(theme::DIALOG_ID).into()
 }
 
 #[cfg(test)]

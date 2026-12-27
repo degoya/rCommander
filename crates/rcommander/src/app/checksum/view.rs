@@ -4,7 +4,7 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{column, pick_list, row, scrollable, text_input},
+    widget::{Column, column, pick_list, row, scrollable, text_input},
 };
 use rc_engine::Algorithm;
 
@@ -109,7 +109,9 @@ fn create_view<'a>(create: &'a CreateDialog, tokens: &'static Tokens) -> Element
     if !ok {
         form = form.push(prose(t!("checksum.create.name_invalid")).color(tokens.status.danger));
     }
-    form.push(buttons(t!("checksum.create.ok"), ok)).into()
+    refused(form, create.error, tokens)
+        .push(buttons(t!("checksum.create.ok"), ok))
+        .into()
 }
 
 fn split_view<'a>(split: &'a SplitDialog, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -150,7 +152,7 @@ fn split_view<'a>(split: &'a SplitDialog, tokens: &'static Tokens) -> Element<'a
         ),
         Err(code) => (prose(error_text(code)).color(tokens.status.danger), false),
     };
-    column![
+    let form = column![
         prose(t!(
             "checksum.split.file",
             name = split.file,
@@ -163,10 +165,11 @@ fn split_view<'a>(split: &'a SplitDialog, tokens: &'static Tokens) -> Element<'a
         size,
         hint,
         prose(t!("checksum.split.crc_note")).color(tokens.text_secondary),
-        buttons(t!("checksum.split.ok"), ok),
     ]
-    .spacing(10)
-    .into()
+    .spacing(10);
+    refused(form, split.error, tokens)
+        .push(buttons(t!("checksum.split.ok"), ok))
+        .into()
 }
 
 fn combine_view<'a>(combine: &'a CombineDialog, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -177,7 +180,7 @@ fn combine_view<'a>(combine: &'a CombineDialog, tokens: &'static Tokens) -> Elem
         .padding([6, 8])
         .on_input(|name| wrap(ChecksumMsg::Name(name)))
         .on_submit(wrap(ChecksumMsg::Confirm));
-    column![
+    let form = column![
         prose(t!("checksum.combine.file", name = combine.file)).color(tokens.text_secondary),
         layout::caption(t!("checksum.combine.target"), Some(tokens.text_secondary)),
         target(&combine.target, t!("checksum.combine.target")),
@@ -187,10 +190,11 @@ fn combine_view<'a>(combine: &'a CombineDialog, tokens: &'static Tokens) -> Elem
             t!("checksum.combine.name")
         ),
         prose(t!("checksum.combine.crc_note")).color(tokens.text_secondary),
-        buttons(t!("checksum.combine.ok"), true),
     ]
-    .spacing(10)
-    .into()
+    .spacing(10);
+    refused(form, combine.error, tokens)
+        .push(buttons(t!("checksum.combine.ok"), true))
+        .into()
 }
 
 /// The result list with its Close: in the large dialog, or filling a window of its own
@@ -259,6 +263,18 @@ fn field(value: &str) -> text_input::TextInput<'_, Message> {
         .size(theme::TEXT_SIZE)
         .padding([6, 8])
         .on_submit(wrap(ChecksumMsg::Confirm))
+}
+
+/// `form` with the reason OK did nothing, when there is one.
+fn refused<'a>(
+    form: Column<'a, Message>,
+    error: Option<&'static str>,
+    tokens: &'static Tokens,
+) -> Column<'a, Message> {
+    match error {
+        Some(code) => form.push(prose(error_text(code)).color(tokens.status.danger)),
+        None => form,
+    }
 }
 
 /// OK (`confirm`, the primary, disabled unless `enabled`) and Cancel at the right.

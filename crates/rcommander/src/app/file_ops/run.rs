@@ -65,6 +65,7 @@ impl App {
             panel,
             follow,
             background,
+            folders,
             result,
             detail,
             refused,
@@ -77,6 +78,7 @@ impl App {
                 command,
                 follow,
                 background,
+                folders,
             });
         }
         if let Some((question, command)) = asked {
@@ -85,6 +87,7 @@ impl App {
                 command,
                 follow,
                 background,
+                folders,
             };
             return self.cert_refused(question, panel, Again::Ops(Box::new(submit)));
         }

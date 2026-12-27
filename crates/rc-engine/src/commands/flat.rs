@@ -225,6 +225,7 @@ impl Engine {
             let mut state = self.state();
             let show_hidden = state.show_hidden;
             let active = state.active == id;
+            state.end_counts(id);
             let panel = state.panel_mut(id);
             let mut next = panel.next(path.clone(), Vec::new(), panel.sort, show_hidden);
             next.flat = Some(FlatView {
@@ -457,6 +458,9 @@ impl Filler {
                     return true;
                 }
                 let cursor = panel.cursor_entry().map(|entry| entry.name.clone());
+                let sizes = self.again.then(|| state.kept_sizes(self.panel, &sorted));
+                let panel = state.panel_mut(self.panel);
+                panel.dir_sizes = sizes.unwrap_or_else(|| Arc::clone(&panel.dir_sizes));
                 panel.relist(sorted.into());
                 panel.cursor = cursor
                     .and_then(|name| panel.index_of(&name))

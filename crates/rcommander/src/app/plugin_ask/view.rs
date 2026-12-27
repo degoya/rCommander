@@ -183,7 +183,7 @@ fn buttons<'a>(question: &PluginQuestion, top: &Top) -> Element<'a, Message> {
             )
         }
     };
-    layout::button_row(Some(primary), [secondary.into()], [])
+    layout::deliberate_button_row(Some(primary), [secondary.into()], [])
 }
 
 /// A button of the question `id`: a click answers at once, Enter and Space on its stop only once

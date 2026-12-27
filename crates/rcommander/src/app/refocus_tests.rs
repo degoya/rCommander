@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use iced::window;
 use rc_engine::{
-    Command, CursorTarget, Drive, DriveGroup, DriveKind, DriveState, PanelId, VfsPath,
+    Command, CursorTarget, DirSize, Drive, DriveGroup, DriveKind, DriveState, PanelId, VfsPath,
 };
 use rc_vfs::BackendId;
 
@@ -321,6 +321,34 @@ async fn the_switches_read_decide() {
     assert_eq!(names(&harness, PanelId::Left), ["a.txt", "c.txt"]);
     harness.send(Message::Refocus(DEFAULTS)).await;
     assert_eq!(names(&harness, PanelId::Left), ["a.txt", "b.txt", "c.txt"]);
+}
+
+/// RC-130-91, issue #59: the return to the window keeps the counted folder sizes.
+#[tokio::test]
+async fn coming_back_keeps_the_counted_folder_sizes() {
+    let root = tempfile::tempdir().expect("temp dir");
+    std::fs::create_dir(root.path().join("sub")).expect("mkdir");
+    std::fs::write(root.path().join("sub").join("f"), b"1234567890").expect("write");
+    let mut harness = Harness::open(root.path(), root.path()).await;
+    let count = Command::CountDirContent {
+        panel: Some(PanelId::Left),
+    };
+    harness.app.engine().dispatch(count).await.expect("count");
+    let counted = |harness: &Harness| {
+        let sizes = &harness.app.pane(PanelId::Left).state.dir_sizes;
+        sizes.get("sub").copied()
+    };
+    for _ in 0..200 {
+        harness.settle().await;
+        if counted(&harness) == Some(DirSize::Bytes(10)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    std::fs::write(root.path().join("b.txt"), b"saved").expect("write");
+    harness.send(Message::Refocus(DEFAULTS)).await;
+    assert_eq!(names(&harness, PanelId::Left), ["sub", "b.txt"]);
+    assert_eq!(counted(&harness), Some(DirSize::Bytes(10)));
 }
 
 /// Linux and macOS: the main window's focus under a modal dialog's window goes back to it, once

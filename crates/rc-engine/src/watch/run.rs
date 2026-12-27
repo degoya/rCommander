@@ -396,6 +396,11 @@ impl Engine {
             tracing::debug!(code = error.code(), "a watched folder was not read again");
             return;
         }
+        // A drive that is gone is no deleted folder: the panel leaves it as a whole, for the folder
+        // it showed last elsewhere (RC-130-93).
+        if !self.drive_stands(path).await {
+            return;
+        }
         let mut up = path.parent();
         while let Some(folder) = up {
             let there = self

@@ -16,6 +16,7 @@
 mod device_hint;
 mod dialog;
 mod fkey_bar;
+mod folders;
 mod ignored;
 mod jobs;
 mod last_copies;
@@ -77,6 +78,8 @@ pub struct FileOps {
     pub hide_total_speed: bool,
     /// `queue.hide_single_lane`: the queue window leaves out a lane column all its jobs share.
     pub hide_single_lane: bool,
+    /// How many commands are on their way to the queue: they name their files by the panel.
+    pub submitting: usize,
     /// The queue list F2 put a copy or move into last (RC-010-15).
     pub queue_target: rc_engine::QueueListId,
     /// `checksum.enter_verifies` is off: Enter opens a checksum file as any other (RC-020-10).
@@ -258,8 +261,7 @@ impl App {
         if kind == FileDialog::Rename && inline {
             return self.open_inline_rename(panel);
         }
-        // A server's location as `sftp://<name>/...`, so the target keeps its backend.
-        let other = self.location_text(&self.pane(panel.other()).state.path);
+        let other = self.target_text(&state.path, &self.pane(panel.other()).state.path);
         self.file_ops.dialog = Dialog::open(kind, panel, &state, on_parent, &other);
         if let Some(dialog) = &mut self.file_ops.dialog {
             dialog.offer_lists(self.engine.ops().lists(), self.file_ops.queue_target);
@@ -325,7 +327,10 @@ impl App {
                 }
             }
             FileOpsMsg::RenameSubmit => return self.rename_submit(),
-            FileOpsMsg::Submitted(submitted) => return self.submitted(*submitted),
+            FileOpsMsg::Submitted(submitted) => {
+                self.file_ops.submitting = self.file_ops.submitting.saturating_sub(1);
+                return self.submitted(*submitted);
+            }
             FileOpsMsg::Pause(job) => return self.steer_all(job, |job| Command::OpsPause { job }),
             FileOpsMsg::Resume(job) => {
                 return self.steer_all(job, |job| Command::OpsResume { job });
@@ -430,6 +435,12 @@ impl App {
 #[cfg(test)]
 #[path = "file_ops/folder_tests.rs"]
 mod folder_tests;
+#[cfg(test)]
+#[path = "file_ops/local_target_tests.rs"]
+mod local_target_tests;
+#[cfg(test)]
+#[path = "file_ops/moved_tests.rs"]
+mod moved_tests;
 #[cfg(test)]
 #[path = "file_ops_tests.rs"]
 mod tests;

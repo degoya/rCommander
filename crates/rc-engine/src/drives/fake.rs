@@ -128,6 +128,17 @@ impl FakeDrives {
             .retain(|drive| drive.id != id);
     }
 
+    /// The drive `id` of `kind` at `root` is there from now on.
+    pub(crate) fn plug(&self, id: &str, kind: DriveKind, root: impl Into<PathBuf>) {
+        lock(&self.drives).push(RawDrive {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            kind,
+            root: root.into(),
+            remote: None,
+        });
+    }
+
     /// How often `id` was asked.
     pub(crate) fn asked(&self, id: &str) -> usize {
         self.asked

@@ -270,6 +270,7 @@ impl App {
             command,
             follow: FollowUp::Refresh,
             background: false,
+            folders: Vec::new(),
         })]
     }
 

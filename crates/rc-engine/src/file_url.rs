@@ -1,6 +1,7 @@
 //! `file:///<absolute path>` as a place on this machine (RC-120-51): the one reading of the
 //! scheme, for [`crate::Engine::locate`] and for every guard that judges a written location
-//! before a command reads it. Input only - nothing writes the scheme out.
+//! before a command reads it. The window writes the scheme where a plain path would stay on another
+//! file system: the offered target of a copy (RC-130-96) and the folder of a scan result.
 //!
 //! The host is empty or `localhost`; any other is refused, as is a relative path: the scheme is
 //! no second way to write a network share. The `%XX` escapes are undone exactly once, here,

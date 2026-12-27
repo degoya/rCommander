@@ -24,6 +24,8 @@ fn dialog() -> PackDialog {
         base: VfsPath::local("/out"),
         adding: false,
         plugins: Vec::new(),
+        folders: Vec::new(),
+        error: None,
     }
 }
 

@@ -14,7 +14,7 @@ use super::{
     commands::{split, tab_state},
 };
 use crate::{
-    ArchiveInfo, Engine, EngineError, Outcome, PanelId, SortOrder, State,
+    ArchiveInfo, Engine, EngineError, EngineEvent, Outcome, PanelId, SortOrder, State,
     commands::io_cancel::is_cancelled, remote::asleep::ground, state::list_sorted,
 };
 
@@ -27,7 +27,9 @@ impl Engine {
     /// nearest folder above it that is still there - its files or its own terminal, as the tab
     /// was left (RC-120-04). A tab switch sends no shell anywhere: each stays where it is. A tab
     /// that came back at the start and was not opened yet is connected now, the shown one too
-    /// (RC-130-14); when that fails it stays as it was.
+    /// (RC-130-14); when that fails it stays as it was. A tab on a drive that was unplugged shows
+    /// the folder a shown panel would go to (RC-130-93, `commands/leave_drive.rs`); a locked one
+    /// keeps its folder and is not shown.
     pub(crate) async fn select_tab(
         &self,
         panel: Option<PanelId>,
@@ -47,9 +49,16 @@ impl Engine {
         let Some(target) = target else {
             return Ok(self.tabs_outcome(id));
         };
-        let connects = target.path.backend.connection_id().is_some();
+        let left = self.tab_elsewhere(id, &target.path, &target.history).await;
+        if let Some((drive, _)) = left.as_ref().filter(|_| target.locked) {
+            return Err(EngineError::DriveNotReady {
+                drive: drive.clone(),
+            });
+        }
+        let (drive, path) = left.map_or((None, target.path), |(drive, to)| (Some(drive), to));
+        let connects = path.backend.connection_id().is_some();
         let listing = self
-            .list_tab(&target.path, target.sort, show_hidden, connects)
+            .list_tab(&path, target.sort, show_hidden, connects)
             .await?;
         if again && !self.shows_unconnected(id, tab) {
             // The panel went elsewhere while the connection came about.
@@ -58,6 +67,9 @@ impl Engine {
         let turned = self.install_tab(id, tab, show_hidden, Some(listing))?;
         self.tab_shown(id, turned);
         self.columns_follow(id, false).await;
+        if let Some(drive) = drive {
+            self.publish(EngineEvent::DriveLeft { panel: id, drive });
+        }
         Ok(self.tabs_outcome(id))
     }
 
@@ -102,14 +114,24 @@ impl Engine {
     }
 
     /// The active tab of panel `id` closes and its neighbour `tab` is shown; one that is not
-    /// connected yet stays so, for nobody chose it (RC-130-14).
+    /// connected yet stays so, for nobody chose it (RC-130-14). A locked one on a drive that was
+    /// unplugged keeps its folder: the other folder opens in a tab beside it, so the closing goes
+    /// through (RC-130-93).
     pub(super) async fn show_neighbour(&self, id: PanelId, tab: TabId) -> Result<(), EngineError> {
-        let (path, show_hidden) = {
+        let (next, show_hidden) = {
             let state = self.state();
             let set = state.tabs.set(id);
             let index = set.index_of(tab).ok_or(TabsError::TabNotFound { tab })?;
-            (set.tabs()[index].path.clone(), state.show_hidden)
+            (set.tabs()[index].clone(), state.show_hidden)
         };
+        let path = next.path;
+        if next.locked
+            && let Some((drive, folder)) = self.tab_elsewhere(id, &path, &next.history).await
+        {
+            self.open_tab_at(id, folder).await?;
+            self.publish(EngineEvent::DriveLeft { panel: id, drive });
+            return Ok(());
+        }
         if self.asleep(&path) {
             let turned = self.install_tab(id, tab, show_hidden, None)?;
             self.tab_shown(id, turned);
@@ -177,6 +199,7 @@ pub(super) fn show_tab(
         .index_of(tab)
         .ok_or(TabsError::TabNotFound { tab })?;
     state.sync_tab(id);
+    state.end_counts(id);
     let before = state.looks(id);
     let (panel, tabs) = split(state, id);
     tabs.activate(id, index);

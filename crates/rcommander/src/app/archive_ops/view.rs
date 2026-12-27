@@ -4,7 +4,7 @@
 
 use iced::{
     Alignment, Element,
-    widget::{column, pick_list, row, text_input},
+    widget::{Column, column, pick_list, row, text_input},
 };
 use rc_vault::ExposeSecret as _;
 
@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     app::Message,
-    i18n::t,
+    i18n::{error_text, t},
     theme::{
         self, Tokens,
         fit::{line, prose},
@@ -184,12 +184,13 @@ fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, M
             t!("archive_ops.confirm_yes")
         }
     };
-    body.push(buttons(
-        Icon::Pack,
-        confirm,
-        pack.step != PackStep::Checking,
-    ))
-    .into()
+    refused(body, pack.error, tokens)
+        .push(buttons(
+            Icon::Pack,
+            confirm,
+            pack.step != PackStep::Checking,
+        ))
+        .into()
 }
 
 fn extract_view<'a>(extract: &'a ExtractDialog, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -222,7 +223,7 @@ fn extract_view<'a>(extract: &'a ExtractDialog, tokens: &'static Tokens) -> Elem
     .spacing(8)
     .align_y(Alignment::Center);
     let mask = t!("archive_ops.mask");
-    column![
+    let body = column![
         line(t!("archive_ops.extract_to", count = count)).color(tokens.text_secondary),
         field(&extract.target, ArchiveMsg::Target).id(TARGET_FIELD),
         layout::caption(mask, Some(tokens.text_secondary)),
@@ -241,16 +242,17 @@ fn extract_view<'a>(extract: &'a ExtractDialog, tokens: &'static Tokens) -> Elem
             ArchiveMsg::KeepPaths
         ),
         conflict,
-        buttons(Icon::Unpack, t!("archive_ops.extract_ok"), true),
     ]
-    .spacing(10)
-    .into()
+    .spacing(10);
+    refused(body, extract.error, tokens)
+        .push(buttons(Icon::Unpack, t!("archive_ops.extract_ok"), true))
+        .into()
 }
 
 /// F8 inside an archive (RC-110-05): how many entries go from which archive, for good.
 fn delete_view<'a>(prompt: &'a DeletePrompt, tokens: &'static Tokens) -> Element<'a, Message> {
     let count = prompt.entries.len().to_string();
-    column![
+    let body = column![
         prose(t!(
             "archive_ops.delete_question",
             count = count,
@@ -258,10 +260,11 @@ fn delete_view<'a>(prompt: &'a DeletePrompt, tokens: &'static Tokens) -> Element
         ))
         .color(tokens.text),
         prose(t!("archive_ops.delete_warning")).color(tokens.status.danger),
-        buttons(Icon::Delete, t!("archive_ops.delete_ok"), true),
     ]
-    .spacing(10)
-    .into()
+    .spacing(10);
+    refused(body, prompt.error, tokens)
+        .push(buttons(Icon::Delete, t!("archive_ops.delete_ok"), true))
+        .into()
 }
 
 fn password_view<'a>(prompt: &'a PasswordPrompt, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -289,6 +292,18 @@ fn password_view<'a>(prompt: &'a PasswordPrompt, tokens: &'static Tokens) -> Ele
         .push(prose(t!("archive_ops.password_note")).color(tokens.text_secondary))
         .push(buttons(Icon::Unpack, t!("archive_ops.password_ok"), true))
         .into()
+}
+
+/// `body` with the reason OK did nothing, when there is one.
+fn refused<'a>(
+    body: Column<'a, Message>,
+    error: Option<&'static str>,
+    tokens: &'static Tokens,
+) -> Column<'a, Message> {
+    match error {
+        Some(code) => body.push(prose(error_text(code)).color(tokens.status.danger)),
+        None => body,
+    }
 }
 
 /// OK (`confirm` with its action's `icon`, the primary, disabled unless `enabled`) and Cancel at

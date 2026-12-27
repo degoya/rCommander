@@ -8,16 +8,29 @@
 //! window holds a copy of the map, so each change copies it, and a burst of events overflows a
 //! window's event buffer). A folder that takes longer is shown as soon as it is counted.
 //! `panel.cancel_dir_sizes` stops the run, and what was counted but not shown yet goes with what
-//! is still counting; a new listing of the panel drops the results, and a batch with a folder the
-//! panel no longer lists ends the run. Sorted by size, the folders take their place by what was
-//! counted as each batch lands (RC-120-16, [`PanelState::order_by_sizes`]).
+//! is still counting. Sorted by size, the folders take their place by what was counted as each
+//! batch lands (RC-120-16, [`PanelState::order_by_sizes`]).
+//!
+//! The panel reading its folder again by itself - the return to the window, the watcher, a
+//! terminal's prompt, a finished job - keeps the numbers and the run (RC-130-91, `keep.rs`); only
+//! a folder that changed loses its number, by its own time or because a job wrote into it
+//! (`touched.rs`). One that changes while it is counted is counted once more, and stays uncounted
+//! when it changes again. Reading by hand (`panel.refresh`), another folder, another tab and a
+//! changed ignore list drop every number and end the run.
 
-use std::{sync::Arc, time::Duration};
+mod keep;
+mod touched;
+
+use std::{
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 
 use rc_vfs::{EntryKind, VfsPath};
 use tokio::time::Instant;
-use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::keep::Counting;
+use self::keep::Run;
 use crate::settings::SPACE_MOVES_DOWN_KEY;
 use crate::sort::names_for;
 use crate::{DirSize, Engine, EngineEvent, Outcome, PanelChange, PanelId, PanelState, SortKey};
@@ -89,9 +102,7 @@ impl Engine {
         let id = self.resolve(panel);
         {
             let mut state = self.state();
-            if let Some(token) = state.counting[id.index()].take() {
-                token.cancel();
-            }
+            state.counting.panels[id.index()].stop();
             let sizes = &mut state.panel_mut(id).dir_sizes;
             // Nothing counting: the map stays the one every copy of the state shares.
             if sizes.values().any(|size| *size == DirSize::Counting) {
@@ -102,6 +113,19 @@ impl Engine {
         Outcome::Panel(self.snapshot(Some(id)))
     }
 
+    /// Every counted size of panel `id` goes, and what is being counted stops: the panel is read
+    /// by hand, or the numbers no longer say what a count would say now.
+    pub(crate) fn forget_sizes(&self, id: PanelId) {
+        let had = {
+            let mut state = self.state();
+            state.end_counts(id);
+            !std::mem::take(&mut state.panel_mut(id).dir_sizes).is_empty()
+        };
+        if had {
+            self.announce_sizes(id);
+        }
+    }
+
     /// Marks `names` as being counted and counts them, one after the other, off this call.
     fn count_folders(&self, id: PanelId, names: Vec<String>) {
         let dir = self.state().panel(id).path.clone();
@@ -109,7 +133,9 @@ impl Engine {
         let Ok(vfs) = self.vfs(&dir) else {
             return;
         };
-        let (names, token) = {
+        // Before the first folder is looked into: no job's end is missed.
+        self.follow_jobs();
+        let (names, run) = {
             let mut state = self.state();
             if state.panel(id).path != dir {
                 return;
@@ -126,10 +152,8 @@ impl Engine {
             for name in &fresh {
                 sizes.insert(name.clone(), DirSize::Counting);
             }
-            let token = state.counting[id.index()]
-                .get_or_insert_with(CancellationToken::new)
-                .clone();
-            (fresh, token)
+            let run = state.counting.panels[id.index()].mark(&fresh);
+            (fresh, run)
         };
         self.announce_sizes(id);
         let engine = self.clone();
@@ -139,78 +163,126 @@ impl Engine {
             let mut batch = Batch::new();
             for name in names {
                 let path = dir.path.join(&name);
-                let counting = async {
-                    match &skip {
-                        Some(skip) => rc_ops::dir_size_without(&*vfs, &path, skip).await,
-                        None => rc_ops::dir_size(&*vfs, &path).await,
+                // Once more when the folder changed meanwhile, no third time.
+                for last in [false, true] {
+                    match engine.begin_count(&run, &name) {
+                        None => return,
+                        // Gone from the listing before its turn.
+                        Some(false) => break,
+                        Some(true) => {}
                     }
-                };
-                tokio::pin!(counting);
-                let counted = loop {
-                    let (due, waiting) = (batch.due(), !batch.counted.is_empty());
-                    tokio::select! {
-                        () = token.cancelled() => return,
-                        counted = &mut counting => break counted,
-                        // A long count does not hold back what was counted before it.
-                        () = tokio::time::sleep_until(due), if waiting => {
-                            if !engine.show_sizes(id, &dir, &mut batch) {
-                                return;
+                    let counting = async {
+                        // The folder's own time, which the listing may show only later.
+                        let start = vfs.stat(&path).await?;
+                        engine.began_at(&run, &name, start.modified);
+                        match &skip {
+                            Some(skip) => rc_ops::dir_size_from(&*vfs, &path, &start, skip).await,
+                            None => {
+                                rc_ops::dir_size_from(&*vfs, &path, &start, &|_, _| false).await
                             }
                         }
+                    };
+                    tokio::pin!(counting);
+                    let counted = loop {
+                        let (due, waiting) = (batch.due(), !batch.counted.is_empty());
+                        tokio::select! {
+                            () = run.stop.cancelled() => return,
+                            counted = &mut counting => break counted,
+                            // A long count does not hold back what was counted before it.
+                            () = tokio::time::sleep_until(due), if waiting => {
+                                if !engine.show_sizes(&run, &dir, &mut batch) {
+                                    return;
+                                }
+                            }
+                        }
+                    };
+                    if !last && engine.changed_meanwhile(&run, &name) {
+                        continue;
                     }
-                };
-                batch
-                    .counted
-                    .push((name, counted.ok().map(|usage| usage.bytes)));
-                if Instant::now() >= batch.due() && !engine.show_sizes(id, &dir, &mut batch) {
+                    let bytes = counted.ok().map(|usage| usage.bytes);
+                    batch.counted.push((name.clone(), bytes));
+                    break;
+                }
+                if Instant::now() >= batch.due() && !engine.show_sizes(&run, &dir, &mut batch) {
                     return;
                 }
             }
-            engine.show_sizes(id, &dir, &mut batch);
+            engine.show_sizes(&run, &dir, &mut batch);
         });
     }
 
-    /// Puts what `batch` counted into the panel's sizes, with one copy of the map and one
-    /// listing change. `false` when the panel no longer shows the listing the run counts for -
-    /// it moved on, or listed its folder again - and the rest is not its.
-    fn show_sizes(&self, id: PanelId, dir: &VfsPath, batch: &mut Batch) -> bool {
+    /// `run` begins to count `name`: whether the folder is still its to count, `None` once the
+    /// run has ended.
+    fn begin_count(&self, run: &Run, name: &str) -> Option<bool> {
+        let mut state = self.state();
+        let id = state.counted_in(run)?;
+        Some(state.counting.panels[id.index()].begin(name, run))
+    }
+
+    /// `run` counts `name` as it was at `time`, its own time.
+    fn began_at(&self, run: &Run, name: &str, time: Option<SystemTime>) {
+        let mut state = self.state();
+        if let Some(id) = state.counted_in(run) {
+            state.counting.panels[id.index()].began_at(name, run, time);
+        }
+    }
+
+    /// Whether `name` changed since `run` began to count it.
+    fn changed_meanwhile(&self, run: &Run, name: &str) -> bool {
+        let state = self.state();
+        state
+            .counted_in(run)
+            .is_some_and(|id| state.counting.panels[id.index()].changed(name, run))
+    }
+
+    /// Puts what `batch` counted into the sizes of the panel `run` counts for, with one copy of
+    /// the map and one listing change. A folder that is gone from the listing, or that somebody
+    /// counts anew by now, is left out; one that changed goes back to uncounted. `false` once the
+    /// run has ended.
+    fn show_sizes(&self, run: &Run, dir: &VfsPath, batch: &mut Batch) -> bool {
         let counted = std::mem::take(&mut batch.counted);
         batch.shown = Instant::now();
         if counted.is_empty() {
             return true;
         }
-        let (changed, listed) = {
+        let id = {
             let mut state = self.state();
-            let panel = state.panel_mut(id);
-            if panel.path != *dir {
+            let Some(id) = state.counted_in(run) else {
+                return false;
+            };
+            if state.panel(id).path != *dir {
                 return false;
             }
-            let kept = counted
-                .iter()
-                .filter(|(name, _)| panel.dir_sizes.contains_key(name))
-                .count();
-            if kept > 0 {
-                let sizes = Arc::make_mut(&mut panel.dir_sizes);
-                for (name, bytes) in &counted {
-                    match bytes {
-                        Some(bytes) => {
-                            if let Some(size) = sizes.get_mut(name) {
-                                *size = DirSize::Bytes(*bytes);
-                            }
-                        }
-                        None => {
-                            sizes.remove(name);
+            let counts = &mut state.counting.panels[id.index()];
+            let landed: Vec<(String, Option<u64>)> = counted
+                .into_iter()
+                .filter_map(|(name, bytes)| {
+                    let holds = counts.land(&name, run)?;
+                    Some((name, bytes.filter(|_| holds)))
+                })
+                .collect();
+            if landed.is_empty() {
+                return true;
+            }
+            let panel = state.panel_mut(id);
+            let sizes = Arc::make_mut(&mut panel.dir_sizes);
+            for (name, bytes) in landed {
+                match bytes {
+                    Some(bytes) => {
+                        if let Some(size) = sizes.get_mut(&name) {
+                            *size = DirSize::Bytes(bytes);
                         }
                     }
+                    None => {
+                        sizes.remove(&name);
+                    }
                 }
-                panel.order_by_sizes();
             }
-            (kept > 0, kept == counted.len())
+            panel.order_by_sizes();
+            id
         };
-        if changed {
-            self.announce_sizes(id);
-        }
-        listed
+        self.announce_sizes(id);
+        true
     }
 
     fn announce_sizes(&self, id: PanelId) {

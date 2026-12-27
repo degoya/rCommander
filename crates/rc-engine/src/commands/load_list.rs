@@ -112,6 +112,8 @@ impl Engine {
     pub(crate) async fn panel_lists_changed(&self) {
         self.read_panel_list_settings().await;
         for panel in PanelId::BOTH {
+            // Counted with the list as it was (RC-130-91).
+            self.forget_sizes(panel);
             if let Err(error) = self.refresh(Some(panel)).await {
                 tracing::debug!(code = error.code(), "a panel was not read again");
             }

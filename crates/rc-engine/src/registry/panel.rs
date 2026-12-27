@@ -78,6 +78,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "Select the entries of a panel that are not selected, and deselect the others",
     },
     CommandSpec {
+        id: "panel.leave_drive",
+        class: CommandClass::Read,
+        summary: "Leave a drive that was unplugged for the folder the panel showed last on a local drive that is there, else the home folder; anywhere else nothing happens",
+    },
+    CommandSpec {
         id: "panel.list_dir",
         class: CommandClass::Read,
         summary: "The entries of a directory (a panel's by default), with content plugin fields on request, without moving a panel",
@@ -277,6 +282,11 @@ macro_rules! commands {
                 panel: Option<PanelId>,
             },
             "panel.refresh" => Refresh {
+                #[serde(default)]
+                panel: Option<PanelId>,
+            },
+            /// The window's own, once a panel's drive is gone (RC-130-93).
+            "panel.leave_drive" => LeaveDrive {
                 #[serde(default)]
                 panel: Option<PanelId>,
             },

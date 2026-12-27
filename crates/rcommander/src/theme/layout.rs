@@ -10,6 +10,7 @@
 //! [`access`].
 
 mod access;
+mod buttons;
 mod form;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use iced::{
     Alignment, Background, Border, Color, Element, Font, Length, Pixels,
     advanced::widget::Id,
-    widget::{Row, Space, button, center, column, container, opaque, rich_text, row, span, text},
+    widget::{button, center, column, container, opaque, rich_text, row, span, text},
 };
 
 use super::{
@@ -29,6 +30,7 @@ use super::{
 };
 
 pub use access::{caption, captioned, captioned_beside, check, keyed, marked_icon_button};
+pub use buttons::{button_row, deliberate_button_row, safe_button, secondary_button_with_id};
 pub use form::{
     Labeled, choice, delete_question, editor_answer, editor_buttons, editor_frame, indented,
     label_row, list_and_form, small_icon_button,
@@ -352,17 +354,6 @@ pub fn secondary_icon_button<'a, Message: Clone + 'a>(
     dialog_button(icon, label, button::secondary, on_press)
 }
 
-/// [`secondary_button`] with the id `id`: the answer a question opens with the ring on.
-pub fn secondary_button_with_id<'a, Message: Clone + 'a>(
-    id: &'static str,
-    label: &'a str,
-    on_press: Option<Message>,
-) -> Element<'a, Message> {
-    dialog_stop(None, label, button::secondary, on_press)
-        .id(id)
-        .into()
-}
-
 /// A small secondary button that shows only `icon`, with `label` in a tooltip and as the name of
 /// its stop: a move repeated per row (a login script's Up and Down, RC-050-13), where a label
 /// would take the room the row needs.
@@ -473,24 +464,6 @@ fn tinted_label<'a, Message: 'a>(
             .into();
     }
     line(label.text).color_maybe(color).into()
-}
-
-/// A dialog's one row of buttons: `extra` on the left, then the space, then `primary` and the
-/// `secondary` buttons at the right - `[Compare]      [Overwrite] [Cancel]`, `[OK] [Cancel]
-/// [Apply]` as Windows and Total Commander order them.
-pub fn button_row<'a, Message: 'a>(
-    primary: Option<Element<'a, Message>>,
-    secondary: impl IntoIterator<Item = Element<'a, Message>>,
-    extra: impl IntoIterator<Item = Element<'a, Message>>,
-) -> Element<'a, Message> {
-    Row::with_children(extra)
-        .push(Space::new().width(Length::Fill))
-        .extend(primary)
-        .extend(secondary)
-        .spacing(BUTTON_SPACING)
-        .align_y(Alignment::Center)
-        .width(Length::Fill)
-        .into()
 }
 
 #[cfg(test)]

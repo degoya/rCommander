@@ -273,8 +273,7 @@ impl Engine {
         match target {
             Some(target) => {
                 let id = self.resolve(panel);
-                let other = self.state().panel(id.other()).path.clone();
-                resolve_path(&other, target)
+                resolve_path(&self.mcp_folder(id.other()), target)
             }
             None => file.parent().unwrap_or_else(|| file.clone()),
         }

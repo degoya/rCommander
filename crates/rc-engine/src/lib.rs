@@ -269,7 +269,7 @@ struct State {
     /// Whether the panels list hidden and system entries (`panel.toggle_hidden`).
     show_hidden: bool,
     /// The directory each panel last showed on each drive, by [`PanelId::index`] and drive id.
-    last_dirs: [BTreeMap<String, VfsPath>; 2],
+    last_dirs: [commands::leave_drive::LastDirs; 2],
     /// The directory either panel last showed on each drive: where an open connection's button
     /// returns (RC-110-38).
     last_shown: BTreeMap<String, VfsPath>,
@@ -278,8 +278,8 @@ struct State {
     shown: [Option<TermId>; 2],
     /// Both panels' tabs; the panel's own state is its active tab's.
     tabs: tabs::Tabs,
-    /// The running folder counts of each panel's size column, by [`PanelId::index`].
-    counting: [Option<tokio_util::sync::CancellationToken>; 2],
+    /// The running folder counts of each panel's size column.
+    counting: commands::dir_count::Counting,
 }
 
 impl Engine {

@@ -10,10 +10,13 @@
 //! without one), and a click beside the path's segments asks for a path to go to. The prompt
 //! sits in the panel; Enter runs the command, Escape drops it. A mask prompt starts with the
 //! last mask; ArrowUp and ArrowDown walk the kept masks (`mru::MASKS`), and the newest
-//! ones are offered beside the field.
+//! ones are offered below the field, beside the box "Also folders" (`folders.rs`). Tab walks
+//! between the field and the box: the mask prompt is a card of the focus ring.
 //!
 //! Escape while a drive, a share or a server keeps the panel waiting stops the wait
 //! (`panel.cancel_io`, RC-080-04, RC-130-39), before any other use of the key.
+
+mod folders;
 
 use iced::{
     Task,
@@ -21,7 +24,9 @@ use iced::{
 };
 use rc_engine::{Chord, Command, PanelId, PanelView};
 
-use super::{App, Effect, mru};
+pub use folders::{FoldersBox, FoldersMsg};
+
+use super::{App, Effect, field_walk, mru};
 
 /// The id of the prompt's text field, to focus it.
 pub const PROMPT_ID: &str = "rcommander.prompt";
@@ -54,12 +59,19 @@ pub struct Prompt {
     pub text: String,
     /// The kept mask shown, by its place in the history; `None` while typed.
     recalled: Option<usize>,
+    /// The box of a mask prompt.
+    pub folders: FoldersBox,
 }
 
 impl App {
     /// A key press; `captured` when a widget handled it already.
     pub(super) fn on_key(&mut self, chord: Chord, captured: bool) -> Vec<Effect> {
-        if self.prompt.is_some() {
+        if let Some(prompt) = &self.prompt {
+            if prompt.kind.takes_masks()
+                && let Some(walk) = field_walk::walk_key(&chord)
+            {
+                return walk;
+            }
             let plain = chord.is_plain();
             return match chord.key.as_str() {
                 "Escape" if plain => {
@@ -235,8 +247,13 @@ impl App {
             kind,
             text,
             recalled,
+            folders: FoldersBox::default(),
         });
-        vec![focus_prompt()]
+        let mut effects = vec![focus_prompt()];
+        if kind.takes_masks() {
+            effects.push(Effect::Task(self.select_folders_task()));
+        }
+        effects
     }
 
     /// ArrowUp (`by` 1, older) or ArrowDown (-1, newer) in a mask prompt: the next kept mask.
@@ -281,7 +298,11 @@ impl App {
     /// Enter in the prompt: its command for its panel. An empty prompt only closes.
     pub(super) fn submit_prompt(&mut self) -> Vec<Effect> {
         let Some(Prompt {
-            panel, kind, text, ..
+            panel,
+            kind,
+            text,
+            folders,
+            ..
         }) = self.prompt.take()
         else {
             return Vec::new();
@@ -312,7 +333,9 @@ impl App {
                 title: Some(text),
             },
         };
-        let mut effects = vec![Effect::Dispatch(panel, vec![command])];
+        // The box first: the selection reads the setting, and is not made when it was not stored.
+        let commands = folders.store().into_iter().chain([command]).collect();
+        let mut effects = vec![Effect::Dispatch(panel, commands)];
         if kind.takes_masks()
             && let Some(db) = self.db.clone()
         {

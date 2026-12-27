@@ -48,6 +48,7 @@ These keys work in every dialog:
 | --- | --- |
 | Tab | Next field, button, checkbox or list |
 | Shift+Tab | The one before |
+| Arrows, on a button | The next button; not in the questions of an AI assistant or a plugin |
 | Alt+underlined letter | Press the button or checkbox with that letter, or go to the field or list it belongs to |
 | The underlined letter alone | The same, while a button or checkbox has the keyboard |
 | F10 | The same as Esc; without a dialog F10 quits |

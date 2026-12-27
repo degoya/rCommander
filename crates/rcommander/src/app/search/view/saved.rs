@@ -119,7 +119,9 @@ pub(super) fn question<'a>(search: &SavedSearch, tokens: &'static Tokens) -> Ele
         ))
         .spacing(layout::BUTTON_SPACING)
         .align_y(Alignment::Center);
-    container(row).id(theme::DIALOG_ID).into()
+    container(focus::arrows::group(row))
+        .id(theme::DIALOG_ID)
+        .into()
 }
 
 #[cfg(test)]

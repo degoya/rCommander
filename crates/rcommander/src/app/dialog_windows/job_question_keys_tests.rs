@@ -11,6 +11,7 @@ use crate::app::{
     field_walk::{
         probe::Screen,
         ring_beside_tests::{run_over, tab_over},
+        ring_unasked_tests::{over, rested},
     },
     file_ops::{FileOpsMsg, SAFE_ID},
     harness::Harness,
@@ -203,4 +204,34 @@ async fn the_progress_window_has_the_keyboard_between_two_questions() {
     let (messages, _) = front.press(Named::Enter);
     assert_eq!(messages.len(), 1, "{messages:?}");
     assert!(behind.press(Named::Enter).0.is_empty());
+}
+
+/// The question's window, hidden after an answer and taken back for the next question, guards that
+/// one from the arrows afresh.
+#[tokio::test]
+async fn a_window_taken_back_guards_its_next_question_again() {
+    let (_root, mut harness, question, _progress) =
+        question_over_progress(DialogWindow::Conflict).await;
+    let mut front = window_of(&harness, question).await;
+    opens(&mut [&mut front]);
+    rested(&mut front);
+    front.press(Named::ArrowRight);
+    assert_eq!(over(&mut front), [true], "after the pause");
+    let tree = front.into_tree();
+
+    let job = harness.app.file_ops.jobs.asking().expect("it asks").id();
+    let tracked = harness.app.file_ops.jobs.get_mut(job).expect("followed");
+    let asked = tracked.snapshot.question.take();
+    let _ = harness.app.sync_dialog_windows();
+    let mut hidden = Screen::next(harness.app.window_root(question), tree).await;
+    assert!(over(&mut hidden).is_empty(), "nothing asked");
+    let tree = hidden.into_tree();
+
+    let tracked = harness.app.file_ops.jobs.get_mut(job).expect("followed");
+    tracked.snapshot.question = asked;
+    let _ = harness.app.sync_dialog_windows();
+    assert_eq!(id_of(&harness, DialogWindow::Conflict), question, "reused");
+    show(&mut harness, DialogWindow::Conflict).await;
+    let mut front = Screen::next(harness.app.window_root(question), tree).await;
+    assert_eq!(over(&mut front), [false], "the next question");
 }

@@ -303,7 +303,7 @@ impl App {
             ),
             Question::LargeFetch => (self.drag_question_body(tokens), false),
             Question::SyncConfirm => (self.sync_confirm_body(), false),
-            Question::AskParams => (self.ask_body(), false),
+            Question::AskParams => (self.ask_body(tokens), false),
             Question::VaultPassword => (self.vault_password_body(tokens), false),
         };
         body.map(|body| layout::warning_window_body(body, warning, tokens))

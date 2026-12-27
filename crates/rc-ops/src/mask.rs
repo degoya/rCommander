@@ -8,8 +8,10 @@
 //! by `;`, masks after a `|` excluded (`*.txt;*.md|read*`), case ignored. A mask ending in `\` or
 //! `/` matches directories (`*\`), any other one files; `*.*` matches every file, with or without
 //! a dot. [`Mask::with_folders`] lets a line without a directory mask match directories by the
-//! same names (folders in the selection, RC-020-08). [`lowercase`] is how a name is lowered for
-//! the comparison without an allocation. `rc-engine` re-exports all three from its `mask` module.
+//! same names (folders in the selection, RC-020-08), [`Mask::with_optional_extension`] lets a
+//! mask ending in `.*` match a name without a dot (RC-130-92). [`lowercase`] is how a name is
+//! lowered for the comparison without an allocation. `rc-engine` re-exports all three from its
+//! `mask` module.
 //!
 //! [`split_line`] and [`tokens`] are the one reader of Total Commander's mask lists that every
 //! mask syntax shares (RC-080-48): masks separated by `;` or white space, a mask with spaces in
@@ -26,6 +28,8 @@ pub struct Mask {
     exclude: Vec<Part>,
     /// Every part matches directories as well as files ([`Mask::with_folders`]).
     folders: bool,
+    /// A mask ending in `.*` matches a name without a dot too ([`Mask::with_optional_extension`]).
+    dotless: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +55,7 @@ impl Mask {
             include,
             exclude,
             folders: false,
+            dotless: false,
         }
     }
 
@@ -78,12 +83,28 @@ impl Mask {
         self
     }
 
+    /// The same mask with the extension of a mask ending in `.*` optional, as `*.*` always has
+    /// it: `*2021*.*` matches `Reports 2021` as well as `2021.txt`, exclusions included. A name
+    /// with a dot is matched as before.
+    #[must_use]
+    pub fn with_optional_extension(mut self) -> Self {
+        self.dotless = true;
+        self
+    }
+
     /// Whether the entry `name`, a directory when `dir`, is matched.
     #[must_use]
     pub fn matches(&self, name: &str, dir: bool) -> bool {
+        let dotless = self.dotless && !name.contains('.');
         let name = lowercase(name);
         let hit = |part: &Part| {
-            (self.folders || part.dirs == dir) && wildcard(&part.pattern, name.clone())
+            (self.folders || part.dirs == dir)
+                && (wildcard(&part.pattern, name.clone())
+                    || (dotless
+                        && part
+                            .pattern
+                            .strip_suffix(&['.', '*'])
+                            .is_some_and(|stem| wildcard(stem, name.clone()))))
         };
         self.include.iter().any(hit) && !self.exclude.iter().any(hit)
     }

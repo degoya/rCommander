@@ -72,7 +72,8 @@ pub struct PanelState {
     /// Inside an archive, what it says about each entry (packed size, encrypted, unsafe name).
     pub archive: Option<Arc<ArchiveInfo>>,
     /// Folders whose size was counted, or is being counted, by name (Space, Alt+Shift+Enter);
-    /// empty again with every new listing. Shared like `entries`: a copy of the state costs no
+    /// kept while the panel reads the same folder again by itself, except of folders that changed
+    /// (RC-130-91). Shared like `entries`: a copy of the state costs no
     /// copy of the map, and two states with the same map are told by the pointer (RC-110-29).
     /// Written through `Arc::make_mut`, so a state handed out keeps what it had.
     pub dir_sizes: Arc<BTreeMap<String, DirSize>>,

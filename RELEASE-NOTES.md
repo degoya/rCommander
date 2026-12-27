@@ -12,6 +12,16 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.56.0
+
+- The questions during copying and moving work with the arrow keys: move to an answer, press Enter. An arrow you were still holding for the file list moves nothing there.
+- Counted folder sizes stay when you switch to another program and back, and a running count goes on. Ctrl+R clears them. A folder that changed loses its number.
+- New: the box Also folders when you select by mask with Num+ or Num-. It is off at first and keeps your last choice. A mask like *2021*.* now finds names without a dot too.
+- Unplug a USB stick or disk, and the panel goes back to the last folder on a drive that is still there. The status bar names the missing drive. Slow and network drives do not count.
+- Linux and macOS: F5 and F6 from a server, an archive or a device now put files into your own folder that the other panel shows.
+- The dialogs for archives, checksums, splitting and combining stop with a message when the panel has moved to another folder, as copy and move do.
+- Copy, move, delete, rename and new folder stay with the folder they were started in, even if the panel changes right after OK.
+
 ## 0.55.0
 
 - Install and restart now shows at once that the update is being installed, which step is running, and that rCommander opens again by itself.

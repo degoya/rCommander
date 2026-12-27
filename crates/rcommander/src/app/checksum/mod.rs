@@ -25,7 +25,8 @@ use std::fmt;
 
 use rc_engine::{
     Algorithm, ChecksumDialog, ChecksumFilesRequest, ChecksumJob, Chord, CombineRequest, Command,
-    Entry, JobChange, JobId, JobState, MAX_PARTS, PanelId, PanelState, SplitRequest, plain_name,
+    Entry, JobChange, JobId, JobState, MAX_PARTS, McpPin, PanelId, PanelState, SplitRequest,
+    plain_name,
 };
 
 use self::{
@@ -85,6 +86,10 @@ pub struct CreateDialog {
     pub per_file: bool,
     /// The one checksum file's name, as the engine would choose it, then as edited.
     pub name: String,
+    /// The panels' folders, which the names are read against (RC-130-94).
+    folders: Vec<McpPin>,
+    /// Why OK did nothing.
+    pub error: Option<&'static str>,
 }
 
 impl CreateDialog {
@@ -105,6 +110,10 @@ pub struct SplitDialog {
     pub size: u64,
     pub target: String,
     pub part_size: String,
+    /// The panels' folders, which the names are read against (RC-130-94).
+    folders: Vec<McpPin>,
+    /// Why OK did nothing.
+    pub error: Option<&'static str>,
 }
 
 impl SplitDialog {
@@ -127,6 +136,10 @@ pub struct CombineDialog {
     pub target: String,
     /// Empty: as the `.crc` file says, else the parts' stem.
     pub name: String,
+    /// The panels' folders, which the names are read against (RC-130-94).
+    folders: Vec<McpPin>,
+    /// Why OK did nothing.
+    pub error: Option<&'static str>,
 }
 
 /// The open checksum window.
@@ -172,26 +185,35 @@ fn default_name(state: &PanelState, names: &[String], algorithm: Algorithm) -> S
     }
 }
 
-fn job(panel: PanelId, job: ChecksumJob, follow: FollowUp, background: bool) -> Effect {
+/// The job of `panel`, its names those of `folders` ([`App::folders`]).
+fn job(
+    panel: PanelId,
+    job: ChecksumJob,
+    follow: FollowUp,
+    background: bool,
+    folders: Vec<McpPin>,
+) -> Effect {
     Effect::Ops(Submit {
         panel,
         command: Command::QueueChecksumJob(job),
         follow,
         background,
+        folders,
     })
 }
 
-/// The check of the checksum file `path` of `panel`'s folder, as Ctrl+Shift+F10 and Enter start
-/// it: in the progress window, or in the background bar.
-fn verify_job(panel: PanelId, path: String, background: bool) -> Effect {
-    let check = ChecksumJob::Verify {
-        panel: Some(panel),
-        path,
-    };
-    job(panel, check, FollowUp::Cursor(None), background)
-}
-
 impl App {
+    /// The check of the checksum file `path` of `panel`'s folder, as Ctrl+Shift+F10 and Enter start
+    /// it: in the progress window, or in the background bar.
+    fn verify_job(&self, panel: PanelId, path: String, background: bool) -> Effect {
+        let check = ChecksumJob::Verify {
+            panel: Some(panel),
+            path,
+        };
+        let folders = self.folders(panel, false);
+        job(panel, check, FollowUp::Cursor(None), background, folders)
+    }
+
     /// `checksum.dialog` was dispatched: its dialog opens over the window - a check starts at
     /// once. Nothing opens over another dialog or where there is nothing to work on, as on the
     /// `..` row without a selection.
@@ -229,6 +251,8 @@ impl App {
                     names,
                     algorithm,
                     per_file: false,
+                    folders: self.folders(panel, false),
+                    error: None,
                 })
             }
             ChecksumDialog::Verify => return self.verify(panel),
@@ -242,6 +266,8 @@ impl App {
                     size: entry.size,
                     target: other,
                     part_size: SizePreset::Gib1.text(),
+                    folders: self.folders(panel, true),
+                    error: None,
                 })
             }
             ChecksumDialog::Combine => {
@@ -253,6 +279,8 @@ impl App {
                     file: entry.name.clone(),
                     target: other,
                     name: String::new(),
+                    folders: self.folders(panel, true),
+                    error: None,
                 })
             }
         };
@@ -267,7 +295,7 @@ impl App {
             .chosen_names()
             .into_iter()
             .enumerate()
-            .map(|(index, path)| verify_job(panel, path, index > 0))
+            .map(|(index, path)| self.verify_job(panel, path, index > 0))
             .collect()
     }
 
@@ -302,6 +330,32 @@ impl App {
         Vec::new()
     }
 
+    /// Whether a panel left the folder the open dialog was for (the watcher, an MCP `cd`): its names
+    /// would mean others there, so the dialog stays and says so. A split or combine beside its file
+    /// asks nothing of the other panel.
+    fn checksum_left_behind(&mut self) -> bool {
+        let (folders, own, error) = match &mut self.checksum {
+            Some(ChecksumWindow::Create(create)) => {
+                (&create.folders, Some(create.panel), &mut create.error)
+            }
+            Some(ChecksumWindow::Split(split)) => {
+                let own = target(&split.target).is_none().then_some(split.panel);
+                (&split.folders, own, &mut split.error)
+            }
+            Some(ChecksumWindow::Combine(combine)) => {
+                let own = target(&combine.target).is_none().then_some(combine.panel);
+                (&combine.folders, own, &mut combine.error)
+            }
+            Some(ChecksumWindow::Results(_)) | None => return false,
+        };
+        let left = folders
+            .iter()
+            .filter(|kept| own.is_none_or(|panel| kept.panel == panel))
+            .any(|kept| self.panes[kept.panel.index()].state.path != kept.path);
+        *error = left.then_some("folder_changed");
+        left
+    }
+
     /// OK: the dialog's job; the result list only closes. A part size or a checksum file name
     /// that will not do keeps the dialog, which shows why.
     fn confirm_checksum(&mut self) -> Vec<Effect> {
@@ -313,6 +367,9 @@ impl App {
         if let Some(ChecksumWindow::Create(create)) = &self.checksum
             && !create.name_ok()
         {
+            return Vec::new();
+        }
+        if self.checksum_left_behind() {
             return Vec::new();
         }
         let effect = match self.checksum.take() {
@@ -328,7 +385,13 @@ impl App {
                     per_file: create.per_file,
                     file_name,
                 };
-                job(create.panel, ChecksumJob::Create(request), follow, false)
+                job(
+                    create.panel,
+                    ChecksumJob::Create(request),
+                    follow,
+                    false,
+                    create.folders,
+                )
             }
             Some(ChecksumWindow::Split(split)) => {
                 let Ok((part_size, _)) = split.parts() else {
@@ -345,6 +408,7 @@ impl App {
                     ChecksumJob::Split(request),
                     FollowUp::Refresh,
                     false,
+                    split.folders,
                 )
             }
             Some(ChecksumWindow::Combine(combine)) => {
@@ -360,6 +424,7 @@ impl App {
                     ChecksumJob::Combine(request),
                     FollowUp::Refresh,
                     false,
+                    combine.folders,
                 )
             }
             Some(ChecksumWindow::Results(_)) | None => return Vec::new(),
@@ -425,6 +490,9 @@ fn edit(window: &mut ChecksumWindow, message: ChecksumMsg) {
     }
 }
 
+#[cfg(test)]
+#[path = "folder_tests.rs"]
+mod folder_tests;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;

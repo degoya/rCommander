@@ -228,6 +228,7 @@ async fn a_copy_onto_the_server_is_submitted_again_after_the_yes() {
         }),
         follow: FollowUp::Transfer { deselect: true },
         background: false,
+        folders: Vec::new(),
     };
     let done = submit.clone().run(harness.app.engine().clone()).await;
     assert!(done.asked.is_some(), "a question stopped it");

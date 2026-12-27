@@ -144,6 +144,7 @@ impl Engine {
                 state.last_dirs[id.index()].insert(drive, path.clone());
             }
             let active = state.active == id;
+            state.end_counts(id);
             let panel = state.panel_mut(id);
             let mut next = panel.next(path, entries, sort, show_hidden);
             rule.apply(&mut next);
@@ -176,7 +177,8 @@ impl Engine {
     /// The `panel.refresh` command (Ctrl+R, F2): a flat view (Ctrl+B, find results) is left for
     /// the folder it was made from (owner, 2026-10-18: Ctrl+R brings the folders back); any other
     /// panel is read again ([`Engine::refresh`], which a changed view re-reads flat views with).
-    /// A panel on a portable device that a job writes to is refused as `device_busy` with
+    /// Read by hand, the counted folder sizes go: nothing tells of a change deep in a folder
+    /// (RC-130-91). A panel on a portable device that a job writes to is refused as `device_busy` with
     /// `panels.device_transfer_hint` on (`device_transfer.rs`).
     pub(crate) async fn refresh_command(
         &self,
@@ -187,13 +189,16 @@ impl Engine {
         self.refuse_busy_device(id).await?;
         match self.flat_root(id) {
             Some(root) => self.show_path(id, root).await,
-            None => self.refresh(Some(id)).await,
+            None => {
+                self.forget_sizes(id);
+                self.refresh(Some(id)).await
+            }
         }
     }
 
-    /// The `panel.reread` command, the window's own after a job (RC-130-35): the panel is read
-    /// again as it is, a flat view too. A busy device is refused as in
-    /// [`Engine::refresh_command`].
+    /// The `panel.reread` command, the window's own after a job (RC-130-35) and on the return from
+    /// another program: the panel is read again as it is, a flat view too, and its counted folder
+    /// sizes stay (RC-130-91). A busy device is refused as in [`Engine::refresh_command`].
     pub(crate) async fn reread(&self, panel: Option<PanelId>) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
         self.refuse_busy_device(id).await?;
@@ -201,8 +206,9 @@ impl Engine {
     }
 
     /// `panel.refresh`: the panel's directory read again. The cursor stays on its entry, or at
-    /// its place when the entry is gone; selected names that are still there stay selected. A panel
-    /// that is not connected yet stays so.
+    /// its place when the entry is gone; selected names that are still there stay selected, and so
+    /// do the counted sizes of folders that did not change (`dir_count/keep.rs`). A panel that is
+    /// not connected yet stays so.
     pub(crate) async fn refresh(&self, panel: Option<PanelId>) -> Result<Outcome, EngineError> {
         let id = self.resolve(panel);
         // A flat view is read again as a whole (`flat.rs`).
@@ -234,11 +240,14 @@ impl Engine {
         let snapshot = {
             let mut state = self.state();
             let active = state.active == id;
-            let panel = state.panel_mut(id);
             // A panel that moved on while the listing ran keeps where it went.
-            if panel.path == path {
-                let mut next = panel.next(path, entries, sort, show_hidden);
+            if state.panel(id).path == path {
+                let mut next = state.panel(id).next(path, entries, sort, show_hidden);
                 next.archive = archive;
+                // The counted folders that did not change keep their size (RC-130-91).
+                next.dir_sizes = state.kept_sizes(id, &next.listed());
+                next.order_by_sizes();
+                let panel = state.panel_mut(id);
                 // One index for the cursor and every selected name: the folder is not searched
                 // once per name (RC-080-45).
                 let listed = by_name(&next.entries);
@@ -250,7 +259,7 @@ impl Engine {
                 next.selection = panel.selection.still_listed(&listed);
                 *panel = next;
             }
-            panel.snapshot(id, active)
+            state.panel(id).snapshot(id, active)
         };
         self.publish(EngineEvent::Panel {
             panel: id,

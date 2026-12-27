@@ -9,8 +9,9 @@ use rc_engine::Keymap;
 use rc_engine::settings::{
     ALTERNATE_ROWS_KEY, DOS_TIGHT_LINES_KEY, INACTIVE_CURSOR_OUTLINE_KEY, KEYMAP_KEY,
     LIST_FONT_KEY, LIST_FONT_SIZE_KEY, MACOS_CMD_AS_CTRL_KEY, MARK_HIDDEN_KEY, MENU_BAR_KEY,
-    MENU_BAR_STYLE_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, ROW_SPACING_KEY, TERMINAL_FONT_KEY,
-    TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY, VIEWER_FONT_SIZE_KEY, stored_bool,
+    MENU_BAR_STYLE_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, ROW_SPACING_KEY, SELECT_FOLDERS_KEY,
+    TERMINAL_FONT_KEY, TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY, VIEWER_FONT_SIZE_KEY,
+    stored_bool,
 };
 
 use super::{SettingsMessage, save, themes_page, wrap};
@@ -62,6 +63,10 @@ impl App {
         }
         if key == rc_engine::settings::WARN_SECRET_PROMPT_KEY {
             return vec![Effect::Task(self.login_scripts_warn_task())];
+        }
+        // The box of the Num+ and Num- prompt, and the dialog's own switch (RC-130-92).
+        if key == SELECT_FOLDERS_KEY {
+            return vec![Effect::Task(self.select_folders_task())];
         }
         // The separate tree and when a panel follows a tree (RC-100-88).
         if crate::app::tree::concerns(key) {

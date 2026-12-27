@@ -27,7 +27,11 @@ mod slow_rename;
 mod temp;
 mod view;
 
-use std::{collections::HashMap, path::PathBuf, time::Duration};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use iced::{
     Point, Task,
@@ -81,6 +85,8 @@ pub struct DragUi {
     marks: marks::ClickMarks,
     /// The system's drag of local entries, until its drop settles (`drag/own.rs`).
     own: Option<own::OwnDrag>,
+    /// Ctrl+V reads the clipboard.
+    pasting: bool,
     /// A press on the name under the cursor, until it renames (`drag/slow_rename.rs`).
     slow: slow_rename::SlowRename,
 }
@@ -89,6 +95,15 @@ impl DragUi {
     /// Whether the pointer's moves are followed: from a press on a row until its release.
     pub fn tracking(&self) -> bool {
         self.gesture.tracking()
+    }
+
+    /// Whether a drag, a drop or a paste is under way that names its files by a panel's folder.
+    pub fn under_way(&self) -> bool {
+        let own = self.own.as_ref();
+        self.tracking()
+            || self.pasting
+            || !self.dropped.is_empty()
+            || own.is_some_and(|own| !own.over(Instant::now()))
     }
 
     /// Whether the size question of a fetch waits for the person.
@@ -438,6 +453,7 @@ impl App {
                 command,
                 follow: FollowUp::Refresh,
                 background: false,
+                folders: Vec::new(),
             })],
             Err(dropped::Refusal::Nothing) => Vec::new(),
             Err(dropped::Refusal::NoLocalPanel) => {

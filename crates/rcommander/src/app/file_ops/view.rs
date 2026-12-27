@@ -5,7 +5,7 @@
 use iced::{
     Alignment, Element, Length,
     widget::{
-        Column, column, container, mouse_area, pick_list, progress_bar, radio, row, stack,
+        Column, button, column, container, mouse_area, pick_list, progress_bar, radio, row, stack,
         text_input,
     },
 };
@@ -250,9 +250,10 @@ pub(super) fn dialog_card<'a>(dialog: &'a Dialog, tokens: &'static Tokens) -> Ca
             Some(wrap(FileOpsMsg::Start { background: true })),
         ));
     }
-    secondary.push(layout::secondary_icon_button(
+    secondary.push(layout::safe_button(
         Icon::Close,
         t!("ops.cancel"),
+        button::secondary,
         Some(wrap(FileOpsMsg::Close)),
     ));
     let ok = layout::primary_icon_button(

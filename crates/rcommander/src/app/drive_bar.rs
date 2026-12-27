@@ -25,6 +25,7 @@ pub mod actions;
 mod arrangement;
 mod connections;
 mod favorites;
+mod gone;
 mod line;
 mod menu;
 mod menu_view;
@@ -126,6 +127,8 @@ pub async fn save_layout(db: &Db, layout: DriveBarLayout) -> rc_db::Result<()> {
 pub enum DriveMessage {
     /// Time to read the drives again.
     Poll,
+    /// The panels whose drive is gone (`gone.rs`).
+    Lost(Vec<PanelId>),
     /// The entries, or the error code of the list.
     Listed(Result<Vec<Drive>, &'static str>),
     /// The connections with a session open, or the error code of their list (RC-110-38).
@@ -187,6 +190,8 @@ pub struct DriveBar {
     pub line: LineSettings,
     /// A list is on its way: a poll meanwhile asks nothing.
     listing: bool,
+    /// Which panels stand on a drive that is gone is being asked (`gone.rs`).
+    asking_gone: bool,
     /// The engine announced a change while a list was on its way: list once more.
     again: bool,
     /// Whether the menus offer the network drive actions: where the platform maps network
@@ -196,14 +201,6 @@ pub struct DriveBar {
     dialogs: u64,
     /// What the favorites column and the drive menu list besides the drives.
     pub favorites: Favorites,
-}
-
-impl DriveBar {
-    /// The generation of the network drive dialog that opens now.
-    fn next_dialog(&mut self) -> u64 {
-        self.dialogs += 1;
-        self.dialogs
-    }
 }
 
 impl Default for DriveBar {
@@ -219,6 +216,7 @@ impl Default for DriveBar {
             dialog: None,
             line: LineSettings::default(),
             listing: false,
+            asking_gone: false,
             again: false,
             network: NETWORK_DRIVES,
             dialogs: 0,
@@ -244,6 +242,7 @@ impl App {
     pub(super) fn on_drive(&mut self, message: DriveMessage) -> Vec<Effect> {
         match message {
             DriveMessage::Poll => return self.list_drives(),
+            DriveMessage::Lost(panels) => return self.leave_gone(panels),
             DriveMessage::Listed(listed) => {
                 self.drive_bar.listing = false;
                 // A failed list keeps what the bar had; the next poll tries again.
@@ -252,9 +251,11 @@ impl App {
                     self.drive_bar.merge();
                 }
                 self.drive_menu_follows();
+                let mut effects = self.look_for_gone();
                 if std::mem::take(&mut self.drive_bar.again) {
-                    return self.list_drives();
+                    effects.extend(self.list_drives());
                 }
+                return effects;
             }
             DriveMessage::Connections(listed) => return self.on_open_connections(listed),
             DriveMessage::Disconnect(panel, id) => return self.disconnect_drive(panel, &id),

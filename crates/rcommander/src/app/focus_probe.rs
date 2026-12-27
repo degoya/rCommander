@@ -74,12 +74,27 @@ impl<'a> Screen<'a> {
     }
 
     /// `element` as it is, such as a whole window's content (`App::window_root`).
-    pub async fn of(mut element: Element<'a, Message>) -> Self {
+    pub async fn of(element: Element<'a, Message>) -> Self {
+        let tree = Tree::new(element.as_widget());
+        Self::drawn(element, tree).await
+    }
+
+    /// `element` drawn in the window whose widgets `tree` holds, as its next frame.
+    pub async fn next(element: Element<'a, Message>, mut tree: Tree) -> Self {
+        tree.diff(element.as_widget());
+        Self::drawn(element, tree).await
+    }
+
+    /// The widgets' states, for the window's next frame.
+    pub fn into_tree(self) -> Tree {
+        self.tree
+    }
+
+    async fn drawn(mut element: Element<'a, Message>, mut tree: Tree) -> Self {
         let renderer =
             <iced::Renderer as Headless>::new(Font::DEFAULT, Pixels(13.0), Some("tiny-skia"))
                 .await
                 .expect("the software renderer");
-        let mut tree = Tree::new(element.as_widget());
         let limits = layout::Limits::new(Size::ZERO, SIZE);
         let node = element
             .as_widget_mut()
@@ -195,7 +210,7 @@ impl<'a> Screen<'a> {
         messages
     }
 
-    fn deliver(&mut self, event: &Event) -> (Vec<Message>, bool) {
+    pub fn deliver(&mut self, event: &Event) -> (Vec<Message>, bool) {
         self.deliver_at(event, mouse::Cursor::Unavailable)
     }
 

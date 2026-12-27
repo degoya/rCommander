@@ -22,7 +22,7 @@ use iced::{
 use rc_engine::{Chord, Command, Drive, NETWORK_MOUNT_POINTS, PanelId, suggest_letter};
 
 use super::{
-    DriveMessage,
+    DriveBar, DriveMessage,
     actions::{ContextKey, DriveAction, is_network},
 };
 use crate::{
@@ -203,6 +203,14 @@ pub fn free_letters(drives: &[Drive]) -> Vec<char> {
                 .any(|drive| drive.id.eq_ignore_ascii_case(&id))
         })
         .collect()
+}
+
+impl DriveBar {
+    /// The generation of the network drive dialog that opens now.
+    fn next_dialog(&mut self) -> u64 {
+        self.dialogs += 1;
+        self.dialogs
+    }
 }
 
 impl App {

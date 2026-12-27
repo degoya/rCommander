@@ -83,6 +83,7 @@ async fn a_batch_over_at_once_reads_the_panels_again_once() {
         panel: PanelId::Left,
         follow: FollowUp::Refresh,
         background: false,
+        folders: Vec::new(),
         result: Ok(snapshots),
         detail: None,
         refused: None,

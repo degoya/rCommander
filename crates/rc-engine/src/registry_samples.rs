@@ -220,6 +220,7 @@ pub(super) fn one_of_each() -> Vec<Command> {
         Command::ToggleTerminal { panel: None },
         Command::Refresh { panel: None },
         Command::Reread { panel: None },
+        Command::LeaveDrive { panel: None },
         Command::SelectAll { panel: None },
         Command::DeselectAll { panel: None },
         Command::InvertSelection { panel: None },

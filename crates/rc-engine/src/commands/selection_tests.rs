@@ -264,6 +264,99 @@ async fn num_plus_takes_folders_only_when_the_setting_is_on() {
     );
 }
 
+/// The names of #60, RC-130-92: `*2021*.*` takes folders and files without a dot in their name.
+async fn years() -> (tempfile::TempDir, Engine) {
+    let (root, engine) = test_support::engine(&[
+        ("2021/", ""),
+        ("2021 Archive/", ""),
+        ("Reports 2021/", ""),
+        ("Photos 2020/", ""),
+        ("notes 2021", "x"),
+        ("tax 2021.pdf", "x"),
+        ("tax 2020.pdf", "x"),
+    ])
+    .await;
+    assert!(engine.attach_db(rc_db::Db::open_in_memory().await.expect("db")));
+    (root, engine)
+}
+
+#[tokio::test]
+async fn a_mask_with_any_extension_takes_folders_without_a_dot() {
+    let (_root, engine) = years().await;
+    let off = run_panel(&engine, pattern(Some("*2021*.*"), true)).await;
+    assert_eq!(
+        off.selection,
+        ["notes 2021", "tax 2021.pdf"],
+        "off: files only, with and without an extension"
+    );
+    run_panel(&engine, Command::DeselectAll { panel: None }).await;
+
+    include_folders(&engine, true).await;
+    let on = run_panel(&engine, pattern(Some("*2021*.*"), true)).await;
+    assert_eq!(
+        on.selection,
+        [
+            "2021",
+            "2021 Archive",
+            "Reports 2021",
+            "notes 2021",
+            "tax 2021.pdf"
+        ]
+    );
+    let left = run_panel(&engine, pattern(Some("2021*.*"), false)).await;
+    assert_eq!(
+        left.selection,
+        ["Reports 2021", "notes 2021", "tax 2021.pdf"],
+        "Num- takes the same names"
+    );
+    run_panel(&engine, Command::DeselectAll { panel: None }).await;
+    let several = run_panel(
+        &engine,
+        pattern(Some("*2021*.*;Photos*.*|*Archive*.* *.pdf"), true),
+    )
+    .await;
+    assert_eq!(
+        several.selection,
+        ["2021", "Photos 2020", "Reports 2021", "notes 2021"],
+        "several masks, and exclusions of names without a dot"
+    );
+}
+
+/// A `\` at the end means folders only, whether the setting is on or off (RC-130-92).
+#[tokio::test]
+async fn a_folder_mask_takes_folders_only_whatever_the_setting() {
+    let (_root, engine) = years().await;
+    for on in [false, true] {
+        include_folders(&engine, on).await;
+        run_panel(&engine, Command::DeselectAll { panel: None }).await;
+        let dirs = run_panel(&engine, pattern(Some("*2021*.*\\"), true)).await;
+        assert_eq!(
+            dirs.selection,
+            ["2021", "2021 Archive", "Reports 2021"],
+            "setting: {on}"
+        );
+    }
+}
+
+/// An assistant's selection follows the person's setting and leaves it as it is (RC-130-92).
+#[tokio::test]
+async fn a_selection_never_writes_the_setting() {
+    let (_root, engine) = years().await;
+    let db = engine.db().expect("attached").clone();
+    for on in [false, true] {
+        include_folders(&engine, on).await;
+        for command in [
+            pattern(Some("*\\"), true),
+            pattern(Some("*.*"), true),
+            pattern(Some("*.*"), false),
+        ] {
+            engine.dispatch_mcp(command).await.expect("selects");
+        }
+        let kept = crate::settings::stored_bool(&db, crate::settings::SELECT_FOLDERS_KEY).await;
+        assert_eq!(kept, on);
+    }
+}
+
 /// Alt+Num+ stays with files when folders take part in the selection.
 #[tokio::test]
 async fn the_extension_selection_ignores_the_folder_setting() {

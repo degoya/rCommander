@@ -343,3 +343,35 @@ async fn a_dialog_is_announced_and_its_job_is_not_for_mcp() {
     assert_eq!(refused.code(), "gui_only");
     assert!(engine.ops().jobs().is_empty(), "no job was queued");
 }
+
+/// RC-130-94: the window's job works in the folders its dialog was opened over, wherever the panels
+/// went since.
+#[tokio::test]
+async fn a_queued_split_keeps_the_folders_it_was_pinned_to() {
+    let tree = [("a/big.bin", "abc"), ("b/big.bin", "abc"), ("out/", "")];
+    let (root, engine) = test_support::engine(&tree).await;
+    let at = |name: &str| VfsPath::local(root.path().join(name));
+    let pins = vec![
+        crate::McpPin {
+            panel: crate::PanelId::Left,
+            path: at("a"),
+        },
+        crate::McpPin {
+            panel: crate::PanelId::Right,
+            path: at("out"),
+        },
+    ];
+    let split = crate::ChecksumJob::Split(crate::SplitRequest {
+        panel: Some(crate::PanelId::Left),
+        path: "big.bin".into(),
+        part_size: 1,
+        target_dir: Some("parts".into()),
+    });
+    let queued = crate::with_mcp_pins(pins, engine.dispatch(Command::QueueChecksumJob(split)));
+    let job = expect_job(queued.await.expect("queued"));
+    let crate::JobKind::Split { source, target, .. } = job.kind else {
+        panic!("a split, got {:?}", job.kind);
+    };
+    assert_eq!(source, at("a").join("big.bin"));
+    assert_eq!(target, at("out").join("parts"));
+}

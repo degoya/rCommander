@@ -5,13 +5,16 @@
 //! dismisses the offer and the vault stays. While the offer is open no other key or click reaches
 //! the window below it; a vault removed elsewhere closes it.
 
-use iced::{Element, widget::column};
+use iced::{
+    Element,
+    widget::{button, column},
+};
 use rc_engine::{Command, EngineEvent};
 
 use super::{App, Effect, Message, escape::escape};
 use crate::{
     i18n::t,
-    theme::{self, Tokens, fit::label, icon::Icon, layout},
+    theme::{self, Tokens, fit::label, focus::arrows, icon::Icon, layout},
 };
 
 /// What the offer's buttons say.
@@ -90,17 +93,18 @@ impl App {
                 t!("vault_offer.remove"),
                 Some(Message::VaultOffer(VaultOfferMsg::Remove)),
             )),
-            [layout::secondary_button(
+            [layout::safe_button(
+                None,
                 t!("vault_offer.keep"),
+                button::secondary,
                 Some(Message::VaultOffer(VaultOfferMsg::Keep)),
             )],
             [],
         );
-        Some(
-            column![label(t!("vault_offer.text")), buttons]
-                .spacing(10)
-                .into(),
-        )
+        // It comes unasked, after the last stored secret went.
+        Some(arrows::group_unasked(
+            column![label(t!("vault_offer.text")), buttons].spacing(10),
+        ))
     }
 }
 

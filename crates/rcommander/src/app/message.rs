@@ -13,8 +13,9 @@ use tokio::sync::mpsc;
 use super::{
     archive_ops, browse, cert_trust, checksum, cmdline, compare, connections, context_menu,
     database_dialog::{DatabaseJob, DatabaseMsg},
-    dialog_windows, drag, drive_bar, file_ops, hostkeys, icons, login_scripts, mcp_confirm,
-    multi_rename, palette, plugin_ask,
+    dialog_windows, drag, drive_bar, file_ops, hostkeys, icons,
+    keys::FoldersMsg,
+    login_scripts, mcp_confirm, multi_rename, palette, plugin_ask,
     properties::{PropsJob, PropsMsg},
     queue_window, quick_connect, quit, resize, search, settings, ssh_exec, tabs,
     terminal_pane::TermMessage,
@@ -89,6 +90,8 @@ pub enum Message {
     ToggleHidden,
     /// A kept mask clicked beside the mask prompt's field.
     PromptRecall(String),
+    /// The box "Also folders" of the mask prompt (RC-130-92).
+    PromptFolders(FoldersMsg),
     /// The drive bar and the drive menu.
     Drive(drive_bar::DriveMessage),
     /// The settings dialog (RC-010-09).

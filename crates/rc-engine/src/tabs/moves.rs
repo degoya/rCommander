@@ -114,6 +114,8 @@ impl Engine {
             }
             let views = (state.left.view, state.right.view);
             std::mem::swap(&mut state.left, &mut state.right);
+            // The folder counts go along with their panel (RC-130-91).
+            state.counting.panels.swap(0, 1);
             if with_tabs {
                 state.tabs.swap();
                 state.shown.swap(0, 1);

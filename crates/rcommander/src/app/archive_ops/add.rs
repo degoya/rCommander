@@ -9,8 +9,8 @@
 //! dialog; OK then shows the engine's `archive_not_modifiable`, as Total Commander says it.
 
 use rc_engine::{
-    BackendId, Command, FileDialog, JobOptions, PackFormat, PackSettings, PanelId, UpdateSettings,
-    VfsPath, archive_file, shown_path,
+    BackendId, Command, FileDialog, JobOptions, McpPin, PackFormat, PackSettings, PanelId,
+    UpdateSettings, VfsPath, archive_file, shown_path,
 };
 use rc_vfs::ArchiveFormat;
 
@@ -24,6 +24,10 @@ pub struct DeletePrompt {
     pub entries: Vec<String>,
     /// The archive file's name, for the question.
     pub archive: String,
+    /// The panel's folder, which `entries` are in (RC-130-94).
+    pub(super) folders: Vec<McpPin>,
+    /// Why "Delete" did nothing.
+    pub error: Option<&'static str>,
 }
 
 /// The pack format of the archive `place` lies in; `None` outside an archive, or for one that is
@@ -94,6 +98,8 @@ impl App {
             base: target.clone(),
             adding: true,
             plugins: Vec::new(),
+            folders: self.folders(panel, true),
+            error: None,
         }));
         if formats::built_in(format) {
             return Vec::new();
@@ -139,7 +145,7 @@ impl App {
             },
             options: JobOptions::default(),
         };
-        vec![job(pack.panel, command)]
+        vec![job(pack.panel, command, pack.folders)]
     }
 
     /// F8 inside an archive: the question for the selection (else the cursor's entry).
@@ -156,6 +162,8 @@ impl App {
             panel,
             entries,
             archive,
+            folders: self.folders(panel, false),
+            error: None,
         }));
         Vec::new()
     }
@@ -171,7 +179,7 @@ impl App {
             options: JobOptions::default(),
             delete_last_copies: false,
         };
-        vec![job(prompt.panel, command)]
+        vec![job(prompt.panel, command, prompt.folders)]
     }
 }
 

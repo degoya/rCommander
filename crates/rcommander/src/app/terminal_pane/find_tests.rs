@@ -110,6 +110,7 @@ mod with_a_shell {
         app::{
             field_walk::probe::Screen,
             harness::{chord, laid_out},
+            keys::PromptKind,
             terminal_pane::TermMessage,
         },
         term, theme,
@@ -340,6 +341,11 @@ mod with_a_shell {
             assert!(seen.iter().all(|stop| stop.letter.is_none()), "{seen:?}");
             assert!(seen[0].kind.is_none(), "the field first: {seen:?}");
         }
+        // The mask prompt in the other panel has the keys: Tab walks its card, not this one.
+        drop(harness.app.open_prompt(PanelId::Right, PromptKind::Select));
+        let bar = harness.app.find_bar(terminal, theme::tokens(false));
+        let mut screen = Screen::new(bar.expect("a bar")).await;
+        assert!(screen.stops().is_empty());
     }
 
     /// The card stays inside a narrow terminal, and lies at the bottom while the current match is

@@ -37,6 +37,7 @@ use crate::recover::LockOrRecover as _;
 use crate::recover::LogPanic as _;
 use crate::{
     Engine, EngineError, EngineEvent, Outcome, PanelId,
+    mcp_questions::check_mcp_pin,
     remote_edit::OpenRemote,
     settings::{EDITOR_KEY, VIEWER_KEY, stored_setting},
 };
@@ -102,7 +103,8 @@ impl Engine {
         Outcome::Panel(self.snapshot(Some(id)))
     }
 
-    /// `ops.copy_to` and `ops.move_to`: into the queue list `queue` (F2, RC-010-15), at once
+    /// `ops.copy_to` and `ops.move_to`, out of a panel that still shows the folder the call is
+    /// pinned to, if it is: into the queue list `queue` (F2, RC-010-15), at once
     /// and outside the lists when `None` ([`AT_ONCE`]).
     pub(crate) async fn ops_transfer_to(
         &self,
@@ -127,6 +129,7 @@ impl Engine {
         let (mut sources, current) = {
             let state = self.state();
             let from = state.panel(id);
+            check_mcp_pin(id, &from.path)?;
             (sources_of(from, sources)?, from.path.clone())
         };
         // `sftp://<connection>/<path>` reaches a server (RC-060-05); anything else is read

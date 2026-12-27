@@ -282,6 +282,23 @@ impl Draft {
         Ok(changes)
     }
 
+    /// `key` was stored outside the dialog, with `value`: that is what counts as loaded, and the
+    /// field shows it unless the person edited it here (RC-130-92).
+    pub fn stored_elsewhere(&mut self, key: &str, value: &Value) {
+        let Some(spec) = SETTINGS.iter().find(|spec| spec.key == key) else {
+            return;
+        };
+        let Some(loaded) = self.loaded.values.iter_mut().find(|v| v.key == key) else {
+            return;
+        };
+        if let Some(field) = self.fields.get_mut(key)
+            && *field == field_of(spec, &loaded.value)
+        {
+            *field = field_of(spec, value);
+        }
+        loaded.value = value.clone();
+    }
+
     /// The draft after `changes` were stored: they count as loaded.
     pub fn stored(&mut self, changes: &Changes) {
         for (key, value) in &changes.settings {

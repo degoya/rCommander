@@ -44,7 +44,7 @@ use std::{
 use iced::{
     Element, Subscription, Task,
     futures::{FutureExt as _, Stream},
-    widget::column,
+    widget::{button, column},
 };
 use rc_engine::{
     Chord, EngineEvent, RemoteEditQuestion,
@@ -342,9 +342,10 @@ impl App {
             None => t!("quit.confirm"),
         };
         let buttons = layout::button_row(
-            Some(layout::primary_icon_button(
+            Some(layout::safe_button(
                 Icon::Close,
                 t!("quit.cancel"),
+                button::primary,
                 Some(Message::Quit(QuitMsg::Cancel)),
             )),
             [layout::secondary_icon_button(

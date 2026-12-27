@@ -31,6 +31,7 @@ use rc_engine::{
     settings::{SCAN_CLAMD_ADDRESS_KEY, SCAN_ENABLED_KEY},
 };
 
+pub(super) use self::actions::file_url;
 pub use self::{
     known::Trial,
     results::{Ask, Fate, Look, ResultsWindow},

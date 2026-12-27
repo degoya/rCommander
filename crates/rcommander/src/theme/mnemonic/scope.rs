@@ -10,6 +10,9 @@
 //! - none, or the letter alone while no button or checkbox of that card has the ring: the key
 //!   goes on as it came. A dialog beneath the top card never takes a letter.
 //!
+//! An arrow moves the ring from button to button the same way (`theme::focus::arrows`), once the
+//! question on top takes arrows (`theme::focus::unasked`).
+//!
 //! A key the scope took is captured: the app gets it as `Message::KeyCaptured`. Without a card
 //! in the window nothing changes for any key.
 //!
@@ -17,7 +20,7 @@
 //! runs over every window (`theme::layout::Cards`), and keeps the keys from the content of a
 //! window that lies locked under another one ([`Scope::locked`], RC-120-85).
 
-use std::any::Any;
+use std::{any::Any, time::Instant};
 
 use iced::{
     Element, Length, Rectangle, Size, Theme, Vector,
@@ -26,11 +29,11 @@ use iced::{
         widget::{Id, Operation, Tree, operation::Focusable},
     },
     event::Event,
-    keyboard,
 };
 
+use super::events::{presses, typing, untyped};
 use crate::theme::{
-    focus::{self, Kind},
+    focus::{self, Kind, arrows, unasked},
     layout::Cards,
 };
 
@@ -270,49 +273,6 @@ impl Operation for Disarm {
     }
 }
 
-/// Whether `event` is a key press or an input method's text.
-fn typing(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::Keyboard(keyboard::Event::KeyPressed { .. }) | Event::InputMethod(_)
-    )
-}
-
-/// Whether `event` is Enter or Space, which press a button.
-fn presses(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::Keyboard(keyboard::Event::KeyPressed {
-            key: keyboard::Key::Named(keyboard::key::Named::Enter | keyboard::key::Named::Space),
-            ..
-        })
-    )
-}
-
-/// `event` without the text it types.
-fn untyped(event: &Event) -> Event {
-    match event {
-        Event::Keyboard(keyboard::Event::KeyPressed {
-            key,
-            modified_key,
-            physical_key,
-            location,
-            modifiers,
-            repeat,
-            ..
-        }) => Event::Keyboard(keyboard::Event::KeyPressed {
-            key: key.clone(),
-            modified_key: modified_key.clone(),
-            physical_key: *physical_key,
-            location: *location,
-            modifiers: *modifiers,
-            text: None,
-            repeat: *repeat,
-        }),
-        other => other.clone(),
-    }
-}
-
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Scope<'_, Message, Renderer>
 where
     Renderer: iced::advanced::Renderer,
@@ -391,6 +351,17 @@ where
             return;
         }
         let content = &mut tree.children[0];
+        if !self.paused
+            && !shell.is_event_captured()
+            && unasked::ignored(event, Instant::now(), |operation| {
+                self.content
+                    .as_widget_mut()
+                    .operate(content, layout, renderer, operation);
+            })
+        {
+            shell.capture_event();
+            return;
+        }
         let mut target = None;
         if !self.paused
             && let Some((letter, alt)) = super::pressed(event)
@@ -401,6 +372,19 @@ where
                 .as_widget_mut()
                 .operate(content, layout, renderer, &mut find);
             target = find.target();
+        } else if !self.paused
+            && let Some(arrow) = arrows::pressed(event)
+            && !shell.is_event_captured()
+        {
+            let mut find = arrows::Find::new(arrow);
+            self.content
+                .as_widget_mut()
+                .operate(content, layout, renderer, &mut find);
+            target = find.target().map(|(card, at)| Target {
+                card,
+                at,
+                press: false,
+            });
         }
         let Some(target) = target else {
             self.content.as_widget_mut().update(

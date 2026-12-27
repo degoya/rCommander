@@ -5,6 +5,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-27
+
+### Added
+
+- **The arrow keys go from answer to answer in the questions of a copy or a move** (RC-130-90, #58): Left and Right to the
+  button before and after, Up and Down to the row above and below, with *Rename to*, *Compare* and *Cancel* in the round.
+  They only move the frame; Enter or Space presses. The same goes for the buttons at the bottom of every other dialog,
+  except the questions of an AI assistant or a plugin. In a question without a frame, such as *Delete*, the first arrow
+  goes to the safe answer: Cancel, or Skip for a file that exists. Tab, the letters, Enter and Escape work as before.
+  A copy's question ignores the arrows still meant for the file list until they pause for 0.4 seconds.
+- **Folders in the prompt of Num+ and Num-** (RC-130-92, #60): the box "Also folders" is the setting *Num+, Num- and
+  Shift+F2 select folders too*, off as before. The prompt opens with the stored value, and Enter stores a changed box
+  together with the selection; Escape changes nothing. Tab reaches the box, Alt with its letter ticks it, and open
+  settings show the new value. The masks used last stand below the field.
+
+### Changed
+
+- **A mask ending in `.*` takes names without a dot when selecting** (RC-130-92, #60), as `*.*` always did: `*2021*.*`
+  finds the folders `2021` and `Reports 2021`, and files without an extension as well. Only Num+, Num- and their MCP tools.
+
+### Fixed
+
+- **Counted folder sizes stay when you come back to the window** (RC-130-91, #59): the return from another program, the
+  file watcher, the end of a terminal command and a finished job read the panel again and no longer drop the sizes counted
+  with Space or Alt+Shift+Enter, nor stop a running count. New folders join uncounted, and a folder that changed loses its
+  number: by its own time, or because one of rCommander's jobs wrote into it at any depth. One that changes while it is
+  counted is counted once more. Ctrl+R by hand still drops every number, and the count goes along when the panels swap
+  (Ctrl+U).
+- **A panel leaves a drive that was unplugged** (RC-130-93, #61): it goes to the folder it showed last on a local drive that
+  is still there, else to the home folder, and the status bar names the missing drive. The other panel stays unless it was
+  on the same drive. A drive counts as gone only when two lists of the system in a row miss it and its root is not there
+  either, so a slow or sleeping disk moves nothing; network drives, WSL, servers and devices stay as they were. While a
+  dialog, a prompt, a typed command line, a drag or a paste is open, the panel waits: what is confirmed names the old folder
+  and fails there, never in the new one. A tab in the background moves when it is selected, a locked tab keeps its folder,
+  and a panel that shows its terminal waits until it shows its files.
+- The archive, checksum, split and combine dialogs refuse when the panel shows another folder by now, as copy and move do
+  (RC-130-94). So do the start dialog of the virus check and the question for a program's parameters.
+- F5 to F8 and Shift+F6 keep to the folder they were started in also when the panel changes folder right after OK
+  (RC-130-95). A target written out in full stands as it is, whatever the other panel shows.
+- **F5 and F6 from a server into a folder of this computer** (RC-130-96), Linux and macOS: from a server, an archive, a
+  device or a plugin's tree the dialog offered the other panel's folder as a plain path, which was then looked for on the
+  file system of the source. It now offers `file:///...`. A path typed by hand is read as before, and Windows is unchanged.
+
+### Security
+
+- **Known and accepted for now: RUSTSEC-2026-0724** in `zbus` 5, Linux only. rCommander uses it to follow the desktop's light or
+  dark setting. Another program in the same desktop session could cut that one connection; rCommander then no longer follows
+  the setting until its next start. Files, credentials and server connections do not go through it. There is no fix for
+  `zbus` 5; the exception goes as soon as iced's `mundy` uses `zbus` 6.9.0 or newer.
+
 ## [0.55.0] - 2026-12-27
 
 ### Changed
@@ -1857,6 +1907,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the parts in its language's order. The repo lint `counted_texts` keeps a number a word agrees
   with out of any text but a pair; a test reads the ten texts of the audit at 0, 1 and 2 in all
   four languages.
+
 ### Changed
 
 - Dependencies brought up to date within their compatible versions before 0.26.0: anyhow 1.0.105, clap 4.6.10, hyper 1.13.0, jiff 1.0.3, sha2 0.11.2, toml 1.2.3, zip 9.8.2, zlib-rs 0.6.9, zstd 0.14.5 with zstd 1.6.0, and 17 more.
@@ -1953,6 +2004,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   at 1.0. A new update manifest schema gets a file name of its own while every release keeps
   publishing schema 1 at `rcommander-update-<channel>.json` (`docs/security/updates.md`, a test
   pins the names). `docs/security/mcp.md` points at symbols instead of line numbers.
+
 ### Changed
 
 - **MCP: strict arguments** (RC-110-57): every tool refuses an argument it does not take instead
@@ -2085,6 +2137,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `update.status`, the multi-rename's moments and undo log) and every date pattern stay as they
   were, each pinned by a test. chrono stays in the tree through rmcp, russh-sftp, russh-util,
   schemars and suppaftp, and so does its exception in `deny.toml`.
+
 ### Fixed
 
 - **FTP and FTPS connect right after the answer** (RC-110-37): a connection the question before a
@@ -2095,6 +2148,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   ends", "Accept once" and "Trust and save" run it again in the same panel; "Cancel" and a panel
   that moved meanwhile drop it. The answer texts no longer say "Connect again". MCP calls are
   unchanged: they fail with the code and are not repeated.
+
 ### Added
 
 - **Network shares on macOS** (RC-110-40): "Map network drive" and "Disconnect network drive"
@@ -2119,6 +2173,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the text renderer drew every symbol moved left by its own margin (1.5 to 3 pixels at 16 to 24);
   the fonts carry each glyph's bearing now, which also moves the dialog buttons' icons to their
   place. The vertical bar centres its buttons.
+
 ### Added
 
 - **Open connections in the drive bar** (RC-110-38): every connection with a session open now -

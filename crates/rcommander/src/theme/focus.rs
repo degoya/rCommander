@@ -12,7 +12,7 @@
 //!   ([`toggle`]).
 //! - **The arrows** choose the option before (Up, Left) or after (Down, Right) in a focused pick
 //!   list or radio group, and move the cursor of a focused list ([`choice`]); a stop without
-//!   arrow messages leaves them to the dialog.
+//!   arrow messages leaves them to the dialog. On a button they go to the next one ([`arrows`]).
 //!
 //! A key a stop takes is captured, so the dialog sees it as `Message::KeyCaptured` and does not
 //! act on it a second time. A click anywhere takes the ring away (a text field clicked into has
@@ -24,12 +24,11 @@
 //! `theme::mnemonic::Scope` arms it, and it presses itself on that key; a text field takes the
 //! access key of its label through [`Stop::field`], which is no stop of its own.
 
+pub mod arrows;
 mod state;
+pub mod unasked;
 
-use std::{
-    any::Any,
-    hash::{DefaultHasher, Hash, Hasher},
-};
+use std::any::Any;
 
 use iced::{
     Color, Element, Length, Rectangle, Size, Theme, Vector,
@@ -42,6 +41,7 @@ use iced::{
     touch,
 };
 
+use state::identity;
 pub use state::{State, ring};
 
 /// The space between a control's edge and its focus ring.
@@ -82,6 +82,8 @@ pub struct Stop<'a, Message, Renderer = iced::Renderer> {
     id: Option<Id>,
     /// The access key, in lower case.
     letter: Option<char>,
+    /// The safe answer of a question ([`Stop::safe`]).
+    safe: bool,
 }
 
 /// A button as a stop: Enter and Space send `on_press`; `None` (disabled) makes it no stop.
@@ -255,16 +257,9 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
             on_next,
             id: None,
             letter: None,
+            safe: false,
         }
     }
-}
-
-/// Which control a stop is, across frames: its id when it has one, else its label - another
-/// control at the same place takes the ring away.
-fn identity(by_id: bool, name: &str) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    (by_id, name).hash(&mut hasher);
-    hasher.finish()
 }
 
 impl<Message: Clone, Renderer> Stop<'_, Message, Renderer> {
@@ -297,7 +292,7 @@ where
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(State::new(self.key, self.kind, self.letter))
+        tree::State::new(State::new(self.key, self.kind, self.letter, self.safe))
     }
 
     fn children(&self) -> Vec<Tree> {
@@ -313,6 +308,7 @@ where
         state.key = self.key;
         state.kind = self.kind;
         state.letter = self.letter;
+        state.safe = self.safe;
         tree.diff_children(std::slice::from_ref(&self.content));
     }
 

@@ -47,7 +47,7 @@ pub struct PathUsage {
 }
 
 /// A folder's size in the size column: being counted, or counted (Space, Alt+Shift+Enter).
-/// Kept until the panel lists its folder again.
+/// Kept while the panel shows the folder, until the counted one changes (RC-130-91).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DirSize {

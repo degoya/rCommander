@@ -231,8 +231,7 @@ pub struct App {
 }
 
 impl App {
-    /// An app over `engine`, its panels as the engine has them, with no database and no MCP
-    /// server (the start adds both).
+    /// An app over `engine` and its panels; the start adds the database and the MCP server.
     pub fn new(engine: Engine, keymap: Keymap) -> Self {
         let (jobs, queue) = mpsc::unbounded_channel();
         let panes = PanelId::BOTH.map(|panel| Pane::new(engine.panel(panel)));
@@ -437,6 +436,7 @@ impl App {
             Message::PromptInput(text) => self.prompt_input(text),
             Message::PromptSubmit => return self.submit_prompt(),
             Message::PromptRecall(mask) => return self.prompt_recall(mask),
+            Message::PromptFolders(message) => return self.prompt_folders(message),
             Message::ToggleHidden => {
                 let toggle = Command::ToggleHidden { show: None };
                 return vec![Effect::Dispatch(self.active, vec![toggle])];

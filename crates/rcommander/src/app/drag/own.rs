@@ -39,9 +39,13 @@ impl OwnDrag {
     pub(super) fn takes(&self, dropped: &[PathBuf], now: Instant) -> bool {
         !dropped.is_empty()
             && dropped.iter().all(|path| self.paths.contains(path))
-            && self
-                .ended
-                .is_none_or(|ended| now.saturating_duration_since(ended) <= LATE)
+            && !self.over(now)
+    }
+
+    /// Whether at `now` nothing of the drag can arrive any more.
+    pub(super) fn over(&self, now: Instant) -> bool {
+        self.ended
+            .is_some_and(|ended| now.saturating_duration_since(ended) > LATE)
     }
 }
 

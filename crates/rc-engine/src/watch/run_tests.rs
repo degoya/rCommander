@@ -14,7 +14,7 @@ use std::{
     fs,
     io::Write as _,
     path::Path,
-    sync::atomic::Ordering,
+    sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 
@@ -22,7 +22,8 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use crate::{
-    Command, CursorTarget, Engine, PanelId, VfsPath,
+    Command, CursorTarget, DriveKind, Engine, PanelId, VfsPath,
+    drives::fake::FakeDrives,
     settings::{WATCH_BACKGROUND_KEY, WATCH_CHANGES_KEY, WATCH_KEY},
     test_support::{self, run_panel},
     watch::{
@@ -265,6 +266,34 @@ async fn a_deleted_watched_folder_leaves_for_the_nearest_parent() {
         engine.panel_path(LEFT) == home
     })
     .await;
+}
+
+/// RC-130-93: a folder that went with its whole drive is not left for a folder above the drive.
+#[tokio::test]
+async fn a_folder_gone_with_its_drive_is_not_left_for_a_folder_above() {
+    let root = test_support::tree(&[("stick/photos/", "")]);
+    let stick = root.path().join("stick");
+    let shown = VfsPath::local(stick.join("photos"));
+    let fake = FakeDrives::default().with("E:", DriveKind::Removable, &stick);
+    let engine = Engine::open_with(
+        shown.clone(),
+        shown.clone(),
+        Arc::new(fake),
+        Duration::from_millis(100),
+    )
+    .await
+    .expect("engine");
+    engine
+        .dispatch(Command::ListDrives { refresh: false })
+        .await
+        .expect("listed");
+    fs::remove_dir_all(&stick).expect("remove");
+    let error = engine
+        .refresh(Some(LEFT))
+        .await
+        .expect_err("nothing to read");
+    engine.left_behind(LEFT, &shown, &error).await;
+    assert_eq!(engine.panel_path(LEFT), shown);
 }
 
 #[tokio::test]

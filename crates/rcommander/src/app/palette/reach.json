@@ -87,6 +87,7 @@
   { "command": "panel.list_dir", "shown": "a panel lists a folder" },
   { "command": "panel.open_terminal_here", "palette": true },
   { "command": "panel.set_cursor", "via": "panel.move_cursor", "how": "the arrow keys and the quick search (Ctrl+Alt+letters) put the cursor" },
+  { "command": "panel.leave_drive", "omitted": "the window leaves a drive that was unplugged by itself; the drive bar goes to any other" },
   { "command": "panel.reread", "omitted": "the window reads the panels again by itself after a file operation; Ctrl+R is panel.refresh" },
   { "command": "panel.show_files", "via": "panel.toggle_terminal", "how": "Ctrl+Ö in the terminal shows the files again" },
   { "command": "panel.toggle_hidden", "palette": true },

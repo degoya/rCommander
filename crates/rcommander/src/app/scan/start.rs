@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use rc_engine::{Chord, Command, PanelId, associations::is_archive_name};
+use rc_engine::{Chord, Command, McpPin, PanelId, associations::is_archive_name};
 use rc_vfs::{BackendId, VfsPath};
 
 use super::{ScanMsg, known};
@@ -26,6 +26,10 @@ pub struct StartDialog {
     pub place: Option<String>,
     /// "Also check files inside archives"; `None` where the panel stands in an archive already.
     pub archives: Option<bool>,
+    /// The panel's folder the dialog was opened for (RC-130-94).
+    pub folders: Vec<McpPin>,
+    /// Why "Check" did nothing.
+    pub error: Option<&'static str>,
 }
 
 impl App {
@@ -50,17 +54,21 @@ impl App {
             });
         // On `..` there is nothing to ask about: the engine says so.
         if names.is_empty() || !(away || archive) {
-            return vec![submit(panel, false)];
+            return vec![submit(panel, false, self.folders(panel, false))];
         }
         self.tools.scan.start = Some(StartDialog {
             panel,
             place: away.then(|| self.location_text(path)),
             archives: (!inside).then_some(false),
+            folders: self.folders(panel, false),
+            error: None,
         });
         Vec::new()
     }
 
     pub(super) fn on_scan_start(&mut self, message: &ScanMsg) -> Vec<Effect> {
+        let start = self.tools.scan.start.as_ref();
+        let left = start.is_some_and(|open| self.left_folders(&open.folders));
         let scan = &mut self.tools.scan;
         match message {
             ScanMsg::Archives(on) => {
@@ -70,8 +78,13 @@ impl App {
                 }
             }
             ScanMsg::Start => {
+                if let Some(open) = scan.start.as_mut().filter(|_| left) {
+                    open.error = Some("folder_changed");
+                    return Vec::new();
+                }
                 if let Some(open) = scan.start.take() {
-                    return vec![submit(open.panel, open.archives == Some(true))];
+                    let archives = open.archives == Some(true);
+                    return vec![submit(open.panel, archives, open.folders)];
                 }
             }
             _ => scan.start = None,
@@ -94,7 +107,7 @@ impl App {
 
 /// `scan.files` for the panel's selection. The panel is read again afterwards: a virus protection
 /// may have taken a file away.
-fn submit(panel: PanelId, archives: bool) -> Effect {
+fn submit(panel: PanelId, archives: bool, folders: Vec<McpPin>) -> Effect {
     Effect::Ops(Submit {
         panel,
         command: Command::ScanFiles {
@@ -104,6 +117,7 @@ fn submit(panel: PanelId, archives: bool) -> Effect {
         },
         follow: FollowUp::Cursor(None),
         background: false,
+        folders,
     })
 }
 

@@ -478,6 +478,7 @@ impl App {
                 panel,
                 follow: FollowUp::Refresh,
                 background: place > 0,
+                folders: Vec::new(),
                 result: Ok(vec![job]),
                 detail: None,
                 refused: None,

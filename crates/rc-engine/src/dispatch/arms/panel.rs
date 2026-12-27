@@ -27,6 +27,7 @@ macro_rules! arms {
             }
             Command::Refresh { panel } => on_heap(|| $self.refresh_command(panel)).await,
             Command::Reread { panel } => on_heap(|| $self.reread(panel)).await,
+            Command::LeaveDrive { panel } => on_heap(|| $self.leave_drive(panel)).await,
             Command::SelectAll { panel } => Ok($self.select_all(panel)),
             Command::DeselectAll { panel } => Ok($self.deselect_all(panel)),
             Command::InvertSelection { panel } => Ok($self.invert_selection(panel)),

@@ -117,7 +117,8 @@ pub use attributes::{
 pub use checksum::{JobReport, MAX_REPORT_LINES};
 pub use conflict::{Answer, ConflictChoice, EntryInfo, ErrorChoice, Question};
 pub use dir_size::{
-    Counted, DirUsage, UsageVisitor, UsageWalk, dir_size, dir_size_without, dir_sizes, walk_usage,
+    Counted, DirUsage, UsageVisitor, UsageWalk, dir_size, dir_size_from, dir_size_without,
+    dir_sizes, walk_usage,
 };
 pub use error::OpsError;
 pub use event::{EventSink, JobChange, JobEvent};

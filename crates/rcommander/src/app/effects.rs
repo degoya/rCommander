@@ -79,9 +79,12 @@ impl App {
                 Message::Database(DatabaseMsg::Finished(Box::new(result)))
             }),
             Effect::HostKey(job) => Task::perform(job.run(self.engine.clone()), Message::HostKey),
-            Effect::Ops(submit) => Task::perform(submit.run(self.engine.clone()), |done| {
-                Message::FileOps(file_ops::FileOpsMsg::Submitted(Box::new(done)))
-            }),
+            Effect::Ops(submit) => {
+                self.file_ops.submitting += 1;
+                Task::perform(submit.run(self.engine.clone()), |done| {
+                    Message::FileOps(file_ops::FileOpsMsg::Submitted(Box::new(done)))
+                })
+            }
             Effect::Properties(job) => self.properties_task(job),
             Effect::Connections(job) => {
                 Task::perform(job.run(self.engine.clone()), Message::Connections)

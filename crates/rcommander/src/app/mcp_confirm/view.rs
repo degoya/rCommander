@@ -140,7 +140,7 @@ pub fn body<'a>(
             .id(DENY_ID)
             .into(),
     );
-    let buttons = layout::button_row(
+    let buttons = layout::deliberate_button_row(
         Some(allow_button(
             Some(Icon::Confirm),
             t!("mcp_confirm.allow").to_owned(),

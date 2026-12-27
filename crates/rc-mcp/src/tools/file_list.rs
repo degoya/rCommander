@@ -351,7 +351,7 @@ impl RcMcpServer {
     }
 
     #[tool(
-        description = "Select the files of a panel that a mask matches, as Num+ does: *.txt;*.doc, several masks separated by ;, masks after | excluded, a trailing backslash for directories (files only otherwise; with the setting selection.include_folders on, a mask without a trailing backslash matches directories by the same names too, never ..). Omitted mask: every file. Adds to the selection; answers the panel's state."
+        description = "Select the files of a panel that a mask matches, as Num+ does: *.txt;*.doc, several masks separated by ;, masks after | excluded, a trailing backslash for directories (files only otherwise; with the setting selection.include_folders on, a mask without a trailing backslash matches directories by the same names too, never ..; the setting is the person's and this tool leaves it as it is). A mask ending in .* takes names without a dot too, as *.* does. Omitted mask: every file. Adds to the selection; answers the panel's state."
     )]
     pub(crate) async fn panel_select_by_mask(
         &self,

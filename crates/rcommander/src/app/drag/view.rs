@@ -4,7 +4,7 @@
 
 use iced::{
     Element,
-    widget::{column, stack},
+    widget::{button, column, stack},
 };
 
 use super::{DragMsg, fetch::Fetch, wrap};
@@ -71,9 +71,10 @@ fn fetch_body<'a>(fetch: &Fetch, tokens: &'static Tokens) -> Element<'a, Message
             t!("drag.fetch_start"),
             Some(wrap(DragMsg::Fetch(true))),
         )),
-        [layout::secondary_icon_button(
+        [layout::safe_button(
             Icon::Close,
             t!("drag.fetch_cancel"),
+            button::secondary,
             Some(wrap(DragMsg::Fetch(false))),
         )],
         [],

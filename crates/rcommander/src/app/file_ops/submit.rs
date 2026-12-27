@@ -2,7 +2,8 @@
 //! panel's status line shows - a rename mask's (RC-110-04) with the names it is about.
 
 use rc_engine::{
-    Command, Engine, EngineError, FileDialog, JobSnapshot, Outcome, PanelId, RenameError,
+    Command, Engine, EngineError, FileDialog, JobSnapshot, McpPin, Outcome, PanelId, RenameError,
+    with_mcp_pins,
 };
 
 use super::{FollowUp, RENAME_ID, focus, last_copies::LastCopies};
@@ -18,6 +19,10 @@ pub struct Submit {
     pub command: Command,
     pub follow: FollowUp,
     pub background: bool,
+    /// The folders the command's names came from: the engine refuses it with `panel_changed`
+    /// where a panel shows another one by then (`folders.rs`). Empty for a command that says its
+    /// own.
+    pub folders: Vec<McpPin>,
 }
 
 /// What became of a [`Submit`]: its job, or its jobs in their order - one per source
@@ -27,6 +32,8 @@ pub struct Submitted {
     pub panel: PanelId,
     pub follow: FollowUp,
     pub background: bool,
+    /// Those of the [`Submit`], for a command submitted again.
+    pub folders: Vec<McpPin>,
     pub result: Result<Vec<JobSnapshot>, &'static str>,
     /// The refusal's message with the names it is about, where the code's own text does not
     /// name them (a rename mask's collision or chain).
@@ -51,7 +58,8 @@ impl Submit {
         let mut detail = None;
         let mut last_copies = None;
         let folder = engine.panel(self.panel).path;
-        let result = match engine.dispatch(self.command).await {
+        let result = match with_mcp_pins(self.folders.clone(), engine.dispatch(self.command)).await
+        {
             Ok(Outcome::Job(job)) => Ok(vec![*job]),
             Ok(Outcome::Jobs { jobs }) if !jobs.is_empty() => Ok(jobs),
             // The ops commands answer with their jobs; anything else is no job to follow.
@@ -63,6 +71,7 @@ impl Submit {
                         command: again,
                         follow: self.follow.clone(),
                         background: self.background,
+                        folders: self.folders.clone(),
                     };
                     let question = LastCopies::new(folder, *groups, names.clone(), submit);
                     last_copies = question.map(Box::new);
@@ -79,6 +88,7 @@ impl Submit {
             panel: self.panel,
             follow: self.follow,
             background: self.background,
+            folders: self.folders,
             result,
             detail,
             refused,
@@ -119,6 +129,9 @@ impl App {
         };
         let (panel, kind) = (dialog.panel, dialog.kind);
         self.file_ops.dialog = None;
+        // The names and a relative target are read against this folder only; what the other panel
+        // shows has no part in it (RC-130-95).
+        let folders = self.folders(panel, false);
         if kind == FileDialog::NewText {
             // No job: the file is made and handed to the editor at once.
             let mut commands = vec![command];
@@ -130,6 +143,7 @@ impl App {
             command,
             follow,
             background,
+            folders,
         })]
     }
 
@@ -151,6 +165,7 @@ impl App {
                 command,
                 follow,
                 background: true,
+                folders: self.folders(rename.panel, false),
             })],
             Err(code) => {
                 let panel = rename.panel;

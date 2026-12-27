@@ -10,6 +10,7 @@
 //! The underline shows while Alt is held, as in Windows, or always when the setting
 //! `keys.underline_access_keys` says so ([`set_always`]).
 
+mod events;
 mod scope;
 
 use std::{

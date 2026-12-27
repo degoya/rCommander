@@ -3,7 +3,8 @@
 //! deselect by a mask ("Select group", "Unselect group"), Alt+Num+ and Alt+Num- by the cursor entry's extension, Num / brings back
 //! the selection before the last file operation, and Shift with a cursor key selects a range.
 //! With `selection.include_folders` on, a mask without a directory part takes folders too
-//! (RC-020-08); Alt+Num+ and Alt+Num- stay with files.
+//! (RC-020-08); Alt+Num+ and Alt+Num- stay with files. A mask ending in `.*` takes names without a
+//! dot, as `*.*` does (RC-130-92).
 
 use std::sync::Arc;
 
@@ -49,14 +50,15 @@ impl Engine {
 
     /// `panel.select_by_mask` and `panel.deselect_by_mask`: the entries `mask` matches (`*.*`
     /// when `None`) are selected, or deselected; folders by the same names too when
-    /// `selection.include_folders` is on ([`Mask::with_folders`]).
+    /// `selection.include_folders` is on ([`Mask::with_folders`]). It reads the setting and never
+    /// writes it: the box of the window's prompt is stored by the window (RC-130-92).
     pub(crate) async fn select_by_mask(
         &self,
         panel: Option<PanelId>,
         mask: Option<&str>,
         select: bool,
     ) -> Outcome {
-        let mut mask = Mask::parse(mask.unwrap_or("*.*"));
+        let mut mask = Mask::parse(mask.unwrap_or("*.*")).with_optional_extension();
         if self.setting_on(SELECT_FOLDERS_KEY).await {
             mask = mask.with_folders();
         }

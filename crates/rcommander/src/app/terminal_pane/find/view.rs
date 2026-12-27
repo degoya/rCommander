@@ -29,20 +29,26 @@ impl App {
         tokens: &'static Tokens,
     ) -> Option<Element<'_, Message>> {
         let bar = self.terms.find.bar.as_ref()?;
-        (bar.terminal == terminal).then(|| layer(bar, tokens))
+        // An open prompt has the keys: its card takes Tab, not this one (RC-130-92).
+        let keyed = self.prompt.is_none();
+        (bar.terminal == terminal).then(|| layer(bar, keyed, tokens))
     }
 }
 
 /// The card in the terminal's corner. It takes the clicks on it; beside it they are the
 /// terminal's.
-fn layer<'a>(bar: &'a FindBar, tokens: &'static Tokens) -> Element<'a, Message> {
+fn layer<'a>(bar: &'a FindBar, keyed: bool, tokens: &'static Tokens) -> Element<'a, Message> {
     // Marked as a dialog card: Tab walks its focus ring (`app/field_walk.rs`). Its labels have no
     // access keys: Alt with a letter is the program's while the terminal has the keyboard.
     let card = container(card(bar, tokens))
-        .id(theme::DIALOG_ID)
         .padding(MARGIN)
         .max_width(WIDTH)
         .style(move |_| theme::dialog(tokens));
+    let card = if keyed {
+        card.id(theme::DIALOG_ID)
+    } else {
+        card
+    };
     let edge = if bar.at_bottom() {
         Vertical::Bottom
     } else {

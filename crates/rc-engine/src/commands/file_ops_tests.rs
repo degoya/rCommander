@@ -392,3 +392,17 @@ async fn f4_inside_an_archive_hands_the_editor_a_temporary_copy() {
         let _ = fs::remove_dir_all(dir);
     }
 }
+
+/// RC-130-95: the panel shows another folder than the window's dialog was opened over.
+#[tokio::test]
+async fn a_copy_pinned_to_another_folder_is_refused() {
+    let (root, engine) = engine().await;
+    let pins = vec![crate::McpPin {
+        panel: PanelId::Left,
+        path: VfsPath::local(root.path().join("docs")),
+    }];
+    let refused =
+        crate::with_mcp_pins(pins, engine.dispatch(copy_to(&["a.txt"], "copy.txt"))).await;
+    assert_eq!(refused.expect_err("refused").code(), "panel_changed");
+    assert!(engine.ops().jobs().is_empty());
+}

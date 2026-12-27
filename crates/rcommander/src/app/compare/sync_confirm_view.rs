@@ -1,7 +1,10 @@
 //! The question before the synchronize-dirs dialog's jobs start: what is copied each way, what is
 //! deleted, and its buttons - on its card over the dialog, or in a window of its own.
 
-use iced::{Element, widget::Column};
+use iced::{
+    Element,
+    widget::{Column, button},
+};
 
 use super::{CompareMsg, Confirm, Flag, SyncDialog, diff_view::flag, wrap};
 use crate::{
@@ -94,9 +97,10 @@ fn confirmation_body(confirm: &Confirm) -> Element<'_, Message> {
             t!("sync.confirm_run"),
             Some(wrap(CompareMsg::SyncRun)),
         )),
-        [layout::secondary_icon_button(
+        [layout::safe_button(
             Icon::Close,
             t!("sync.confirm_cancel"),
+            button::secondary,
             Some(wrap(CompareMsg::SyncCancelConfirm)),
         )],
         [],

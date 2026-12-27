@@ -4,7 +4,7 @@
 //! queue - with `delete_last_copies`. It stands in the place of the delete question
 //! ([`Dialog::last_copies`]) and lasts for this one command.
 
-use iced::widget::column;
+use iced::widget::{button, column};
 use rc_engine::{Command, DEFAULT_LIST, DeleteMode, FileDialog, VfsPath};
 
 use super::{Dialog, FileOpsMsg, Preset, Submit, question::Card, wrap};
@@ -93,9 +93,10 @@ impl LastCopies {
         }
         // As in every question where Enter must lose nothing: Cancel is the primary button.
         let buttons = layout::button_row(
-            Some(layout::primary_icon_button(
+            Some(layout::safe_button(
                 Icon::Close,
                 t!("ops.cancel"),
+                button::primary,
                 Some(wrap(FileOpsMsg::Close)),
             )),
             [layout::secondary_icon_button(

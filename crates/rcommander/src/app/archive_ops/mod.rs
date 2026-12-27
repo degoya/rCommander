@@ -29,7 +29,7 @@ use std::fmt;
 
 use iced::Task;
 use rc_engine::{
-    Chord, Command, EngineEvent, ExtractSettings, JobChange, JobId, JobOptions, PackFormat,
+    Chord, Command, EngineEvent, ExtractSettings, JobChange, JobId, JobOptions, McpPin, PackFormat,
     PackSettings, PanelId, PluginFormatInfo, Question, VfsPath, default_archive_name,
 };
 use rc_vault::SecretString;
@@ -138,6 +138,10 @@ pub struct PackDialog {
     pub adding: bool,
     /// The plugins' formats that can be packed, once the engine named them.
     plugins: Vec<PluginFormatInfo>,
+    /// The panels' folders, which `sources` and `name` are read against (RC-130-94).
+    folders: Vec<McpPin>,
+    /// Why OK did nothing.
+    pub error: Option<&'static str>,
 }
 
 #[derive(Debug, Clone)]
@@ -149,6 +153,10 @@ pub struct ExtractDialog {
     pub own_folder: bool,
     pub keep_paths: bool,
     pub conflict: Preset,
+    /// The panels' folders, which `archives` and `target` are read against (RC-130-94).
+    folders: Vec<McpPin>,
+    /// Why OK did nothing.
+    pub error: Option<&'static str>,
 }
 
 #[derive(Debug, Clone)]
@@ -208,12 +216,13 @@ fn wrap(message: ArchiveMsg) -> Message {
 /// conflicts and failing files asked, what failed in the status line, both panels read again at
 /// its end. Sent as a plain command it ran unseen - a question waited for nobody and the panels
 /// never showed what it unpacked (Windows test 2026-10-18).
-fn job(panel: PanelId, command: Command) -> Effect {
+fn job(panel: PanelId, command: Command, folders: Vec<McpPin>) -> Effect {
     Effect::Ops(Submit {
         panel,
         command,
         follow: FollowUp::Refresh,
         background: false,
+        folders,
     })
 }
 
@@ -228,6 +237,7 @@ impl App {
             return Vec::new();
         }
         let other = self.pane(panel.other()).state.path.clone();
+        let folders = self.folders(panel, true);
         self.archive = match command {
             Command::ArchivePack { settings, .. } => {
                 let sources: Vec<VfsPath> =
@@ -251,6 +261,8 @@ impl App {
                     base: other,
                     adding: false,
                     plugins: Vec::new(),
+                    folders,
+                    error: None,
                 }));
                 return vec![formats::ask(self.engine.clone())];
             }
@@ -263,6 +275,8 @@ impl App {
                     own_folder: settings.own_folder,
                     keep_paths: settings.keep_paths,
                     conflict: Preset::Ask,
+                    folders,
+                    error: None,
                 }))
             }
             _ => return Vec::new(),
@@ -300,7 +314,31 @@ impl App {
         effects
     }
 
+    /// Whether a panel left the folder the open dialog was for (the watcher, an MCP `cd`): its names
+    /// would mean others there, so the dialog stays and says so.
+    fn archive_left_behind(&mut self) -> bool {
+        let (folders, error) = match &mut self.archive {
+            Some(ArchiveDialog::Pack(pack)) => (&pack.folders, &mut pack.error),
+            Some(ArchiveDialog::Extract(extract)) => (&extract.folders, &mut extract.error),
+            Some(ArchiveDialog::Delete(prompt)) => (&prompt.folders, &mut prompt.error),
+            Some(ArchiveDialog::Password(_)) | None => return false,
+        };
+        let left = folders
+            .iter()
+            .any(|kept| self.panes[kept.panel.index()].state.path != kept.path);
+        *error = left.then_some("folder_changed");
+        if left && let Some(ArchiveDialog::Pack(pack)) = &mut self.archive {
+            pack.step = PackStep::Editing;
+        }
+        left
+    }
+
     fn archive_step(&mut self, kind: Kind, message: ArchiveMsg) -> Vec<Effect> {
+        if matches!(message, ArchiveMsg::Confirm | ArchiveMsg::Checked(_))
+            && self.archive_left_behind()
+        {
+            return Vec::new();
+        }
         match (kind, message) {
             (Kind::Password, ArchiveMsg::Confirm | ArchiveMsg::Close) => self.answer_password(),
             (Kind::Pack(PackStep::Confirm { .. } | PackStep::Checking), ArchiveMsg::Close) => {
@@ -395,7 +433,7 @@ impl App {
             },
             options: JobOptions::default(),
         };
-        vec![job(pack.panel, command)]
+        vec![job(pack.panel, command, pack.folders)]
     }
 
     fn confirm_extract(&mut self) -> Vec<Effect> {
@@ -417,7 +455,7 @@ impl App {
                 ..JobOptions::default()
             },
         };
-        vec![job(extract.panel, command)]
+        vec![job(extract.panel, command, extract.folders)]
     }
 }
 
@@ -451,6 +489,9 @@ fn edit_extract(extract: &mut ExtractDialog, message: ArchiveMsg) {
     }
 }
 
+#[cfg(test)]
+#[path = "folder_tests.rs"]
+mod folder_tests;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;

@@ -66,6 +66,33 @@ fn every_builtin_passes_the_contrast_check() {
     }
 }
 
+/// RC-130-90: the focus ring, drawn in the text colour 2 px beside its control, reads at 3:1 - WCAG
+/// 1.4.11 for a control's state - on every fill a dialog's controls stand on, in every look.
+#[test]
+fn every_builtin_shows_the_focus_ring() {
+    for theme in BUILTIN_THEMES.iter().filter(|theme| theme.available()) {
+        let accent = if theme.dark {
+            DEFAULT_ACCENT.dark
+        } else {
+            DEFAULT_ACCENT.light
+        };
+        let tokens = look(theme.id, accent).expect("a look");
+        let ring = crate::theme::iced_theme(&tokens).palette().text;
+        for (on, fill) in [
+            ("surface", tokens.surface),
+            ("window", tokens.window),
+            ("header", tokens.header),
+        ] {
+            let ratio = contrast(ring, fill);
+            assert!(
+                ratio >= MIN_BORDER_CONTRAST,
+                "{} {on}: {ratio:.2}:1",
+                theme.id
+            );
+        }
+    }
+}
+
 /// RC-110-77: every pair the audit measured, from every built-in look's tokens - danger, warning
 /// and success at 4.5:1 on the window, the surface, the header and the lists; the fields' border
 /// at 3:1 on each of them; the inactive panel's cursor outline at 3:1 on the list and on the

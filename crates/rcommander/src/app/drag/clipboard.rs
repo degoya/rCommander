@@ -33,7 +33,7 @@ impl App {
         match chord.key.as_str() {
             "c" => Some(self.copy_files(panel, false)),
             "x" => Some(self.copy_files(panel, true)),
-            "v" => Some(paste()),
+            "v" => Some(self.paste_files()),
             _ => None,
         }
     }
@@ -78,8 +78,19 @@ impl App {
         }
     }
 
+    /// Ctrl+V: reads the clipboard; [`DragMsg::Pasted`] brings what it holds.
+    fn paste_files(&mut self) -> Vec<Effect> {
+        let read: Vec<Effect> = clipboard_files::read()
+            .map(|task| Effect::Task(task.map(|files| wrap(DragMsg::Pasted(files)))))
+            .into_iter()
+            .collect();
+        self.drag.pasting = !read.is_empty();
+        read
+    }
+
     /// What Ctrl+V found: files go into the active panel's folder, as a drop there would.
     pub(super) fn pasted(&mut self, files: Option<ClipboardFiles>) -> Vec<Effect> {
+        self.drag.pasting = false;
         let Some(files) = files.filter(|files| !files.paths.is_empty()) else {
             self.info = Some(t!("clipboard.no_files").to_owned());
             return Vec::new();
@@ -92,12 +103,4 @@ impl App {
         let active = self.active;
         self.copy_in(active, files.paths, 0, files.cut)
     }
-}
-
-/// Ctrl+V: reads the clipboard; [`DragMsg::Pasted`] brings what it holds.
-fn paste() -> Vec<Effect> {
-    clipboard_files::read()
-        .map(|task| Effect::Task(task.map(|files| wrap(DragMsg::Pasted(files)))))
-        .into_iter()
-        .collect()
 }

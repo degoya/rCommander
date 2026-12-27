@@ -136,6 +136,32 @@ fn with_folders_a_line_without_a_directory_mask_matches_directories_too() {
     assert!(!Mask::parse("").with_folders().matches("src", true));
 }
 
+/// RC-130-92: `*2021*.*` finds names without a dot once the extension is optional; only then, and
+/// a name with a dot is matched as before.
+#[test]
+fn an_optional_extension_matches_names_without_a_dot() {
+    let names = ["2021", "Reports 2021", "2021 Archive", "2021.txt", "2020"];
+    let plain = Mask::parse("*2021*.*");
+    let mask = plain.clone().with_optional_extension();
+    let found = |mask: &Mask| -> Vec<&'static str> {
+        names
+            .into_iter()
+            .filter(|name| mask.matches(name, false))
+            .collect()
+    };
+    assert_eq!(found(&plain), ["2021.txt"]);
+    assert_eq!(
+        found(&mask),
+        ["2021", "Reports 2021", "2021 Archive", "2021.txt"]
+    );
+    let of = |text: &str| Mask::parse(text).with_optional_extension();
+    assert!(!of("*.tar.*").matches("a.tar", false), "it has a dot");
+    assert!(!of("*.txt").matches("txt", false), "another extension");
+    assert!(!of("*|*2021*.*").matches("Reports 2021", false), "excluded");
+    assert!(of("*2021*.*\\").matches("Reports 2021", true));
+    assert!(!of("*2021*.*\\").matches("Reports 2021", false));
+}
+
 fn texts(list: &str) -> Vec<String> {
     tokens(list).into_iter().map(|token| token.text).collect()
 }

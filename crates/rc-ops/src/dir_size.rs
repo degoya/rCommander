@@ -119,8 +119,23 @@ pub async fn dir_size_without(
     path: &Path,
     skip: SkipEntry<'_>,
 ) -> Result<DirUsage, VfsError> {
+    let start = vfs.stat(path).await?;
+    dir_size_from(vfs, path, &start, skip).await
+}
+
+/// [`dir_size_without`] for a caller that has asked for `start`, the entry at `path`, itself.
+///
+/// # Errors
+///
+/// `path` cannot be read.
+pub async fn dir_size_from(
+    vfs: &dyn Vfs,
+    path: &Path,
+    start: &Entry,
+    skip: SkipEntry<'_>,
+) -> Result<DirUsage, VfsError> {
     let mut seen = HashSet::new();
-    let walked = walk_seen(vfs, path, (), (&mut JustCount, skip), &mut seen).await?;
+    let walked = walk_from(vfs, (path, start), (), (&mut JustCount, skip), &mut seen).await?;
     Ok(walked.usage)
 }
 
@@ -188,15 +203,26 @@ async fn walk_seen<V: UsageVisitor + Send>(
     (visitor, skip): (&mut V, SkipEntry<'_>),
     seen: &mut HashSet<FileId>,
 ) -> Result<UsageWalk, VfsError> {
-    let entry = vfs.stat(path).await?;
+    let start = vfs.stat(path).await?;
+    walk_from(vfs, (path, &start), root, (visitor, skip), seen).await
+}
+
+/// The walk from `path`, where `start` is.
+async fn walk_from<V: UsageVisitor + Send>(
+    vfs: &dyn Vfs,
+    (path, start): (&Path, &Entry),
+    root: V::Folder,
+    (visitor, skip): (&mut V, SkipEntry<'_>),
+    seen: &mut HashSet<FileId>,
+) -> Result<UsageWalk, VfsError> {
     let mut usage = DirUsage {
         allocated: Some(0),
         ..DirUsage::default()
     };
-    if entry.kind != EntryKind::Dir {
+    if start.kind != EntryKind::Dir {
         let details = vfs.details(path).await?;
-        let counted = count_file(&mut usage, &entry.kind, entry.size, &details, seen);
-        let stopped = visitor.file(&root, &entry, counted).is_break();
+        let counted = count_file(&mut usage, &start.kind, start.size, &details, seen);
+        let stopped = visitor.file(&root, start, counted).is_break();
         return Ok(UsageWalk { usage, stopped });
     }
     let mut pending: Vec<(PathBuf, V::Folder)> = vec![(path.to_path_buf(), root)];

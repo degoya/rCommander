@@ -173,6 +173,7 @@ impl Engine {
                 state.last_dirs[id.index()].insert(drive, path.clone());
             }
             state.sync_tab(id);
+            state.end_counts(id);
             let before = state.looks(id);
             let (panel, tabs) = split(state, id);
             let mut tab = tabs.new_tab(path.clone(), sort, mode);

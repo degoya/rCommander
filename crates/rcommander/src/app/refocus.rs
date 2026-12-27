@@ -6,7 +6,8 @@
 //! by a `Focused`; the app came back from another program only when no own window had the
 //! keyboard for at least [`AWAY`] ([`Refocus::seen`], the clock passed in). Then each shown panel
 //! that lists a plain folder on the local backend (WSL shares included) is read again with
-//! `panel.refresh`, which keeps cursor, selection and scroll position ([`refreshes`]); a panel on
+//! `panel.reread`, which keeps cursor, selection, scroll position and the counted folder sizes
+//! (RC-130-91; Ctrl+R, `panel.refresh`, drops those); [`refreshes`] picks them; a panel on
 //! a network drive or share only with `panels.refresh_on_focus_network`, a server or an archive
 //! never. A panel showing its terminal, a flat view (its reading would start over) and a listing
 //! still arriving are left alone. `panels.refresh_on_focus` switches it all off. No MCP: this is
@@ -185,7 +186,7 @@ impl App {
             .collect()
     }
 
-    /// `panel.refresh` for each shown panel [`refreshes`] picks.
+    /// `panel.reread` for each shown panel [`refreshes`] picks.
     pub(in crate::app) fn refresh_on_return(&self, switches: Switches) -> Vec<Effect> {
         PanelId::BOTH
             .into_iter()
@@ -198,7 +199,7 @@ impl App {
                 };
                 refreshes(shown, network, switches)
             })
-            .map(|panel| Effect::Dispatch(panel, vec![Command::Refresh { panel: Some(panel) }]))
+            .map(|panel| Effect::Dispatch(panel, vec![Command::Reread { panel: Some(panel) }]))
             .collect()
     }
 }

@@ -4,6 +4,7 @@
 //! to keep it under 500 lines.
 
 use iced::Task;
+use serde_json::Value;
 
 use super::{Changes, SettingsMessage, save, wrap};
 use crate::{
@@ -47,6 +48,13 @@ impl App {
             })
         });
         vec![Effect::Task(task)]
+    }
+
+    /// `key` was stored outside the open dialog: its field shows `value`, unless it was edited.
+    pub(in crate::app) fn setting_stored_elsewhere(&mut self, key: &str, value: &Value) {
+        if let Some(draft) = self.settings.as_mut().and_then(|open| open.draft.as_mut()) {
+            draft.stored_elsewhere(key, value);
+        }
     }
 
     pub(super) fn settings_saved(

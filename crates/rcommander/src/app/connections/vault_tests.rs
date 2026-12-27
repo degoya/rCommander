@@ -295,6 +295,7 @@ async fn copy_while_locked(harness: &mut Harness) -> Submit {
         }),
         follow: FollowUp::Transfer { deselect: true },
         background: false,
+        folders: Vec::new(),
     };
     let done = submit.clone().run(harness.app.engine().clone()).await;
     assert_eq!(done.result.as_ref().err(), Some(&"vault_locked"));

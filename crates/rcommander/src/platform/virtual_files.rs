@@ -1,8 +1,9 @@
 //! Virtual files (RC-130-97): files another program hands over without a path, because they lie in
 //! no folder yet - out of a ZIP the Explorer shows, a mail's attachments. The source lists them as
 //! a `FILEGROUPDESCRIPTORW` ("FileGroupDescriptorW") and hands out each one's bytes on request
-//! ("FileContents"). [`decode`] reads the list, `store.rs` writes the files into a folder of ours;
-//! both are pure and tested on every system. Windows' half is `windows/drop_target.rs`.
+//! ("FileContents"). [`decode`] reads the list, `store.rs` writes the files into a folder of ours,
+//! `mail.rs` a whole mail among them; all are pure and tested on every system. Windows' half is
+//! `windows/drop_target.rs`.
 //!
 //! Names, sizes and the count are another program's words. A name is taken only when every part of
 //! it is a plain name Windows can hold ([`rc_rename::check_plain`]): no `..`, no drive, no leading
@@ -19,6 +20,7 @@ use std::{
 
 use iced::Task;
 
+pub mod mail;
 pub mod store;
 
 /// The most entries of one list; a longer one is refused whole, never taken in part.
@@ -49,6 +51,9 @@ pub struct Item {
     /// The size the source states.
     pub size: Option<u64>,
     pub modified: Option<SystemTime>,
+    /// The name cannot stand as it is, and is a mail's: taken only when the source hands over a
+    /// whole mail, whose name is a subject and may be changed (`mail.rs`). `path` is a plain name.
+    pub mail_only: bool,
 }
 
 /// What a source lists.
@@ -89,7 +94,7 @@ pub fn decode(bytes: &[u8]) -> Result<Listing, ListError> {
     let mut listing = Listing::default();
     let mut names = Names::default();
     for (index, entry) in entries.as_chunks::<DESCRIPTOR_LEN>().0.iter().enumerate() {
-        match item(index, entry).filter(|item| names.take(&item.path, item.folder)) {
+        match item(index, entry, &mut names) {
             Some(item) => listing.items.push(item),
             None => listing.refused += 1,
         }
@@ -98,7 +103,7 @@ pub fn decode(bytes: &[u8]) -> Result<Listing, ListError> {
 }
 
 /// The entry `bytes` describe; `None` when its name is not taken.
-fn item(index: usize, bytes: &[u8]) -> Option<Item> {
+fn item(index: usize, bytes: &[u8], names: &mut Names) -> Option<Item> {
     let flags = word(bytes, 0)?;
     let has = |flag: u32| flags & flag != 0;
     let folder = has(HAS_ATTRIBUTES) && word(bytes, ATTRIBUTES_AT)? & DIRECTORY != 0;
@@ -112,9 +117,24 @@ fn item(index: usize, bytes: &[u8]) -> Option<Item> {
     let wide = |high: usize, low: usize| {
         Some(u64::from(word(bytes, high)?) << 32 | u64::from(word(bytes, low)?))
     };
+    let plain = String::from_utf16(&units)
+        .ok()
+        .and_then(|name| relative(&name, folder))
+        .filter(|path| names.take(path, folder));
+    let mail_only = plain.is_none();
+    let path = match plain {
+        Some(path) => path,
+        None => {
+            let name = String::from_utf16_lossy(&units);
+            if folder || !mail::is_named(&name) {
+                return None;
+            }
+            PathBuf::from(mail::file_name(&name, 1))
+        }
+    };
     Some(Item {
         index,
-        path: relative(&String::from_utf16(&units).ok()?, folder)?,
+        path,
         folder,
         size: if has(HAS_SIZE) && !folder {
             wide(SIZE_HIGH_AT, SIZE_LOW_AT)
@@ -126,6 +146,7 @@ fn item(index: usize, bytes: &[u8]) -> Option<Item> {
         } else {
             None
         },
+        mail_only,
     })
 }
 
@@ -181,6 +202,17 @@ impl Names {
     }
 }
 
+/// What a source hands out for an entry.
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "made by the Windows drop target and the tests")
+)]
+pub enum Handout<'a> {
+    File(Contents<'a>),
+    /// A compound storage: a whole mail.
+    Storage(Box<dyn mail::Storage + 'a>),
+}
+
 /// The bytes of one file, and what the source's side says about their end.
 pub struct Contents<'a> {
     pub reader: Box<dyn Read + 'a>,
@@ -216,7 +248,9 @@ pub enum OpenError {
 /// A source, open on the thread that reads it.
 pub trait Source {
     fn listing(&self) -> Result<Listing, ListError>;
-    fn open(&self, item: &Item) -> Result<Contents<'_>, OpenError>;
+    fn open(&self, item: &Item) -> Result<Handout<'_>, OpenError>;
+    /// The zone the source says its files come from (`URLZONE`); `None` when it says nothing.
+    fn zone(&self) -> Option<u32>;
     /// The files were taken, or not: the source may let go of them.
     fn finish(&self, taken: bool);
 }

@@ -9,12 +9,7 @@ use crate::platform::virtual_files::tests::{Entry, Fake, Gives, encode, file, fo
 
 fn run(source: &dyn Source) -> (TempDir, Result<Stored, StoreError>) {
     let root = tempfile::tempdir().expect("temp dir");
-    let stored = store(
-        source,
-        &root.path().join("1"),
-        &Progress::default(),
-        &|_| {},
-    );
+    let stored = store(source, &root.path().join("1"), &Arc::default(), &|_| {});
     (root, stored)
 }
 
@@ -47,7 +42,10 @@ fn folders_come_along_and_only_the_top_is_handed_on() {
     ]);
     let root = tempfile::tempdir().expect("temp dir");
     let at = root.path().join("1");
-    let (progress, marked) = (Progress::default(), std::cell::RefCell::new(Vec::new()));
+    let (progress, marked) = (
+        Arc::new(Progress::default()),
+        std::cell::RefCell::new(Vec::new()),
+    );
     let stored = store(&source, &at, &progress, &|path| {
         marked.borrow_mut().push(path.to_path_buf());
     })
@@ -143,14 +141,14 @@ fn what_has_no_bytes_is_left_out_and_counted() {
 #[test]
 fn a_cancel_stops_and_leaves_nothing() {
     let root = tempfile::tempdir().expect("temp dir");
-    let progress = Progress::default();
+    let progress = Arc::new(Progress::default());
     progress.cancel();
     let source = Fake::of(&[(file("a.txt", 1), b"a")]);
     let stored = store(&source, &root.path().join("1"), &progress, &|_| {});
     assert_eq!(stored, Err(StoreError::Cancelled));
     assert!(left_nothing(&root));
     // Between two files.
-    let progress = Progress::default();
+    let progress = Arc::new(Progress::default());
     let source = Fake::of(&[(file("a.txt", 1), b"a"), (file("b.txt", 1), b"b")]);
     let stored = store(&source, &root.path().join("2"), &progress, &|_| {
         progress.cancel();
@@ -171,4 +169,45 @@ fn a_list_that_is_none_makes_no_folder() {
         ..Fake::default()
     };
     assert_eq!(run(&many).1, Err(StoreError::TooMany));
+}
+
+#[test]
+fn whole_mails_are_stored_beside_files() {
+    let mut source = Fake::of(&[
+        (file("Re.msg", Some(9)), b""),
+        (file("Re.msg", None), b""),
+        (file("RE: 1/2.msg", None), b""),
+        // An attached mail comes as a file's bytes; its second one is a name taken twice.
+        (file("sub\\att.msg", 3), b"att"),
+        (file("SUB\\att.msg", 3), b"att"),
+        (file("chart", None), b""),
+    ]);
+    source.gives.insert(0, Gives::Mail(b"one", 1));
+    source.gives.insert(1, Gives::Mail(b"two", 2));
+    source.gives.insert(2, Gives::Mail(b"3", 1));
+    source.gives.insert(5, Gives::NoMail);
+    let (root, stored) = run(&source);
+    let stored = stored.expect("stored");
+    let at = root.path().join("1");
+    assert_eq!(
+        stored.paths,
+        ["Re.msg", "Re (2).msg", "RE_ 1_2.msg", "sub"].map(|name| at.join(name))
+    );
+    assert_eq!(stored.refused, 2);
+    // The size a list states for a mail is no file's size, and is not checked.
+    assert_eq!(fs::read(at.join("Re.msg")).expect("one"), b"one");
+    assert_eq!(fs::read(at.join("Re (2).msg")).expect("two"), b"twotwo");
+    assert_eq!(fs::read_dir(&at).expect("folder").count(), 4);
+}
+
+#[test]
+fn a_mail_over_the_limit_leaves_nothing() {
+    let mut source = Fake::of(&[(file("a.txt", 1), b"a"), (file("big.msg", None), b"")]);
+    // Its first write ends right over the limit.
+    source
+        .gives
+        .insert(1, Gives::Mail(b"x", mail::MAX_MAIL + 1));
+    let (root, stored) = run(&source);
+    assert_eq!(stored, Err(StoreError::TooLarge("big.msg".into())));
+    assert!(left_nothing(&root));
 }

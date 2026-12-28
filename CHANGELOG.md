@@ -5,6 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-28
+
+### Added
+
+- **Whole mails out of Outlook** (RC-130-99), Windows: a mail dropped onto a panel or pasted with Ctrl+V becomes a `.msg` file
+  named by its subject. Characters no file name may hold become `_`, and mails with one subject get a number. A mail may
+  have up to 1 GiB; Escape cancels, and a failure leaves nothing behind.
+
+### Changed
+
+- **Files out of a ZIP of your own are no longer marked as from the internet** (RC-130-99), Windows: rCommander reads what the
+  other program says about their origin. Files from the internet are marked, and so are those it says nothing about.
+- `flate2` 1.2.0; packing and unpacking stay with `miniz_oxide`. The workflows' `install-action` is at 2.91.11.
+- Dependencies at their newest compatible releases, among them `thiserror` 2.0.27, `syn` 3.0.12 and `zbus` 5.19.1.
+
 ## [0.57.0] - 2026-12-28
 
 ### Added

@@ -12,6 +12,11 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.58.0
+
+- Windows: drag whole mails from Outlook into a panel, or paste them with Ctrl+V. Each becomes a .msg file named by its subject.
+- Windows: files you drag out of a ZIP of your own are no longer treated as downloaded, if Windows says where they come from.
+
 ## 0.57.0
 
 - Windows: drag files and folders out of a ZIP file open in the Explorer into a panel, or paste them with Ctrl+V. Attachments from a mail program work the same way.

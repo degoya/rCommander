@@ -77,6 +77,10 @@ pub enum Gives {
     Slow(Vec<u8>),
     /// Nothing before the sender is gone, then an error: a program that hangs.
     Hangs,
+    /// A whole mail of these bytes, each written `usize` times, one after the other.
+    Mail(&'static [u8], u64),
+    /// A storage that is no mail, found out after some bytes.
+    NoMail,
     OtherForm,
     Fails,
 }
@@ -89,6 +93,7 @@ pub struct Fake {
     pub hang: Mutex<Option<mpsc::Receiver<()>>>,
     /// What [`Source::finish`] was told.
     pub finished: Mutex<Vec<bool>>,
+    pub zone: Option<u32>,
 }
 
 impl Fake {
@@ -130,12 +135,32 @@ impl Read for Hanging<'_> {
     }
 }
 
+impl mail::Storage for &Gives {
+    fn save(&self, to: &Arc<mail::Target>) -> Result<(), mail::SaveError> {
+        let (bytes, times) = match self {
+            Gives::Mail(bytes, times) => (*bytes, *times),
+            _ => (&b"other"[..], 1),
+        };
+        for at in 0..times {
+            // As a compound file is: the start last.
+            let place = (times - 1 - at) * bytes.len() as u64;
+            to.write_at(place, bytes)
+                .map_err(|_| mail::SaveError::Failed)?;
+        }
+        if matches!(self, Gives::Mail(..)) {
+            Ok(())
+        } else {
+            Err(mail::SaveError::NoMail)
+        }
+    }
+}
+
 impl Source for Fake {
     fn listing(&self) -> Result<Listing, ListError> {
         decode(&self.list)
     }
 
-    fn open(&self, item: &Item) -> Result<Contents<'_>, OpenError> {
+    fn open(&self, item: &Item) -> Result<Handout<'_>, OpenError> {
         let (reader, extent): (Box<dyn Read + '_>, _) = match &self.gives[&item.index] {
             Gives::Stream(bytes, own) => (Box::new(bytes.as_slice()), Extent::Stream(*own)),
             Gives::Block(bytes) => (
@@ -151,10 +176,17 @@ impl Source for Fake {
                 Extent::Stream(None),
             ),
             Gives::Hangs => (Box::new(Hanging(&self.hang)), Extent::Stream(None)),
+            gives @ (Gives::Mail(..) | Gives::NoMail) => {
+                return Ok(Handout::Storage(Box::new(gives)));
+            }
             Gives::OtherForm => return Err(OpenError::OtherForm),
             Gives::Fails => return Err(OpenError::Failed),
         };
-        Ok(Contents { reader, extent })
+        Ok(Handout::File(Contents { reader, extent }))
+    }
+
+    fn zone(&self) -> Option<u32> {
+        self.zone
     }
 
     fn finish(&self, taken: bool) {
@@ -166,8 +198,11 @@ impl Source for Arc<Fake> {
     fn listing(&self) -> Result<Listing, ListError> {
         self.as_ref().listing()
     }
-    fn open(&self, item: &Item) -> Result<Contents<'_>, OpenError> {
+    fn open(&self, item: &Item) -> Result<Handout<'_>, OpenError> {
         self.as_ref().open(item)
+    }
+    fn zone(&self) -> Option<u32> {
+        self.zone
     }
     fn finish(&self, taken: bool) {
         self.as_ref().finish(taken);
@@ -244,6 +279,26 @@ fn no_name_leads_out_of_the_folder_or_to_a_device() {
     let listing = decode(&encode(&entries)).expect("a list");
     assert_eq!(paths(&listing), Vec::<String>::new());
     assert_eq!(listing.refused, bad.len());
+}
+
+#[test]
+fn a_mail_keeps_its_place_under_a_changed_name() {
+    let entries = [
+        file("Re.msg", None),
+        file("RE.msg", None),
+        file("RE: 1/2.msg", None),
+        file("..\\..\\x.msg", None),
+        folder("..\\y.msg"),
+        file("wh?t.txt", None),
+    ];
+    let listing = decode(&encode(&entries)).expect("a list");
+    assert_eq!(
+        paths(&listing),
+        ["Re.msg", "RE.msg", "RE_ 1_2.msg", ".._.._x.msg"]
+    );
+    let only: Vec<bool> = listing.items.iter().map(|item| item.mail_only).collect();
+    assert_eq!(only, [false, true, true, true]);
+    assert_eq!(listing.refused, 2);
 }
 
 #[test]

@@ -2206,6 +2206,7 @@
   "receive.nothing": "Keine der Dateien konnte übernommen werden: Ihre Namen sind nicht erlaubt, oder das Programm übergibt sie in einer anderen Form.",
   "receive.source_failed": "Das andere Programm hat {name} nicht übergeben; es wurde nichts kopiert.",
   "receive.wrong_size": "{name} hat nicht die Größe, die das andere Programm nennt; es wurde nichts kopiert.",
+  "receive.mail_too_large": "{name} ist größer als {limit}; es wurde nichts kopiert.",
   "receive.not_written": "Die Dateien konnten nicht im temporären Ordner abgelegt werden: {error}",
   "receive.no_temp": "Für die Dateien konnte kein temporärer Ordner angelegt werden.",
   "receive.folder_left": "Kein Fenster zeigt noch den Ordner, für den die Dateien bestimmt waren; es wurde nichts kopiert.",

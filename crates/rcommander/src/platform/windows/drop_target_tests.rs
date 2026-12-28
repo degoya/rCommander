@@ -1,7 +1,8 @@
 //! The drop target and the reading of virtual files against a data object rebuilt here, through
 //! the COM interfaces a source has: the list, a stream, a block of memory, and the start and the
 //! end of an operation in the background. The object lives in this thread's apartment and is read
-//! on another thread, as after a real drop.
+//! on another thread, as after a real drop. Its mail is a compound storage made here, of invented
+//! words.
 
 #![allow(
     non_snake_case,
@@ -12,19 +13,28 @@ use std::{fs, os::windows::ffi::OsStrExt, sync::Mutex, thread};
 
 use windows::{
     Win32::{
-        Foundation::{E_NOTIMPL, HGLOBAL as ComMemory},
-        System::Com::{IAdviseSink, IDataObject_Impl, IEnumFORMATETC, IEnumSTATDATA, STGMEDIUM_0},
-        UI::Shell::{IDataObjectAsyncCapability_Impl, SHCreateMemStream},
+        Foundation::{DV_E_FORMATETC, DV_E_TYMED, E_NOTIMPL, HGLOBAL as ComMemory},
+        System::Com::{
+            IAdviseSink, IBindCtx, IDataObject_Impl, IEnumFORMATETC, IEnumSTATDATA, STGM,
+            STGM_CREATE, STGM_READ, STGM_READWRITE, STGM_SHARE_EXCLUSIVE, STGMEDIUM, STGMEDIUM_0,
+            StructuredStorage::{
+                CreateILockBytesOnHGlobal, IStorage, StgCreateDocfileOnILockBytes, StgOpenStorage,
+            },
+            TYMED_ISTORAGE, TYMED_ISTREAM,
+        },
+        UI::Shell::{
+            IDataObjectAsyncCapability, IDataObjectAsyncCapability_Impl, SHCreateMemStream,
+        },
     },
-    core::BOOL,
+    core::{BOOL, HRESULT, HSTRING, PCWSTR, w},
 };
-use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc};
+use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 
-use super::*;
+use super::{source::Ole, *};
 use crate::platform::{
     dropfiles,
     virtual_files::{
-        store::{Progress, store},
+        store::store,
         tests::{encode, file, folder},
     },
 };
@@ -39,6 +49,10 @@ struct Rebuilt {
     list: Option<Vec<u8>>,
     /// The bytes of each entry; every second one comes as a block of memory.
     contents: Vec<&'static [u8]>,
+    /// The first stream of each storage, for the entries behind `contents`; handed out when asked
+    /// for alone.
+    storages: Vec<&'static str>,
+    zone: Option<u32>,
     background: bool,
     told: Told,
 }
@@ -77,13 +91,27 @@ impl IDataObject_Impl for Rebuilt_Impl {
         if Some(wanted.cfFormat) == format(LIST) {
             return block(&self.list);
         }
+        if Some(wanted.cfFormat) == format(ZONE) {
+            return block(&self.zone.map(|zone| zone.to_le_bytes().to_vec()));
+        }
         if Some(wanted.cfFormat) != format(CONTENTS) {
             return Err(DV_E_FORMATETC.into());
         }
         let index = usize::try_from(wanted.lindex).map_err(|_| DV_E_FORMATETC)?;
         let Some(bytes) = self.contents.get(index) else {
-            // An entry that is a storage only.
-            return Err(DV_E_TYMED.into());
+            // An entry that is a storage only, and only when nothing else is asked for.
+            let storage = self.storages.get(index - self.contents.len());
+            let alone = wanted.tymed == TYMED_ISTORAGE.0.cast_unsigned();
+            return match storage.filter(|_| alone) {
+                Some(first) => Ok(STGMEDIUM {
+                    tymed: TYMED_ISTORAGE.0.cast_unsigned(),
+                    u: STGMEDIUM_0 {
+                        pstg: std::mem::ManuallyDrop::new(Some(compound(first))),
+                    },
+                    pUnkForRelease: std::mem::ManuallyDrop::new(None),
+                }),
+                None => Err(DV_E_TYMED.into()),
+            };
         };
         if index % 2 == 1 {
             return Ok(memory(bytes));
@@ -165,6 +193,8 @@ fn zipped(background: bool) -> (IDataObject, Told) {
         files: None,
         list: Some(list),
         contents: vec![b"first", b"next", b""],
+        storages: Vec::new(),
+        zone: None,
         background,
         told: Arc::clone(&told),
     };
@@ -204,6 +234,8 @@ fn files_with_paths_are_taken_as_winit_took_them() {
         // Beside a list: the paths go first.
         list: Some(encode(&[file("a.txt", 1)])),
         contents: Vec::new(),
+        storages: Vec::new(),
+        zone: None,
         background: true,
         told: Told::default(),
     }
@@ -230,6 +262,8 @@ fn what_is_no_file_is_not_taken() {
         files: None,
         list: None,
         contents: Vec::new(),
+        storages: Vec::new(),
+        zone: None,
         background: false,
         told: Told::default(),
     }
@@ -258,7 +292,7 @@ fn virtual_files_are_read_on_another_thread() {
         let to = at.clone();
         let stored = thread::spawn(move || {
             let source = offered.open().expect("open");
-            let stored = store(source.as_ref(), &to, &Progress::default(), &|_| {});
+            let stored = store(source.as_ref(), &to, &Arc::default(), &|_| {});
             source.finish(stored.is_ok());
             stored
         })
@@ -283,4 +317,111 @@ fn a_source_that_waits_is_told_when_nobody_reads() {
     assert_eq!(*told.lock().expect("told"), ["start"]);
     drop(heard);
     assert_eq!(*told.lock().expect("told"), ["start", "given up"]);
+}
+
+const NEW: STGM = STGM(STGM_CREATE.0 | STGM_READWRITE.0 | STGM_SHARE_EXCLUSIVE.0);
+const LOOK: STGM = STGM(STGM_READ.0 | STGM_SHARE_EXCLUSIVE.0);
+const PROPERTIES: &str = "__properties_version1.0";
+const SUBJECT: PCWSTR = w!("__substg1.0_0037001F");
+const ATTACHED: PCWSTR = w!("__attach_version1.0_#00000000");
+/// Larger than what a compound file keeps in its small blocks.
+const LARGE: usize = 300_000;
+
+/// A compound storage in memory with one stream `first`, and a large one in a storage below.
+fn compound(first: &str) -> IStorage {
+    let first = HSTRING::from(first);
+    // SAFETY: storages and streams of ours on this thread, names that end in NUL, and buffers that
+    // outlive each call.
+    unsafe {
+        let bytes = CreateILockBytesOnHGlobal(None, true).expect("bytes");
+        let root = StgCreateDocfileOnILockBytes(&bytes, NEW, 0).expect("storage");
+        let write = |storage: &IStorage, name: PCWSTR, bytes: &[u8]| {
+            let stream = storage.CreateStream(name, NEW, 0, 0).expect("stream");
+            let count = u32::try_from(bytes.len()).expect("few bytes");
+            let written = stream.Write(bytes.as_ptr().cast(), count, None);
+            written.ok().expect("written");
+        };
+        write(&root, PCWSTR(first.as_ptr()), b"invented");
+        let below = root.CreateStorage(ATTACHED, NEW, 0, 0).expect("below");
+        write(&below, SUBJECT, &vec![b'x'; LARGE]);
+        root
+    }
+}
+
+/// The length of the stream `name` and its first bytes.
+fn look(storage: &IStorage, name: PCWSTR) -> (u64, Vec<u8>) {
+    let mut bytes = vec![0_u8; 8];
+    let mut stat = windows::Win32::System::Com::STATSTG::default();
+    // SAFETY: a storage of this thread; the buffer has room for the 8 bytes asked for.
+    unsafe {
+        let stream = storage.OpenStream(name, None, LOOK, 0).expect("stream");
+        let flag = windows::Win32::System::Com::STATFLAG_NONAME;
+        stream.Stat(&raw mut stat, flag).expect("stat");
+        stream
+            .Read(bytes.as_mut_ptr().cast(), 8, None)
+            .ok()
+            .expect("read");
+    }
+    (stat.cbSize, bytes)
+}
+
+#[test]
+fn a_whole_mail_is_written_as_a_compound_file() {
+    let _ole = Ole::init().expect("ole");
+    let data: IDataObject = Rebuilt {
+        files: None,
+        list: Some(encode(&[
+            file("a.txt", 1),
+            file("RE: Offer.msg", None),
+            file("chart.xls", None),
+        ])),
+        contents: vec![b"a"],
+        storages: vec![PROPERTIES, "Workbook"],
+        zone: Some(3),
+        background: false,
+        told: Told::default(),
+    }
+    .into();
+    let (_, heard) = drag(&data, ALL);
+    let Some(Dropped::Virtual(offered)) = heard else {
+        panic!("virtual files, not {heard:?}");
+    };
+    let root = tempfile::tempdir().expect("temp dir");
+    let at = root.path().join("1");
+    let source = offered.open().expect("open");
+    assert_eq!(source.zone(), Some(3));
+    let stored = store(source.as_ref(), &at, &Arc::default(), &|_| {}).expect("stored");
+    let mail = at.join("RE_ Offer.msg");
+    assert_eq!(stored.paths, [at.join("a.txt"), mail.clone()]);
+    assert_eq!(stored.refused, 1, "a storage that is no mail");
+    assert_eq!(fs::read_dir(&at).expect("folder").count(), 2);
+    // SAFETY: a file of ours nobody has open, and a name that ends in NUL.
+    let written = unsafe {
+        StgOpenStorage(
+            &HSTRING::from(mail.as_path()),
+            None::<&IStorage>,
+            LOOK,
+            None,
+            0,
+        )
+    };
+    let written = written.expect("a compound file");
+    let first = HSTRING::from(PROPERTIES);
+    let first = PCWSTR(first.as_ptr());
+    assert_eq!(look(&written, first), (8, b"invented".to_vec()));
+    // SAFETY: as above.
+    let below = unsafe { written.OpenStorage(ATTACHED, None::<&IStorage>, LOOK, ptr::null(), 0) }
+        .expect("below");
+    assert_eq!(look(&below, SUBJECT), (LARGE as u64, vec![b'x'; 8]));
+}
+
+#[test]
+fn a_source_that_names_no_zone_says_nothing() {
+    let _ole = Ole::init().expect("ole");
+    let (data, _told) = zipped(false);
+    let (_, heard) = drag(&data, ALL);
+    let Some(Dropped::Virtual(offered)) = heard else {
+        panic!("virtual files, not {heard:?}");
+    };
+    assert_eq!(offered.open().expect("open").zone(), None);
 }

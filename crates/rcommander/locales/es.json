@@ -2206,6 +2206,7 @@
   "receive.nothing": "No se pudo tomar ninguno de los archivos: sus nombres no están permitidos o el programa los entrega en otra forma.",
   "receive.source_failed": "El otro programa no entregó {name}; no se copió nada.",
   "receive.wrong_size": "{name} no tiene el tamaño que indica el otro programa; no se copió nada.",
+  "receive.mail_too_large": "{name} supera {limit}; no se copió nada.",
   "receive.not_written": "Los archivos no se pudieron guardar en la carpeta temporal: {error}",
   "receive.no_temp": "No se pudo crear una carpeta temporal para los archivos.",
   "receive.folder_left": "Ningún panel muestra ya la carpeta a la que iban los archivos; no se copió nada.",

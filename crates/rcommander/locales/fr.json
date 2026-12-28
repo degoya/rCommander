@@ -2206,6 +2206,7 @@
   "receive.nothing": "Aucun fichier n'a pu être pris : leurs noms ne sont pas autorisés, ou le programme les remet sous une autre forme.",
   "receive.source_failed": "L'autre programme n'a pas remis {name} ; rien n'a été copié.",
   "receive.wrong_size": "{name} n'a pas la taille indiquée par l'autre programme ; rien n'a été copié.",
+  "receive.mail_too_large": "{name} dépasse {limit} ; rien n'a été copié.",
   "receive.not_written": "Les fichiers n'ont pas pu être placés dans le dossier temporaire : {error}",
   "receive.no_temp": "Aucun dossier temporaire n'a pu être créé pour les fichiers.",
   "receive.folder_left": "Aucun panneau n'affiche plus le dossier auquel les fichiers étaient destinés ; rien n'a été copié.",

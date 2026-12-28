@@ -2206,6 +2206,7 @@
   "receive.nothing": "None of the files could be taken: their names are not allowed, or the program hands them over in another form.",
   "receive.source_failed": "The other program did not hand over {name}; nothing was copied.",
   "receive.wrong_size": "{name} does not have the size the other program states; nothing was copied.",
+  "receive.mail_too_large": "{name} is larger than {limit}; nothing was copied.",
   "receive.not_written": "The files could not be stored in the temporary folder: {error}",
   "receive.no_temp": "No temporary folder could be created for the files.",
   "receive.folder_left": "No panel shows the folder the files were for any more; nothing was copied.",

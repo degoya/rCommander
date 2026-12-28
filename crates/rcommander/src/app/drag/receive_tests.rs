@@ -109,6 +109,31 @@ async fn dropped_files_and_folders_land_in_the_panel_under_the_pointer() {
     assert_eq!(left_over(&window.harness), 0, "moved, not copied");
 }
 
+#[test]
+fn what_is_not_known_to_be_ours_is_marked() {
+    let id = |stated| mark_for(stated).map(|zone| zone.id);
+    // This machine, the intranet, a trusted site.
+    assert_eq!([0, 1, 2].map(|stated| id(Some(stated))), [None; 3]);
+    assert_eq!(id(Some(3)), Some(3));
+    assert_eq!(id(Some(4)), Some(4));
+    for unknown in [None, Some(5), Some(1000), Some(u32::MAX)] {
+        assert_eq!(id(unknown), Some(3), "{unknown:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_mail_lands_in_the_panel_under_its_subject() {
+    let (root, mut window) = setup().await;
+    let mut fake = Fake::of(&[(file("RE: Offer?.msg", None), b"")]);
+    fake.gives.insert(0, Gives::Mail(b"mail", 1));
+    window.drop_on(&Arc::new(fake), 0.8).await;
+    window
+        .until(|app| idle(app) && !app.engine().ops().jobs().is_empty())
+        .await;
+    let landed = root.path().join("out").join("RE_ Offer_.msg");
+    assert_eq!(fs::read(landed).expect("mail"), b"mail");
+}
+
 #[tokio::test]
 async fn a_file_that_exists_is_asked_about() {
     let (root, mut window) = setup().await;

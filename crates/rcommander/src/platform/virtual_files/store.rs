@@ -8,10 +8,16 @@ use std::{
     fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
 };
 
-use super::{Contents, Extent, Item, ListError, OpenError, Source};
+use super::{
+    Contents, Extent, Handout, Item, ListError, OpenError, Source,
+    mail::{self, SaveError, Storage, Target},
+};
 
 /// The most bytes read for a file nobody states a size for.
 pub const MAX_UNSTATED: u64 = 4 * 1024 * 1024 * 1024;
@@ -37,7 +43,12 @@ impl Progress {
         self.cancelled.store(true, Ordering::Relaxed);
     }
 
-    fn go_on(&self) -> Result<(), StoreError> {
+    /// Counts `bytes` more.
+    pub(super) fn read(&self, bytes: u64) {
+        self.bytes.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    pub(super) fn go_on(&self) -> Result<(), StoreError> {
         if self.cancelled.load(Ordering::Relaxed) {
             return Err(StoreError::Cancelled);
         }
@@ -65,6 +76,8 @@ pub enum StoreError {
     Source(String),
     /// This file did not have the size stated for it.
     Size(String),
+    /// This mail is larger than one may be.
+    TooLarge(String),
     /// Our folder could not be written: the code of the error.
     Folder(&'static str),
 }
@@ -74,7 +87,7 @@ pub enum StoreError {
 pub fn store(
     source: &dyn Source,
     folder: &Path,
-    progress: &Progress,
+    progress: &Arc<Progress>,
     mark: &dyn Fn(&Path),
 ) -> Result<Stored, StoreError> {
     let stored = write_all(source, folder, progress, mark);
@@ -88,7 +101,7 @@ pub fn store(
 fn write_all(
     source: &dyn Source,
     folder: &Path,
-    progress: &Progress,
+    progress: &Arc<Progress>,
     mark: &dyn Fn(&Path),
 ) -> Result<Stored, StoreError> {
     progress.go_on()?;
@@ -102,15 +115,25 @@ fn write_all(
     let mut refused = listing.refused;
     let mut paths = Vec::new();
     let mut seen = HashSet::new();
+    let mut mails = mail::Names::beside(&listing.items);
     for item in &listing.items {
         progress.go_on()?;
-        let path = folder.join(&item.path);
+        let mut path = folder.join(&item.path);
         if item.folder {
             fs::create_dir_all(&path).map_err(|error| failed(error, &path))?;
         } else {
             match source.open(item) {
-                Ok(contents) => write_file(contents, item, &path, progress)?,
-                Err(OpenError::OtherForm) => {
+                Ok(Handout::File(contents)) if !item.mail_only => {
+                    write_file(contents, item, &path, progress)?;
+                }
+                Ok(Handout::Storage(storage)) => {
+                    path = folder.join(mails.give(item));
+                    if !write_mail(storage.as_ref(), &path, progress)? {
+                        refused += 1;
+                        continue;
+                    }
+                }
+                Ok(Handout::File(_)) | Err(OpenError::OtherForm) => {
                     refused += 1;
                     continue;
                 }
@@ -127,7 +150,8 @@ fn write_all(
             }
             progress.files.fetch_add(1, Ordering::Relaxed);
         }
-        if let Some(first) = item.path.iter().next()
+        if let Ok(below) = path.strip_prefix(folder)
+            && let Some(first) = below.iter().next()
             && seen.insert(first.to_string_lossy().to_lowercase())
         {
             paths.push(folder.join(first));
@@ -188,7 +212,7 @@ fn write_file(
         }
         file.write_all(&buffer[..count])
             .map_err(|error| failed(error, path))?;
-        progress.bytes.fetch_add(count as u64, Ordering::Relaxed);
+        progress.read(count as u64);
     }
     if !sizes.is_empty() && !sizes.contains(&written) {
         return Err(StoreError::Size(name(item)));
@@ -196,11 +220,34 @@ fn write_file(
     Ok(())
 }
 
+/// Writes a mail; whether it was one.
+fn write_mail(
+    storage: &dyn Storage,
+    path: &Path,
+    progress: &Arc<Progress>,
+) -> Result<bool, StoreError> {
+    let target = Arc::new(Target::create(path, mail::MAX_MAIL, progress)?);
+    let saved = storage.save(&target);
+    // What the file itself ran into, a cancel among it, goes before what the source says.
+    target.close()?;
+    match saved {
+        Ok(()) => Ok(true),
+        Err(SaveError::NoMail) => {
+            fs::remove_file(path).map_err(|error| failed(error, path))?;
+            Ok(false)
+        }
+        Err(SaveError::Failed) => {
+            let name = path.file_name().unwrap_or_default();
+            Err(StoreError::Source(name.to_string_lossy().into_owned()))
+        }
+    }
+}
+
 fn name(item: &Item) -> String {
     item.path.display().to_string()
 }
 
-fn failed(error: io::Error, path: &Path) -> StoreError {
+pub(super) fn failed(error: io::Error, path: &Path) -> StoreError {
     StoreError::Folder(rc_vfs::VfsError::from_io(error, path).code())
 }
 

@@ -7,8 +7,8 @@
 //! counts, Escape or a click there stops it. One transfer at a time. The folder is the one the
 //! panel showed at the drop: the files go there even when the panel has moved on since.
 //!
-//! Where the files came from is not known, so each is marked as from the internet, as a file
-//! fetched from a server is (`rc_ops::zone`): Windows asks before a program among them starts.
+//! Files from the internet, and those the other program says nothing about, are marked as such, as a
+//! file fetched from a server is (`rc_ops::zone`): Windows asks before a program among them starts.
 
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -40,6 +40,9 @@ use crate::{
 /// How often the count in the status bar is drawn anew, and files that wait for an open dialog
 /// are tried again.
 const TICK: Duration = Duration::from_millis(250);
+
+/// `URLZONE_UNTRUSTED`.
+const RESTRICTED: u32 = 4;
 
 /// The one transfer.
 #[derive(Debug)]
@@ -338,17 +341,35 @@ impl App {
 }
 
 /// On the transfer's thread: opens the source, stores its files, lets go of it.
-fn read_offer(offered: &Offered, folder: &Path, progress: &Progress) -> Result<Stored, StoreError> {
+fn read_offer(
+    offered: &Offered,
+    folder: &Path,
+    progress: &Arc<Progress>,
+) -> Result<Stored, StoreError> {
     let source = offered.open().ok_or(StoreError::NoList)?;
-    let internet = file_zone::Zone::internet(None).render();
+    let mark = mark_for(source.zone());
     let stored = store(source.as_ref(), folder, progress, &|file: &Path| {
         // A disk without streams costs the mark, never the file.
-        if let Err(error) = file_zone::write(file, internet.as_bytes()) {
+        if let Some(zone) = &mark
+            && let Err(error) = file_zone::mark(file, zone)
+        {
             tracing::debug!(%error, "a dropped file was not marked as from the internet");
         }
     });
     source.finish(stored.is_ok());
     stored
+}
+
+/// The mark for files of the zone a source states: none for this machine, the intranet and trusted
+/// sites. Everything else, a source that says nothing first, is the internet's at least.
+fn mark_for(stated: Option<u32>) -> Option<file_zone::Zone> {
+    let mut zone = file_zone::Zone::internet(None);
+    match stated {
+        Some(id) if id < file_zone::INTERNET => return None,
+        Some(RESTRICTED) => zone.id = RESTRICTED,
+        _ => {}
+    }
+    Some(zone)
 }
 
 fn status_text(progress: &Progress) -> String {
@@ -373,6 +394,11 @@ fn failure(error: &StoreError) -> String {
             limit = crate::platform::virtual_files::MAX_ITEMS
         ),
         StoreError::Source(name) => t!("receive.source_failed", name = name),
+        StoreError::TooLarge(name) => t!(
+            "receive.mail_too_large",
+            name = name,
+            limit = crate::format::size(crate::platform::virtual_files::mail::MAX_MAIL)
+        ),
         StoreError::Size(name) => t!("receive.wrong_size", name = name),
         StoreError::Folder(code) => t!("receive.not_written", error = error_text(code)),
     }

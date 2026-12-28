@@ -12,8 +12,8 @@
 # in the exported wiki, runs the site's tests, generates it, checks that the generated download
 # page links this version's assets, and commits "Release <version>" in the site repository.
 #
-# The site's feature texts are not touched: where a release changes what the site describes,
-# that is written by hand, like the wiki.
+# The site's texts are not touched. What is new in a release goes into the wiki; the site changes,
+# by hand, only where one of its statements is no longer true (owner, 2026-12-27).
 #
 # A pre-release (`X.Y.Z-beta.N`) is refused: the site offers the stable release.
 #

@@ -5,7 +5,7 @@ members = ["crates/*", "plugins/json-viewer", "plugins/xml-viewer", "plugins/yam
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.56.0"
+version = "0.57.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -180,6 +180,9 @@ winsafe = { version = "0.0.29", default-features = false, features = ["kernel"] 
 # russh's pageant and trash bring (owner, 2026-12-15: the newest majors, RC-120-68). `PROPVARIANT`
 # still clears itself on drop in 0.101.0, whatever the release notes say: keep the `ManuallyDrop`s.
 windows = "0.101.0"
+# Named by the code its `#[implement]` macro writes (RC-130-97); in the tree through `windows`,
+# always in its version.
+windows-core = "0.101.0"
 # `AttachConsole` for `rcommander backup` (rcommander, Windows only) and the Win32 calls without
 # a safe wrapper; ahead of the 0.61 most crates still bring (RC-120-68).
 windows-sys = "0.101"

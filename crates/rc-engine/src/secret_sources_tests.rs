@@ -439,7 +439,7 @@ async fn the_reference_travels_with_an_export() {
     assert_eq!(missing.code(), "secret_source_missing");
 }
 
-/// A masked setting - a licence key - reaches the window and the plugin, never an MCP answer
+/// A masked setting reaches the window and the plugin, never an MCP answer
 /// (RC-100-36).
 #[tokio::test]
 async fn a_masked_setting_never_reaches_mcp() {
@@ -455,7 +455,7 @@ async fn a_masked_setting_never_reaches_mcp() {
             "tests-v1",
             &key,
             &SecretsBed::new().build(),
-            "\n[[settings]]\nkey = \"licence_key\"\ntype = \"text\"\nmasked = true\n",
+            "\n[[settings]]\nkey = \"account\"\ntype = \"text\"\nmasked = true\n",
         ),
     )
     .expect("write");
@@ -468,7 +468,7 @@ async fn a_masked_setting_never_reaches_mcp() {
         .await
         .expect("installed");
     engine
-        .set_plugin_setting(ID, "licence_key", "a canary licence")
+        .set_plugin_setting(ID, "account", "a canary value")
         .await
         .expect("stored");
     let value = |outcome: Outcome| match outcome {
@@ -485,14 +485,11 @@ async fn a_masked_setting_never_reaches_mcp() {
             .expect("listed"),
     );
     assert!(window.masked);
-    assert_eq!(window.value.as_deref(), Some("a canary licence"));
+    assert_eq!(window.value.as_deref(), Some("a canary value"));
     let agent = engine
         .dispatch_mcp(Command::ListPlugins { id: None })
         .await
         .expect("listed");
-    assert!(
-        !format!("{agent:?}").contains("canary licence"),
-        "{agent:?}"
-    );
+    assert!(!format!("{agent:?}").contains("canary value"), "{agent:?}");
     assert_eq!(value(agent).value.as_deref(), Some(crate::REDACTED));
 }

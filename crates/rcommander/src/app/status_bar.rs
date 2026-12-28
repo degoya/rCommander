@@ -38,6 +38,7 @@ pub(super) fn status_bar<'a>(app: &'a App, tokens: &'static Tokens) -> Element<'
     row![
         // Cut at its end in the room the parts on the right leave (RC-110-17).
         fit::status_message(left, theme::STATUS_SIZE, color, tokens),
+        app.receive_status(tokens),
         super::tabs::root_offer(app, tokens),
         super::update_ui::notice(app, tokens),
         super::mcp_confirm::status(&app.mcp_questions, tokens),

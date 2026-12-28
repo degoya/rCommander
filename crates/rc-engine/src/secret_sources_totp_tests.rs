@@ -1,4 +1,4 @@
-//! A connection's one-time code from a password manager (RC-060-08, the licensed path), over an
+//! A connection's one-time code from a password manager (RC-060-08, the plugin path), over an
 //! installed test source: the manager's code is the answer and comes before a seed; a source
 //! that is locked, unlicensed or answers no code says why; only a plugin holds the reference, and
 //! only the window sets it.

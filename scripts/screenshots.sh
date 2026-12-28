@@ -13,8 +13,8 @@
 #   scripts/screenshots.sh [--release] [--deliver] [--timeout <seconds>]
 #
 #   --release   a release build (default: debug)
-#   --deliver   also copy the pictures to the website (public/screenshots/) and the wiki
-#               (images/screenshots/)
+#   --deliver   also copy the pictures to the wiki (images/screenshots/), and those the website
+#               has already to it (public/screenshots/)
 #   --timeout   how long to wait for the run (default 600 s)
 #
 # The scenes are scripts/screenshots/scenes.json, their alt texts scripts/screenshots/alts.json.
@@ -119,10 +119,11 @@ collect() {
     cp "$manifest" "$dest/$MANIFEST"
 }
 
-# Copies the PNGs of <from> into the website's and the wiki's folders; a checkout that is not
-# there is refused, nothing is copied then.
+# Copies the PNGs of <from> into the wiki's folder and renews those the website has: it shows only
+# some of them, a new one is put there by hand. A checkout that is not there is refused, nothing is
+# copied then.
 deliver() {
-    local from="$1" target repo
+    local from="$1" target repo picture
     for target in "$(website_dir)" "$(wiki_dir)"; do
         repo="$(dirname "$(dirname "$target")")"
         if [[ ! -d "$repo" ]]; then
@@ -130,11 +131,17 @@ deliver() {
             return 1
         fi
     done
-    for target in "$(website_dir)" "$(wiki_dir)"; do
-        mkdir -p "$target"
-        cp "$from"/*.png "$target/"
-        echo "==> delivered to $target"
+    target="$(wiki_dir)"
+    mkdir -p "$target"
+    cp "$from"/*.png "$target/"
+    echo "==> delivered to $target"
+    target="$(website_dir)"
+    for picture in "$from"/*.png; do
+        if [[ -f "$target/$(basename "$picture")" ]]; then
+            cp "$picture" "$target/"
+        fi
     done
+    echo "==> renewed in $target"
 }
 
 main() {

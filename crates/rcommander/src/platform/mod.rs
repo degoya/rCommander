@@ -15,6 +15,7 @@ pub mod menu_bar;
 pub mod popup_menus;
 pub mod shell_menu;
 pub mod taskbar;
+pub mod virtual_files;
 pub mod window_class;
 #[cfg(windows)]
 mod windows;

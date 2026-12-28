@@ -74,7 +74,7 @@ impl CompareBed {
         self
     }
 
-    /// `status` answering `unlicensed`, as a paid plugin without a valid key does.
+    /// `status` answering `unlicensed`, as a plugin without a valid licence does.
     #[must_use]
     pub fn unlicensed(self) -> Self {
         self.body(Export::Status, format!("(i32.const {UNLICENSED})"))

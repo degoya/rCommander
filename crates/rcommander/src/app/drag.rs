@@ -18,11 +18,13 @@
 //! second click on a name renames it (`drag/slow_rename.rs`, RC-120-03).
 
 mod clipboard;
+mod copy_in;
 mod dropped;
 mod fetch;
 mod gesture;
 mod marks;
 mod own;
+mod receive;
 mod slow_rename;
 mod temp;
 mod view;
@@ -40,16 +42,14 @@ use iced::{
 };
 use rc_engine::{Command, FileDialog, PanelId, PanelView};
 
+pub use self::receive::drops;
 pub(super) use self::slow_rename::name_area;
 use self::{
     fetch::{Fetch, FetchKey, Purpose},
     gesture::Gesture,
     temp::TempArea,
 };
-use super::{
-    App, Effect, Message,
-    file_ops::{FollowUp, Submit},
-};
+use super::{App, Effect, Message};
 use crate::{
     i18n::t,
     platform::{
@@ -89,6 +89,8 @@ pub struct DragUi {
     pasting: bool,
     /// A press on the name under the cursor, until it renames (`drag/slow_rename.rs`).
     slow: slow_rename::SlowRename,
+    /// Virtual files on their way in (`drag/receive.rs`).
+    receiving: receive::Receiving,
 }
 
 impl DragUi {
@@ -128,6 +130,10 @@ pub enum DragMsg {
     },
     /// Another program dropped a file onto the window; more of the same drop may follow.
     FileDropped(PathBuf),
+    /// A drop with all its files at once, from the main window's own drop target.
+    FilesDropped(Vec<PathBuf>),
+    /// Virtual files (`drag/receive.rs`).
+    Receive(receive::ReceiveMsg),
     /// The drop is complete; where the pointer stands, where the system says.
     Settled(Option<Pointer>),
     /// The drop beside every button bar (RC-100-87): on to the panels.
@@ -200,6 +206,7 @@ impl App {
             // The fetched copies go first, off the window's thread; the app ends on the
             // `Saved` that follows, which finds no session folder any more.
             Message::Saved => {
+                self.drag.receiving.stop();
                 if let Some(folder) = self.drag.temp.take_session() {
                     // Within what the quit's limit leaves (RC-110-27): a folder not removed by
                     // then is swept by a later session.
@@ -307,6 +314,11 @@ impl App {
                     return vec![Effect::Task(settle)];
                 }
             }
+            DragMsg::FilesDropped(paths) => {
+                let drop = |path| self.on_drag(DragMsg::FileDropped(path));
+                return paths.into_iter().flat_map(drop).collect();
+            }
+            DragMsg::Receive(message) => return self.on_receive(message),
             DragMsg::Settled(pointer) => {
                 let paths = std::mem::take(&mut self.drag.dropped);
                 // A button of a bar under the pointer takes the drop first (RC-100-87).
@@ -317,6 +329,7 @@ impl App {
             }
             DragMsg::Landed { paths, pointer } => {
                 let over = std::mem::take(&mut self.drag.dropped_over);
+                let offered = self.take_offer().filter(|_| paths.is_empty());
                 if let Some(effects) = self.own_dropped(&paths, pointer) {
                     return effects;
                 }
@@ -324,6 +337,9 @@ impl App {
                 let share = self.resize.left_share();
                 let panel = dropped::target_panel(across, share, self.maximized())
                     .unwrap_or_else(|| self.hovered.unwrap_or(self.active));
+                if let Some(offered) = offered {
+                    return self.receive(panel, offered);
+                }
                 let moving = pointer.map_or(self.modifiers_held().shift, |pointer| pointer.shift);
                 return self.copy_in(panel, paths, over, moving);
             }
@@ -334,7 +350,11 @@ impl App {
                     return self.begin_fetch(fetch);
                 }
             }
-            DragMsg::Session(result) => return self.session_made(result),
+            DragMsg::Session(result) => {
+                let mut effects = self.session_made(result);
+                effects.extend(self.start_reading());
+                return effects;
+            }
             DragMsg::Copied { count, cut, ok } => self.copied(count, cut, ok),
             DragMsg::Pasted(files) => return self.pasted(files),
             DragMsg::ClickClears(on) => self.set_click_clears(on),
@@ -420,47 +440,7 @@ impl App {
     /// its drop.
     pub(super) fn forget_own_drag(&mut self) {
         self.drag.own = None;
-    }
-
-    /// Files from another program into the folder of `panel`: the queue copies them (moves them
-    /// with `moving`), with its progress window and conflict questions. `over` more were left out
-    /// before, past the limit of one drop.
-    fn copy_in(
-        &mut self,
-        panel: PanelId,
-        paths: Vec<PathBuf>,
-        over: usize,
-        moving: bool,
-    ) -> Vec<Effect> {
-        if self.file_ops.modal() || self.drag.question.is_some() {
-            self.pane_mut(panel).error = Some(t!("drop.busy").to_owned());
-            return Vec::new();
-        }
-        if self.pane(panel).state.view != PanelView::Files {
-            self.pane_mut(panel).error = Some(t!("drop.files_only").to_owned());
-            return Vec::new();
-        }
-        let (paths, refused) = dropped::accept(paths, cfg!(windows));
-        let refused = refused + over;
-        if refused > 0 {
-            self.info = Some(t!("drop.refused", count = refused));
-        }
-        let target = self.pane(panel).state.path.clone();
-        let other = self.pane(panel.other()).state.path.clone();
-        match dropped::transfer(panel, &target, &other, paths, moving) {
-            Ok(command) => vec![Effect::Ops(Submit {
-                panel,
-                command,
-                follow: FollowUp::Refresh,
-                background: false,
-                folders: Vec::new(),
-            })],
-            Err(dropped::Refusal::Nothing) => Vec::new(),
-            Err(dropped::Refusal::NoLocalPanel) => {
-                self.pane_mut(panel).error = Some(t!("drop.needs_local").to_owned());
-                Vec::new()
-            }
-        }
+        self.drag.receiving.forget_offer();
     }
 }
 

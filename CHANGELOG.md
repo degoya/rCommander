@@ -5,6 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-28
+
+### Added
+
+- **Files out of a ZIP the Explorer shows** (RC-130-97, #62), Windows: files and folders another program hands over without a
+  path can be dropped onto a panel or pasted with Ctrl+V, attachments of a mail among them. They are read in the background
+  into the temporary folder, counted in the status bar, and then moved to the folder of the drop with the usual questions;
+  a folder on a server works as for other files. Escape cancels, and a file that fails or does not have the size stated for
+  it leaves nothing behind. Names that lead out of the folder or that Windows reserves are left out and counted. The files
+  are marked as from the internet. The main window has a drop target of its own for this; files with paths are taken as before.
+
+### Changed
+
+- Dependencies updated within their versions, among them `tokio` 1.55.1 and `curve25519-dalek` 5.1.1.
+
 ## [0.56.0] - 2026-12-27
 
 ### Added
@@ -651,7 +666,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The key exchange is named and held to post-quantum first** (RC-120-57): "Test connection" says
   which key exchange an SSH or FTPS server negotiated, `connections_test` answers it as
   `key_exchange`, and the debug log has it. `mlkem768x25519-sha256` (SSH) and `X25519MLKEM768` (TLS)
-  were the first choice already; tests now hold that for SSH, FTPS, the self-update and the inventory
+  were the first choice already; tests now hold that for SSH, FTPS, the self-update and inventory
   plugins, and that a server without them is still reached. `deny.toml` bans `ring`, `openssl` and
   `native-tls` as built dependencies.
 - **Packer plugins: search, MCP fields, proofs** (RC-120-40): Search archives (Alt+F7, `files_search`)
@@ -1511,7 +1526,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Windows credential manager). At the login and in a login script's "Send one-time code" the
   plugin hands out the current code (field `totp`, checked to be 4-10 letters or digits, else
   `plugin_bad_output`); the seed stays in the manager. The reference comes before a seed in the
-  vault; without a licence the plugin answers `unlicensed` (`secret_source_unlicensed`). Mapping
+  vault; a plugin may answer `unlicensed` (`secret_source_unlicensed`). Mapping
   stays `GuiOnly`.
 - **Changing the master password** (RC-080-68): a small dialog - current password, new password,
   repeated, all masked - on the settings' Vault page ("Change master password...") and as the
@@ -2637,8 +2652,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (changes filtered by kind, a click or Enter opening one at its line), not offered without a
   plugin or a licence, a note when over the limit or after a failure. MCP `files_compare` takes
   `mode = "structure"`. SDK template `plugin new --type compare`; the templates move to contract
-  0.6.0. The paid plugin *Data compare* (JSON, JSON Lines, CSV/TSV) lives in its own private
-  repository.
+  0.6.0.
 - **Thumbnails view** (RC-100-89): Ctrl+Shift+F1 (`panel.set_view` `thumbnails`, Total
   Commander's `cm_SrcThumbs`, View menu, palette) shows a panel as a grid of tiles, a picture's
   thumbnail or the entry's icon over each name; the arrows go a tile or a line (`..` the first
@@ -2792,8 +2806,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (`plugin_denied`); every bundled viewer now names 0.5.0, each released one a patch version up.
   Contract 0.6.0 (RC-100-41, the compare world) followed in the same release, so they name 0.6.0.
 - **The certificate question no longer says FTPS for an inventory source** (RC-100-40): its
-  title and the changed/expired errors name a TLS certificate of the server, as the NetBox
-  and Proxmox inventories over HTTPS ask the same question.
+  title and the changed/expired errors name a TLS certificate of the server, as an inventory
+  over HTTPS asks the same question.
 - **SVG viewer: a refused file shows its reason again**: the plugin's failure codes carry its
   id, as the texts in `locales/en.json` do; it reports them as 0.1.6.
 - **winget: older `New package:` pull requests are closed too** (RC-100-85):
@@ -2930,19 +2944,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   reason fails the connect with `secret_source_reason_needed`, the connection manager opens on
   the connection with a reason field, and `secrets.checkout_reason` (`GuiOnly`, MCP omitted)
   hands it to the next checkout; the setting `vault.checkout_keep_reason` (on) keeps it until
-  rCommander ends. `secrets.sources` says which source lends. The PAM plugins themselves are
-  paid and not part of this change.
-- **NetBox and Proxmox VE inventories, paid plugins** (RC-100-40), the first of the inventory
-  kind, each a private repository of its own like the Bitwarden source. NetBox: devices and virtual machines with their primary IP, page
-  by page, filtered by status, role, site and tag, in folders by site and role or by cluster,
-  port and protocol from `ssh`/`sftp` services, the token as `Token {{secret:token}}`. Proxmox
-  VE: QEMU machines and LXC containers, the address from the guest agent or the container's
-  configuration, folders by node or pool, the whole API token as `PVEAPIToken={{secret:token}}`,
-  an empty list checked against `VM.Audit`. A host without an address is reported as left out,
-  not created. Each checks its offline licence key first: without one it answers `unlicensed`
-  and asks nothing (`inventory_unlicensed` in the window). In the core, an inventory's HTTPS
-  address is checked with the FTPS certificate trust (`rc-remote`'s `HttpsTls`): a self-signed
-  Proxmox node becomes the certificate question, never an unchecked connection.
+  rCommander ends. `secrets.sources` says which source lends.
+- **An inventory's HTTPS address gets the certificate question** (RC-100-40): it is checked with
+  the FTPS certificate trust (`rc-remote`'s `HttpsTls`), so a self-signed certificate becomes the
+  certificate question, never an unchecked connection. An inventory plugin that answers
+  `unlicensed` is named so in the window (`inventory_unlicensed`).
 - **SSH login with OpenSSH user certificates** (RC-060-09): a key imported into the vault takes
   the `<key>-cert.pub` beside it along (`rc_remote::certificate`: one line of at most 16 KiB, a
   user certificate that certifies the key, else `ssh_certificate_invalid` or
@@ -4504,7 +4510,7 @@ own; from here on `scripts/set-version.sh` cuts `[Unreleased]` at every version.
   (`endpoint_change_needs_gui`). Not yet: RDM's credential entries in the RDM import, and the
   link in the configuration export.
 
-- **The Windows Credential Manager as a secret source** (RC-100-37), free and built into the
+- **The Windows Credential Manager as a secret source** (RC-100-37), built into the
   core: under a stored connection's form "Secret source" offers "Windows Credential Manager"
   beside the vault and the plugins. A search lists the generic credentials by target, user and
   comment (never the blob, `CredEnumerateW`); a connect reads the mapped target's blob
@@ -4515,19 +4521,10 @@ own; from here on `scripts/set-version.sh` cuts `[Unreleased]` at every version.
   source that lacks the entry (also a plugin's `not_found`). `windows-sys` gains
   `Win32_Security_Credentials`.
 
-- **Masked plugin settings and licence keys** (RC-100-36). A plugin's text setting can be
+- **Masked plugin settings** (RC-100-36). A plugin's text setting can be
   `masked = true`: the Plugins page types it hidden, `plugins.list` over MCP answers `[redacted]`
   for its value (`PluginSettingInfo::masked`). The Plugins list marks a secret source that does
-  not answer (locked, not answering, no licence, failed; `secrets.sources`). The licence check
-  itself lives in the paid plugin: a private crate (Ed25519-signed offline keys, `RCL1.` lines,
-  issued with `rclicence`); the Bitwarden plugin 0.2.0 checks it and answers `unlicensed`
-  without a valid key. The core checks no licence.
-
-- **The Bitwarden plugin** (RC-100-35), in a private repository of its own (not in this one,
-  not GPL): a secret source over the Bitwarden CLI's local API (`bw serve` on `localhost:8087`) -
-  passwords, SSH key items' private keys, TOTP codes; a search keeps ids, names, users and the
-  first URI only. Tested against Vaultwarden in Docker and end to end through the engine's plugin
-  host. No licence check yet (RC-100-36). Wiki `using/plugins.md`, section Bitwarden.
+  not answer (locked, not answering, no licence, failed; `secrets.sources`).
 
 - **A connection's secret from a password manager** (RC-100-34). A stored connection's password,
   private key or passphrase can come from an installed secret-source plugin (RC-100-33) instead
@@ -5984,7 +5981,7 @@ own; from here on `scripts/set-version.sh` cuts `[Unreleased]` at every version.
   `rcommander-0.4.5-windows-x64.zip`.
 
 - **Version 0.4.4**: masked plugin settings and the secret-source marks in the Plugins list
-  (RC-100-36) get a package of their own; the Bitwarden plugin 0.2.0 needs it.
+  (RC-100-36) get a package of their own.
   `scripts/set-version.sh 0.4.4`; the Windows package is `rcommander-0.4.4-windows-x64.zip`.
 
 - **Version 0.4.3**: a connection's secret from a secret source (RC-100-34) gets a package of

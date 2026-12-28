@@ -15,7 +15,7 @@ pub enum InventorySourceError {
     PluginMissing { name: String },
     /// The plugin failed or answered against the rules; `code` is the host's
     /// (`plugin_inventory_too_large`, `plugin_http_denied`, ...), `inventory_unlicensed` for a
-    /// paid plugin without a valid licence key (RC-100-40), or `plugin_failed`.
+    /// plugin without a valid licence (RC-100-40), or `plugin_failed`.
     #[error("the inventory {name} failed ({code})")]
     Failed { name: String, code: &'static str },
 }

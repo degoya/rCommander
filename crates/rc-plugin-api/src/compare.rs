@@ -18,7 +18,7 @@ pub const MAX_CHANGES: usize = 10_000;
 /// The most notices one `compare` may answer; the host keeps no more.
 pub const MAX_NOTICES: usize = 100;
 
-/// Whether the plugin compares now: a paid plugin without a valid licence says `unlicensed`,
+/// Whether the plugin compares now: one without a valid licence says `unlicensed`,
 /// and the diff window shows its text comparison alone.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -118,19 +118,22 @@ windows-sys = { workspace = true, features = [
 # store for the taskbar's relaunch (SHGetPropertyStoreForWindow, IPropertyStore with a VT_LPWSTR
 # PROPVARIANT; platform/windows/taskbar.rs, RC-100-67). Explorer's thumbnails
 # (IShellItemImageFactory, whose GetImage hands out a GDI bitmap; app/thumbnails/explorer/windows.rs,
-# RC-100-89).
+# RC-100-89). The main window's drop target (IDropTarget, IDataObject, IDataObjectAsyncCapability;
+# platform/windows/drop_target.rs, RC-130-97).
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Ole",
+    "Win32_System_SystemServices",
     "Win32_System_Variant",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
+windows-core.workspace = true
 
 [dev-dependencies]
 # An update handed over without an updater, for the tests of the way out (RC-130-89).

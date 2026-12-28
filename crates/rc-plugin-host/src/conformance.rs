@@ -195,7 +195,7 @@ fn instantiate(package: &VerifiedPackage) -> Result<Built, String> {
         )
         .map(|inventory| Built::Inventory(Box::new(inventory)))
         .map_err(|failure| format!("the component is refused: {failure}")),
-        // Its own settings at their defaults: a paid plugin runs unlicensed (RC-100-41).
+        // Its own settings at their defaults: one that wants a licence runs without it (RC-100-41).
         PluginType::Compare => ComparePlugin::new(
             &package.manifest,
             &package.component,

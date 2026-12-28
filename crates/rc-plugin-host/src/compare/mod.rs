@@ -37,7 +37,7 @@ pub struct CompareOptions {
     /// Shared by every version of the plugin, so a suspension holds across them.
     pub health: Arc<PluginHealth>,
     /// The person's stored values of the plugin's own settings, as for a viewer (RC-100-14): the
-    /// licence key, the array key, the key columns.
+    /// array key, the key columns.
     pub settings: Vec<(String, String)>,
 }
 
@@ -140,7 +140,7 @@ impl ComparePlugin {
         self.shared.matching.matches(file_name, &[], size)
     }
 
-    /// Whether it compares now: a paid plugin without a valid licence answers `unlicensed`.
+    /// Whether it compares now: one without a valid licence answers `unlicensed`.
     pub async fn status(&self) -> Result<CompareState, Failure> {
         self.calls()
             .recorded("status", async {

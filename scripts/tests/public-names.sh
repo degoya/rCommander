@@ -8,7 +8,7 @@
 # beside it, case, a wiki entry, a stale entry and a malformed one.
 #
 # The public repository has no scripts/public-names.txt (the export leaves it out), so there the
-# checkout's half is skipped, saying so. Pure python3, git and bash: it runs in a second.
+# checkout's half is skipped, saying so. Pure python3, git and bash: some 15 seconds, the checkout's half.
 #
 #   scripts/tests/public-names.sh
 # shellcheck disable=SC2016  # the conditions are single-quoted on purpose: expect_true evaluates them
@@ -77,6 +77,20 @@ printf 'let p = "/home/someone/example/x";\n' > "$TREE/src/paths.rs"
 printf '/home/someone2 is another word\n' > "$TREE/src/other.rs"
 guard --exclude "$SCRATCH/exclude.txt"
 expect_status "a name inside a longer word is not the name" 0
+rm "$TREE/src/other.rs"
+
+# A name of several words over a line break, behind the next line's indent and comment mark.
+printf '%s\n' 'made[- ]up (name|word)s?\b' >> "$SCRATCH/terms.txt"
+printf '/// Ends with made\n    /// up words here.\n' > "$TREE/src/other.rs"
+guard --exclude "$SCRATCH/exclude.txt"
+expect_status "a name over a line break fails" 1
+expect_output "and is named with its first line" "src/other.rs:1: names something private over a line break"
+printf '/// Ends with made\n\n    /// up words here.\n' > "$TREE/src/other.rs"
+guard --exclude "$SCRATCH/exclude.txt"
+expect_status "an empty line between is no line break" 0
+printf 'A made up name.\nAnd more.\n' > "$TREE/src/other.rs"
+guard --exclude "$SCRATCH/exclude.txt"
+expect "a name on one line is reported once" "src/other.rs:1: names something private: A made up name." "$output"
 rm "$TREE/src/other.rs"
 
 printf 'x\0/home/someone\n' > "$TREE/src/blob.bin"

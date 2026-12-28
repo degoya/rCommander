@@ -39,7 +39,7 @@ fn read_all(src: wit_types::Source) -> Result<Vec<u8>, Failure> {
 }
 
 impl Guest for Component {
-    // A paid plugin answers `Unlicensed` here while it has no valid licence.
+    // A plugin that needs a licence answers `Unlicensed` here while it has none.
     fn status() -> wit::CompareState {
         wit::CompareState::Ready
     }

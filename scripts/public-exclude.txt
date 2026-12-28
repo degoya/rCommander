@@ -27,8 +27,9 @@ scripts/tests/guard-bash.sh
 # The test that holds the plugin contract against the design in docs/plugins.md.
 crates/rc-plugin-api/tests/design.rs
 
-# The private names the exports refuse: the list names what it guards.
+# The private names the exports refuse, and the test of that list: both name what they guard.
 scripts/public-names.txt
+scripts/tests/public-terms.sh
 
 # Build output; ignored by git, listed in case a tag ever carries it.
 artifacts/

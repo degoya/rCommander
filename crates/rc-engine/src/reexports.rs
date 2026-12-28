@@ -11,6 +11,8 @@ pub use rc_db::{
     BackupError, BackupInfo, BackupReport, ErrorLogEntry, KnownHost, LogLevel, RestoreReport,
     RetentionLimits, RetentionStatus, RootFiles,
 };
+/// The Mark-of-the-Web, for files the window itself writes (virtual files, RC-130-97).
+pub use rc_ops::zone as file_zone;
 pub use rc_ops::{AT_ONCE, DEFAULT_LIST, QueueEntry, QueueList, QueueListId, Reorder};
 pub use rc_ops::{
     Answer, ApplyTo, AttributeFailure, AttributeReport, ConflictChoice, CopyLinks, DeleteMode,

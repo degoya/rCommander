@@ -99,7 +99,7 @@ scaffold `filesystem` asks with `confirm`, and its README has the other two.
 `sink.committed` is the number of bytes a `read` handed over, for a server whose lengths you do not trust.
 
 **Settings of its own**: up to 16 `[[settings]]` in `manifest.toml` - a `choice` with its `values`, or
-a `text`, `masked = true` for a licence key - appear on the plugin's page in Settings -> Plugins, and
+a `text`, `masked = true` for an access token - appear on the plugin's page in Settings -> Plugins, and
 `settings::setting("<key>")` in `src/guest.rs` reads one. A plugin may import `settings` only when
 its manifest declares one. The scaffolds `viewer` and `compare` have a setting to copy.
 

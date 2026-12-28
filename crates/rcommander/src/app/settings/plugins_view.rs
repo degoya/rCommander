@@ -437,7 +437,7 @@ fn setting_row<'a>(page: &'a PluginsPage, setting: &'a PluginSettingInfo) -> Ele
             edit,
         )
     } else {
-        // A masked setting (a licence key) is typed hidden, as a password is (RC-100-36).
+        // A masked setting (an access token) is typed hidden, as a password is (RC-100-36).
         // field-label: the plugin setting's label in its row (`setting_row`)
         text_input("", &current)
             .secure(setting.masked)

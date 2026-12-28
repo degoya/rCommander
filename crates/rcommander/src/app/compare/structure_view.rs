@@ -98,7 +98,7 @@ pub(super) fn pane<'a>(pane: &'a StructurePane, tokens: &'static Tokens) -> Elem
     parts.push(table(pane, tokens)).into()
 }
 
-/// "Data compare: 3 changes" with the counts, or that the data is the same; a list cut short
+/// "Table compare: 3 changes" with the counts, or that the data is the same; a list cut short
 /// says how many it shows.
 fn summary(pane: &StructurePane) -> String {
     let comparison: &Comparison = &pane.comparison;

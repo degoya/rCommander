@@ -27,7 +27,7 @@ pub enum SourceState {
     Locked,
     /// Not running or not answering.
     Unreachable,
-    /// The plugin's licence is missing, expired or for another plugin (RC-100-36).
+    /// The plugin has no valid licence (RC-100-36).
     Unlicensed,
 }
 

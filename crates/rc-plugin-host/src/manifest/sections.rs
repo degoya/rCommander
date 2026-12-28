@@ -335,7 +335,7 @@ pub struct SettingManifest {
     /// What the plugin is told while the person leaves the setting alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
-    /// Text only: a key such as a licence key (RC-100-36) - shown hidden on the plugin's page and
+    /// Text only: a secret such as an access token (RC-100-36) - shown hidden on the plugin's page and
     /// never in an MCP answer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub masked: bool,

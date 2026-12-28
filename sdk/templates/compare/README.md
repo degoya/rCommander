@@ -29,7 +29,7 @@ notice, and the setting `ignore_case` takes `True` and `true` for the same. Repl
   when there are more; a longer list is refused as a whole -, every value cut at 1024 characters,
   the counts of the summary never below the changes listed, a notice code only from the plugin's
   own namespace (its id).
-- `status` says whether the plugin compares now. A paid plugin without a valid licence answers
+- `status` says whether the plugin compares now. One without a valid licence answers
   `unlicensed`, and rCommander shows the line diff alone.
 
 ## What else the contract offers
@@ -39,7 +39,7 @@ the column of a table (this example has neither), and a notice's `params` fill t
 of its text.
 
 **Settings of its own**: up to 16 `[[settings]]` in `manifest.toml` - a `choice` with its `values`, or
-a `text`, `masked = true` for a licence key - appear on the plugin's page in Settings -> Plugins, and
+a `text`, `masked = true` for an access token - appear on the plugin's page in Settings -> Plugins, and
 `settings::setting("<key>")` in `src/guest.rs` reads one. A plugin may import `settings` only when
 its manifest declares one. `ignore_case` is one.
 

@@ -7,6 +7,7 @@ pub mod context_menu;
 pub mod dialog_window;
 pub mod dll_search;
 pub mod drag_out;
+pub mod drop_target;
 pub mod file_dialog;
 pub mod gdi;
 pub mod gpu_loss;

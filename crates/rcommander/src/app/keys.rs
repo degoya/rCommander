@@ -90,6 +90,10 @@ impl App {
         if !captured && let Some(effects) = self.io_escape(&chord) {
             return effects;
         }
+        // And before them, while virtual files are read, it stops that (RC-130-97).
+        if !captured && let Some(effects) = self.receive_escape(&chord) {
+            return effects;
+        }
         // The command line, the quick search and the quick filter come first (RC-010-08).
         if let Some(effects) = self.cmdline_key(&chord, captured) {
             return effects;

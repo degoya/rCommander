@@ -67,7 +67,7 @@ fn compared() -> StructureOutcome {
         summary.count(change.kind);
     }
     StructureOutcome::Compared {
-        plugin: "Data compare".to_owned(),
+        plugin: "Table compare".to_owned(),
         plugin_id: "019d0000-0000-7000-8000-0000000000d1".to_owned(),
         comparison: Comparison {
             summary,
@@ -84,7 +84,7 @@ fn the_view_is_offered_only_with_a_comparison() {
     assert!(matches!(window.structure, Structure::Running));
     window.view = DiffView::Structure;
     window.structure_loaded(Ok(StructureOutcome::Unlicensed {
-        plugin: "Data compare".to_owned(),
+        plugin: "Table compare".to_owned(),
     }));
     assert!(matches!(window.structure, Structure::Absent(None)));
     assert_eq!(

@@ -117,11 +117,13 @@ mkdir -p "$SITE"
 RC_WEBSITE_DIR="$SITE" RC_WIKI="$WIKI" run_status deliver "$DEST"
 expect_status "a missing wiki refuses the delivery" 1
 expect_true "and nothing reached the website" '[[ ! -e "$SITE/public/screenshots" ]]'
-mkdir -p "$WIKI"
+mkdir -p "$WIKI" "$SITE/public/screenshots"
+echo old > "$SITE/public/screenshots/a.png"
 RC_WEBSITE_DIR="$SITE" RC_WIKI="$WIKI" run_status deliver "$DEST"
 expect_status "the pictures are delivered" 0
-expect_true "to the website" '[[ -f "$SITE/public/screenshots/a.png" && -f "$SITE/public/screenshots/b-2.png" ]]'
-expect_true "to the wiki" '[[ -f "$WIKI/images/screenshots/a.png" ]]'
+expect_true "the website's own picture is renewed" 'cmp -s "$DEST/a.png" "$SITE/public/screenshots/a.png"'
+expect_true "one it does not show is not added" '[[ ! -e "$SITE/public/screenshots/b-2.png" ]]'
+expect_true "to the wiki" '[[ -f "$WIKI/images/screenshots/a.png" && -f "$WIKI/images/screenshots/b-2.png" ]]'
 expect_true "the manifest stays in the artifacts" '[[ ! -e "$WIKI/images/screenshots/screenshots.json" ]]'
 
 run_status python3 -B -I - "$ROOT/scripts/screenshots/scenes.json" "$ROOT/scripts/screenshots/alts.json" << 'EOF'

@@ -12,6 +12,11 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.57.0
+
+- Windows: drag files and folders out of a ZIP file open in the Explorer into a panel, or paste them with Ctrl+V. Attachments from a mail program work the same way.
+- The status bar counts such files while they arrive, and you can go on working. Escape cancels; no half file is left behind.
+
 ## 0.56.0
 
 - The questions during copying and moving work with the arrow keys: move to an answer, press Enter. An arrow you were still holding for the file list moves nothing there.
@@ -577,12 +582,12 @@ in behaviour.
 
 ## 0.4.5
 
-- A connection's password can come from the Windows Credential Manager, free and without a plugin: choose it under the connection, search, pick the entry.
+- A connection's password can come from the Windows Credential Manager, without a plugin: choose it under the connection, search, pick the entry.
 - When the password manager no longer has the chosen entry, connecting says so and asks you to pick it again.
 
 ## 0.4.4
 
-- A plugin's licence key is typed hidden on the Plugins page and never shown to an AI assistant.
+- A plugin's secret setting, such as an access token, is typed hidden on the Plugins page and never shown to an AI assistant.
 - The Plugins list shows when a password manager plugin is locked, not answering or has no licence.
 
 ## 0.4.3

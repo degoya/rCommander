@@ -4,8 +4,8 @@
 //! The first installed, enabled compare plugin whose `[match]` claims both files compares them.
 //! Both are read whole, up to `plugins.compare_limit_mib`, and handed to it as its two sources;
 //! a key or credential file - what the MCP read guard refuses, or a file holding a private key -
-//! never reaches a plugin (`docs/plugins.md`, decision 8). The plugin is asked `status` first: a
-//! paid plugin without a valid licence key says `unlicensed`, and the window shows the line diff
+//! never reaches a plugin (`docs/plugins.md`, decision 8). The plugin is asked `status` first: one
+//! without a valid licence says `unlicensed`, and the window shows the line diff
 //! alone. Every outcome is an answer, never an error: a structural comparison that cannot run
 //! leaves the line comparison as it was.
 
@@ -61,7 +61,7 @@ pub enum StructureOutcome {
     },
     /// No installed, enabled compare plugin claims both files (or the plugins are off).
     NoPlugin,
-    /// The plugin that claims them has no valid licence key.
+    /// The plugin that claims them has no valid licence.
     Unlicensed { plugin: String },
     /// Either file is larger than `plugins.compare_limit_mib`.
     TooLarge { limit_mib: u64 },

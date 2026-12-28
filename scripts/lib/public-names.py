@@ -18,7 +18,9 @@ What may still match - a placeholder user in a WSL path - is listed in the allow
     <path or glob> | <regular expression> | <reason>
 
 A line passes when no private name is left in it once every entry whose glob matches its file
-has cut out what its expression finds.
+has cut out what its expression finds. A name of several words is found over a line break too:
+each line is read once more with the next one behind it, without that one's indent and comment
+mark, and such a finding carries the first line's number.
 An entry whose glob starts with `wiki/` applies to the wiki (--wiki: every page is read as
 `wiki/<page>`), any other to the repository. With --unused an entry of the mode checked that no
 line needs any more is a finding too, so the list cannot outgrow the tree.
@@ -36,6 +38,8 @@ import sys
 from public_exclude import excluded_by, excluded_paths
 
 WIKI = "wiki/"
+# What stands before the text of a line that goes on: its indent and a comment or quote mark.
+LEAD = re.compile(r"^[^\S\n]*(?:(?://[/!]?|#+|--|[*>])[^\S\n]+)?", re.MULTILINE)
 
 
 def read_list(path):
@@ -105,6 +109,21 @@ def text_lines(full):
     return data.decode("utf-8", errors="replace").split("\n")
 
 
+def over_a_break(names):
+    """The names a line break can stand in: those whose expression has a blank."""
+    return [name for name in names if " " in name.pattern]
+
+
+def may_name(names, lines):
+    """Whether any of `names` can be in `lines`, on one line or over a break: the whole file at
+    once, which spares nearly every file the reading line by line."""
+    text = "\n".join(lines)
+    joined = LEAD.sub("", text).replace("\n", " ")
+    return any(name.search(text) for name in names) or any(
+        name.search(joined) for name in over_a_break(names)
+    )
+
+
 def main(argv):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("tree")
@@ -131,18 +150,33 @@ def main(argv):
         if excluded_by(path, excluded) is not None:
             continue
         shown = WIKI + path if args.wiki else path
-        for number, line in enumerate(text_lines(os.path.join(args.tree, path)), 1):
-            if not any(name.search(line) for name in names):
-                continue
-            # What an entry allows is cut from the line; a private name left over still counts,
-            # so an allowed placeholder cannot carry a real name beside it.
+        lines = text_lines(os.path.join(args.tree, path))
+        if not may_name(names, lines):
+            continue
+        before = None  # the line above, when it names nothing on its own
+        for number, line in enumerate(lines, 1):
             rest = line
-            for line_number, glob, expression, _ in entries:
-                if fnmatch.fnmatchcase(shown, glob) and expression.search(rest):
-                    used.add(line_number)
-                    rest = expression.sub(" ", rest)
-            if any(name.search(rest) for name in names):
-                findings.append(f"{shown}:{number}: names something private: {line.strip()[:160]}")
+            if any(name.search(line) for name in names):
+                # What an entry allows is cut from the line; a private name left over still
+                # counts, so an allowed placeholder cannot carry a real name beside it.
+                for line_number, glob, expression, _ in entries:
+                    if fnmatch.fnmatchcase(shown, glob) and expression.search(rest):
+                        used.add(line_number)
+                        rest = expression.sub(" ", rest)
+                if any(name.search(rest) for name in names):
+                    findings.append(
+                        f"{shown}:{number}: names something private: {line.strip()[:160]}"
+                    )
+                    before = None
+                    continue
+            if before and rest.strip():
+                both = f"{before} {LEAD.sub('', rest)}"
+                if any(name.search(both) for name in over_a_break(names)):
+                    findings.append(
+                        f"{shown}:{number - 1}: names something private over a line break: "
+                        f"{both.strip()[:160]}"
+                    )
+            before = rest.rstrip()
     if args.unused:
         for line_number, glob, _, reason in entries:
             if line_number not in used:

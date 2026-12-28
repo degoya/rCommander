@@ -447,6 +447,8 @@ impl App {
             // beside them the terminal shells, whose WSL list may take seconds (RC-110-64).
             .chain(Task::batch([
                 app.preload_viewers_task(),
+                // The window's own drop target, for virtual files too (RC-130-97).
+                super::drag::drops(),
                 Task::future(crate::term::load_shells(app.engine.clone())).discard(),
             ]));
         (

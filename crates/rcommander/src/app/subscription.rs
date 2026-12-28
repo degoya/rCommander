@@ -103,6 +103,8 @@ impl App {
         if self.drag.tracking() {
             all.push(event::listen_with(super::drag::pointer_events));
         }
+        // The count of virtual files while they are read (RC-130-97).
+        all.extend(self.receive_tick());
         // And while a tab is pressed, which may become a drag (RC-010-24).
         if self.tab_pressed() {
             all.push(event::listen_with(super::tabs::pointer_events));

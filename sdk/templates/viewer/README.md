@@ -55,7 +55,7 @@ does not name. To show one, add it to `[viewer] outputs`, name it in `open` and 
 viewers are in `plugins/` of rCommander's sources.
 
 **Settings of its own**: up to 16 `[[settings]]` in `manifest.toml` - a `choice` with its `values`, or
-a `text`, `masked = true` for a licence key - appear on the plugin's page in Settings -> Plugins, and
+a `text`, `masked = true` for an access token - appear on the plugin's page in Settings -> Plugins, and
 `settings::setting("<key>")` in `src/guest.rs` reads one. A plugin may import `settings` only when
 its manifest declares one. `separator` is one.
 

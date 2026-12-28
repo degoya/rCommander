@@ -6,7 +6,7 @@
 //! is asked for and remembered for the MCP mask, as every secret read is, so neither the seed nor
 //! a code still on a terminal screen reaches an agent.
 //!
-//! The licensed path: a reference of the same kind to an entry of a password manager
+//! From a plugin: a reference of the same kind to an entry of a password manager
 //! (`secret_sources`, the plugin field `totp` of RC-100-33) comes first, as a reference does for
 //! every secret. The manager makes the code ([`Engine::code_from_source`]); its seed never
 //! reaches rCommander, and a source without a licence refuses (`secret_source_unlicensed`).

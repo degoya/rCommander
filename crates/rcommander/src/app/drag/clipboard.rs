@@ -12,7 +12,7 @@ use rc_engine::{Chord, PanelId, PanelView};
 use super::{
     DragMsg, dropped,
     fetch::{self, Purpose},
-    wrap,
+    receive, wrap,
 };
 use crate::{
     app::{App, Effect},
@@ -92,6 +92,10 @@ impl App {
     pub(super) fn pasted(&mut self, files: Option<ClipboardFiles>) -> Vec<Effect> {
         self.drag.pasting = false;
         let Some(files) = files.filter(|files| !files.paths.is_empty()) else {
+            // Files without a path, out of a ZIP the Explorer shows (RC-130-97).
+            if let Some(effects) = receive::pasted(self, self.active) {
+                return effects;
+            }
             self.info = Some(t!("clipboard.no_files").to_owned());
             return Vec::new();
         };

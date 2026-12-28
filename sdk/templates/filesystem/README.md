@@ -66,7 +66,7 @@ Without `rename` and `append` a copy that was cut off starts again. Both plugins
 sources. A tree on a server is a plugin of the kind `connection`; this kind has no network.
 
 **Settings of its own**: up to 16 `[[settings]]` in `manifest.toml` - a `choice` with its `values`, or
-a `text`, `masked = true` for a licence key - appear on the plugin's page in Settings -> Plugins, and
+a `text`, `masked = true` for an access token - appear on the plugin's page in Settings -> Plugins, and
 `settings::setting("<key>")` in `src/guest.rs` reads one. A plugin may import `settings` only when
 its manifest declares one. The scaffolds `viewer` and `compare` have a setting to copy.
 

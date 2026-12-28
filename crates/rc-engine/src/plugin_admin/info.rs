@@ -105,7 +105,7 @@ pub struct PluginSettingInfo {
     pub values: Vec<String>,
     pub multiline: bool,
     pub default: Option<String>,
-    /// A key such as a licence key: hidden on the page, `[redacted]` over MCP (RC-100-36).
+    /// A secret such as an access token: hidden on the page, `[redacted]` over MCP (RC-100-36).
     #[serde(default)]
     pub masked: bool,
     /// The stored value; `None` while the default applies.

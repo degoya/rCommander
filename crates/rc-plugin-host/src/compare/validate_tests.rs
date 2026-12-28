@@ -112,7 +112,7 @@ fn notices_keep_the_plugins_own_codes_only_and_a_bounded_number() {
     });
     for _ in 0..(MAX_NOTICES + 20) {
         raw.notices.push(wit::Notice {
-            code: "data-compare.duplicate_key".to_owned(),
+            code: "table-compare.duplicate_key".to_owned(),
             params: vec![
                 ("key".to_owned(), "k\u{202e}".repeat(1000)),
                 ("bad key!".to_owned(), "dropped".to_owned()),
@@ -125,7 +125,7 @@ fn notices_keep_the_plugins_own_codes_only_and_a_bounded_number() {
         checked
             .notices
             .iter()
-            .all(|notice| notice.code == "data-compare.duplicate_key")
+            .all(|notice| notice.code == "table-compare.duplicate_key")
     );
     let params = &checked.notices[0].params;
     assert_eq!(params.len(), 1);

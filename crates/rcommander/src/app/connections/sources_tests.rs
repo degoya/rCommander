@@ -57,7 +57,7 @@ fn manager() -> ConnectionManager {
     };
     let sources = vec![SecretSourceInfo {
         source: SOURCE.to_owned(),
-        name: "Bitwarden".to_owned(),
+        name: "Password manager".to_owned(),
         state: "ready".to_owned(),
         code: None,
         lends: false,

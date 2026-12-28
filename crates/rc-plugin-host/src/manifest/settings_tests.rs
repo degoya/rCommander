@@ -60,12 +60,12 @@ fn a_value_the_manifest_no_longer_accepts_is_the_default() {
     );
 }
 
-/// A masked setting is text: a licence key, typed hidden (RC-100-36).
+/// A masked setting is text: an access token, typed hidden (RC-100-36).
 #[test]
 fn only_text_is_masked() {
     let masked = SettingManifest {
         masked: true,
-        ..text("licence_key")
+        ..text("access_token")
     };
     super::validate_settings(&[masked]).expect("masked text");
     let choice = SettingManifest {

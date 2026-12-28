@@ -345,10 +345,10 @@ fn a_source_is_due_after_its_minutes() {
     assert!(!due(&source(Some("not a time".into())), 60, now));
 }
 
-/// RC-100-40: a paid inventory without a valid licence key answers `access-denied` with its own
+/// RC-100-40: an inventory without a valid licence answers `access-denied` with its own
 /// code `<id>.unlicensed`; the window names it, and no other answer is taken for it.
 #[test]
-fn a_paid_inventory_without_a_licence_is_named_so() {
+fn an_inventory_without_a_licence_is_named_so() {
     let unlicensed = Failure::coded(FailureKind::AccessDenied, &format!("{ID}.unlicensed"));
     assert_eq!(inventory_failure_code(&unlicensed), INVENTORY_UNLICENSED);
     let other_kind = Failure::coded(FailureKind::Io, &format!("{ID}.unlicensed"));
@@ -360,7 +360,7 @@ fn a_paid_inventory_without_a_licence_is_named_so() {
 }
 
 /// RC-100-40: an HTTPS address is checked with the FTPS certificate trust (a self-signed
-/// Proxmox node is asked about, `rc-remote`'s `ftp/tls_tests.rs`); any other address has none.
+/// server is asked about, `rc-remote`'s `ftp/tls_tests.rs`); any other address has none.
 #[tokio::test]
 async fn an_https_inventory_gets_the_certificate_trust() {
     let setup = Setup::new(&two_hosts()).await;

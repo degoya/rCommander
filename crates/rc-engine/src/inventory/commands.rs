@@ -33,7 +33,7 @@ use crate::{
 /// The most refusals, and the most changed addresses, a report names; the rest are only counted.
 pub const MAX_REFUSALS_SHOWN: usize = 20;
 
-/// What a paid inventory answers without a valid licence key (RC-100-40): `access-denied` with
+/// What an inventory answers without a valid licence (RC-100-40): `access-denied` with
 /// its own code `<plugin id>.unlicensed`, before it sends any request. The core checks no
 /// licence (RC-100-36); it only names the answer.
 pub const INVENTORY_UNLICENSED: &str = "inventory_unlicensed";
@@ -219,7 +219,7 @@ impl Engine {
     /// The TLS of an HTTPS `address` of an inventory (RC-100-40) or a plugin's connection
     /// (RC-130-09): the system roots, then the certificate a
     /// person trusted for its host and port and an "accept once" waiting for it (RC-070-02) -
-    /// the FTPS trust, so a self-signed Proxmox node is asked about, never let through. `None`
+    /// the FTPS trust, so a self-signed server is asked about, never let through. `None`
     /// for any other address (the plugin host refuses what it must) or when the TLS cannot be
     /// set up: then the system roots alone decide.
     pub(crate) async fn inventory_tls(
@@ -326,8 +326,8 @@ impl Engine {
     }
 }
 
-/// The code an inventory's failure shows as: [`INVENTORY_UNLICENSED`] for a paid plugin without a
-/// valid licence key, else the host's code or `plugin_failed`.
+/// The code an inventory's failure shows as: [`INVENTORY_UNLICENSED`] for a plugin without a
+/// valid licence, else the host's code or `plugin_failed`.
 pub(super) fn inventory_failure_code(failure: &Failure) -> &'static str {
     let unlicensed = failure.kind == FailureKind::AccessDenied
         && failure

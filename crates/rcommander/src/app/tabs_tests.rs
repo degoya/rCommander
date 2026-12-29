@@ -395,6 +395,19 @@ async fn the_tab_menu_renames_a_tab_and_closes_the_others() {
         Some(PopupAction::CloseAllNow(false)),
         "keeping the locked tabs is the default"
     );
+    let layer = view::with_tabs_overlay(
+        &harness.app,
+        iced::widget::Space::new()
+            .width(iced::Fill)
+            .height(iced::Fill)
+            .into(),
+        crate::theme::tokens(false),
+    );
+    let sent = crate::app::field_walk::settle_probe::waits_row(layer, 2.0).await;
+    assert!(matches!(sent[..], [Message::Tabs(TabsMessage::Answer(2))]));
+    // A click on the menu that stood there before answers nothing.
+    harness.send(Message::Tabs(TabsMessage::Pick(2))).await;
+    assert!(harness.app.tabs.popup.is_some());
     harness.press("Enter").await;
     let left: Vec<_> = strip(&harness).iter().map(|tab| tab.id).collect();
     assert_eq!(left, [first, active]);

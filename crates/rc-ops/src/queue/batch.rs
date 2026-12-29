@@ -141,10 +141,13 @@ impl JobShared {
             }
             if matches!(asks.question, Some(Question::Conflict { .. })) {
                 // A sibling that was answered meanwhile has no question left: nothing to do.
-                let _ = sibling.answer(Answer::Conflict {
-                    choice,
-                    for_all: true,
-                });
+                let _ = sibling.answer(
+                    None,
+                    Answer::Conflict {
+                        choice,
+                        for_all: true,
+                    },
+                );
             }
         }
     }

@@ -1,7 +1,7 @@
 //! Windows: the generic credentials of the signed-in person through `advapi32.dll` (RC-100-37).
 //!
 //! `unsafe` is allowed in this module, and only here: `windows-sys` offers `CredEnumerateW`,
-//! `CredReadW` and `CredFree` as bare `extern` functions and `winsafe` has none of them. Every
+//! `CredReadW`, `CredWriteW`, `CredDeleteW` and `CredFree` as bare `extern` functions and `winsafe` has none of them. Every
 //! buffer Windows hands out is copied while it is valid and released with `CredFree` exactly
 //! once; the blob is overwritten before it is released, so the secret stays only in the
 //! `Zeroizing` copy. Every block has its `SAFETY:` note.
@@ -22,7 +22,8 @@ use windows_sys::{
     Win32::{
         Foundation::{ERROR_NOT_FOUND, GetLastError},
         Security::Credentials::{
-            CRED_TYPE_GENERIC, CREDENTIALW, CredEnumerateW, CredFree, CredReadW,
+            CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW,
+            CredEnumerateW, CredFree, CredReadW, CredWriteW,
         },
     },
     core::PWSTR,
@@ -108,6 +109,45 @@ pub(super) fn read(target: &str) -> Result<Zeroizing<Vec<u8>>, Failure> {
     // SAFETY: `credential` came from `CredReadW` and is released once; nothing points into it.
     unsafe { CredFree(credential as *const c_void) };
     Ok(copy)
+}
+
+/// Stores `blob` as the generic credential `target`, for this person on this machine only: it does
+/// not roam with the account (RC-130-104).
+pub(super) fn write(target: &str, blob: &[u8]) -> Result<(), Failure> {
+    let mut name: Vec<u16> = OsStr::new(target).encode_wide().chain(Some(0)).collect();
+    let mut copy = Zeroizing::new(blob.to_vec());
+    let size = u32::try_from(copy.len()).map_err(|_| Failure::new(FailureKind::BadData))?;
+    // SAFETY: `CREDENTIALW` is plain data - integers and pointers - for which all zeroes is a valid
+    // value: no flags, null strings, no attributes.
+    let mut credential: CREDENTIALW = unsafe { std::mem::zeroed() };
+    credential.Type = CRED_TYPE_GENERIC;
+    credential.TargetName = name.as_mut_ptr();
+    credential.CredentialBlob = copy.as_mut_ptr();
+    credential.CredentialBlobSize = size;
+    credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    // SAFETY: `credential` names a NUL-terminated UTF-16 buffer and `size` readable bytes, both alive
+    // for the call, which only reads them.
+    if unsafe { CredWriteW(&credential, 0) } == 0 {
+        // SAFETY: reads the calling thread's last error, set by the call above.
+        return Err(failed(unsafe { GetLastError() }));
+    }
+    Ok(())
+}
+
+/// Deletes the generic credential `target` (RC-130-104).
+pub(super) fn delete(target: &str) -> Result<(), Failure> {
+    let name: Vec<u16> = OsStr::new(target).encode_wide().chain(Some(0)).collect();
+    // SAFETY: `name` is a NUL-terminated UTF-16 buffer alive for the call.
+    if unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
+        // SAFETY: reads the calling thread's last error, set by the call above.
+        let error = unsafe { GetLastError() };
+        return Err(if error == ERROR_NOT_FOUND {
+            Failure::new(FailureKind::NotFound)
+        } else {
+            failed(error)
+        });
+    }
+    Ok(())
 }
 
 /// The text at `pointer`, `None` for null, empty or not UTF-16 (a target read back lossily

@@ -339,11 +339,20 @@ async fn the_questions_are_in_the_focus_ring() {
         path: root.path().join("night.rctheme"),
         bytes: Vec::new(),
     };
-    for (message, name) in [
-        (ThemesMsg::Delete, "before a delete"),
-        (ThemesMsg::Exported(Exported::Exists(export)), "over a file"),
+    for (message, name, answer) in [
+        (ThemesMsg::Delete, "before a delete", "Delete"),
+        (
+            ThemesMsg::Exported(Exported::Exists(export)),
+            "over a file",
+            "Overwrite",
+        ),
     ] {
         harness.send(themes(message)).await;
+        crate::app::field_walk::settle_probe::waits(
+            crate::app::field_walk::ring_settings_tests::settings_window(&harness),
+            answer,
+        )
+        .await;
         let mut screen = Screen::new(settings_window(&harness)).await;
         let stops = walk_round(&mut screen, name);
         assert_eq!(screen.loose_buttons(), 0, "{name}");

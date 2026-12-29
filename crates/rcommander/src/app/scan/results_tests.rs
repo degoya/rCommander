@@ -377,6 +377,11 @@ async fn the_window_walks_its_ring() {
     }
     open.marked.insert(0);
     open.ask = Some(Ask::Trash);
+    crate::app::field_walk::settle_probe::waits(
+        view::overlay(&open, tokens),
+        "Move to recycle bin",
+    )
+    .await;
     let mut screen = Screen::new(view::overlay(&open, tokens)).await;
     let yes = press_on(
         &mut screen,

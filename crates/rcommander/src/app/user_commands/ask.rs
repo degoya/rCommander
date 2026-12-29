@@ -17,7 +17,7 @@ use super::{UcMsg, focus};
 use crate::{
     app::{App, Effect, Message, escape::escape, field_walk},
     i18n::{error_text, t},
-    theme::{self, Tokens, fit, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout, settle},
 };
 
 /// The parameters' field: the keyboard starts here.
@@ -192,7 +192,8 @@ impl App {
         if let Some(code) = ask.error {
             body = body.push(fit::prose(error_text(code)).color(tokens.status.danger));
         }
-        Some(body.push(buttons).into())
+        let name = ("parameters", &ask.request.title);
+        Some(settle::question(name, body.push(buttons)))
     }
 }
 

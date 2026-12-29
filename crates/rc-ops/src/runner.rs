@@ -450,8 +450,8 @@ impl Runner {
     /// Asks the caller and waits; a cancel while waiting stops the job.
     pub(crate) async fn ask(&mut self, question: Question) -> Result<Answer, Stop> {
         self.publish();
-        let answer = self.job.ask(question.clone());
-        self.job.emit(JobChange::Question { question });
+        let (number, answer) = self.job.ask(question.clone());
+        self.job.emit(JobChange::Question { number, question });
         let answer = tokio::select! {
             answer = answer => answer.ok(),
             () = self.job.control.cancelled() => None,
@@ -478,8 +478,8 @@ impl Runner {
             wrong,
         };
         self.publish();
-        let answer = self.job.ask_password(question.clone());
-        self.job.emit(JobChange::Question { question });
+        let (number, answer) = self.job.ask_password(question.clone());
+        self.job.emit(JobChange::Question { number, question });
         let answer = tokio::select! {
             answer = answer => answer.ok(),
             () = self.job.control.cancelled() => None,

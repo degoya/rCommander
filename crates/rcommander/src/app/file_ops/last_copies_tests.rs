@@ -126,8 +126,12 @@ async fn delete_anyway_sends_what_was_asked() {
     engine.dispatch(clear).await.expect("deselect");
     harness.settle().await;
 
-    let start = FileOpsMsg::Start { background: false };
-    let effects = harness.app.apply(Message::FileOps(start));
+    // The OK of the delete question before is no answer to this one.
+    let ok = FileOpsMsg::Start { background: false };
+    assert!(harness.app.apply(Message::FileOps(ok)).is_empty());
+    assert!(asked(&harness));
+    let anyway = FileOpsMsg::DeleteAnyway;
+    let effects = harness.app.apply(Message::FileOps(anyway));
     let [Effect::Ops(submit)] = &effects[..] else {
         panic!("one command: {}", effects.len());
     };
@@ -167,8 +171,8 @@ async fn delete_anyway_does_nothing_in_another_folder() {
     };
     harness.app.engine().dispatch(away).await.expect("navigate");
     harness.settle().await;
-    let start = FileOpsMsg::Start { background: false };
-    harness.send(Message::FileOps(start)).await;
+    let anyway = FileOpsMsg::DeleteAnyway;
+    harness.send(Message::FileOps(anyway)).await;
     let dialog = harness.app.file_ops.dialog.as_ref().expect("still asked");
     assert_eq!(dialog.error, Some("folder_changed"));
     assert!(harness.app.engine().ops().jobs().is_empty());
@@ -179,8 +183,12 @@ async fn the_question_walks_cancel_and_delete_anyway() {
     let (_root, mut harness) = fed(&["a", "b"]).await;
     harness.press("F8").await;
     harness.press("Enter").await;
-    let base: Element<'_, Message> = Space::new().into();
-    let layer = harness.app.file_ops_layer(base, theme::tokens(false));
+    let layer = || {
+        let base: Element<'_, Message> = Space::new().width(iced::Fill).height(iced::Fill).into();
+        harness.app.file_ops_layer(base, theme::tokens(false))
+    };
+    crate::app::field_walk::settle_probe::waits(layer(), "Delete anyway").await;
+    let layer = layer();
     let mut screen = Screen::new(layer).await;
     let stops = walk_round(&mut screen, "last copies");
     assert_eq!(kinds(&stops), [Some(Kind::Button); 2]);
@@ -192,6 +200,6 @@ async fn the_question_walks_cancel_and_delete_anyway() {
     let delete = press_on(&mut screen, "Delete anyway", Named::Enter);
     assert!(matches!(
         delete[..],
-        [Message::FileOps(FileOpsMsg::Start { background: false })]
+        [Message::FileOps(FileOpsMsg::DeleteAnyway)]
     ));
 }

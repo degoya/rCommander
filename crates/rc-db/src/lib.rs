@@ -70,6 +70,7 @@ mod secrets;
 mod session_prefs;
 mod settings;
 mod start_menu;
+mod system_unlock;
 mod tabs;
 mod themes;
 mod tls_certificates;
@@ -155,6 +156,7 @@ pub use session_prefs::StoredSessionPrefs;
 pub use start_menu::{
     MAX_START_MENU_ITEMS, START_MENU_MAX_DEPTH, StartMenuRecord, StoredStartMenuItem,
 };
+pub use system_unlock::SystemSeal;
 pub use tabs::{StoredTab, StoredVisit};
 pub use themes::StoredTheme;
 pub use tls_certificates::{NewTrustedCertificate, TrustedCertificate};

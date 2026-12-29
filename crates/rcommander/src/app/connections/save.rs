@@ -3,6 +3,7 @@
 //! shared credential and the mark, all stored or none. A shared credential's form saves through
 //! `credentials.rs`, a proxy's through `proxies.rs`.
 
+use iced::Task;
 use rc_engine::{Command, ConnectionId, Outcome, VaultStateKind};
 
 use super::{
@@ -14,7 +15,7 @@ use super::{
     vault::{AfterVault, Ask, VaultPrompt},
 };
 use crate::{
-    app::Effect,
+    app::{Effect, Message},
     i18n::{error_text, t},
 };
 
@@ -82,11 +83,21 @@ impl ConnectionManager {
                 form.reveal = reveal && self.vault != Some(VaultStateKind::Locked);
                 return Vec::new();
             }
-            ConnMsg::Save => return self.save(),
+            ConnMsg::Save => return self.save_only(),
+            ConnMsg::SaveOpen => {
+                self.open_saved = true;
+                return self.save();
+            }
             _ => return Vec::new(),
         };
         self.focus = Focus::Field(field);
         Vec::new()
+    }
+
+    /// Saves the form and stays, whatever an earlier "Save and open" that stored nothing asked.
+    pub(super) fn save_only(&mut self) -> Vec<Effect> {
+        self.open_saved = false;
+        self.save()
     }
 
     /// Saves the form: invalid fields stop it at the field; secrets wait for an open vault.
@@ -131,6 +142,7 @@ impl ConnectionManager {
                     .into_iter()
                     .map(|(field, code)| (field, error_text(code)))
                     .collect();
+                form.show_errors();
                 self.note = Some((t!("connections.invalid").to_owned(), true));
                 None
             }
@@ -152,6 +164,7 @@ impl ConnectionManager {
         match result {
             Ok(id) => {
                 let unmet = self.unmet_need();
+                let opens = std::mem::take(&mut self.open_saved);
                 if let Some(form) = &mut self.form {
                     form.saved();
                 }
@@ -162,7 +175,13 @@ impl ConnectionManager {
                     None => (t!("connections.saved").to_owned(), false),
                 });
                 // The tree's events bring the stored state; read it in any case.
-                vec![run(Then::Tree, Command::ListConnections)]
+                let mut effects = vec![run(Then::Tree, Command::ListConnections)];
+                if opens && let Some(form) = &self.form {
+                    let open =
+                        Message::Connections(super::remote::opened(id, form.kind, form.view));
+                    effects.push(Effect::Task(Task::done(open)));
+                }
+                effects
             }
             Err(code) => self.save_failed(code),
         }
@@ -184,6 +203,7 @@ impl ConnectionManager {
             (Some(field), Some(form)) => {
                 form.errors.retain(|(at, _)| *at != field);
                 form.errors.push((field, text));
+                form.show_errors();
                 self.note = Some((t!("connections.invalid").to_owned(), true));
             }
             _ => self.note = Some((text, true)),

@@ -24,7 +24,7 @@ use super::{
 use crate::{
     app::{Effect, Message},
     i18n::t,
-    theme::{self, Tokens, fit, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout, settle},
 };
 
 /// The id of the question's container, scrolled into view when it opens.
@@ -223,12 +223,12 @@ pub fn question<'a>(removal: &Removal, tokens: &'static Tokens) -> Element<'a, M
             fit::prose(t!("settings.plugins.remove_warning")).color(tokens.status.danger),
         )],
     );
-    container(lines.push(buttons))
+    let asked = container(lines.push(buttons))
         .id(QUESTION)
         .padding(10)
         .style(move |_| theme::header(tokens))
-        .width(Length::Fill)
-        .into()
+        .width(Length::Fill);
+    settle::question(("remove", &removal.plugin, &removal.version), asked)
 }
 
 #[cfg(test)]

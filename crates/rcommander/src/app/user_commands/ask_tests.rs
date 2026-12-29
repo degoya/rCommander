@@ -66,6 +66,8 @@ async fn nothing_runs_once_a_panel_shows_another_folder() {
     let mut harness = Harness::headless(root.path()).await;
     let asked = request(AskSource::Start { id: 7 });
     let _ = harness.app.ask_params(asked);
+    let layer = harness.app.ask_layer(crate::theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(layer.expect("the question"), "Run").await;
     let navigate = Command::Navigate {
         panel: Some(PanelId::Left),
         path: "sub".into(),

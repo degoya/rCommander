@@ -16,7 +16,7 @@ use super::{
 use crate::{
     i18n::t,
     term,
-    theme::{self, Tokens},
+    theme::{self, Tokens, settle},
 };
 
 impl App {
@@ -124,8 +124,8 @@ fn picker_view(selected: usize, tokens: &'static Tokens) -> Element<'static, Mes
 }
 
 /// The question before text with line breaks, or with control characters, reaches the shell.
-fn paste_view(pasted: &str, tokens: &'static Tokens) -> Element<'static, Message> {
-    column![
+pub(super) fn paste_view(pasted: &str, tokens: &'static Tokens) -> Element<'static, Message> {
+    let question = column![
         label(paste_question(pasted)),
         row![
             button(t!("terminal.paste"), TermMessage::PasteConfirmed, tokens),
@@ -137,8 +137,8 @@ fn paste_view(pasted: &str, tokens: &'static Tokens) -> Element<'static, Message
     .spacing(8)
     .padding(12)
     .width(Length::Fill)
-    .height(Length::Fill)
-    .into()
+    .height(Length::Fill);
+    settle::question(("paste", pasted), question)
 }
 
 fn button(

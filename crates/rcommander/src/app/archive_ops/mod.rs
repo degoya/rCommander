@@ -59,6 +59,8 @@ pub enum ArchiveMsg {
     /// The password field.
     Password(Typed),
     Confirm,
+    /// "Yes, pack": the answer to the pack dialog's second question.
+    Sure,
     /// Escape or the close button; the password prompt skips the archive.
     Close,
     /// Whether the archive to write exists already.
@@ -194,7 +196,8 @@ pub(super) fn concerns(event: &EngineEvent) -> bool {
         event,
         EngineEvent::Job {
             change: JobChange::Question {
-                question: Question::Password { .. }
+                question: Question::Password { .. },
+                ..
             },
             ..
         }
@@ -334,14 +337,19 @@ impl App {
     }
 
     fn archive_step(&mut self, kind: Kind, message: ArchiveMsg) -> Vec<Effect> {
-        if matches!(message, ArchiveMsg::Confirm | ArchiveMsg::Checked(_))
-            && self.archive_left_behind()
+        if matches!(
+            message,
+            ArchiveMsg::Confirm | ArchiveMsg::Sure | ArchiveMsg::Checked(_)
+        ) && self.archive_left_behind()
         {
             return Vec::new();
         }
         match (kind, message) {
             (Kind::Password, ArchiveMsg::Confirm | ArchiveMsg::Close) => self.answer_password(),
-            (Kind::Pack(PackStep::Confirm { .. } | PackStep::Checking), ArchiveMsg::Close) => {
+            (Kind::Pack(PackStep::Confirm { .. }), ArchiveMsg::Sure) => self.sure_pack(),
+            // Enter takes the question's default, which is "No" (RC-130-100).
+            (Kind::Pack(PackStep::Confirm { .. }), ArchiveMsg::Close | ArchiveMsg::Confirm)
+            | (Kind::Pack(PackStep::Checking), ArchiveMsg::Close) => {
                 // "No": back to the dialog.
                 if let Some(ArchiveDialog::Pack(pack)) = self.archive.as_mut() {
                     pack.step = PackStep::Editing;
@@ -398,8 +406,7 @@ impl App {
                 let task = Task::perform(probe, |exists| wrap(ArchiveMsg::Checked(exists)));
                 vec![Effect::Task(task)]
             }
-            PackStep::Checking => Vec::new(),
-            PackStep::Confirm { exists } => self.submit_pack(exists),
+            PackStep::Checking | PackStep::Confirm { .. } => Vec::new(),
         }
     }
 
@@ -417,23 +424,6 @@ impl App {
             return Vec::new();
         }
         self.submit_pack(false)
-    }
-
-    fn submit_pack(&mut self, overwrite: bool) -> Vec<Effect> {
-        let Some(ArchiveDialog::Pack(pack)) = self.archive.take() else {
-            return Vec::new();
-        };
-        let command = Command::ArchivePack {
-            panel: Some(pack.panel),
-            sources: pack.sources,
-            target: Some(pack.name.trim().to_owned()),
-            settings: PackSettings {
-                overwrite,
-                ..pack.settings
-            },
-            options: JobOptions::default(),
-        };
-        vec![job(pack.panel, command, pack.folders)]
     }
 
     fn confirm_extract(&mut self) -> Vec<Effect> {

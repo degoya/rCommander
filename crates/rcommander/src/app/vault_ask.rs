@@ -6,6 +6,8 @@
 use rc_engine::{Command, SecretParam, VaultStateKind};
 use rc_vault::{ExposeSecret as _, SecretString};
 
+mod system;
+
 /// What the vault asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {

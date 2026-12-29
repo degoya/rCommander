@@ -45,6 +45,8 @@ pub enum EditMsg {
     Reload,
     /// An answer to the window's question.
     Answer(Answer),
+    /// A button of the window's question: it answers that question and no other.
+    Answered(Ask, Answer),
 }
 
 /// The answers of the window's questions.
@@ -230,6 +232,12 @@ impl App {
             }
             EditMsg::Reload => return self.unless_unsaved(Then::Reload),
             EditMsg::Answer(answer) => return self.compare_answer(answer),
+            EditMsg::Answered(ask, answer) => {
+                let open = self.compare.diff.as_ref().and_then(|window| window.ask);
+                if open == Some(ask) {
+                    return self.compare_answer(answer);
+                }
+            }
         }
         Vec::new()
     }

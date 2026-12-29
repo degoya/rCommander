@@ -14,7 +14,7 @@ use rc_engine::{Command, EngineEvent};
 use super::{App, Effect, Message, escape::escape};
 use crate::{
     i18n::t,
-    theme::{self, Tokens, fit::label, focus::arrows, icon::Icon, layout},
+    theme::{self, Tokens, fit::label, focus::arrows, icon::Icon, layout, settle},
 };
 
 /// What the offer's buttons say.
@@ -102,9 +102,8 @@ impl App {
             [],
         );
         // It comes unasked, after the last stored secret went.
-        Some(arrows::group_unasked(
-            column![label(t!("vault_offer.text")), buttons].spacing(10),
-        ))
+        let body = column![label(t!("vault_offer.text")), buttons].spacing(10);
+        Some(settle::question("vault offer", arrows::group_unasked(body)))
     }
 }
 

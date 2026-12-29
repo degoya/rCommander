@@ -28,12 +28,6 @@ ignore = [
   # release on zbus 6.
   { id = "RUSTSEC-2026-0370", reason = "unmaintained zbus part under iced_winit; no vulnerability" },
   { id = "RUSTSEC-2026-0371", reason = "unmaintained zbus part under iced_winit; no vulnerability" },
-  # A vulnerability, accepted for a time (owner, 2026-12-27): a message with an unknown header
-  # field cuts zbus before 6.9.0 off from D-Bus. Linux only, and rCommander offers no service
-  # there: mundy reads the desktop's light/dark setting over the person's own session bus and
-  # follows it, nothing else. At worst it stops following until the next start. zbus 5 gets no
-  # fix, and mundy 0.2 asks for zbus 5. Goes as soon as iced_winit's mundy is on zbus 6.9.0.
-  { id = "RUSTSEC-2026-0724", reason = "zbus 5 under iced_winit's mundy, Linux only: at worst the light/dark setting is not followed until the next start; no fix for zbus 5" },
   # Unsound only where dropping a key panics and the panic is caught: cryoglyph's keys (iced's
   # text on the GPU) are plain numbers without a Drop. Leaves with the iced release whose
   # cryoglyph takes lru 0.18.2 (RC-120-95).

@@ -7,11 +7,11 @@
 use iced::{Task, system, theme::Mode as SystemMode};
 use rc_engine::Keymap;
 use rc_engine::settings::{
-    ALTERNATE_ROWS_KEY, DOS_TIGHT_LINES_KEY, INACTIVE_CURSOR_OUTLINE_KEY, KEYMAP_KEY,
-    LIST_FONT_KEY, LIST_FONT_SIZE_KEY, MACOS_CMD_AS_CTRL_KEY, MARK_HIDDEN_KEY, MENU_BAR_KEY,
-    MENU_BAR_STYLE_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, ROW_SPACING_KEY, SELECT_FOLDERS_KEY,
-    TERMINAL_FONT_KEY, TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY, VIEWER_FONT_SIZE_KEY,
-    stored_bool,
+    ALTERNATE_ROWS_KEY, DOS_TIGHT_LINES_KEY, EASY_VIEW_KEY, INACTIVE_CURSOR_OUTLINE_KEY,
+    KEYMAP_KEY, LIST_FONT_KEY, LIST_FONT_SIZE_KEY, MACOS_CMD_AS_CTRL_KEY, MARK_HIDDEN_KEY,
+    MENU_BAR_KEY, MENU_BAR_STYLE_KEY, NAME_CUT_KEY, NAME_TIP_DELAY_KEY, ROW_SPACING_KEY,
+    SELECT_FOLDERS_KEY, TERMINAL_FONT_KEY, TERMINAL_FONT_SIZE_KEY, THEME_KEY, VIEWER_FONT_KEY,
+    VIEWER_FONT_SIZE_KEY, stored_bool,
 };
 
 use super::{SettingsMessage, save, themes_page, wrap};
@@ -34,6 +34,14 @@ impl App {
         }
         if themes_page::concerns(key) {
             return vec![Effect::Task(self.themes_task())];
+        }
+        // The easy view (RC-130-103): everything it covers is read again.
+        if key == EASY_VIEW_KEY {
+            return vec![Effect::Task(Task::batch([
+                self.button_bar_settings_task(),
+                self.dock_setting_task(key),
+                self.tree_settings_task(Some(key)),
+            ]))];
         }
         // The button bars and the bars of the window they show or hide (RC-100-87).
         if crate::app::button_bar::concerns(key) {
@@ -70,7 +78,7 @@ impl App {
         }
         // The separate tree and when a panel follows a tree (RC-100-88).
         if crate::app::tree::concerns(key) {
-            return vec![Effect::Task(self.tree_settings_task())];
+            return vec![Effect::Task(self.tree_settings_task(Some(key)))];
         }
         // The rules the context menu offers (RC-100-91).
         if crate::app::associations::concerns(key) {

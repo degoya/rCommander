@@ -372,6 +372,11 @@ pub enum EngineEvent {
     /// The button bars changed (RC-100-87): one was saved, renamed, imported or deleted;
     /// `button_bar.list` has them.
     ButtonBarsChanged,
+    /// A bar the easy view covers is to be shown or hidden for the session (`view.toggle_bar`,
+    /// RC-130-103); its setting stays.
+    BarTurned {
+        bar: crate::BarKind,
+    },
     /// The connections of connection plugins changed (RC-130-09): one was saved or deleted, or
     /// its plugin installed, removed or switched; `plugin_connections.list` has them.
     PluginConnections,

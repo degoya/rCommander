@@ -126,6 +126,7 @@ mod sort;
 mod state;
 mod stored_rows;
 pub mod sync;
+mod system_unlock;
 pub mod tabs;
 #[cfg(test)]
 mod test_support;
@@ -194,6 +195,7 @@ struct Inner {
     wsl: WslCatalog,
     /// The vault of the engine's database, once attached ([`Engine::attach_vault`]).
     vault: OnceLock<Vault>,
+    system_unlock: system_unlock::SystemUnlock,
     /// The database, attached once ([`Engine::attach_db`]).
     db: OnceLock<Db>,
     /// The host-key questions waiting for a person.
@@ -343,6 +345,7 @@ impl Engine {
                 events,
                 wsl: WslCatalog::new(),
                 vault: OnceLock::new(),
+                system_unlock: Default::default(),
                 db: OnceLock::new(),
                 host_keys: hostkeys::HostKeyDesk::default(),
                 agent_sources: OnceLock::new(),

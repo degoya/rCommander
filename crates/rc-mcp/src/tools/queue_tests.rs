@@ -98,6 +98,7 @@ async fn queue_tools_list_and_move_jobs_with_paths_masked() {
     engine
         .dispatch(Command::OpsAnswer {
             job: first,
+            question: None,
             answer: Answer::Conflict {
                 choice: ConflictChoice::Skip,
                 for_all: false,

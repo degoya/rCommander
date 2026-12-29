@@ -4,7 +4,7 @@
 
 use iced::{
     Alignment, Element,
-    widget::{Column, column, pick_list, row, text_input},
+    widget::{Column, button, column, pick_list, row, text_input},
 };
 use rc_vault::ExposeSecret as _;
 
@@ -20,7 +20,7 @@ use crate::{
         fit::{line, prose},
         focus,
         icon::Icon,
-        layout,
+        layout, settle,
     },
 };
 
@@ -181,7 +181,8 @@ fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, M
             if pack.settings.delete_sources {
                 body = body.push(prose(t!("archive_ops.confirm_delete")).color(tokens.text));
             }
-            t!("archive_ops.confirm_yes")
+            let body = refused(body, pack.error, tokens).push(sure_buttons());
+            return settle::question(("pack", exists), body);
         }
     };
     refused(body, pack.error, tokens)
@@ -262,9 +263,9 @@ fn delete_view<'a>(prompt: &'a DeletePrompt, tokens: &'static Tokens) -> Element
         prose(t!("archive_ops.delete_warning")).color(tokens.status.danger),
     ]
     .spacing(10);
-    refused(body, prompt.error, tokens)
-        .push(buttons(Icon::Delete, t!("archive_ops.delete_ok"), true))
-        .into()
+    let buttons = buttons(Icon::Delete, t!("archive_ops.delete_ok"), true);
+    let body = refused(body, prompt.error, tokens).push(buttons);
+    settle::question("delete from the archive", body)
 }
 
 fn password_view<'a>(prompt: &'a PasswordPrompt, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -304,6 +305,24 @@ fn refused<'a>(
         Some(code) => body.push(prose(error_text(code)).color(tokens.status.danger)),
         None => body,
     }
+}
+
+/// Of the pack dialog's second question: Cancel, the primary, which Enter takes, and the yes.
+fn sure_buttons<'a>() -> Element<'a, Message> {
+    layout::button_row(
+        Some(layout::safe_button(
+            Icon::Close,
+            t!("archive_ops.cancel"),
+            button::primary,
+            Some(wrap(ArchiveMsg::Close)),
+        )),
+        [layout::secondary_icon_button(
+            Icon::Pack,
+            t!("archive_ops.confirm_yes"),
+            Some(wrap(ArchiveMsg::Sure)),
+        )],
+        [],
+    )
 }
 
 /// OK (`confirm` with its action's `icon`, the primary, disabled unless `enabled`) and Cancel at

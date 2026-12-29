@@ -468,6 +468,7 @@ async fn f5_out_of_an_archive_asks_and_skip_all_answers_every_conflict() {
         &engine,
         Command::OpsAnswer {
             job,
+            question: None,
             answer: Answer::Conflict {
                 choice: ConflictChoice::Skip,
                 for_all: true,

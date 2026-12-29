@@ -359,6 +359,10 @@ pub struct JobSnapshot {
     pub progress: Progress,
     /// The question the job waits on (state `waiting`).
     pub question: Option<Question>,
+    /// How many questions the job has asked, the open one among them: its number, by which an
+    /// answer names the question it is meant for ([`crate::Queue::answer_question`]).
+    #[serde(default)]
+    pub asked: u64,
     /// Files skipped by a conflict answer.
     pub skipped: u64,
     /// Files that failed and were skipped, and for a failed job the error that stopped it.

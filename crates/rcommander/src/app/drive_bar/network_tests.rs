@@ -176,6 +176,23 @@ async fn open_files_turn_the_dialog_into_the_question_to_disconnect_anyway() {
         panic!("the disconnect dialog");
     };
     assert!(unmap.in_use && unmap.phase == Phase::Editing, "{unmap:?}");
+    let nothing = iced::widget::Space::new()
+        .width(iced::Fill)
+        .height(iced::Fill)
+        .into();
+    let layer =
+        crate::app::drive_bar::with_menu(&harness.app, nothing, crate::theme::tokens(false));
+    let sent = crate::app::field_walk::settle_probe::waits(layer, "Disconnect anyway").await;
+    assert!(
+        matches!(
+            &sent[..],
+            [Message::Drive(DriveMessage::Network(NetworkMsg::Force(drive)))] if drive == "Z:"
+        ),
+        "{sent:?}"
+    );
+    // The button that asked is no yes, however often it is pressed.
+    let again = harness.app.apply(network(NetworkMsg::Confirm));
+    assert!(again.is_empty(), "{} effects", again.len());
 
     // Another drive chosen: the question was about the last one.
     harness.press("ArrowUp").await;
@@ -183,6 +200,10 @@ async fn open_files_turn_the_dialog_into_the_question_to_disconnect_anyway() {
         panic!("the disconnect dialog");
     };
     assert_eq!((unmap.chosen(), unmap.in_use), (Some("Y:"), false));
+    for answer in sent {
+        let stale = harness.app.apply(answer);
+        assert!(stale.is_empty(), "{} effects", stale.len());
+    }
 
     harness.send(finished(&harness, Ok(()))).await;
     assert!(harness.app.drive_bar.dialog.is_none());

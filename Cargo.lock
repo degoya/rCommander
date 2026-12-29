@@ -4245,6 +4245,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "num"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35bd024e8b2ff75562e5f34e7f4905839deb4b22955ef5e73d2fea1b9813cb23"
+dependencies = [
+ "num-bigint 0.4.8",
+ "num-complex",
+ "num-integer",
+ "num-iter",
+ "num-rational",
+ "num-traits",
+]
+
+[[package]]
 name = "num-bigint"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4267,6 +4281,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "num-complex"
+version = "0.4.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "num-conv"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4278,6 +4301,27 @@ version = "0.1.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
 dependencies = [
+ "num-traits",
+]
+
+[[package]]
+name = "num-iter"
+version = "0.1.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c92800bd69a1eac91786bcfe9da64a897eb72911b8dc3095decbd07429e8048b"
+dependencies = [
+ "num-integer",
+ "num-traits",
+]
+
+[[package]]
+name = "num-rational"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824"
+dependencies = [
+ "num-bigint 0.4.8",
+ "num-integer",
  "num-traits",
 ]
 
@@ -5518,7 +5562,7 @@ dependencies = [
 
 [[package]]
 name = "rc-cert"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "base64 0.23.1",
  "sha1",
@@ -5528,7 +5572,7 @@ dependencies = [
 
 [[package]]
 name = "rc-checksum"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5551,7 +5595,7 @@ dependencies = [
 
 [[package]]
 name = "rc-db"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "blake3",
  "directories",
@@ -5569,7 +5613,7 @@ dependencies = [
 
 [[package]]
 name = "rc-engine"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5603,6 +5647,8 @@ dependencies = [
  "rc-vfs",
  "regex",
  "roxmltree",
+ "secret-service",
+ "security-framework",
  "serde",
  "serde_json",
  "similar",
@@ -5644,9 +5690,10 @@ dependencies = [
 
 [[package]]
 name = "rc-mcp"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "anyhow",
+ "argon2",
  "async-trait",
  "axum",
  "blake3",
@@ -5678,7 +5725,7 @@ dependencies = [
 
 [[package]]
 name = "rc-ops"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -5710,7 +5757,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-api"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "rc-plugin-types",
  "serde",
@@ -5787,7 +5834,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-host"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5842,7 +5889,7 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-kit"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "rc-plugin-text",
 ]
@@ -6001,11 +6048,11 @@ dependencies = [
 
 [[package]]
 name = "rc-plugin-text"
-version = "0.58.0"
+version = "0.59.0"
 
 [[package]]
 name = "rc-plugin-types"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6038,14 +6085,14 @@ dependencies = [
 
 [[package]]
 name = "rc-process"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "rc-recover"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -6054,7 +6101,7 @@ dependencies = [
 
 [[package]]
 name = "rc-remote"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -6089,7 +6136,7 @@ dependencies = [
 
 [[package]]
 name = "rc-rename"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -6103,7 +6150,7 @@ dependencies = [
 
 [[package]]
 name = "rc-scan"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "async-trait",
  "flate2",
@@ -6120,7 +6167,7 @@ dependencies = [
 
 [[package]]
 name = "rc-tc-host"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "rc-process",
  "serde",
@@ -6132,7 +6179,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -6158,7 +6205,7 @@ dependencies = [
 
 [[package]]
 name = "rc-term-widget"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "alacritty_terminal",
  "iced",
@@ -6170,7 +6217,7 @@ dependencies = [
 
 [[package]]
 name = "rc-update"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6201,7 +6248,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vault"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6225,7 +6272,7 @@ dependencies = [
 
 [[package]]
 name = "rc-vfs"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -6269,9 +6316,10 @@ dependencies = [
 
 [[package]]
 name = "rcommander"
-version = "0.58.0"
+version = "0.59.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "blake3",
  "clap",
  "directories",
@@ -7049,6 +7097,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
 dependencies = [
  "zeroize",
+]
+
+[[package]]
+name = "secret-service"
+version = "5.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5107b24b91445dd2aa449a258a1807b63240942157292354dc5bfdbeb8bc6db8"
+dependencies = [
+ "aes",
+ "cbc",
+ "futures-util",
+ "getrandom 0.4.4",
+ "hkdf",
+ "hybrid-array",
+ "num",
+ "once_cell",
+ "serde",
+ "sha2 0.11.3",
+ "zbus",
 ]
 
 [[package]]

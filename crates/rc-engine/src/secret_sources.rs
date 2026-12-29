@@ -38,7 +38,7 @@ mod leases;
 mod loaded;
 mod returns;
 mod said;
-mod wincred;
+pub(crate) mod wincred;
 
 use std::{
     path::Path,

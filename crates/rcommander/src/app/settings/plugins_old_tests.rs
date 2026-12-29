@@ -111,6 +111,11 @@ async fn the_question_lists_them_cancel_keeps_them_and_remove_counts_them() {
     // Cancel and Escape close the question; nothing is removed.
     harness.send(old(OldMsg::Ask)).await;
     assert!(page(&harness).old.asking);
+    crate::app::field_walk::settle_probe::waits(
+        crate::app::field_walk::ring_settings_tests::settings_window(&harness),
+        "Remove",
+    )
+    .await;
     harness.send(old(OldMsg::Cancel)).await;
     assert!(!page(&harness).old.asking);
     harness.send(old(OldMsg::Ask)).await;

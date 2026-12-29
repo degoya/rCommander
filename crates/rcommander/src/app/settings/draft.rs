@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use rc_engine::{
-    CommandClass, RetentionStatus, SETTINGS, SettingValue,
+    CommandClass, RetentionStatus, SETTINGS, SettingValue, SystemUnlockState,
     settings::{SettingKind, SettingSpec},
 };
 use rc_mcp::{Policy, Rule};
@@ -27,6 +27,8 @@ pub struct Loaded {
     pub unrar: Option<String>,
     /// A master password is set: the Vault page offers to change it (RC-080-68).
     pub vault: bool,
+    /// Whether the system's keychain opens the vault (RC-130-104).
+    pub system_unlock: SystemUnlockState,
     /// The tab each page showed last (RC-120-71).
     pub tabs: Option<super::tabs::Stored>,
 }
@@ -217,6 +219,11 @@ impl Draft {
         self.loaded.vault
     }
 
+    /// Whether the system's keychain opens the vault, for the Vault page's checkbox (RC-130-104).
+    pub fn system_unlock(&self) -> SystemUnlockState {
+        self.loaded.system_unlock
+    }
+
     /// The choices of a font list: the area's default, then the families it offers now.
     pub(super) fn font_choices(&self) -> &[FontChoice] {
         &self.font_choices[usize::from(self.mono_only)]
@@ -314,6 +321,15 @@ impl Draft {
         }
         if let Some(policy) = changes.policy {
             self.loaded.policy = policy;
+        }
+    }
+}
+
+impl super::SettingsDialog {
+    /// Whether the system's keychain opens the vault changed: no edit, it is done already.
+    pub(in crate::app) fn show_system_unlock(&mut self, state: SystemUnlockState) {
+        if let Some(draft) = &mut self.draft {
+            draft.loaded.system_unlock = state;
         }
     }
 }

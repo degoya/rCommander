@@ -36,6 +36,7 @@ fn copy(id: JobId, name: &str, target: VfsPath, done: u64) -> JobSnapshot {
             ..Progress::default()
         },
         question: None,
+        asked: 0,
         skipped: 0,
         failures: Vec::new(),
         report: None,

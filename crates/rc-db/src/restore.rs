@@ -34,12 +34,15 @@ use tokio::io::AsyncReadExt as _;
 use crate::{
     Db, MIGRATOR,
     backup::{BackupError, BackupReport, PartFile, SIDECARS, integrity_problems},
+    system_unlock::{forget_restored, known_entries},
 };
 
+mod digest;
 mod held;
 mod schema;
 mod swap;
 
+use digest::{clear_digest, stored_digest};
 pub use swap::restore_interrupted;
 
 /// The end of the safety backup's generated name: `rcommander-<stamp>-before-restore.db`.
@@ -144,6 +147,9 @@ impl Db {
             path: staged.clone(),
             source: error,
         };
+        // Its half for the system's keychain never waits in the file (RC-130-104).
+        let stripped = forget_restored(&part.path, &[]).await;
+        stripped.map_err(|error| failed(io::Error::other(error)))?;
         file.sync_all().await.map_err(failed)?;
         // The digest of the file the handle holds, taken only while the name is still its.
         let digest = held::digest(&mut file).await.map_err(failed)?;
@@ -200,6 +206,10 @@ pub async fn apply_pending_restore(database: &Path) -> Result<bool, BackupError>
     if let Err(error) = held::still(&mut file, &staged, digest).await {
         return Err(set_aside(&staged, database, error.to_string()).await);
     }
+    let entries = known_entries(database).await.unwrap_or_else(|error| {
+        tracing::warn!(%error, "entries may stay in the system's keychain after the restore");
+        Vec::new()
+    });
     let swapped = swap::swap_in(&mut file, digest, &staged, database).await;
     drop(file);
     // A backup taken while a restore waited holds that digest too: none outlives its swap. One
@@ -207,7 +217,12 @@ pub async fn apply_pending_restore(database: &Path) -> Result<bool, BackupError>
     if !matches!(swapped, Err(BackupError::RestoreSwap { .. })) {
         clear_digest(database).await;
     }
-    swapped.map(|()| true)
+    swapped?;
+    // The keychain entries of the database that went are still to be deleted (RC-130-104).
+    if let Err(error) = forget_restored(database, &entries).await {
+        tracing::warn!(%error, "an entry may stay in the system's keychain after the restore");
+    }
+    Ok(true)
 }
 
 /// Sets the staged file at `staged` aside for `reason` and clears the digest: the database at
@@ -219,36 +234,6 @@ async fn set_aside(staged: &Path, database: &Path, reason: String) -> BackupErro
     }
     clear_digest(database).await;
     BackupError::RestoreRejected { set_aside, reason }
-}
-
-/// The digest the window's restore stored in the database at `database`, read through a
-/// connection of its own (its WAL included); `None` when there is none or it cannot be read.
-async fn stored_digest(database: &Path) -> Option<blake3::Hash> {
-    let options = SqliteConnectOptions::new().filename(database);
-    let mut connection = SqliteConnection::connect_with(&options).await.ok()?;
-    let stored: Result<Option<String>, sqlx::Error> =
-        sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
-            .bind(RESTORE_DIGEST_KEY)
-            .fetch_optional(&mut connection)
-            .await;
-    // The connection only read; what the close leaves of the WAL is the exchange's to judge.
-    let _ = connection.close().await;
-    let text: String = serde_json::from_str(&stored.ok()??).ok()?;
-    blake3::Hash::from_hex(text).ok()
-}
-
-/// Removes the digest once its file was swapped in or set aside, so no later file can match it.
-async fn clear_digest(database: &Path) {
-    let options = SqliteConnectOptions::new().filename(database);
-    let Ok(mut connection) = SqliteConnection::connect_with(&options).await else {
-        return;
-    };
-    // A digest left behind matches only the backup the person chose: nothing to report.
-    let _ = sqlx::query("DELETE FROM settings WHERE key = ?")
-        .bind(RESTORE_DIGEST_KEY)
-        .execute(&mut connection)
-        .await;
-    let _ = connection.close().await;
 }
 
 /// Why the staged file must not replace the database, or - when it may - its handle and digest:

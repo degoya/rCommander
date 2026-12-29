@@ -14,7 +14,7 @@ use iced::{
 use super::{keyed, marked_icon_button, secondary_button};
 use crate::{
     i18n::{error_text, t},
-    theme::{self, TEXT_SIZE, Tokens, fit, focus, icon::Icon},
+    theme::{self, TEXT_SIZE, Tokens, fit, focus, icon::Icon, settle},
 };
 
 /// The space between the list and the form of an editor window.
@@ -179,7 +179,8 @@ pub fn delete_question<'a, Message: Clone + 'a>(
     answer: impl Fn(bool) -> Message,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    container(
+    let name = question.clone();
+    let asked = container(
         column![
             fit::prose(question),
             row![
@@ -192,8 +193,8 @@ pub fn delete_question<'a, Message: Clone + 'a>(
         .spacing(LABEL_SPACING),
     )
     .padding(LABEL_SPACING)
-    .style(move |_| theme::panel(tokens, true))
-    .into()
+    .style(move |_| theme::panel(tokens, true));
+    settle::question(name, asked)
 }
 
 /// A small button of a list with its icon - or its title alone -, a stop of the focus ring with

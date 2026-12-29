@@ -15,13 +15,13 @@ use super::probe::{
     Screen, beside_a_file, first_of, harness, kinds, press_at, press_every_stop, press_on,
     two_trees, walk_round,
 };
+use super::settle_probe::waits;
 use crate::{
     app::{
         Message,
         checksum::{self, ChecksumMsg, ChecksumWindow},
         compare::{self, CompareMsg, DiffOption, Flag as SyncFlag},
         database_dialog::{self, DatabaseMsg, PortableMsg, PortableStep},
-        drag::DragMsg,
         drive_bar::{self, DriveMessage, actions::DriveAction, network::NetworkMsg},
         queue_window::{ListMsg, MenuMsg, QueueMsg},
         tabs::{self, TabsMessage, editor::HotlistEditor},
@@ -30,7 +30,7 @@ use crate::{
 };
 
 fn nothing<'a>() -> Element<'a, Message> {
-    Space::new().into()
+    Space::new().width(iced::Fill).height(iced::Fill).into()
 }
 
 #[tokio::test]
@@ -50,8 +50,7 @@ async fn the_diff_window_walks_its_switches_rows_and_buttons() {
     harness
         .send(Message::Compare(CompareMsg::DiffLoaded(generation, loaded)))
         .await;
-    let layer = harness.app.compare_layer(nothing(), theme::tokens(false));
-    let mut screen = Screen::new(layer).await;
+    let mut screen = Screen::new(harness.app.compare_layer(nothing(), theme::tokens(false))).await;
     let stops = walk_round(&mut screen, "diff window");
     assert_eq!(
         kinds(&stops)[..4],
@@ -119,6 +118,7 @@ async fn synchronize_and_its_question_walk_their_controls() {
     harness.send(Message::Compare(CompareMsg::SyncAsk)).await;
     let dialog = harness.app.compare.sync.as_ref().expect("the dialog");
     assert!(dialog.confirm.is_some(), "the question");
+    waits(harness.app.compare_layer(nothing(), tokens), "Synchronize").await;
     let mut screen = Screen::new(harness.app.compare_layer(nothing(), tokens)).await;
     let stops = walk_round(&mut screen, "synchronize question");
     assert_eq!(
@@ -225,8 +225,7 @@ async fn the_queue_window_walks_its_lists_and_buttons() {
     let (_root, mut harness) = beside_a_file().await;
     harness.press("Ctrl+Shift+Q").await;
     assert!(harness.app.queue_window.is_some(), "the window");
-    let layer = harness.app.queue_layer(nothing(), theme::tokens(false));
-    let mut screen = Screen::new(layer).await;
+    let mut screen = Screen::new(harness.app.queue_layer(nothing(), theme::tokens(false))).await;
     let stops = walk_round(&mut screen, "queue window");
     assert_eq!(screen.loose_buttons(), 1, "only the head's X");
     press_every_stop(&mut screen, &stops, "queue window");
@@ -269,8 +268,8 @@ async fn the_queue_window_walks_its_menu_and_its_question() {
         .position(|item| item.label == "Clear this list")
         .expect("Clear this list");
     {
-        let layer = harness.app.queue_layer(nothing(), theme::tokens(false));
-        let mut screen = Screen::new(layer).await;
+        let mut screen =
+            Screen::new(harness.app.queue_layer(nothing(), theme::tokens(false))).await;
         let stops = walk_round(&mut screen, "queue window with its menu");
         assert_eq!(screen.loose_buttons(), 1, "only the head's X");
         press_every_stop(&mut screen, &stops, "queue window with its menu");
@@ -279,8 +278,12 @@ async fn the_queue_window_walks_its_menu_and_its_question() {
     harness.send(Message::Queue(clear)).await;
     let window = harness.app.queue_window.as_ref().expect("the window");
     assert!(window.confirm.is_some(), "a waiting job: the question");
-    let layer = harness.app.queue_layer(nothing(), theme::tokens(false));
-    let mut screen = Screen::new(layer).await;
+    waits(
+        harness.app.queue_layer(nothing(), theme::tokens(false)),
+        "Clear",
+    )
+    .await;
+    let mut screen = Screen::new(harness.app.queue_layer(nothing(), theme::tokens(false))).await;
     let stops = walk_round(&mut screen, "queue window asking");
     assert_eq!(screen.loose_buttons(), 1, "only the head's X");
     press_every_stop(&mut screen, &stops, "queue window asking");
@@ -332,6 +335,11 @@ async fn the_portable_question_walks_its_two_buttons() {
     if dialog.portable != PortableStep::Asking {
         return; // macOS offers no portable copy
     }
+    waits(
+        database_dialog::overlay(dialog, theme::tokens(false)),
+        "Make portable",
+    )
+    .await;
     let mut screen = Screen::new(database_dialog::overlay(dialog, theme::tokens(false))).await;
     let stops = walk_round(&mut screen, "portable question");
     assert_eq!(kinds(&stops), [Some(Kind::Button), Some(Kind::Button)]);
@@ -477,22 +485,4 @@ async fn the_network_drive_dialogs_walk_their_controls() {
         disconnect[..],
         [Message::Drive(DriveMessage::Network(NetworkMsg::Confirm))]
     ));
-}
-
-/// The question before a large fetch of remote entries dragged out (RC-080-01).
-#[tokio::test]
-async fn the_fetch_question_walks_download_and_cancel() {
-    let (_root, mut harness) = beside_a_file().await;
-    harness.app.ask_fetch(PanelId::Left, vec!["out".to_owned()]);
-    let mut screen = Screen::new(harness.app.drag_layer(nothing(), theme::tokens(false))).await;
-    let stops = walk_round(&mut screen, "fetch question");
-    assert_eq!(kinds(&stops), [Some(Kind::Button); 2], "Download, Cancel");
-    assert_eq!(screen.loose_buttons(), 1, "only the head's X");
-    let download = press_on(&mut screen, "Download", Named::Enter);
-    assert!(matches!(
-        download[..],
-        [Message::Drag(DragMsg::Fetch(true))]
-    ));
-    let cancel = press_on(&mut screen, "Cancel", Named::Space);
-    assert!(matches!(cancel[..], [Message::Drag(DragMsg::Fetch(false))]));
 }

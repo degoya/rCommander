@@ -37,6 +37,16 @@ struct Held {
     password: Option<oneshot::Sender<Option<ArchivePassword>>>,
 }
 
+impl Held {
+    /// The job waits on `question` from now on; the question's number.
+    fn put_up(&mut self, question: Question) -> u64 {
+        self.snapshot.question = Some(question);
+        self.snapshot.asked += 1;
+        self.snapshot.state = JobState::Waiting;
+        self.snapshot.asked
+    }
+}
+
 impl JobShared {
     pub(crate) fn new(
         id: JobId,
@@ -58,6 +68,7 @@ impl JobShared {
                     state: JobState::Queued,
                     progress: Progress::default(),
                     question: None,
+                    asked: 0,
                     skipped: 0,
                     failures: Vec::new(),
                     report: None,
@@ -146,27 +157,26 @@ impl JobShared {
         });
     }
 
-    /// Puts up `question`; the receiver gets the answer.
-    pub(crate) fn ask(&self, question: Question) -> oneshot::Receiver<Answer> {
+    /// Puts up `question`; its number, and the receiver that gets the answer.
+    pub(crate) fn ask(&self, question: Question) -> (u64, oneshot::Receiver<Answer>) {
         let (sender, receiver) = oneshot::channel();
         let mut held = self.held();
-        held.snapshot.question = Some(question);
-        held.snapshot.state = JobState::Waiting;
+        let number = held.put_up(question);
         held.pending = Some(sender);
-        receiver
+        (number, receiver)
     }
 
-    /// Puts up the password question `question`; the receiver gets the password, or `None`.
+    /// Puts up the password question `question`; its number, and the receiver that gets the
+    /// password, or `None`.
     pub(crate) fn ask_password(
         &self,
         question: Question,
-    ) -> oneshot::Receiver<Option<ArchivePassword>> {
+    ) -> (u64, oneshot::Receiver<Option<ArchivePassword>>) {
         let (sender, receiver) = oneshot::channel();
         let mut held = self.held();
-        held.snapshot.question = Some(question);
-        held.snapshot.state = JobState::Waiting;
+        let number = held.put_up(question);
         held.password = Some(sender);
-        receiver
+        (number, receiver)
     }
 
     /// Hands a typed password (or `None`, skip the archive) to the job waiting for one.
@@ -196,18 +206,20 @@ impl JobShared {
         }
     }
 
-    /// Hands `answer` to the waiting job.
+    /// Hands `answer` to the waiting job; with a `number` only to that question of its, any other
+    /// one stays open.
     /// A typed name is checked first: a bad one is refused and the question stays open, as it
     /// does for `Compare`.
-    pub(crate) fn answer(&self, answer: Answer) -> Result<(), OpsError> {
+    pub(crate) fn answer(&self, number: Option<u64>, answer: Answer) -> Result<(), OpsError> {
         let mut held = self.held();
         let refused = OpsError::NoQuestion { job: self.id };
+        let meant = number.is_none_or(|number| number == held.snapshot.asked);
         let fits = held
             .snapshot
             .question
             .as_ref()
             .is_some_and(|question| answer.fits(question));
-        if !fits {
+        if !(meant && fits) {
             return Err(refused);
         }
         match &answer {

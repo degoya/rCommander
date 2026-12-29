@@ -161,3 +161,17 @@ async fn a_refused_name_keeps_the_window() {
     assert!(!asks::<WorkspaceWindow>(&harness));
     assert!(!window(&harness).saving() && window(&harness).failed());
 }
+
+/// The question before a deletion takes no double click for its yes (RC-130-100).
+#[tokio::test]
+async fn the_delete_question_waits_for_a_click() {
+    let (_root, mut harness) = opened::<WorkspaceWindow>(false).await;
+    harness.send(say(WsMsg::Delete)).await;
+    let shown = harness.app.workspaces_shown();
+    let layer = crate::app::workspaces::layer(window(&harness), shown, crate::theme::tokens(false));
+    let sent = crate::app::field_walk::settle_probe::waits(layer, "Delete").await;
+    assert!(matches!(
+        sent[..],
+        [Message::Workspaces(WsMsg::Confirm(true))]
+    ));
+}

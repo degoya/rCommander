@@ -15,7 +15,7 @@ use crate::{
         self, Tokens,
         fit::{line, prose},
         icon::Icon,
-        layout,
+        layout, settle,
     },
 };
 
@@ -61,7 +61,8 @@ pub fn detail<'a>(
 
 /// `body` with the lines under the facts - `busy` while the answer is on its way, the reason
 /// the last one failed, `waiting` for the questions behind - and the buttons: each named by
-/// `label`, sending `choose` with the shown question's id.
+/// `label`, sending `choose` with the shown question's id. Another question, and another step of
+/// one, takes no click right away (`theme::settle`).
 pub fn finish<'a, Q: Question>(
     mut body: Column<'a, Message>,
     queue: &'a QuestionQueue<Q>,
@@ -83,7 +84,8 @@ pub fn finish<'a, Q: Question>(
     if let Some(id) = queue.shown_id() {
         body = body.push(buttons(queue, id, label, choose));
     }
-    body.spacing(10).into()
+    let name = ("trust", queue.shown_id(), format!("{:?}", queue.step()));
+    settle::question(name, body.spacing(10))
 }
 
 /// The buttons of the current step in one row at the right; the one the keyboard is on is the

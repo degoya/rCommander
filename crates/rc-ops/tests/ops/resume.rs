@@ -210,6 +210,7 @@ async fn a_part_found_is_offered_to_resume_and_continued() {
             question: Question::Conflict {
                 target, resumable, ..
             },
+            ..
         } = &event.change
         {
             *seen.lock().expect("seen") = Some((target.path.path.clone(), *resumable));

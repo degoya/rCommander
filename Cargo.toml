@@ -5,7 +5,7 @@ members = ["crates/*", "plugins/json-viewer", "plugins/xml-viewer", "plugins/yam
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.58.0"
+version = "0.59.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -125,6 +125,11 @@ secrecy = "0.10"
 # Strict SemVer of a plugin's version and `min_app_version` (rc-plugin-host, RC-100-08); the version
 # already in the lock.
 semver = "1"
+# The Secret Service of a Linux desktop over D-Bus (rc-engine, RC-130-104), its encryption in Rust,
+# no C library; on the async runtime zbus already has here through mundy, not tokio's.
+secret-service = { version = "5.2", default-features = false, features = ["rt-async-io-crypto-rust"] }
+# The login keychain of macOS (rc-engine, RC-130-104); the version already in the tree.
+security-framework = "3.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.11"

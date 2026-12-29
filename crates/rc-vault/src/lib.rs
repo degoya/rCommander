@@ -30,6 +30,7 @@ mod page;
 mod recover;
 mod rekey;
 mod state;
+mod system;
 mod types;
 mod vault;
 
@@ -40,5 +41,6 @@ pub use state::{
     Clock, DEFAULT_IDLE_LOCK_MINUTES, DEFAULT_MAX_UNLOCKED_HOURS, IDLE_LOCK_KEY, MAX_UNLOCKED_KEY,
     ManualClock, SystemClock, Use, VaultState, VaultStateKind, VaultStatus,
 };
+pub use system::{LockHook, SystemHalves};
 pub use types::{ExposeSecret, FieldRef, MasterPassword, SecretBytes, SecretString};
 pub use vault::{Vault, VaultOptions};

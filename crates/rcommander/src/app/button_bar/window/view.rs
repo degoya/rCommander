@@ -24,7 +24,7 @@ use crate::{
         user_commands::{Labeled, choice, command_fields, field, help, indented, labeled},
     },
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus, icon::Icon, layout, settle},
 };
 
 /// The bar's name: the keyboard starts here.
@@ -96,7 +96,8 @@ pub fn body<'a>(
         .on_submit(win(WinMsg::Save));
     let mut top = column![head, labeled(t!("button_bar.field.name"), name)].spacing(8);
     if window.asking {
-        top = top.push(
+        top = top.push(settle::question(
+            ("delete bar", window.bar),
             row![
                 fit::label(t!("button_bar.delete_question")).width(Length::Fill),
                 layout::secondary_icon_button(
@@ -112,7 +113,7 @@ pub fn body<'a>(
             ]
             .spacing(8)
             .align_y(Alignment::Center),
-        );
+        ));
     }
     let main = match &window.import {
         Some(import) => import_page(import, tokens),

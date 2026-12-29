@@ -271,6 +271,12 @@ impl Popup {
         }
     }
 
+    /// Whether this is the question of "Close all tabs" and no menu.
+    pub fn asks(&self) -> bool {
+        let answers = |row: &PopupRow| matches!(row.action, Some(PopupAction::CloseAllNow(_)));
+        self.rows.entries.iter().any(answers)
+    }
+
     /// Every tab of `panel` in the row's order, a locked one marked, each with its full path;
     /// the cursor on the tab shown.
     pub fn tabs(panel: PanelId, tabs: &[TabView]) -> Self {

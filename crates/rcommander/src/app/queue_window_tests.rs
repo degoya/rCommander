@@ -94,11 +94,15 @@ async fn finish(harness: &mut Harness, id: JobId) {
 }
 
 async fn skip(harness: &mut Harness, job: JobId) {
-    let answer = Answer::Conflict {
-        choice: ConflictChoice::Skip,
-        for_all: false,
+    let skip = Command::OpsAnswer {
+        job,
+        question: None,
+        answer: Answer::Conflict {
+            choice: ConflictChoice::Skip,
+            for_all: false,
+        },
     };
-    run(harness, Command::OpsAnswer { job, answer }).await;
+    run(harness, skip).await;
 }
 
 fn window(harness: &Harness) -> &QueueWindow {
@@ -175,6 +179,7 @@ async fn f2_queues_the_copy_and_its_question_is_answered_from_the_window() {
     harness
         .send(Message::FileOps(FileOpsMsg::Conflict {
             job: queued,
+            question: 1,
             choice: ConflictChoice::Overwrite,
             for_all: false,
         }))
@@ -310,6 +315,7 @@ async fn f5_of_two_files_is_two_jobs_and_one_answer_for_all_serves_both() {
     harness
         .send(Message::FileOps(FileOpsMsg::Conflict {
             job: first,
+            question: 1,
             choice: ConflictChoice::Overwrite,
             for_all: true,
         }))

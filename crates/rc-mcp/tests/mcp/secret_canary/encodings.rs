@@ -9,9 +9,23 @@ const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 
 /// What the sweep looks for: every form of every canary, each once.
 #[derive(Clone, Default)]
-pub struct Needles(Vec<String>);
+pub struct Needles(Vec<String>, Vec<Vec<u8>>);
 
 impl Needles {
+    /// Every form of each of `keys`, which are bytes and no text: as they are, in hex, in base64 at
+    /// each offset and as `Debug` lists them.
+    pub fn of_keys(keys: &[Vec<u8>]) -> Self {
+        let forms = keys.iter().flat_map(|key| {
+            let listed = format!("{key:?}");
+            (0..3)
+                .map(|skip| base64_groups(&key[skip.min(key.len())..]))
+                .chain([hex(key, false), hex(key, true)])
+                .chain([listed.trim_matches(['[', ']']).to_owned()])
+                .collect::<Vec<_>>()
+        });
+        Self(forms.collect(), keys.to_vec())
+    }
+
     /// Every form of each of `canaries`.
     pub fn of<S: AsRef<str>>(canaries: &[S]) -> Self {
         let mut needles: Vec<String> = canaries
@@ -20,11 +34,12 @@ impl Needles {
             .collect();
         needles.sort();
         needles.dedup();
-        Self(needles)
+        Self(needles, Vec::new())
     }
 
     /// Both sets in one.
     pub fn with(mut self, other: &Self) -> Self {
+        self.1.extend(other.1.iter().cloned());
         self.0.extend(other.0.iter().cloned());
         self.0.sort();
         self.0.dedup();
@@ -41,6 +56,16 @@ impl Needles {
             .iter()
             .filter(|needle| text.contains(needle.as_str()))
             .cloned()
+            .chain(
+                self.1
+                    .iter()
+                    .filter(|key| {
+                        haystack
+                            .windows(key.len())
+                            .any(|part| part == key.as_slice())
+                    })
+                    .map(|key| hex(key, false)),
+            )
             .collect()
     }
 

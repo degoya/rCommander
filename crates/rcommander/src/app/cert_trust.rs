@@ -15,22 +15,19 @@
 //!
 //! The answers are the engine's `GuiOnly` command `certificates.answer`; the dialog only sends
 //! the choices it shows. A yes runs the window's own connection the question stopped again
-//! (`retry.rs`, RC-110-37). While a question is open the dialog has the keys - Tab and the
+//! (`trust/retry.rs`, RC-110-37). While a question is open the dialog has the keys - Tab and the
 //! arrows move between the buttons, Enter chooses, Escape cancels - and the clicks.
 
-mod retry;
 mod view;
 
 use rc_engine::{
     CertificateAnswer, CertificateQuestion, CertificateQuestionKind, Chord, Command, Engine,
-    EngineEvent, Outcome, PanelId,
+    EngineEvent, Outcome,
 };
-
-pub use self::retry::{Again, Attempts, asked};
 
 use super::{
     App, Effect, Message,
-    trust::{Pressed, Question, QuestionQueue},
+    trust::{Asked, Pressed, Question, QuestionQueue},
 };
 use crate::i18n::t;
 
@@ -91,13 +88,6 @@ pub enum CertTrustMsg {
         /// A plain FTP connection's question (RC-080-67).
         plaintext: bool,
         result: Box<Result<Outcome, &'static str>>,
-    },
-    /// The window's connection on `panel` that the open question `question` stopped, with what
-    /// runs it again after a yes (RC-110-37).
-    Refused {
-        question: u64,
-        panel: PanelId,
-        again: Again,
     },
 }
 
@@ -168,11 +158,6 @@ impl App {
                 plaintext,
                 result,
             } => self.cert_trust_finished(id, &server, plaintext, *result),
-            CertTrustMsg::Refused {
-                question,
-                panel,
-                again,
-            } => self.cert_refused(question, panel, again),
         }
     }
 
@@ -245,7 +230,7 @@ impl App {
             // The dialog stays with the reason, and the attempts with it.
             Err(_) => return Vec::new(),
         };
-        self.cert_attempts_answered(id, connect)
+        self.trust_answered(Asked::Certificate(id), connect)
     }
 }
 

@@ -81,7 +81,7 @@ impl App {
         let panels = self.with_columns(panels, tokens);
         let shows = self.button_bar.settings;
         let mut bottom = column![].spacing(4);
-        if shows.command_line {
+        if shows.command_line || self.cmdline.in_use() {
             bottom = bottom.push(self.command_line(tokens));
         }
         bottom = bottom.push(self.file_ops_bottom(tokens));

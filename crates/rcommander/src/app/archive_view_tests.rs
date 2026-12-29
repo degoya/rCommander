@@ -82,6 +82,7 @@ fn an_archive_test_reports_passed_damaged_and_encrypted_entries() {
             ..Progress::default()
         },
         question: None,
+        asked: 0,
         skipped: 1,
         failures: vec![
             failure("hello.txt", "archive_damaged"),

@@ -20,7 +20,7 @@ use crate::{
     theme::{
         self, Tokens, fit, focus,
         fonts::{self, AreaFont},
-        layout,
+        layout, settle,
     },
 };
 
@@ -281,6 +281,12 @@ pub(in crate::app) fn with_tabs_overlay<'a>(
 }
 
 fn popup_card<'a>(popup: &'a Popup, tokens: &'static Tokens) -> Element<'a, Message> {
+    let asks = popup.asks();
+    let pick = if asks {
+        TabsMessage::Answer
+    } else {
+        TabsMessage::Pick
+    };
     let rows = popup.rows.entries.iter().enumerate().map(|(index, entry)| {
         let heading = entry.action.is_none();
         // Shortened where the row is too narrow, never under the path or the key (RC-120-66).
@@ -307,7 +313,7 @@ fn popup_card<'a>(popup: &'a Popup, tokens: &'static Tokens) -> Element<'a, Mess
             .style(move |_| theme::row(tokens, cursor, true, current));
         // focus-ring: pointer only (a row of the tab menu, which the arrows move through)
         mouse_area(face)
-            .on_press(wrap(TabsMessage::Pick(index)))
+            .on_press(wrap(pick(index)))
             .interaction(if heading {
                 Interaction::Idle
             } else {
@@ -315,13 +321,17 @@ fn popup_card<'a>(popup: &'a Popup, tokens: &'static Tokens) -> Element<'a, Mess
             })
             .into()
     });
-    popup::card(
+    let card = popup::card(
         scrollable(column(rows)).id(super::POPUP_SCROLL_ID),
         POPUP_WIDTH,
         tokens,
     )
-    .max_height(POPUP_MAX_HEIGHT)
-    .into()
+    .max_height(POPUP_MAX_HEIGHT);
+    if asks {
+        settle::question("close all tabs", card)
+    } else {
+        card.into()
+    }
 }
 
 fn editor_card<'a>(editor: &'a HotlistEditor, tokens: &'static Tokens) -> Element<'a, Message> {

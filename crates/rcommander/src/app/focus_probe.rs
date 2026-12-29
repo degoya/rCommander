@@ -214,7 +214,7 @@ impl<'a> Screen<'a> {
         self.deliver_at(event, mouse::Cursor::Unavailable)
     }
 
-    fn deliver_at(&mut self, event: &Event, cursor: mouse::Cursor) -> (Vec<Message>, bool) {
+    pub(super) fn deliver_at(&mut self, event: &Event, at: mouse::Cursor) -> (Vec<Message>, bool) {
         let mut messages = Vec::new();
         let captured = {
             let mut shell = Shell::new(&mut messages);
@@ -223,7 +223,7 @@ impl<'a> Screen<'a> {
                 &mut self.tree,
                 event,
                 Layout::new(&self.node),
-                cursor,
+                at,
                 &self.renderer,
                 &mut clipboard,
                 &mut shell,

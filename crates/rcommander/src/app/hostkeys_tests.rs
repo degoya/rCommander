@@ -159,7 +159,24 @@ async fn only_the_replace_step_replaces_a_changed_key() {
     choose(&mut harness, Choice::ConfirmReplace).await;
     assert_eq!(harness.app.host_keys.step(), Step::Ask);
 
+    // Each step is a question of its own: what stood long enough for a click was the one before.
+    let tokens = crate::theme::tokens(false);
+    let layer = harness.app.host_key_layer(tokens).expect("the warning");
+    let mut screen = crate::app::field_walk::probe::Screen::new(layer).await;
+    crate::app::field_walk::settle_probe::waits_in(&mut screen, "Replace stored key...");
+    let tree = screen.into_tree();
     choose(&mut harness, Choice::Replace).await;
+    let layer = harness.app.host_key_layer(tokens).expect("the step");
+    let mut screen = crate::app::field_walk::probe::Screen::next(layer, tree).await;
+    let sent = crate::app::field_walk::settle_probe::waits_in(&mut screen, "Replace the key");
+    assert!(matches!(
+        sent[..],
+        [Message::HostKey(HostKeyMsg::Choose(
+            _,
+            Choice::ConfirmReplace
+        ))]
+    ));
+    drop(screen);
     let dialogs = &harness.app.host_keys;
     assert_eq!(dialogs.step(), Step::ConfirmReplace);
     assert_eq!(dialogs.buttons(), [Choice::ConfirmReplace, Choice::Back]);

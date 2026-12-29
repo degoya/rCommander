@@ -8,7 +8,7 @@ use rc_engine::{
 
 use super::{FollowUp, RENAME_ID, focus, last_copies::LastCopies};
 use crate::{
-    app::{App, Effect, cert_trust, scan},
+    app::{App, Effect, scan, trust},
     i18n::{error_text, said::shown, t},
 };
 
@@ -41,9 +41,9 @@ pub struct Submitted {
     /// The command, when a locked vault refused it: the unlock prompt submits it again
     /// (RC-050-03).
     pub refused: Option<Command>,
-    /// The open certificate or plain FTP question that stopped its connection, and the command:
-    /// a yes submits it again (RC-110-37).
-    pub asked: Option<(u64, Command)>,
+    /// The open certificate, plain FTP or host-key question that stopped its connection, and the
+    /// command: a yes submits it again (RC-110-37, RC-130-101).
+    pub asked: Option<(trust::Asked, Command)>,
     /// The question a delete out of a duplicate result comes back with (RC-130-53).
     pub last_copies: Option<Box<LastCopies>>,
 }
@@ -77,7 +77,7 @@ impl Submit {
                     last_copies = question.map(Box::new);
                 } else if error.code() == "vault_locked" {
                     refused = Some(again);
-                } else if let Some(question) = cert_trust::asked(&engine, &error) {
+                } else if let Some(question) = trust::asked(&engine, &error) {
                     asked = Some((question, again));
                 }
                 detail = named(&error);
@@ -109,10 +109,9 @@ impl App {
             dialog.error = Some("folder_changed");
             return Vec::new();
         }
-        if let Some(question) = dialog.last_copies.take() {
-            // "Delete anyway": what was asked about, and nothing else.
-            self.file_ops.dialog = None;
-            return vec![Effect::Ops(question.submit)];
+        // An OK of the dialog that stood here before is no answer to this question.
+        if dialog.last_copies.is_some() {
+            return Vec::new();
         }
         let submitted = if background && dialog.queues() {
             self.file_ops.queue_target = dialog.queue;
@@ -145,6 +144,22 @@ impl App {
             background,
             folders,
         })]
+    }
+
+    /// "Delete anyway": what was asked about, and nothing else.
+    pub(super) fn delete_anyway(&mut self) -> Vec<Effect> {
+        let Some(dialog) = self.file_ops.dialog.as_mut() else {
+            return Vec::new();
+        };
+        if self.panes[dialog.panel.index()].state.path != dialog.folder {
+            dialog.error = Some("folder_changed");
+            return Vec::new();
+        }
+        let Some(question) = dialog.last_copies.take() else {
+            return Vec::new();
+        };
+        self.file_ops.dialog = None;
+        vec![Effect::Ops(question.submit)]
     }
 
     /// Enter in the rename editor: the rename as a background job; a name that will not do

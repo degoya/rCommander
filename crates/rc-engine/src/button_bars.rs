@@ -92,6 +92,15 @@ impl BarKind {
         }
     }
 
+    /// Whether the easy view hides it, whatever its setting says (RC-130-103).
+    #[must_use]
+    pub fn hidden_in_easy_view(self) -> bool {
+        matches!(
+            self,
+            Self::ButtonBar | Self::VerticalButtonBar | Self::CommandLine
+        )
+    }
+
     /// The name of its serde form: `button_bar`, `drive_bar`, ...
     #[must_use]
     pub fn as_str(self) -> &'static str {
@@ -218,6 +227,7 @@ pub(crate) fn one_of_each() -> Vec<crate::Command> {
             bar: BarKind::StatusBar,
         },
         Command::ToggleButtonBar {},
+        Command::ToggleEasyView {},
         Command::ToggleVerticalButtonBar {},
     ]
 }

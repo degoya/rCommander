@@ -178,9 +178,9 @@ async fn every_jump_opens_exactly_its_tab() {
     };
     let pages: Vec<Page> = menu_bar::MENUS
         .iter()
-        .flat_map(|menu| menu.slots)
+        .flat_map(|menu| menu_bar::Slot::all(menu.slots))
         .filter_map(|slot| match slot {
-            menu_bar::Slot::Dialog(_, menu_bar::Dialog::Page(page)) => Some(*page),
+            menu_bar::Slot::Dialog(_, menu_bar::Dialog::Page(page)) => Some(page),
             _ => None,
         })
         .collect();

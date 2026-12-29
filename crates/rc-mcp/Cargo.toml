@@ -38,6 +38,8 @@ rc-engine = { path = "../rc-engine", features = ["test-support"] }
 # A local disk that refuses a rename, for multi_rename_apply's answer after a failed run
 # (RC-080-64): the wrapper of `rc_vfs::testing`, registered as the queue's backend.
 async-trait.workspace = true
+# The vault's key as a canary, derived as the vault does (RC-130-104).
+argon2.workspace = true
 rc-ops = { path = "../rc-ops" }
 rc-vfs = { path = "../rc-vfs", features = ["memory"] }
 # A signed viewer package for the plugins tool's tests (RC-100-09).

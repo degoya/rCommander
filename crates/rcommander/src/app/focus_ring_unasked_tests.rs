@@ -17,6 +17,7 @@ use rc_engine::ConflictChoice;
 use super::{
     probe::{Screen, two_trees},
     ring_arrows_tests::{ARROWS, cancel, conflict, file_ops_layer, go, skips},
+    settle_probe::waits_in,
 };
 use crate::{
     app::{
@@ -172,6 +173,28 @@ async fn the_guard_starts_with_each_opening() {
     go(&mut screen, Named::ArrowDown);
     screen.deliver(&Event::Window(window::Event::Focused));
     assert_eq!(guards(&mut screen, None), [false], "the window comes back");
+    drop(screen);
+    cancel(&mut harness, job).await;
+}
+
+/// The next file's question in the open dialog waits for a click again, and the answer to the one
+/// before is not taken for it (RC-130-100).
+#[tokio::test]
+async fn the_next_files_question_takes_no_click_meant_for_the_last() {
+    let (_root, mut harness) = two_trees().await;
+    let job = conflict(&mut harness).await;
+    let mut screen = Screen::new(scoped(&harness)).await;
+    let last = waits_in(&mut screen, "Overwrite");
+    let tree = screen.into_tree();
+    let tracked = harness.app.file_ops.jobs.get_mut(job).expect("followed");
+    tracked.snapshot.asked += 1;
+    for message in last {
+        assert!(harness.app.apply(message).is_empty(), "nothing answered");
+    }
+    let tracked = harness.app.file_ops.jobs.get(job).expect("followed");
+    assert!(tracked.snapshot.question.is_some(), "still asked");
+    let mut screen = Screen::next(scoped(&harness), tree).await;
+    waits_in(&mut screen, "Overwrite");
     drop(screen);
     cancel(&mut harness, job).await;
 }

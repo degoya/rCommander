@@ -7,7 +7,7 @@ use iced::{
 };
 use rc_engine::{RemoteEditInfo, RemoteEditQuestion, RemoteEditState, UploadChoice};
 
-use super::{RemoteEditMsg, RemoteEditUi, wrap};
+use super::{EditAnswer, RemoteEditMsg, RemoteEditUi, wrap};
 use crate::{
     app::{App, Message},
     i18n::{self, t},
@@ -16,7 +16,7 @@ use crate::{
         fit::{self, label, label_or_glyph},
         focus,
         icon::Icon,
-        layout,
+        layout, settle,
     },
 };
 
@@ -66,17 +66,18 @@ impl App {
             let buttons = layout::button_row(
                 Some(layout::primary_button(
                     t!("remote_edit.discard.keep"),
-                    Some(wrap(RemoteEditMsg::Discard(false))),
+                    Some(wrap(RemoteEditMsg::Discard(id, false))),
                 )),
                 [layout::secondary_icon_button(
                     Icon::Undo,
                     t!("remote_edit.discard.discard"),
-                    Some(wrap(RemoteEditMsg::Discard(true))),
+                    Some(wrap(RemoteEditMsg::Discard(id, true))),
                 )],
                 [],
             );
             let text = t!("remote_edit.discard.text", name = name);
-            return Some(column![fit::prose(text), buttons].spacing(10).into());
+            let body = column![fit::prose(text), buttons].spacing(10);
+            return Some(settle::question(("discard", id), body));
         }
         let edit = ui.asking()?;
         Some(question(ui, edit, edit.question?))
@@ -148,8 +149,9 @@ fn question<'a>(
 ) -> Element<'a, Message> {
     let (name, server) = (edit.name.as_str(), edit.server.as_str());
     let id = edit.id;
-    let upload = |choice| Some(wrap(RemoteEditMsg::Upload(id, choice)));
-    let skip = Some(wrap(RemoteEditMsg::Skip(id)));
+    let answer = |answer| Some(wrap(RemoteEditMsg::Answer(id, asked, answer)));
+    let upload = |choice| answer(EditAnswer::Upload(choice));
+    let skip = answer(EditAnswer::Skip);
     let (text, buttons) = match asked {
         RemoteEditQuestion::Upload => (
             t!("remote_edit.ask.upload", name = name, server = server),
@@ -238,7 +240,7 @@ fn question<'a>(
                     layout::secondary_icon_button(
                         Icon::Undo,
                         t!("remote_edit.ask.discard"),
-                        Some(wrap(RemoteEditMsg::Close(id))),
+                        answer(EditAnswer::Close),
                     ),
                     layout::secondary_icon_button(Icon::Clock, t!("remote_edit.ask.later"), skip),
                 ],
@@ -260,7 +262,8 @@ fn question<'a>(
             Some(wrap(RemoteEditMsg::Always(!ui.always))),
         ));
     }
-    body.push(buttons).into()
+    let name = ("remote edit", id, format!("{asked:?}"));
+    settle::question(name, body.push(buttons))
 }
 
 /// One row of the list: the name, the server and folder, the state; the cursor's marked.

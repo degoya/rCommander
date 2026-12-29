@@ -5,8 +5,8 @@
 //! only in `connections.quick_connect`. Unsaved, the engine keeps them in memory for this run.
 //! Saving stores them in the vault: only then, and only while the vault is not unlocked, the
 //! dialog asks for the master password too (unlock, or create the vault before the first
-//! secret, typed twice). An unknown host key is the host-key dialog's question; the connection fails with
-//! `host_key_unknown` meanwhile and can be confirmed again once the key is trusted.
+//! secret, typed twice). An unknown host key is the host-key dialog's question; the attempt waits for
+//! the answer, and a yes connects again by itself (`trust/retry.rs`, RC-130-101).
 
 mod view;
 
@@ -19,6 +19,7 @@ use rc_vault::{ExposeSecret as _, SecretString};
 pub(super) use self::view::{HOST_FIELD, body, overlay};
 use super::{
     App, Effect, Message,
+    trust::{self, Asked},
     vault_ask::{Ask, Unsent, vault_command},
 };
 use crate::i18n::{error_text, t};
@@ -61,8 +62,12 @@ pub struct QuickDialog {
     /// The new master password again, while the vault is created (RC-080-39).
     pub master_repeat: SecretString,
     pub phase: QuickPhase,
+    /// The system's keychain is asked for the vault first (RC-130-104).
+    pub(super) system: bool,
     /// The attempt to connect while it runs.
     attempt: Option<Attempt>,
+    /// The open question that stopped the last attempt: a yes connects again. An edit drops it.
+    pub(super) asked: Option<Asked>,
 }
 
 impl QuickDialog {
@@ -81,7 +86,9 @@ impl QuickDialog {
             master: SecretString::default(),
             master_repeat: SecretString::default(),
             phase: QuickPhase::Editing,
+            system: false,
             attempt: None,
+            asked: None,
         }
     }
 
@@ -116,6 +123,8 @@ pub enum QuickMsg {
     Close,
     /// The engine's answer to the attempt of this token: done, or the code of the first failure.
     Finished(CancellationToken, Result<(), &'static str>),
+    /// That attempt was stopped by an open question for the person, with the failure's code.
+    Stopped(CancellationToken, Asked, &'static str),
 }
 
 impl App {
@@ -130,11 +139,18 @@ impl App {
             QuickMsg::Confirm => return self.confirm_quick(),
             QuickMsg::Close => self.quick = None,
             // The answer to an attempt given up is not for the dialog open now.
-            QuickMsg::Finished(token, _) if token.is_cancelled() => {}
+            QuickMsg::Finished(token, _) | QuickMsg::Stopped(token, ..) if token.is_cancelled() => {
+            }
             QuickMsg::Finished(_, Ok(())) => self.quick = None,
             QuickMsg::Finished(_, Err(code)) => {
                 if let Some(dialog) = self.quick.as_mut() {
                     dialog.phase = QuickPhase::Failed(error_text(code));
+                }
+            }
+            QuickMsg::Stopped(_, question, code) => {
+                if let Some(dialog) = self.quick.as_mut() {
+                    dialog.phase = QuickPhase::Failed(error_text(code));
+                    dialog.asked = Some(question);
                 }
             }
             edit => {
@@ -146,6 +162,7 @@ impl App {
                     return Vec::new();
                 };
                 dialog.phase = QuickPhase::Editing;
+                dialog.asked = None;
                 match edit {
                     QuickMsg::Host(host) => dialog.host = host,
                     QuickMsg::Port(port) => dialog.port = port,
@@ -238,21 +255,30 @@ impl App {
         dialog.master = SecretString::default();
         dialog.master_repeat = SecretString::default();
         dialog.phase = QuickPhase::Connecting;
+        dialog.asked = None;
         let token = CancellationToken::new();
         dialog.attempt = Some(Attempt(token.clone()));
         let engine = self.engine.clone();
         let cancel = token.clone();
         let attempt = async move {
-            if let Some(vault) = vault {
-                engine.dispatch(vault).await?;
-            }
-            engine.dispatch_cancellable(connect, cancel).await
+            let connected = async {
+                if let Some(vault) = vault {
+                    engine.dispatch(vault).await?;
+                }
+                engine.dispatch_cancellable(connect, cancel).await
+            };
+            connected.await.map(|_| ()).map_err(|error| {
+                let question = trust::asked(&engine, &error);
+                (crate::i18n::said::shown(&error), question)
+            })
         };
         let job = Task::perform(attempt, move |result| {
-            let result = result
-                .map(|_| ())
-                .map_err(|error| crate::i18n::said::shown(&error));
-            Message::QuickConnect(QuickMsg::Finished(token.clone(), result))
+            let token = token.clone();
+            Message::QuickConnect(match result {
+                Ok(()) => QuickMsg::Finished(token, Ok(())),
+                Err((code, Some(question))) => QuickMsg::Stopped(token, question, code),
+                Err((code, None)) => QuickMsg::Finished(token, Err(code)),
+            })
         });
         vec![Effect::Task(job)]
     }

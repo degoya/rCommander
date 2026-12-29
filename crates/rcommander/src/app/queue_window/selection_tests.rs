@@ -16,6 +16,7 @@ pub(crate) fn entry(id: JobId, state: JobState, place: Option<usize>) -> QueueEn
             state,
             progress: Progress::default(),
             question: None,
+            asked: 0,
             skipped: 0,
             failures: Vec::new(),
             report: None,

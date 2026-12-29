@@ -41,7 +41,7 @@ fn a_new_proxy_becomes_a_draft_with_its_password() {
     assert!(form.is_proxy() && !form.is_connection() && !form.is_credential());
     assert!(!form.is_stored());
     assert_eq!(
-        form.fields(),
+        form.all_fields(),
         [
             Field::Name,
             Field::ProxyKind,
@@ -180,10 +180,10 @@ fn a_connection_sends_its_proxy_and_zero_for_none() {
 #[test]
 fn another_protocol_drops_the_proxy() {
     let mut form = Form::of(&connection(None, Some(4)), false);
-    assert!(form.fields().contains(&Field::Proxy));
+    assert!(form.all_fields().contains(&Field::Proxy));
     form.set_kind(ConnectionKind::Ftps);
     assert_eq!(form.proxy, None);
-    assert!(!form.fields().contains(&Field::Proxy));
+    assert!(!form.all_fields().contains(&Field::Proxy));
 }
 
 /// Another way stored elsewhere comes into a form with edits, unless the person chose one here.

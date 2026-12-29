@@ -14,11 +14,16 @@
 //! `[redacted]` in `Debug`; a card over the window, or a window of its own while the small
 //! questions have theirs (`dialog_windows/questions.rs`, `Question::VaultPassword`).
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use iced::{
     Element,
     widget::{Column, Id, column, operation, text_input},
 };
-use rc_engine::{Command, Engine, MIN_MASTER_PASSWORD_LEN, SecretParam, VaultStateKind};
+use rc_engine::{
+    Command, Engine, MIN_MASTER_PASSWORD_LEN, SecretParam, SystemAttempt, SystemOpening,
+    SystemUnlockOff, SystemUnlockState, VaultStateKind,
+};
 use rc_vault::{ExposeSecret as _, SecretString};
 
 use super::{
@@ -30,6 +35,8 @@ use crate::{
     i18n::{error_text, t},
     theme::{self, Tokens, fit, icon::Icon, layout},
 };
+
+mod system;
 
 /// The current password's field: the keyboard starts here.
 pub const CURRENT_FIELD: &str = "rcommander.vault_password.current";
@@ -64,31 +71,65 @@ pub enum Phase {
     Done,
 }
 
+/// What the master password is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// Changing it.
+    Change,
+    /// Switching on that the system's keychain opens the vault (RC-130-104, `system.rs`).
+    SystemUnlock,
+}
+
 /// The open dialog.
 #[derive(Debug)]
 pub struct VaultPassword {
+    pub purpose: Purpose,
     pub current: SecretString,
     pub new: SecretString,
     pub repeat: SecretString,
     /// Why the passwords were not sent, or the engine's refusal.
     pub problem: Option<String>,
     pub phase: Phase,
+    /// Which opened dialog this is: an answer meant for one closed since is not this one's.
+    number: u64,
+    /// Opening through the system was on as the change was sent: a new master password ends it.
+    system_was_on: bool,
 }
 
 impl VaultPassword {
-    fn new() -> Self {
+    fn new(purpose: Purpose) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         Self {
+            number: NEXT.fetch_add(1, Ordering::Relaxed),
+            purpose,
             current: SecretString::from(""),
             new: SecretString::from(""),
             repeat: SecretString::from(""),
             problem: None,
             phase: Phase::Editing,
+            system_was_on: false,
         }
+    }
+
+    /// Whether the dialog waits for the engine's answer to `purpose`.
+    fn runs(&self, purpose: Purpose) -> bool {
+        self.phase == Phase::Running && self.purpose == purpose
+    }
+
+    /// The engine's refusal under the fields, the current password typed again.
+    fn refused(&mut self, code: &'static str) -> Vec<Effect> {
+        self.phase = Phase::Editing;
+        self.current = SecretString::from("");
+        self.problem = Some(error_text(code));
+        vec![focus(CURRENT_FIELD)]
     }
 
     /// The change the typed passwords ask for, or why it is not sent: the current one empty,
     /// the new one shorter than the engine's minimum, or unlike its repetition.
     pub fn change(&self) -> Result<Change, String> {
+        if self.purpose == Purpose::SystemUnlock {
+            return self.system_on();
+        }
         let new = self.new.expose_secret();
         if self.current.expose_secret().is_empty() {
             return Err(t!("vault_password.current_empty").to_owned());
@@ -99,7 +140,7 @@ impl VaultPassword {
         if new != self.repeat.expose_secret() {
             return Err(t!("vault_password.mismatch").to_owned());
         }
-        Ok(Change {
+        Ok(Change::Password {
             current: SecretParam::from(self.current.expose_secret()),
             new: SecretParam::from(new),
         })
@@ -117,24 +158,46 @@ pub enum VaultPasswordMsg {
     Cancel,
     /// The engine's answer: the code of its refusal, if any.
     Changed(Result<(), &'static str>),
+    /// The Vault page's checkbox for opening through the system (RC-130-104).
+    SystemToggled(bool),
+    /// It was switched on for the dialog of this number, or why not.
+    SystemOn(u64, Result<(), &'static str>),
+    /// It was switched off, or why not.
+    SystemOff(Result<SystemUnlockOff, &'static str>),
+    /// The one try through the system's keychain ended (`vault_ask/system.rs`).
+    SystemOpened(SystemOpening),
 }
 
 fn wrap(message: VaultPasswordMsg) -> Message {
     Message::VaultPassword(message)
 }
 
-/// `vault.change_password` for the engine; its answer comes back to the dialog.
+/// The dialog's work for the engine; its answer comes back to the dialog.
 #[derive(Debug)]
-pub struct Change {
-    current: SecretParam,
-    new: SecretParam,
+pub enum Change {
+    /// `vault.change_password`.
+    Password {
+        current: SecretParam,
+        new: SecretParam,
+    },
+    /// Opening through the system switched on with the master password, or off, or tried: the
+    /// engine's methods, which are no commands and so out of MCP's reach (RC-130-104).
+    SystemOn(u64, SecretParam),
+    SystemOff,
+    Open(SystemAttempt),
 }
 
 impl Change {
     pub async fn run(self, engine: Engine) -> Message {
-        let command = Command::ChangeMasterPassword {
-            current: self.current,
-            new: self.new,
+        let command = match self {
+            Self::Password { current, new } => Command::ChangeMasterPassword { current, new },
+            Self::SystemOn(dialog, password) => {
+                return system::switch_on(&engine, dialog, password).await;
+            }
+            Self::SystemOff => return system::switch_off(&engine).await,
+            Self::Open(attempt) => {
+                return wrap(VaultPasswordMsg::SystemOpened(attempt.run().await));
+            }
         };
         let result = engine
             .dispatch(command)
@@ -158,13 +221,13 @@ fn focus(id: &'static str) -> Effect {
 
 impl App {
     /// A message of the dialog.
-    pub(super) fn on_vault_password(&mut self, message: VaultPasswordMsg) -> Vec<Effect> {
+    pub(in crate::app) fn on_vault_password(&mut self, message: VaultPasswordMsg) -> Vec<Effect> {
         match message {
             VaultPasswordMsg::Open => {
                 if !master_password_set(&self.engine) {
                     return Vec::new();
                 }
-                self.vault_password = Some(VaultPassword::new());
+                self.vault_password = Some(VaultPassword::new(Purpose::Change));
                 vec![focus(CURRENT_FIELD)]
             }
             VaultPasswordMsg::Input(which, typed) => {
@@ -189,10 +252,17 @@ impl App {
                 Vec::new()
             }
             VaultPasswordMsg::Changed(result) => self.vault_password_changed(result),
+            VaultPasswordMsg::SystemToggled(on) => self.system_unlock_toggled(on),
+            VaultPasswordMsg::SystemOn(dialog, result) => {
+                self.system_unlock_switched_on(dialog, result)
+            }
+            VaultPasswordMsg::SystemOff(result) => self.system_unlock_off(result),
+            VaultPasswordMsg::SystemOpened(opening) => self.system_opened(opening),
         }
     }
 
     fn submit_vault_password(&mut self) -> Vec<Effect> {
+        let system_on = self.engine.system_unlock_on();
         let Some(dialog) = self.vault_password.as_mut() else {
             return Vec::new();
         };
@@ -206,6 +276,7 @@ impl App {
                 Ok(change) => {
                     dialog.problem = None;
                     dialog.phase = Phase::Running;
+                    dialog.system_was_on = system_on;
                     vec![Effect::VaultPassword(change)]
                 }
                 Err(problem) => {
@@ -224,24 +295,24 @@ impl App {
         let Some(dialog) = self
             .vault_password
             .as_mut()
-            .filter(|dialog| dialog.phase == Phase::Running)
+            .filter(|dialog| dialog.runs(Purpose::Change))
         else {
             self.info = Some(result.map_or_else(error_text, |()| changed()));
             return Vec::new();
         };
         match result {
             Ok(()) => {
-                *dialog = VaultPassword::new();
+                let system_was_on = dialog.system_was_on;
+                *dialog = VaultPassword::new(Purpose::Change);
                 dialog.phase = Phase::Done;
+                dialog.system_was_on = system_was_on;
                 self.info = Some(changed());
+                if system_was_on {
+                    self.show_system_unlock(SystemUnlockState::Off);
+                }
                 Vec::new()
             }
-            Err(code) => {
-                dialog.phase = Phase::Editing;
-                dialog.current = SecretString::from("");
-                dialog.problem = Some(error_text(code));
-                vec![focus(CURRENT_FIELD)]
-            }
+            Err(code) => dialog.refused(code),
         }
     }
 
@@ -264,13 +335,21 @@ impl App {
         }
     }
 
+    /// The dialog's title, on its card and its window.
+    pub(super) fn vault_password_title(&self) -> &'static str {
+        match self.vault_password.as_ref().map(|dialog| dialog.purpose) {
+            Some(Purpose::SystemUnlock) => t!("system_unlock.title"),
+            _ => t!("vault_password.title"),
+        }
+    }
+
     /// The dialog over the window while it is open.
     pub(super) fn vault_password_layer(
         &self,
         tokens: &'static Tokens,
     ) -> Option<Element<'_, Message>> {
         Some(layout::dialog_card(
-            Message::titled_head(t!("vault_password.title")),
+            Message::titled_head(self.vault_password_title()),
             self.vault_password_body(tokens)?,
             layout::SMALL_DIALOG_WIDTH,
             tokens,
@@ -291,38 +370,38 @@ impl App {
                 Some(wrap(VaultPasswordMsg::Submit)),
             );
             let buttons = layout::button_row(Some(close), [], []);
-            return Some(
-                column![fit::prose(t!("vault_password.done")), buttons]
-                    .spacing(10)
-                    .into(),
-            );
+            let mut body = column![fit::prose(t!("vault_password.done"))].spacing(10);
+            if dialog.system_was_on {
+                body = body.push(fit::prose(t!("system_unlock.password_changed")));
+            }
+            return Some(body.push(buttons).into());
         }
         let editing = dialog.phase == Phase::Editing;
-        let mut body = Column::new()
-            .spacing(10)
-            .push(fit::help_line(t!("vault_password.text"), tokens))
-            .push(layout::captioned(
-                t!("vault_password.current"),
-                password_field(Which::Current, &dialog.current),
-            ))
-            .push(layout::captioned(
-                t!("vault_password.new"),
-                password_field(Which::New, &dialog.new),
-            ))
-            .push(layout::captioned(
-                t!("vault_password.repeat"),
-                password_field(Which::Repeat, &dialog.repeat),
-            ));
+        let system = dialog.purpose == Purpose::SystemUnlock;
+        let mut body = if system {
+            system::fields(dialog, tokens)
+        } else {
+            change_fields(dialog, tokens)
+        };
         if let Some(problem) = &dialog.problem {
             body = body.push(fit::prose(problem.as_str()).color(tokens.status.danger));
         }
         if !editing {
-            body = body.push(fit::help_line(t!("vault_password.running"), tokens));
+            let running = if system {
+                t!("system_unlock.running")
+            } else {
+                t!("vault_password.running")
+            };
+            body = body.push(fit::help_line(running, tokens));
         }
         let buttons = layout::button_row(
             Some(layout::primary_icon_button(
                 Icon::Key,
-                t!("vault_password.ok"),
+                if system {
+                    t!("system_unlock.ok")
+                } else {
+                    t!("vault_password.ok")
+                },
                 editing.then(|| wrap(VaultPasswordMsg::Submit)),
             )),
             [layout::secondary_icon_button(
@@ -334,6 +413,25 @@ impl App {
         );
         Some(body.push(buttons).into())
     }
+}
+
+/// The change's text and its three fields.
+fn change_fields<'a>(dialog: &'a VaultPassword, tokens: &'static Tokens) -> Column<'a, Message> {
+    Column::new()
+        .spacing(10)
+        .push(fit::help_line(t!("vault_password.text"), tokens))
+        .push(layout::captioned(
+            t!("vault_password.current"),
+            password_field(Which::Current, &dialog.current),
+        ))
+        .push(layout::captioned(
+            t!("vault_password.new"),
+            password_field(Which::New, &dialog.new),
+        ))
+        .push(layout::captioned(
+            t!("vault_password.repeat"),
+            password_field(Which::Repeat, &dialog.repeat),
+        ))
 }
 
 /// A masked field for one of the three passwords.
@@ -351,8 +449,12 @@ fn password_field(which: Which, value: &SecretString) -> text_input::TextInput<'
 }
 
 /// The settings' Vault page's way in, under its rows: "Change master password..." while a
-/// master password is set, nothing without one.
-pub fn settings_row<'a>(set: bool, tokens: &'static Tokens) -> Element<'a, Message> {
+/// master password is set, and the checkbox for opening through the system; nothing without one.
+pub fn settings_row<'a>(
+    set: bool,
+    system: SystemUnlockState,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
     if !set {
         return Column::new().into();
     }
@@ -364,6 +466,7 @@ pub fn settings_row<'a>(set: bool, tokens: &'static Tokens) -> Element<'a, Messa
             t!("vault_password.open"),
             Some(wrap(VaultPasswordMsg::Open)),
         ),
+        system::settings_row(system, tokens),
     ]
     .spacing(6)
     .into()

@@ -50,9 +50,9 @@ pub fn sentences(volume: &ScanVolume) -> Vec<String> {
     said
 }
 
-/// The card's body for the question of `job`: the ring starts on Cancel, which loads nothing.
+/// The card's body for the question of a job, by its number: the ring starts on Cancel, which loads nothing.
 pub fn body<'a>(
-    job: JobId,
+    (job, question): (JobId, u64),
     volume: &'a ScanVolume,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
@@ -61,7 +61,7 @@ pub fn body<'a>(
     for said in sentences(volume) {
         content = content.push(fit::prose(said));
     }
-    let answer = |load| Some(wrap(ScanMsg::Load(job, load)));
+    let answer = |load| Some(wrap(ScanMsg::Load(job, question, load)));
     let load = layout::secondary_button(t!("scan.volume.yes"), answer(true));
     let cancel = layout::secondary_button_with_id(SAFE_ID, t!("scan.volume.no"), answer(false));
     content

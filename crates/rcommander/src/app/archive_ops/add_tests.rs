@@ -124,7 +124,16 @@ async fn f6_into_an_archive_moves_after_a_second_question() {
     assert!(pack.adding && pack.settings.delete_sources);
     harness.press("Enter").await;
     assert!(harness.app.archive.is_some(), "asked once more");
+    // Enter is the question's Cancel, back to the dialog; only its yes moves (RC-130-100).
     harness.press("Enter").await;
+    assert!(harness.app.archive.is_some(), "still open");
+    assert!(root.path().join("notes.txt").is_file(), "nothing moved");
+    harness.press("Enter").await;
+    harness
+        .send(crate::app::Message::Archive(
+            crate::app::archive_ops::ArchiveMsg::Sure,
+        ))
+        .await;
     let done = last_job(&harness).await;
     assert_eq!(done.state, JobState::Completed, "{done:?}");
     assert!(
@@ -155,6 +164,9 @@ async fn f8_inside_an_archive_asks_with_the_count() {
     };
     assert_eq!(prompt.entries, ["docs"]);
     assert_eq!(prompt.archive, "box.zip");
+    let dialog = harness.app.archive.as_ref().expect("the question");
+    let layer = crate::app::archive_ops::overlay(dialog, crate::theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(layer, "Delete").await;
     harness.press("Enter").await;
     let done = last_job(&harness).await;
     assert_eq!(done.state, JobState::Completed, "{done:?}");

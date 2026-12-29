@@ -3,7 +3,7 @@
 //! the bar, a drop runs a program's button with the files or - with Shift - makes a new button.
 
 use rc_engine::{
-    BarButton, BarItem, BarPlace, BarSpec, ButtonAction, ButtonBar, Command, CommandKind,
+    BarButton, BarItem, BarKind, BarPlace, BarSpec, ButtonAction, ButtonBar, Command, CommandKind,
     CommandRef, EngineEvent, ListMode, Outcome, PanelId,
 };
 
@@ -74,6 +74,37 @@ async fn shown(harness: &mut Harness, id: i64) {
         ..BarSettings::default()
     };
     harness.send(wrap(BbMsg::Settings(settings))).await;
+}
+
+/// RC-130-103: the easy view hides the button bars and the command line whatever is stored; a
+/// command shows one for the session, a setting read again leaves it, and switched off the
+/// person's own bars are back.
+#[tokio::test]
+async fn the_easy_view_covers_the_bars_until_it_is_switched_off() {
+    let (_root, mut harness) = Harness::temp_with_db().await;
+    let own = BarSettings {
+        vertical: true,
+        ..BarSettings::default()
+    };
+    let easy = BarSettings {
+        easy: true,
+        horizontal: false,
+        vertical: false,
+        command_line: false,
+        ..BarSettings::default()
+    };
+    harness.send(wrap(BbMsg::Settings(own))).await;
+    harness.send(wrap(BbMsg::Settings(easy))).await;
+    let turned = |bar| Message::Engine(EngineEvent::BarTurned { bar });
+    harness.send(turned(BarKind::CommandLine)).await;
+    harness.send(turned(BarKind::StatusBar)).await;
+    let flat = BarSettings { flat: true, ..easy };
+    harness.send(wrap(BbMsg::Settings(flat))).await;
+    let now = &harness.app.button_bar.settings;
+    assert!(now.flat && now.command_line, "shown for the session");
+    assert!(!now.horizontal && !now.vertical && now.status_bar);
+    harness.send(wrap(BbMsg::Settings(own))).await;
+    assert_eq!(harness.app.button_bar.settings, own);
 }
 
 #[test]

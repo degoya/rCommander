@@ -12,7 +12,7 @@ use super::McpConfirmMsg;
 use crate::{
     app::Message,
     i18n::t,
-    theme::{self, Tokens, fit::label_or_glyph, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit::label_or_glyph, focus, icon::Icon, layout, settle},
 };
 
 const DETAILS_HEIGHT: f32 = 320.0;
@@ -100,7 +100,7 @@ pub fn body<'a>(
         )));
     }
     let id = question.id;
-    // A click answers at once; Enter and Space on a stop send `Key`, which answers only once the
+    // A click answers once the question has stood a moment (`theme::settle`); Enter and Space on a stop send `Key`, which answers only once the
     // question's keys work (RC-110-80).
     let answers = move |answer: McpAnswer| {
         (
@@ -151,7 +151,7 @@ pub fn body<'a>(
         secondary,
         [],
     );
-    Some(body.push(buttons).into())
+    Some(settle::question(("mcp", id), body.push(buttons)))
 }
 
 /// Whether the call deletes duplicates of which no unchanged copy is left (RC-130-53): the person

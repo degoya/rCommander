@@ -42,6 +42,7 @@ pub(super) fn field_label(shown: Field) -> &'static str {
         | Field::Favourite
         | Field::ScriptPassword
         | Field::RootFiles
+        | Field::More
         | Field::Forget(_) => "",
         Field::RootServer => t!("connections.field.root_server"),
         Field::Passphrase => t!("connections.field.passphrase"),

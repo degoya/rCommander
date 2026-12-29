@@ -42,6 +42,16 @@ pub struct RemoteEditUi {
     pub discard: Option<RemoteEditId>,
 }
 
+/// What a button of the question about an edit answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditAnswer {
+    Upload(UploadChoice),
+    /// Not now, Cancel, Later.
+    Skip,
+    /// Discard of a kept change.
+    Close,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteEditMsg {
     /// A button that uploads: Upload, Overwrite, Upload as copy, Overwrite in place, Upload now.
@@ -58,8 +68,10 @@ pub enum RemoteEditMsg {
     Select(usize),
     /// Done on the list's row.
     Done(RemoteEditId),
-    /// Done's question: Discard (`true`) or Keep.
-    Discard(bool),
+    /// A button of the question asked about an edit: it answers that question and no other.
+    Answer(RemoteEditId, RemoteEditQuestion, EditAnswer),
+    /// Done's question about this edit: Discard (`true`) or Keep.
+    Discard(RemoteEditId, bool),
     /// Close of the list.
     CloseList,
 }
@@ -96,6 +108,12 @@ impl RemoteEditUi {
     /// The edit whose question is asked now: the oldest that waits for one.
     pub fn asking(&self) -> Option<&RemoteEditInfo> {
         self.edits.iter().find(|edit| edit.question.is_some())
+    }
+
+    /// Whether `asked` is the question open about the edit `id`.
+    fn asks_about(&self, id: RemoteEditId, asked: RemoteEditQuestion) -> bool {
+        self.asking()
+            .is_some_and(|edit| edit.id == id && edit.question == Some(asked))
     }
 
     /// Whether a question about an edit is open: one the engine asks, or Done's.
@@ -169,6 +187,20 @@ impl App {
             return Vec::new();
         }
         let ui = &mut self.quit.remote;
+        let message = match message {
+            RemoteEditMsg::Answer(id, asked, answer) => {
+                // The engine asks something else about this edit by now: this was not the answer.
+                if !ui.asks_about(id, asked) {
+                    return Vec::new();
+                }
+                match answer {
+                    EditAnswer::Upload(choice) => RemoteEditMsg::Upload(id, choice),
+                    EditAnswer::Skip => RemoteEditMsg::Skip(id),
+                    EditAnswer::Close => RemoteEditMsg::Close(id),
+                }
+            }
+            message => message,
+        };
         let command = match message {
             RemoteEditMsg::Upload(id, choice) => {
                 let asked = ui.answered(id);
@@ -198,10 +230,16 @@ impl App {
                 }
                 Command::CloseRemoteEdit { id }
             }
-            RemoteEditMsg::Discard(go) => match ui.discard.take() {
-                Some(id) if go => Command::CloseRemoteEdit { id },
-                _ => return Vec::new(),
-            },
+            RemoteEditMsg::Discard(id, go) => {
+                if ui.discard != Some(id) {
+                    return Vec::new();
+                }
+                ui.discard = None;
+                if !go {
+                    return Vec::new();
+                }
+                Command::CloseRemoteEdit { id }
+            }
             RemoteEditMsg::Always(on) => {
                 ui.always = on;
                 return Vec::new();
@@ -216,7 +254,7 @@ impl App {
                 ui.list = None;
                 return Vec::new();
             }
-            RemoteEditMsg::OpenList => return Vec::new(),
+            RemoteEditMsg::OpenList | RemoteEditMsg::Answer(..) => return Vec::new(),
         };
         vec![Effect::Dispatch(self.active, vec![command])]
     }
@@ -224,8 +262,8 @@ impl App {
     /// Escape: the safe answer of the open question, else the list closes.
     fn remote_edit_escape(&mut self) -> Vec<Effect> {
         let ui = &self.quit.remote;
-        let message = if ui.discard.is_some() {
-            RemoteEditMsg::Discard(false)
+        let message = if let Some(id) = ui.discard {
+            RemoteEditMsg::Discard(id, false)
         } else if let Some(edit) = ui.asking() {
             RemoteEditMsg::Skip(edit.id)
         } else {
@@ -239,7 +277,7 @@ impl App {
     fn remote_edit_enter(&mut self) -> Vec<Effect> {
         let ui = &self.quit.remote;
         let message = match (ui.discard, ui.asking()) {
-            (Some(_), _) => RemoteEditMsg::Discard(false),
+            (Some(id), _) => RemoteEditMsg::Discard(id, false),
             (None, Some(edit)) => match edit.question {
                 Some(RemoteEditQuestion::Upload | RemoteEditQuestion::Kept) => {
                     RemoteEditMsg::Upload(edit.id, UploadChoice::Upload)

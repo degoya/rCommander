@@ -15,6 +15,7 @@ fn snapshot(id: JobId, state: JobState) -> JobSnapshot {
         state,
         progress: Progress::default(),
         question: None,
+        asked: 0,
         skipped: 0,
         failures: Vec::new(),
         report: None,
@@ -66,6 +67,7 @@ fn a_job_follows_its_events_until_it_ends() {
     jobs.apply(
         1,
         JobChange::Question {
+            number: 1,
             question: conflict(),
         },
     );

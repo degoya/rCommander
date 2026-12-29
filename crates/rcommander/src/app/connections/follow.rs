@@ -55,9 +55,14 @@ impl ConnectionManager {
         self.refresh_form();
     }
 
-    /// The form knows which secrets its login script sends (RC-120-76).
+    /// The form knows which secrets its login script sends (RC-120-76), and the name a new
+    /// connection gets without one typed (RC-130-102).
     pub(super) fn needs_follow(&mut self) {
         if let Some(form) = &mut self.form {
+            let folder = form.folder;
+            let beside = self.tree.tree.connections.iter();
+            let beside = beside.filter(|connection| connection.folder_id == folder);
+            form.suggest_name(beside.map(|connection| connection.name.as_str()));
             form.needs = form
                 .script
                 .and_then(|script| self.script_needs.get(&script).copied())

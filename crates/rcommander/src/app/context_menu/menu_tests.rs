@@ -7,12 +7,13 @@ use rc_engine::{
 use super::{
     Choice, ContextMenu, MenuAction, Target, at_cursor, clicked, items, place, rename_chord,
 };
-use crate::app::harness::chord;
+use crate::app::harness::{self, Harness, chord};
 use crate::{
     app::{
         panel::Pane,
         popup::{Menu, WIDTH as MENU_WIDTH},
     },
+    i18n::t,
     theme::ROW_HEIGHT,
 };
 
@@ -53,7 +54,7 @@ fn names(names: &[&str]) -> Target {
 
 fn labels(target: &Target, over_shell: bool, bound: &[&str]) -> Vec<Chord> {
     let bound: Vec<Chord> = bound.iter().map(|keys| chord(keys)).collect();
-    items(target, over_shell, false, |chord| {
+    items(target, over_shell, false, false, |chord| {
         bound.contains(chord).then(|| chord.clone())
     })
     .into_iter()
@@ -152,7 +153,7 @@ fn checksum_files_are_offered_their_check() {
     keys.push("Ctrl+Shift+F10");
     let with = |target: &Target, over_shell: bool, keys: &[&str]| -> Vec<Chord> {
         let bound: Vec<Chord> = keys.iter().map(|key| chord(key)).collect();
-        items(target, over_shell, true, |chord| {
+        items(target, over_shell, true, false, |chord| {
             bound.contains(chord).then(|| chord.clone())
         })
         .into_iter()
@@ -186,10 +187,10 @@ fn above_the_explorer_s_menu_stand_copy_rename_and_rcommander_s_properties() {
     );
     assert!(labels(&Target::Folder, true, &ALL_KEYS).is_empty());
     let bound: Vec<Chord> = ALL_KEYS.map(chord).to_vec();
-    let over = items(&entries, true, false, |chord| {
+    let over = items(&entries, true, false, false, |chord| {
         bound.contains(chord).then(|| chord.clone())
     });
-    let alone = items(&entries, false, false, |chord| {
+    let alone = items(&entries, false, false, false, |chord| {
         bound.contains(chord).then(|| chord.clone())
     });
     let properties = |list: &[super::Item]| {
@@ -207,7 +208,7 @@ fn the_explorer_s_rename_is_shift_f6() {
 
 fn open(entries: usize) -> ContextMenu {
     let bound: Vec<Chord> = ALL_KEYS.map(chord).to_vec();
-    let items: Vec<_> = items(&names(&["a.txt"]), false, false, |chord| {
+    let items: Vec<_> = items(&names(&["a.txt"]), false, false, false, |chord| {
         bound.contains(chord).then(|| chord.clone())
     })
     .into_iter()
@@ -327,7 +328,7 @@ fn in_the_brief_view_the_menu_opens_in_the_row_s_column() {
 fn entries_also_copy_their_names_and_full_paths_the_folder_does_not() {
     let bound: Vec<Chord> = ALL_KEYS.map(chord).to_vec();
     let copies = |target: &Target, over_shell: bool| -> Vec<Choice> {
-        items(target, over_shell, false, |chord| {
+        items(target, over_shell, false, false, |chord| {
             bound.contains(chord).then(|| chord.clone())
         })
         .into_iter()
@@ -344,7 +345,7 @@ fn entries_also_copy_their_names_and_full_paths_the_folder_does_not() {
         assert!(copies(&Target::Folder, over_shell).is_empty());
     }
     // They need no key, and come after the keys' entries, right above the Explorer's.
-    let alone = items(&names(&["a.txt"]), true, false, |_| None);
+    let alone = items(&names(&["a.txt"]), true, false, false, |_| None);
     assert_eq!(
         alone
             .into_iter()
@@ -352,7 +353,7 @@ fn entries_also_copy_their_names_and_full_paths_the_folder_does_not() {
             .collect::<Vec<_>>(),
         both
     );
-    let over = items(&names(&["a.txt"]), true, false, |chord| {
+    let over = items(&names(&["a.txt"]), true, false, false, |chord| {
         bound.contains(chord).then(|| chord.clone())
     });
     let last: Vec<Choice> = over[over.len() - 2..]
@@ -392,7 +393,7 @@ fn the_entries_follow_a_moved_key() {
     keymap.unassign(&chord("F5")).expect("not locked");
     keymap.assign(chord("Ctrl+K"), "copy").expect("free");
     keymap.unassign(&chord("F6")).expect("not locked");
-    let shown: Vec<Chord> = items(&names(&["a.txt"]), false, false, |chord| {
+    let shown: Vec<Chord> = items(&names(&["a.txt"]), false, false, false, |chord| {
         keymap.moved_key(chord).cloned()
     })
     .into_iter()
@@ -405,4 +406,37 @@ fn the_entries_follow_a_moved_key() {
         shown.contains(&chord("F3")),
         "the others keep theirs: {shown:?}"
     );
+}
+
+/// RC-130-101: where there is no recycle bin the entry says what it does and asks the permanent
+/// delete's question, Shift+F8's, at the place of "Delete".
+#[test]
+fn without_a_recycle_bin_delete_is_delete_permanently() {
+    let entries = names(&["a.txt"]);
+    let shown = |binless: bool| items(&entries, false, false, binless, |chord| Some(chord.clone()));
+    let (with_bin, without) = (shown(false), shown(true));
+    let at = with_bin
+        .iter()
+        .position(|item| item.key() == Some(&chord("F8")))
+        .expect("Delete");
+    assert_eq!(with_bin[at].label, t!("context_menu.delete"));
+    assert_eq!(without[at].key(), Some(&chord("Shift+F8")));
+    assert_eq!(without[at].label, t!("context_menu.delete_permanent"));
+    assert_eq!(with_bin.len(), without.len());
+    assert!(!without.iter().any(|item| item.key() == Some(&chord("F8"))));
+}
+
+/// RC-130-101: on a server the menu's delete opens the permanent delete's question at once.
+#[tokio::test]
+async fn on_a_server_delete_is_the_permanent_one() {
+    let root = harness::tree(&[("a.txt", "x")]);
+    let mut harness = Harness::headless(root.path()).await;
+    harness.app.panes[PanelId::Left.index()].state.path = VfsPath {
+        backend: rc_vfs::BackendId::Ftp { connection_id: 7 },
+        path: "/pub".into(),
+    };
+    let items = harness.app.items(PanelId::Left, &names(&["a.txt"]), false);
+    let has = |keys: &str| items.iter().any(|item| item.key() == Some(&chord(keys)));
+    assert!(has("Shift+F8"));
+    assert!(!has("F8"));
 }

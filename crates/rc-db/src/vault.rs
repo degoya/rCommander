@@ -24,6 +24,7 @@ use crate::{
     login_scripts::{SCRIPT_SECRET_COLUMN, SCRIPT_SECRETS_TABLE},
     plugin_connections::{PLUGIN_CONNECTION_SECRET_COLUMN, PLUGIN_CONNECTION_SECRETS_TABLE},
     secret_source_access::{SOURCE_ACCESS_SECRET_COLUMN, SOURCE_ACCESS_SECRETS_TABLE},
+    system_unlock::forget,
 };
 
 /// A column whose values are vault ciphertexts (`v1 | nonce | ciphertext`).
@@ -278,6 +279,8 @@ impl Db {
         if done.rows_affected() != 1 {
             return Err(RekeyError::Db(DbError::NoVault));
         }
+        // The half for the system's keychain holds the old key (RC-130-104).
+        forget(&mut tx).await?;
         tx.commit().await?;
         checkpoint(&mut writer).await;
         Ok(rewritten)
@@ -339,6 +342,7 @@ impl Db {
         if secrets > 0 {
             return Ok(VaultRemoval::InUse { secrets });
         }
+        forget(&mut tx).await?;
         sqlx::query("DELETE FROM vault_meta WHERE id = 1")
             .execute(&mut *tx)
             .await?;
@@ -351,7 +355,7 @@ impl Db {
 /// the old values are overwritten (`secure_delete` zeroed what moved) and the WAL keeps no copy.
 /// The change is committed either way; a checkpoint another process's open read holds up is only
 /// reported - the next one completes it.
-async fn checkpoint(writer: &mut SqliteConnection) {
+pub(crate) async fn checkpoint(writer: &mut SqliteConnection) {
     let done: std::result::Result<(i64, i64, i64), _> =
         sqlx::query_as("PRAGMA wal_checkpoint(TRUNCATE)")
             .fetch_one(&mut *writer)

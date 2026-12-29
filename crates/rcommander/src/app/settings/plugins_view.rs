@@ -21,7 +21,7 @@ use crate::{
         browse::{self, PathField},
     },
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus, icon::Icon, layout, settle},
 };
 
 /// The columns' shares: name, version, kind, state.
@@ -157,11 +157,12 @@ fn preview_card<'a>(
         )],
         [],
     );
-    container(lines.push(buttons))
+    let name = ("install", &preview.name, &preview.version);
+    let asked = container(lines.push(buttons))
         .padding(10)
         .style(move |_| theme::header(tokens))
-        .width(Length::Fill)
-        .into()
+        .width(Length::Fill);
+    settle::question(name, asked)
 }
 
 /// The installed plugins; a click selects one.

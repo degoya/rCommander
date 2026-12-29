@@ -86,7 +86,7 @@ async fn switching_off_closes_the_question_and_loads_nothing() {
     let scanner = Arc::new(FakeScanner::default().limit(100));
     let (harness, _switch) = started_on(SERVER, &scanner, Arc::new(odd.clone()));
     harness.on_event(|queue, event| {
-        if let JobChange::Question { question } = &event.change {
+        if let JobChange::Question { question, .. } = &event.change {
             assert!(matches!(question, Question::ScanVolume(_)));
             queue.stop_scans();
         }

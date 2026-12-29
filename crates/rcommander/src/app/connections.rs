@@ -64,12 +64,17 @@ use rc_vault::SecretString;
 
 pub use self::events::concerns;
 pub use self::item::TreeItem;
-pub use self::jobs::ConnJob;
+pub use self::jobs::{ConnJob, Then};
+pub use self::key_setup::KeySetupMsg;
 pub use self::keys::Focus;
 #[cfg(test)]
 pub(super) use self::view::TREE_STOP_ID;
+use self::{
+    form::Form, import::ImportDialog, rdm_import::RdmImportDialog, sources::SourcePanel,
+    tc_import::TcImportDialog, tree::TreeState,
+};
 pub(super) use self::{
-    form::Edit,
+    form::{Edit, Field},
     import::ImportMsg,
     login_password::LoginPasswordMsg,
     rdm_import::RdmImportMsg,
@@ -78,16 +83,7 @@ pub(super) use self::{
     vault::{AfterVault, VaultPrompt},
     view::{FILTER_FIELD, VAULT_FIELD, body, layer, prompt_body, prompt_title, title},
 };
-use self::{
-    form::{Field, Form},
-    import::ImportDialog,
-    jobs::Then,
-    rdm_import::RdmImportDialog,
-    sources::SourcePanel,
-    tc_import::TcImportDialog,
-    tree::TreeState,
-};
-use super::{App, Effect, Message};
+use super::{App, Effect, Message, trust};
 
 /// A name being typed into the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,6 +150,8 @@ pub struct ConnectionManager {
     pub note: Option<(String, bool)>,
     /// A save runs.
     pub busy: bool,
+    /// "Save and open": the connection opens once it is saved (RC-130-102).
+    pub open_saved: bool,
     /// A connection test runs: the note says so and Test waits for its answer (RC-120-20).
     pub testing: bool,
     /// The import page, while it is shown.
@@ -186,9 +184,14 @@ pub struct ConnectionManager {
 pub enum ConnMsg {
     /// Ctrl+F or the status bar.
     Open,
+    /// The manager with the form of a new connection ("+ Server", RC-130-103).
+    OpenNew,
     Close,
     /// The answer to a command.
     Answer(Then, Box<Result<Outcome, &'static str>>),
+    /// Connect, Test or "Set up key sign-in" was stopped by an open question for the person, with
+    /// the failure's code (RC-130-101).
+    Stopped(Then, trust::Asked, &'static str),
     Saved(Result<ConnectionId, &'static str>),
     /// Keys taken into the vault after an import, by host alias.
     KeysTaken(Vec<(String, Result<(), &'static str>)>),
@@ -230,6 +233,7 @@ pub enum ConnMsg {
     Toggle(Field),
     Reveal(bool),
     Save,
+    SaveOpen,
     /// The master-password prompt: a field (`true` for the repetition), Enter, Escape.
     VaultInput(bool, SecretString),
     VaultSubmit,
@@ -237,7 +241,7 @@ pub enum ConnMsg {
     /// The question for a login script's password (RC-120-76).
     LoginPassword(login_password::LoginPasswordMsg),
     /// "Set up key sign-in" of a stored SSH connection (RC-130-82).
-    KeySetup(key_setup::KeySetupMsg),
+    KeySetup(KeySetupMsg),
     Import(ImportMsg),
     /// The page of the import from Total Commander (RC-050-09).
     TcImport(TcImportMsg),
@@ -281,6 +285,11 @@ impl App {
     pub(super) fn on_connections(&mut self, message: ConnMsg) -> Vec<Effect> {
         match message {
             ConnMsg::Open => self.open_connections(),
+            ConnMsg::OpenNew => {
+                let mut effects = self.open_connections();
+                effects.extend(self.on_connections(ConnMsg::NewConnection));
+                effects
+            }
             ConnMsg::LoginScripts => self.open_login_scripts(),
             ConnMsg::Files(_) | ConnMsg::Terminal(_) | ConnMsg::RunCommand(_) => {
                 self.connection_action(message)
@@ -294,6 +303,19 @@ impl App {
                 if self.connections.is_none() =>
             {
                 self.key_setup_unseen(*result)
+            }
+            // The note names the reason until the answer; without the manager nothing waits.
+            ConnMsg::Stopped(then, question, code) => {
+                if self.connections.is_none() {
+                    return Vec::new();
+                }
+                let mut effects = self.trust_stopped(trust::Stopped {
+                    question,
+                    panel: self.active,
+                    again: trust::Again::Manager(then),
+                });
+                effects.extend(self.on_connections(ConnMsg::Answer(then, Box::new(Err(code)))));
+                effects
             }
             ConnMsg::Import(ImportMsg::Open) => {
                 let wsl = import::wsl_roots(&self.drive_bar.drives);
@@ -398,7 +420,7 @@ impl App {
 impl ConnectionManager {
     fn message(&mut self, message: ConnMsg) -> Vec<Effect> {
         match message {
-            ConnMsg::Open | ConnMsg::Close | ConnMsg::LoginScripts => Vec::new(),
+            ConnMsg::Open | ConnMsg::OpenNew | ConnMsg::Close | ConnMsg::LoginScripts => Vec::new(),
             ConnMsg::Test(_) | ConnMsg::Connect(_) | ConnMsg::Disconnect(_) => {
                 self.session_message(message)
             }

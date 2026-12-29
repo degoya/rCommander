@@ -25,6 +25,7 @@ use crate::{
         focus::arrows,
         icon::Icon,
         layout::{button_row, secondary_button, secondary_button_with_id, secondary_icon_button},
+        settle,
     },
 };
 
@@ -42,19 +43,21 @@ fn button<'a>(label: &'static str, message: FileOpsMsg) -> Element<'a, Message> 
 /// The Cancel of `job`'s question, which Escape and the card's X answer with; `None` for a
 /// question the archive dialogs ask.
 pub(super) fn cancel(job: &Tracked) -> Option<Message> {
-    let id = job.id();
+    let (id, question) = (job.id(), job.snapshot.asked);
     match job.snapshot.question.as_ref()? {
         Question::Conflict { .. } => Some(wrap(FileOpsMsg::Conflict {
             job: id,
+            question,
             choice: ConflictChoice::Cancel,
             for_all: false,
         })),
         Question::Error(_) => Some(wrap(FileOpsMsg::Error {
             job: id,
+            question,
             choice: ErrorChoice::Cancel,
             all: false,
         })),
-        Question::ScanVolume(_) => Some(scan::wrap(ScanMsg::Load(id, false))),
+        Question::ScanVolume(_) => Some(scan::wrap(ScanMsg::Load(id, question, false))),
         Question::Password { .. } => None,
     }
 }
@@ -63,7 +66,8 @@ pub(super) fn cancel(job: &Tracked) -> Option<Message> {
 pub(super) type Card<'a> = (Element<'a, Message>, Element<'a, Message>);
 
 pub(super) fn card<'a>(job: &'a Tracked, tokens: &'static Tokens) -> Card<'a> {
-    let id = job.id();
+    let (id, question) = (job.id(), job.snapshot.asked);
+    let settled = |body| settle::question(("job", id, question), arrows::group_unasked(body));
     match &job.snapshot.question {
         Some(Question::Conflict {
             source,
@@ -73,6 +77,7 @@ pub(super) fn card<'a>(job: &'a Tracked, tokens: &'static Tokens) -> Card<'a> {
         Some(Question::Error(failure)) => {
             let error = |choice, all| FileOpsMsg::Error {
                 job: id,
+                question,
                 choice,
                 all,
             };
@@ -115,14 +120,14 @@ pub(super) fn card<'a>(job: &'a Tracked, tokens: &'static Tokens) -> Card<'a> {
                 )
                 .push(buttons);
             let title = line(t!("ops.error.title")).font(theme::UI_FONT_STRONG);
-            (title.into(), arrows::group_unasked(body))
+            (title.into(), settled(body.into()))
         }
         // How much a virus check would load over a network (RC-130-65).
         Some(Question::ScanVolume(volume)) => {
             let title = line(volume_view::title()).font(theme::UI_FONT_STRONG);
             (
                 title.into(),
-                arrows::group_unasked(volume_view::body(id, volume, tokens)),
+                settled(volume_view::body((id, question), volume, tokens)),
             )
         }
         // An archive's password is asked by the archive dialogs (`archive_ops`).
@@ -139,12 +144,13 @@ fn conflict_card<'a>(
     resumable: bool,
     tokens: &'static Tokens,
 ) -> Card<'a> {
-    let id = job.id();
+    let (id, question) = (job.id(), job.snapshot.asked);
     let answer = |label: &'static str, choice, for_all| {
         button(
             label,
             FileOpsMsg::Conflict {
                 job: id,
+                question,
                 choice,
                 for_all,
             },
@@ -191,6 +197,7 @@ fn conflict_card<'a>(
             t!("ops.conflict.skip"),
             FileOpsMsg::Conflict {
                 job: id,
+                question,
                 choice: ConflictChoice::Skip,
                 for_all: false,
             },
@@ -242,14 +249,14 @@ fn conflict_card<'a>(
             text_input("", &job.rename_to)
                 .id(PROPOSAL_ID)
                 .on_input(move |text| wrap(FileOpsMsg::ProposalInput(id, text)))
-                .on_submit(wrap(FileOpsMsg::RenameTo(id)))
+                .on_submit(wrap(FileOpsMsg::RenameTo(id, question)))
                 .font(theme::UI_FONT)
                 .size(theme::TEXT_SIZE)
                 .padding([4, 8]),
             secondary_icon_button(
                 Icon::Rename,
                 t!("ops.conflict.rename_to"),
-                Some(wrap(FileOpsMsg::RenameTo(id))),
+                Some(wrap(FileOpsMsg::RenameTo(id, question))),
             ),
         ]
         .spacing(6)
@@ -270,11 +277,13 @@ fn conflict_card<'a>(
         t!("ops.cancel"),
         Some(wrap(FileOpsMsg::Conflict {
             job: id,
+            question,
             choice: ConflictChoice::Cancel,
             for_all: false,
         })),
     );
     // The answers stand in several rows: the arrows walk them all, with Rename to and Cancel.
     let body = arrows::group_unasked(body.push(button_row(None, [cancel], extra)));
+    let body = settle::question(("job", id, question), body);
     (line(title).font(theme::UI_FONT_STRONG).into(), body)
 }

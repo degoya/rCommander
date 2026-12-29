@@ -27,7 +27,7 @@ const IDLE_POLL: Duration = Duration::from_secs(30);
 
 impl Engine {
     /// Gives the engine the vault of its database and starts the idle-lock timer and the
-    /// listener for the session lock on the current Tokio runtime (none outside one: then only a
+    /// listener for the session lock, and counts its locks (`system_unlock/locks.rs`), on the current Tokio runtime (none outside one: then only a
     /// use after the deadline locks). Answers `false`, changing nothing, when a vault is attached
     /// already.
     pub fn attach_vault(&self, vault: Vault) -> bool {
@@ -35,6 +35,9 @@ impl Engine {
             return false;
         }
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            if let Some(vault) = self.inner.vault.get() {
+                self.count_locks(vault, runtime.clone());
+            }
             runtime.spawn(idle_timer(Arc::downgrade(&self.inner)));
             runtime.spawn(session_lock::listen(
                 Arc::downgrade(&self.inner),
@@ -115,6 +118,7 @@ impl Engine {
             .await?
             .change_password(&current, &new)
             .await?;
+        self.keychain_entry_goes().await;
         Ok(self.vault_status())
     }
 
@@ -123,8 +127,17 @@ impl Engine {
     pub(crate) async fn remove_vault(&self) -> Result<Outcome, EngineError> {
         let _writes = self.inner.secret_writes.lock().await;
         self.vault_handle().await?.remove().await?;
+        self.keychain_entry_goes().await;
         self.publish(EngineEvent::VaultRemoved);
         Ok(self.vault_status())
+    }
+
+    /// The sealed half for the system's keychain went with the old master password, in the same
+    /// transaction; its entry there follows. The password has changed whatever comes of that.
+    async fn keychain_entry_goes(&self) {
+        if let Err(error) = self.forget_system_unlock().await {
+            tracing::warn!(code = error.code(), "the keychain's entry stays for now");
+        }
     }
 
     /// What a failed secret write answers. When the database refused it because another

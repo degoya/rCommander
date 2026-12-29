@@ -17,7 +17,10 @@ use super::{
     jobs::{self, Tracked},
 };
 use crate::{
-    app::{App, Effect, cert_trust::Again, scan},
+    app::{
+        App, Effect, scan,
+        trust::{Again, Stopped},
+    },
     i18n::{error_text, said::failure_text, t},
 };
 
@@ -58,8 +61,8 @@ impl App {
     /// each from the queue's own snapshot, which holds what the job did and asked before this
     /// message came. Of several, the first that has not finished goes into the progress window,
     /// the next ones follow it there (`jobs.rs`). One a locked vault refused goes to the unlock
-    /// prompt, which submits it again once the vault is open; one a certificate or plain FTP
-    /// question stopped waits for the answer, which submits it again (RC-110-37).
+    /// prompt, which submits it again once the vault is open; one a certificate, plain FTP or
+    /// host-key question stopped waits for the answer, which submits it again (RC-110-37).
     pub(super) fn submitted(&mut self, submitted: Submitted) -> Vec<Effect> {
         let Submitted {
             panel,
@@ -89,7 +92,11 @@ impl App {
                 background,
                 folders,
             };
-            return self.cert_refused(question, panel, Again::Ops(Box::new(submit)));
+            return self.trust_stopped(Stopped {
+                question,
+                panel,
+                again: Again::Ops(Box::new(submit)),
+            });
         }
         // Over another dialog no question opens: the refusal stands in the status line.
         if let Some(question) = last_copies
@@ -214,7 +221,11 @@ impl App {
         };
         vec![Effect::Dispatch(
             tracked.panel,
-            vec![Command::OpsAnswer { job, answer }],
+            vec![Command::OpsAnswer {
+                job,
+                question: Some(tracked.snapshot.asked),
+                answer,
+            }],
         )]
     }
 

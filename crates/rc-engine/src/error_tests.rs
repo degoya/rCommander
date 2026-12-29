@@ -282,6 +282,7 @@ fn one_of_each_own() -> Vec<EngineError> {
             | EngineError::Exchange(_)
             | EngineError::Plugin(_)
             | EngineError::SecretSource(_)
+            | EngineError::Keychain(_)
             | EngineError::Rename(_)
             | EngineError::Tabs(_)
             | EngineError::Update(_)

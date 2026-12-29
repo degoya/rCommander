@@ -117,6 +117,14 @@ pub struct CmdLine {
     pending: Option<String>,
 }
 
+impl CmdLine {
+    /// Whether something is typed in the line's place. A hidden line shows for as long, so no
+    /// text waits unseen for Enter (RC-130-103).
+    pub(super) fn in_use(&self) -> bool {
+        self.focused || !self.text.is_empty() || self.list.is_some() || self.search.is_some()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum CmdLineMsg {
     /// A key press that typed `text`: routed as the key, the text for the line or the search.

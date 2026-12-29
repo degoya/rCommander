@@ -92,6 +92,17 @@ async fn deleting_the_sources_is_asked_once_more() {
     harness.press("Enter").await;
     send(&mut harness, ArchiveMsg::Checked(false)).await;
     assert_eq!(pack(&harness).step, PackStep::Confirm { exists: false });
+    let dialog = harness.app.archive.as_ref().expect("the question");
+    let layer = crate::app::archive_ops::overlay(dialog, crate::theme::tokens(false));
+    let sent = crate::app::field_walk::settle_probe::waits(layer, "Yes, pack").await;
+    assert!(matches!(sent[..], [Message::Archive(ArchiveMsg::Sure)]));
+    // The OK of the dialog before is no yes: it takes the question's default, back.
+    send(&mut harness, ArchiveMsg::Confirm).await;
+    assert_eq!(pack(&harness).step, PackStep::Editing);
+    send(&mut harness, ArchiveMsg::Sure).await;
+    assert_eq!(pack(&harness).step, PackStep::Editing, "nothing was asked");
+    harness.press("Enter").await;
+    send(&mut harness, ArchiveMsg::Checked(false)).await;
     harness.press("Escape").await;
     assert_eq!(pack(&harness).step, PackStep::Editing);
     harness.press("Escape").await;
@@ -261,6 +272,7 @@ async fn an_unpack_conflict_is_asked_in_the_window() {
     harness
         .send(Message::FileOps(FileOpsMsg::Conflict {
             job,
+            question: 1,
             choice: ConflictChoice::Overwrite,
             for_all: true,
         }))
@@ -287,6 +299,7 @@ async fn an_unpack_failure_reaches_the_status_line() {
     harness
         .send(Message::FileOps(FileOpsMsg::Error {
             job,
+            question: 1,
             choice: rc_engine::ErrorChoice::Skip,
             all: false,
         }))
@@ -322,6 +335,7 @@ async fn skip_all_in_the_conflict_dialog_keeps_every_existing_file() {
     harness
         .send(Message::FileOps(FileOpsMsg::Conflict {
             job,
+            question: 1,
             choice: ConflictChoice::Skip,
             for_all: true,
         }))

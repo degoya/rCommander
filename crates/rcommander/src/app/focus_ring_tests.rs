@@ -175,7 +175,12 @@ async fn the_proxy_controls_are_on_the_ring() {
     let tokens = theme::tokens(false);
     let cases = [
         (vec![ConnMsg::NewProxy], (true, false, false)),
-        (vec![ConnMsg::NewConnection], (false, true, true)),
+        // Under "More details" (RC-130-102).
+        (vec![ConnMsg::NewConnection], (false, false, false)),
+        (
+            vec![ConnMsg::Toggle(connections::Field::More)],
+            (false, true, true),
+        ),
         (
             vec![ConnMsg::Proxy(Some(rc_engine::ProxyId(1)))],
             (false, true, false),

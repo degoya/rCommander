@@ -17,8 +17,8 @@ pub(super) use super::vault_prompt::{vault_fields, vault_prompt};
 use super::{
     Actions,
     form_controls::{
-        choice, indented, jump_choice, proxy_choice, proxy_kind_choice, secret, switch, text,
-        theme_choice,
+        choice, hinted, indented, jump_choice, proxy_choice, proxy_kind_choice, secret, switch,
+        text, theme_choice,
     },
     hint, label, wrap,
 };
@@ -151,17 +151,26 @@ pub(super) fn actions<'a>(manager: &ConnectionManager) -> Actions<'a> {
     };
     // A test: of the connection as stored, so not while the form has edits or a test runs.
     let stored = form.id().filter(|_| !form.dirty && !manager.testing);
+    let save = layout::primary_icon_button(
+        Icon::Save,
+        t!("connections.save"),
+        (!manager.busy).then(|| wrap(ConnMsg::Save)),
+    );
+    // Not for a shared credential or a proxy: there is nothing to open (RC-130-102).
+    let open = form.is_connection().then(|| {
+        layout::secondary_icon_button(
+            Icon::Connect,
+            t!("connections.save_open"),
+            (!manager.busy).then(|| wrap(ConnMsg::SaveOpen)),
+        )
+    });
     Actions {
         left: vec![layout::secondary_icon_button(
             Icon::Test,
             t!("connections.test"),
             stored.map(|id| wrap(ConnMsg::Test(id))),
         )],
-        right: vec![layout::primary_icon_button(
-            Icon::Save,
-            t!("connections.save"),
-            (!manager.busy).then(|| wrap(ConnMsg::Save)),
-        )],
+        right: std::iter::once(save).chain(open).collect(),
     }
 }
 
@@ -216,7 +225,7 @@ fn field_row<'a>(
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let control: Element<'a, Message> = match shown {
-        Field::Name => text(&form.name, shown, Edit::Name),
+        Field::Name => hinted(&form.suggested, &form.name, shown, Edit::Name),
         Field::Host => text(&form.host, shown, Edit::Host),
         Field::Port => text(&form.port, shown, Edit::Port),
         Field::User => text(&form.user, shown, Edit::User),
@@ -308,6 +317,7 @@ fn field_row<'a>(
         Field::RootFiles => switch(form.root.enabled, t!("connections.root_files"), shown),
         Field::RootServer => text(&form.root.server, shown, Edit::RootServer),
         Field::Favourite => switch(form.favourite, t!("connections.favourite"), shown),
+        Field::More => switch(form.more, t!("connections.more"), shown),
         Field::Forget(kind) => switch(form.forget.contains(&kind), forget_label(kind), shown),
     };
     let marker = if current { "\u{25B8} " } else { "" };

@@ -121,6 +121,17 @@ async fn an_import_with_a_taken_name_asks_first() {
         .await;
     let conflict = page(&harness).conflict.as_ref().expect("asked");
     assert_eq!(conflict.existing.name, "Night");
+    for message in [
+        SettingsMessage::Page(crate::app::settings::Page::Appearance),
+        SettingsMessage::Tab(crate::app::settings::Tab::Themes),
+    ] {
+        harness.send(Message::Settings(message)).await;
+    }
+    crate::app::field_walk::settle_probe::waits(
+        crate::app::field_walk::ring_settings_tests::settings_window(&harness),
+        "Replace it",
+    )
+    .await;
     harness
         .send(themes(ThemesMsg::Conflict(ConflictChoice::Cancel)))
         .await;

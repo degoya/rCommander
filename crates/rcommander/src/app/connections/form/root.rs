@@ -43,6 +43,11 @@ impl RootChoice {
         self.edited = false;
     }
 
+    /// Whether the option is stored as on.
+    pub(super) fn stored_on(&self) -> bool {
+        self.stored.enabled
+    }
+
     fn typed(&self) -> RootFiles {
         let path = self.server.trim();
         RootFiles {

@@ -68,6 +68,7 @@ fn a_running_job_on_a_file_has_two_lines() {
         state: JobState::Running,
         progress: Progress::default(),
         question: None,
+        asked: 0,
         skipped: 0,
         failures: Vec::new(),
         report: None,

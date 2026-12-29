@@ -22,7 +22,7 @@ use super::{
 use crate::{
     app::{App, Effect, Message},
     i18n::{error_text, t},
-    theme::{self, Tokens, fit, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout, settle},
 };
 
 /// The columns' shares in the question: plugin, version, reason.
@@ -274,11 +274,11 @@ pub fn question<'a>(old: &'a OldVersions, tokens: &'static Tokens) -> Element<'a
             fit::prose(t!("settings.plugins.old_warning")).color(tokens.status.danger),
         )],
     );
-    container(lines.push(buttons))
+    let asked = container(lines.push(buttons))
         .padding(10)
         .style(move |_| theme::header(tokens))
-        .width(Length::Fill)
-        .into()
+        .width(Length::Fill);
+    settle::question(("old versions", old.versions.len()), asked)
 }
 
 #[cfg(test)]

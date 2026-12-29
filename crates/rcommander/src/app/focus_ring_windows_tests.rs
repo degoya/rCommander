@@ -184,6 +184,7 @@ async fn the_file_operations_windows_walk_their_rings() {
     harness
         .send(Message::FileOps(FileOpsMsg::Conflict {
             job,
+            question: 1,
             choice: ConflictChoice::Cancel,
             for_all: false,
         }))

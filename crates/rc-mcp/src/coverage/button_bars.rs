@@ -45,6 +45,10 @@ pub(super) const ROWS: &[(&str, Coverage)] = &[
         Coverage::Omitted("agents switch a bar with settings_set"),
     ),
     (
+        "view.toggle_easy_view",
+        Coverage::Omitted("agents switch the easy view with settings_set"),
+    ),
+    (
         "view.toggle_vertical_button_bar",
         Coverage::Omitted("agents switch a bar with settings_set"),
     ),

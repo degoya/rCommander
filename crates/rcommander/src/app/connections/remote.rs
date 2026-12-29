@@ -28,13 +28,7 @@ impl ConnectionManager {
     /// tree does not hold it.
     pub(super) fn opened_by_enter(&self, id: ConnectionId) -> Option<ConnMsg> {
         let connection = self.tree.connection(id)?;
-        let shell = connection.kind == ConnectionKind::Ssh
-            && connection.default_view == DefaultView::Terminal;
-        Some(if shell {
-            ConnMsg::Terminal(id)
-        } else {
-            ConnMsg::Files(id)
-        })
+        Some(opened(id, connection.kind, connection.default_view))
     }
 
     /// Shift+Enter in the tree: "Terminal" for the SSH server at the cursor.
@@ -99,6 +93,15 @@ pub(super) fn list_certificates() -> Effect {
         Then::Certificates,
         Command::ListCertificates { filter: None },
     )
+}
+
+/// What opens the connection `id` as it is set to open: a shell for SSH, else its files.
+pub(super) fn opened(id: ConnectionId, kind: ConnectionKind, view: DefaultView) -> ConnMsg {
+    if kind == ConnectionKind::Ssh && view == DefaultView::Terminal {
+        ConnMsg::Terminal(id)
+    } else {
+        ConnMsg::Files(id)
+    }
 }
 
 impl App {

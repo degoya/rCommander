@@ -80,6 +80,8 @@ async fn the_question_walks_its_two_buttons() {
     let taken = SavedMsg::Stored(Box::new(named("mine")), Err("saved_search_exists"));
     harness.send(wrap(taken)).await;
     let shown = search::overlay(dialog(&harness), theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(shown, "Replace").await;
+    let shown = search::overlay(dialog(&harness), theme::tokens(false));
     let mut screen = Screen::new(shown).await;
     let stops = walk_round(&mut screen, "replace a saved search");
     assert_eq!(kinds(&stops), [Some(Kind::Button), Some(Kind::Button)]);

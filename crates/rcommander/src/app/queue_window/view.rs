@@ -29,6 +29,7 @@ use crate::{
         focus,
         icon::Icon,
         layout::{self, button_row, primary_icon_button, secondary_button, secondary_icon_button},
+        settle,
     },
 };
 
@@ -171,7 +172,8 @@ impl App {
         if let Some(confirm) = &window.confirm {
             let (question, yes, no) = confirm.texts();
             // Enter says yes.
-            body = body.push(button_row(
+            let name = question.clone();
+            let row = button_row(
                 Some(primary_icon_button(
                     Icon::Close,
                     yes,
@@ -181,7 +183,8 @@ impl App {
                 [Element::from(
                     fit::prose(question).color(tokens.status.danger),
                 )],
-            ));
+            );
+            body = body.push(settle::question(name, row));
         }
         body.push(fit::help_line(t!("queue.keys"), tokens))
             .push(self.queue_buttons(window, selected))

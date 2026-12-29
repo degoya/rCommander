@@ -11,7 +11,7 @@ use crate::{
     app::Message,
     format,
     i18n::t,
-    theme::{Tokens, fit, icon::Icon, layout},
+    theme::{Tokens, fit, icon::Icon, layout, settle},
 };
 
 /// The question before synchronizing, over the dialog while it is asked.
@@ -91,7 +91,7 @@ fn confirmation_body(confirm: &Confirm) -> Element<'_, Message> {
         Flag::AskOverwrite,
     ));
     // Enter runs.
-    body.push(layout::button_row(
+    let body = body.push(layout::button_row(
         Some(layout::primary_icon_button(
             Icon::Synchronize,
             t!("sync.confirm_run"),
@@ -104,6 +104,6 @@ fn confirmation_body(confirm: &Confirm) -> Element<'_, Message> {
             Some(wrap(CompareMsg::SyncCancelConfirm)),
         )],
         [],
-    ))
-    .into()
+    ));
+    settle::question("sync", body)
 }

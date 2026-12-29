@@ -30,6 +30,7 @@ pub const PAGES: &[(Page, &[Group])] = &[
             (
                 Tab::Bars,
                 &[
+                    "appearance.easy_view",
                     "appearance.menu_bar",
                     "appearance.menu_bar_style",
                     "appearance.function_key_bar",

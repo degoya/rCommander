@@ -18,7 +18,9 @@ impl Form {
     /// same and more; this spares the round trip for what the form can tell alone.
     pub fn plan(&self) -> Result<SaveConnectionRequest, Vec<(Field, &'static str)>> {
         let mut invalid = Vec::new();
-        if self.name.trim().is_empty() {
+        // Without a server there is no name to suggest: the server is what is missing.
+        let follows = self.id().is_none() && self.host.trim().is_empty();
+        if self.chosen_name().is_empty() && !follows {
             invalid.push((Field::Name, "name_empty"));
         }
         let port = self.checked_address(&mut invalid);
@@ -120,7 +122,7 @@ impl Form {
     }
 
     fn draft(&self, port: Option<i64>) -> ConnectionDraft {
-        let mut draft = ConnectionDraft::new(self.name.trim(), self.host.trim());
+        let mut draft = ConnectionDraft::new(self.chosen_name(), self.host.trim());
         draft.kind = self.kind;
         draft.port = port;
         draft.username = optional(&self.user);

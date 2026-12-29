@@ -72,6 +72,11 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
         summary: "Show or hide the button bar above the panels",
     },
     CommandSpec {
+        id: "view.toggle_easy_view",
+        class: CommandClass::Read,
+        summary: "Switch the easy view on or off: fewer bars and short menus; every setting stays as it is",
+    },
+    CommandSpec {
         id: "view.toggle_vertical_button_bar",
         class: CommandClass::Read,
         summary: "Show or hide the vertical button bar between the panels",
@@ -118,6 +123,8 @@ macro_rules! commands {
             "view.toggle_bar" => ToggleBar { bar: BarKind },
             /// `appearance.button_bar` turned over (RC-110-15).
             "view.toggle_button_bar" => ToggleButtonBar {},
+            /// `appearance.easy_view` turned over (RC-130-103).
+            "view.toggle_easy_view" => ToggleEasyView {},
             /// `appearance.vertical_button_bar` turned over.
             "view.toggle_vertical_button_bar" => ToggleVerticalButtonBar {},
         } }

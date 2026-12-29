@@ -8,7 +8,7 @@ use rc_engine::{
 };
 
 use super::ConnMsg;
-use crate::i18n::said::shown;
+use crate::{app::trust, i18n::said::shown};
 
 /// What an answer is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,15 +115,17 @@ impl ConnJob {
     /// Runs the job; its answer for the manager.
     pub async fn run(self, engine: Engine) -> ConnMsg {
         match self {
-            Self::Run(then, command) => ConnMsg::Answer(
-                then,
-                Box::new(
-                    engine
-                        .dispatch(*command)
-                        .await
-                        .map_err(|error| shown(&error)),
-                ),
-            ),
+            Self::Run(then, command) => {
+                let result = engine.dispatch(*command).await;
+                // A question for the person stopped it: a yes runs it again (RC-130-101).
+                if let Err(error) = &result
+                    && matches!(then, Then::Connect(_) | Then::Tested(_) | Then::KeySetup(_))
+                    && let Some(question) = trust::asked(&engine, error)
+                {
+                    return ConnMsg::Stopped(then, question, shown(error));
+                }
+                ConnMsg::Answer(then, Box::new(result.map_err(|error| shown(&error))))
+            }
             Self::Save(request, root) => ConnMsg::Saved(save(&engine, *request, root).await),
             Self::TakeKeys(keys) => {
                 let mut taken = Vec::with_capacity(keys.len());

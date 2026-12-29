@@ -146,3 +146,12 @@ async fn a_typed_secret_is_not_in_the_question() {
     assert!(asks::<Editor>(&harness));
     assert!(!format!("{:?}", editor(&harness)).contains("hunter2"));
 }
+
+/// The question before a deletion takes no double click for its yes (RC-130-100).
+#[tokio::test]
+async fn the_delete_question_waits_for_a_click() {
+    let (_root, mut harness) = opened::<Editor>(false).await;
+    harness.send(say(Message::Delete)).await;
+    let layer = harness.app.login_scripts_layer(crate::theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(layer.expect("the editor"), "Delete").await;
+}

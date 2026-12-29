@@ -169,6 +169,11 @@ async fn delete_asks_first_escape_keeps_the_key_and_enter_removes_it() {
 
     harness.press("Delete").await;
     assert_eq!(page(&harness).asking, Some(first));
+    crate::app::field_walk::settle_probe::waits(
+        crate::app::field_walk::ring_settings_tests::settings_window(&harness),
+        "Remove",
+    )
+    .await;
     harness.press("Escape").await;
     assert!(
         harness.app.settings.is_some(),

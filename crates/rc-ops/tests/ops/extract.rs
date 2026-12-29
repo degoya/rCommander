@@ -155,6 +155,7 @@ async fn skip_all_answers_every_conflict() {
     harness.on_event(move |queue, event| {
         if let JobChange::Question {
             question: Question::Conflict { .. },
+            ..
         } = &event.change
         {
             *count.lock().expect("count") += 1;
@@ -190,6 +191,7 @@ async fn a_password_is_asked_again_when_wrong_and_never_shown() {
     harness.on_event(move |queue, event| {
         if let JobChange::Question {
             question: Question::Password { wrong, .. },
+            ..
         } = &event.change
         {
             seen.lock().expect("seen").push(*wrong);

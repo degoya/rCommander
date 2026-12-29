@@ -7,7 +7,7 @@
 use rc_db::Db;
 use rc_engine::{
     Command, DockColumn, EngineEvent, PanelId, PanelView, VfsPath,
-    settings::{FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY},
+    settings::{EASY_VIEW_KEY, FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY},
     viewer::ViewMode,
 };
 use tempfile::TempDir;
@@ -132,6 +132,10 @@ async fn the_switches_are_read_and_a_change_is_read_again() {
     assert_eq!(load(db.clone()).await, PREVIEW);
     db.set(FAVORITES_COLUMN_KEY, &true).await.expect("set");
     assert_eq!(load(db.clone()).await, BOTH);
+    db.set(EASY_VIEW_KEY, &true).await.expect("set");
+    assert_eq!(load(db.clone()).await, NONE, "the easy view covers them");
+    db.set(EASY_VIEW_KEY, &false).await.expect("set");
+    assert_eq!(load(db.clone()).await, BOTH, "as they were");
     let root = tree();
     let mut harness = Harness::on_db(root.path(), db).await;
     let changed = Message::Engine(EngineEvent::SettingChanged {

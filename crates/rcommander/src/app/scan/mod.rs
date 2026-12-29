@@ -63,8 +63,8 @@ pub enum ScanMsg {
     Archives(bool),
     Start,
     CancelStart,
-    /// The answer to a check's question before it loads files over a network.
-    Load(JobId, bool),
+    /// The answer to a check's question, by its number, before it loads files over a network.
+    Load(JobId, u64, bool),
     /// A row clicked, marked, double-clicked.
     Click(usize),
     Mark(usize),
@@ -115,7 +115,9 @@ impl App {
             ScanMsg::Archives(_) | ScanMsg::Start | ScanMsg::CancelStart => {
                 self.on_scan_start(&message)
             }
-            ScanMsg::Load(job, load) => self.answer(job, Answer::ScanVolume { load }),
+            ScanMsg::Load(job, question, load) => {
+                self.answer(job, question, Answer::ScanVolume { load })
+            }
             message => self.on_scan_results(message),
         }
     }

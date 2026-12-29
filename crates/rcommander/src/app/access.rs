@@ -25,7 +25,8 @@ impl App {
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let input = matches!(message, Message::Key(_) | Message::Press);
-        let effects = self.apply(message);
+        let mut effects = self.apply(message);
+        effects.extend(self.try_system_unlock());
         self.show_waiting_scan();
         // An update asks about them before it is handed over (`update_ui.rs`).
         self.engine.note_unsaved(self.any_unsaved());

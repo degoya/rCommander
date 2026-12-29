@@ -25,6 +25,9 @@ pub const OWNER_COLUMN_KEY: &str = "columns.owner";
 pub const PANEL_SPLIT_KEY: &str = "panels.split_permille";
 /// Whether the menu bar shows at the window's top (RC-080-18).
 pub const MENU_BAR_KEY: &str = "appearance.menu_bar";
+/// The easy view (RC-130-103): the window without its button bars, its command line, the side
+/// columns and the separate tree, with short menus. It covers those settings and changes none.
+pub const EASY_VIEW_KEY: &str = "appearance.easy_view";
 /// Which menu bar Windows shows (RC-100-66): `drawn`, the bar rCommander draws in the theme's
 /// colours, or `native`, the Win32 menu. Linux always draws the bar, macOS always uses its own.
 pub const MENU_BAR_STYLE_KEY: &str = "appearance.menu_bar_style";
@@ -126,6 +129,17 @@ pub(super) const MENU_BAR: SettingSpec = SettingSpec {
     kind: SettingKind::Bool { default: true },
     label: "setting.appearance.menu_bar",
     help: "setting.appearance.menu_bar.help",
+    protected: false,
+    restart: false,
+};
+
+/// Off by default, and nothing asks at the first start (owner, 2026-12-28).
+pub(super) const EASY_VIEW: SettingSpec = SettingSpec {
+    key: EASY_VIEW_KEY,
+    page: SettingPage::Appearance,
+    kind: SettingKind::Bool { default: false },
+    label: "setting.appearance.easy_view",
+    help: "setting.appearance.easy_view.help",
     protected: false,
     restart: false,
 };

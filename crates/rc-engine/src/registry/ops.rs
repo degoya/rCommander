@@ -105,7 +105,14 @@ pub(super) const COMMANDS: &[CommandSpec] = &[
 macro_rules! commands {
     ($next:ident, $rest:tt, { $($done:tt)* }) => {
         $next! { $rest, { $($done)*
-            "ops.answer" => OpsAnswer { job: JobId, answer: Answer },
+            "ops.answer" => OpsAnswer {
+                job: JobId,
+                /// The question it is meant for, by its number (`JobSnapshot::asked`): when the job
+                /// asks another one by now, nothing is answered. The open one when `None`.
+                #[serde(default)]
+                question: Option<u64>,
+                answer: Answer,
+            },
             "ops.cancel" => OpsCancel { job: JobId },
             "ops.copy" => OpsCopy(TransferRequest),
             "ops.delete" => OpsDelete(DeleteRequest),

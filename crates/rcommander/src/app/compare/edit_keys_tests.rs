@@ -221,7 +221,25 @@ async fn a_file_changed_on_disk_is_overwritten_only_when_asked_to() {
     let window = harness.app.compare.diff.as_ref().expect("open");
     assert_eq!(window.ask, Some(Ask::Changed(CompareSide::Right)));
     assert_eq!(read(&root, "right"), "someone else's text\n");
-    send(&mut harness, EditMsg::Answer(Answer::Overwrite)).await;
+    let layer = harness.app.compare_layer(
+        iced::widget::Space::new()
+            .width(iced::Fill)
+            .height(iced::Fill)
+            .into(),
+        crate::theme::tokens(false),
+    );
+    let sent = crate::app::field_walk::settle_probe::waits(layer, "Overwrite").await;
+    // The other side's question was another one.
+    let left = EditMsg::Answered(Ask::Changed(CompareSide::Left), Answer::Overwrite);
+    let stale = harness.app.apply(Message::Compare(CompareMsg::Edit(left)));
+    assert!(stale.is_empty(), "{} effects", stale.len());
+    let window = harness.app.compare.diff.as_ref().expect("open");
+    assert_eq!(window.ask, Some(Ask::Changed(CompareSide::Right)));
+    assert_eq!(read(&root, "right"), "someone else's text\n");
+    let [answer] = &sent[..] else {
+        panic!("one answer: {sent:?}");
+    };
+    harness.send(answer.clone()).await;
     saved(&mut harness).await;
     assert_eq!(read(&root, "right"), LEFT);
 }

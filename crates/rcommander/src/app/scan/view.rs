@@ -24,7 +24,7 @@ use crate::{
         fit::{self, line},
         focus,
         icon::{self, Icon},
-        layout,
+        layout, settle,
     },
 };
 
@@ -291,13 +291,13 @@ fn asked<'a>(window: &'a ResultsWindow, ask: &'a Ask) -> Element<'a, Message> {
                 t!("scan.trash.yes"),
                 Some(wrap(ScanMsg::Trash)),
             );
-            column![
+            let asked = column![
                 fit::prose(t!("scan.trash.question", count = count)),
                 fit::prose(t!("scan.trash.help")),
                 layout::button_row(None, [yes, cancel()], []),
             ]
-            .spacing(6)
-            .into()
+            .spacing(6);
+            settle::question(("trash", window.marked.len()), asked)
         }
         Ask::Save(path) => {
             // field-label: its caption stands before it (`layout::captioned_beside`)

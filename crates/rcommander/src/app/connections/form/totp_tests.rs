@@ -33,7 +33,7 @@ fn seed_set(changes: &[SecretChange]) -> Option<String> {
 #[test]
 fn an_ssh_connection_shows_the_seed_field_and_sends_what_is_typed() {
     let mut form = Form::of(&stored(false), false);
-    assert!(form.fields().contains(&Field::TotpSeed));
+    assert!(form.all_fields().contains(&Field::TotpSeed));
     assert!(form.plan().expect("valid").secrets.is_empty());
     form.secret(SecretKind::TotpSeed, SecretString::from(SEED));
     assert_eq!(form.totp_seed.expose_secret(), SEED);
@@ -49,14 +49,14 @@ fn an_ssh_connection_shows_the_seed_field_and_sends_what_is_typed() {
 fn ftp_and_shared_credentials_have_no_seed_field() {
     let mut form = Form::new(None);
     form.set_kind(ConnectionKind::Ftp);
-    assert!(!form.fields().contains(&Field::TotpSeed));
+    assert!(!form.all_fields().contains(&Field::TotpSeed));
     form.secret(SecretKind::TotpSeed, SecretString::from(SEED));
     form.edit(Edit::Name("ftp".into()));
     form.edit(Edit::Host("ftp.example.org".into()));
     assert_eq!(seed_set(&form.plan().expect("valid").secrets), None);
     assert!(
         !Form::new_credential(None)
-            .fields()
+            .all_fields()
             .contains(&Field::TotpSeed)
     );
 }
@@ -65,7 +65,7 @@ fn ftp_and_shared_credentials_have_no_seed_field() {
 fn a_connection_on_a_shared_credential_keeps_its_own_seed() {
     let mut form = Form::of(&stored(true), false);
     form.set_shared(Some(CredentialId(4)));
-    let fields = form.fields();
+    let fields = form.all_fields();
     assert!(fields.contains(&Field::TotpSeed));
     assert!(fields.contains(&Field::Forget(SecretKind::TotpSeed)));
     form.toggle(Field::Forget(SecretKind::TotpSeed));

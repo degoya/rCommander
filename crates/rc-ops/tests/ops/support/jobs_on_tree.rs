@@ -102,6 +102,7 @@ pub fn overwrite_once(harness: &Harness) -> Arc<Mutex<usize>> {
     harness.on_event(move |queue, event| {
         if let JobChange::Question {
             question: Question::Conflict { .. },
+            ..
         } = &event.change
         {
             let mut asked = count.lock().expect("asked");

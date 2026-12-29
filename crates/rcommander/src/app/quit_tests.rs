@@ -96,6 +96,8 @@ async fn unfinished_jobs_ask_first_and_cancel_is_the_default() {
         assert!(!quitting(&harness), "{cancel:?} cancels");
     }
     harness.send(wanted).await;
+    let layer = harness.app.quit_layer(crate::theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(layer.expect("the question"), "Quit").await;
     harness.send(key("F7")).await;
     assert!(
         !harness.app.file_ops.modal(),

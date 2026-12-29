@@ -207,8 +207,22 @@ pub const DURABLE_TABLES: &[(&str, &str)] = &[
          them, at most 512",
     ),
     (
+        "vault_locks",
+        "one row: how often a vault of this database locked (RC-130-104)",
+    ),
+    (
         "vault_meta",
         "at most one row: the vault's key-derivation parameters and verifier",
+    ),
+    (
+        "vault_system_leftovers",
+        "one row per keychain entry still to be deleted (RC-130-104); tried at each start, and \
+         one more only when a person switches opening through the system on again",
+    ),
+    (
+        "vault_system_unlock",
+        "at most one row: the sealed half that opens the vault with the system's keychain \
+         (RC-130-104)",
     ),
     (
         "workspaces",

@@ -188,12 +188,18 @@ async fn the_list_and_done() {
     );
     assert!(sent.is_empty(), "asked first");
     assert_eq!(harness.app.quit.remote.discard, Some(RemoteEditId(2)));
+    let layer = harness.app.remote_edit_layer(crate::theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(layer.expect("the question"), "Discard").await;
     let sent = commands(harness.app.apply(key("Escape")));
     assert!(sent.is_empty(), "Escape keeps it");
     harness
         .app
         .apply(wrap(RemoteEditMsg::Done(RemoteEditId(2))));
-    let sent = commands(harness.app.apply(wrap(RemoteEditMsg::Discard(true))));
+    let sent = commands(
+        harness
+            .app
+            .apply(wrap(RemoteEditMsg::Discard(RemoteEditId(2), true))),
+    );
     assert_eq!(
         sent,
         [Command::CloseRemoteEdit {
@@ -313,4 +319,37 @@ fn the_question_names_three_and_counts_the_rest() {
     }
     assert!(!text.contains("f4"), "{text}");
     assert!(text.contains('2'), "two more: {text}");
+}
+
+/// Every question about a server's file waits for a click, and an answer meant for the question
+/// before answers nothing (RC-130-100).
+#[tokio::test]
+async fn an_answer_is_for_the_question_that_was_shown() {
+    let (_root, mut harness) = harness_with(Vec::new()).await;
+    for (asked, label) in [
+        (RemoteEditQuestion::Upload, "Upload"),
+        (RemoteEditQuestion::ServerChanged, "Overwrite"),
+        (RemoteEditQuestion::ServerGone, "Upload anyway"),
+        (RemoteEditQuestion::InPlace, "Overwrite in place"),
+        (RemoteEditQuestion::Kept, "Discard"),
+    ] {
+        harness.app.quit.remote.edits = vec![edit(7, "a", RemoteEditState::Changed, Some(asked))];
+        let layer = harness.app.remote_edit_layer(crate::theme::tokens(false));
+        let sent =
+            crate::app::field_walk::settle_probe::waits(layer.expect("the question"), label).await;
+        let [answer] = &sent[..] else {
+            panic!("{label}: {sent:?}");
+        };
+        let other = if asked == RemoteEditQuestion::Kept {
+            RemoteEditQuestion::Upload
+        } else {
+            RemoteEditQuestion::Kept
+        };
+        harness.app.quit.remote.edits = vec![edit(7, "a", RemoteEditState::Changed, Some(other))];
+        let stale = commands(harness.app.apply(answer.clone()));
+        assert!(stale.is_empty(), "{label}: {stale:?}");
+        harness.app.quit.remote.edits = vec![edit(7, "a", RemoteEditState::Changed, Some(asked))];
+        let sent = commands(harness.app.apply(answer.clone()));
+        assert_eq!(sent.len(), 1, "{label}");
+    }
 }

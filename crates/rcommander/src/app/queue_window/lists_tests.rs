@@ -152,6 +152,17 @@ async fn a_list_is_saved_loaded_and_its_saved_form_deleted_after_a_yes() {
 
     harness.send(lists(ListMsg::DeleteSaved)).await;
     assert_eq!(window(&harness).confirm_delete_saved, Some(saved[0].id));
+    crate::app::field_walk::settle_probe::waits(
+        harness.app.queue_layer(
+            iced::widget::Space::new()
+                .width(iced::Fill)
+                .height(iced::Fill)
+                .into(),
+            crate::theme::tokens(false),
+        ),
+        "Delete it",
+    )
+    .await;
     harness.press("Escape").await;
     assert!(window(&harness).confirm_delete_saved.is_none(), "kept");
     harness.send(lists(ListMsg::DeleteSaved)).await;

@@ -35,8 +35,8 @@ impl ConnectionManager {
         self.form = Some(Form::new(folder));
         self.fit_form();
         self.pending = None;
-        self.focus = Focus::Field(Field::Name);
-        vec![focus_id(Field::Name.id())]
+        self.focus = Focus::Field(Field::Host);
+        vec![focus_id(Field::Host.id())]
     }
 
     /// F7 (`parent` `None`: the folder at the cursor): a name for a new folder.

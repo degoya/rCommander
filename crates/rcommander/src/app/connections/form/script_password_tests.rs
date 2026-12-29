@@ -25,11 +25,11 @@ fn a_key_or_agent_login_shows_the_password_once_the_script_sends_it() {
     for auth in [AuthMethod::Key, AuthMethod::Agent] {
         let mut form = form(auth);
         assert!(!form.uses_password(), "never the login's");
-        assert!(!form.fields().contains(&Field::Password));
-        assert!(form.fields().contains(&Field::ScriptPassword));
+        assert!(!form.all_fields().contains(&Field::Password));
+        assert!(form.all_fields().contains(&Field::ScriptPassword));
         form.needs = SENDS_PASSWORD;
-        assert!(form.fields().contains(&Field::Password));
-        assert!(!form.fields().contains(&Field::ScriptPassword));
+        assert!(form.all_fields().contains(&Field::Password));
+        assert!(!form.all_fields().contains(&Field::ScriptPassword));
     }
 }
 
@@ -38,7 +38,7 @@ fn the_switch_opens_the_field_and_changes_nothing() {
     let mut form = form(AuthMethod::Key);
     form.dirty = false;
     form.toggle(Field::ScriptPassword);
-    assert!(form.fields().contains(&Field::Password));
+    assert!(form.all_fields().contains(&Field::Password));
     assert!(!form.dirty);
 }
 
@@ -46,7 +46,7 @@ fn the_switch_opens_the_field_and_changes_nothing() {
 fn a_password_login_has_its_one_field() {
     let mut form = form(AuthMethod::Password);
     form.needs = SENDS_PASSWORD;
-    let fields = form.fields();
+    let fields = form.all_fields();
     let shown = fields
         .iter()
         .filter(|field| matches!(field, Field::Password | Field::ScriptPassword));

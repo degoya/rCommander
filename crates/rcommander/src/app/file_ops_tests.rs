@@ -218,6 +218,7 @@ async fn an_existing_target_asks_and_the_answer_overwrites() {
     harness
         .send(send(FileOpsMsg::Conflict {
             job,
+            question: 1,
             choice: ConflictChoice::Overwrite,
             for_all: false,
         }))
@@ -264,13 +265,13 @@ async fn rename_to_a_bad_name_keeps_the_question_with_its_reason() {
     harness
         .send(send(FileOpsMsg::ProposalInput(job, "bad/name".into())))
         .await;
-    harness.send(send(FileOpsMsg::RenameTo(job))).await;
+    harness.send(send(FileOpsMsg::RenameTo(job, 1))).await;
     let asking = harness.app.file_ops.jobs.asking().expect("still asking");
     assert_eq!(asking.note, Some("invalid_name"));
     harness
         .send(send(FileOpsMsg::ProposalInput(job, "a-copy.txt".into())))
         .await;
-    harness.send(send(FileOpsMsg::RenameTo(job))).await;
+    harness.send(send(FileOpsMsg::RenameTo(job, 1))).await;
     finish(&mut harness, job).await;
     assert_eq!(
         fs::read(root.path().join("out").join("a-copy.txt")).expect("read"),
@@ -469,6 +470,7 @@ async fn f2_sends_a_job_in_its_progress_window_to_the_background() {
         state: rc_engine::JobState::Running,
         progress: rc_engine::Progress::default(),
         question: None,
+        asked: 0,
         skipped: 0,
         failures: Vec::new(),
         report: None,

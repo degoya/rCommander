@@ -45,7 +45,13 @@ async fn the_paste_question_takes_every_key_until_answered() {
     harness
         .send(Message::Terminal(TermMessage::Widget(pasted)))
         .await;
-    assert!(harness.app.terms.paste.is_some());
+    let (_, asked) = harness.app.terms.paste.as_ref().expect("asked");
+    let view = crate::app::terminal_view::paste_view(asked, crate::theme::tokens(false));
+    let sent = crate::app::field_walk::settle_probe::waits(view, "Paste").await;
+    assert!(matches!(
+        sent[..],
+        [Message::Terminal(TermMessage::PasteConfirmed)]
+    ));
     for keys in ["Tab", "ArrowDown", "Ctrl+[Backquote]", "Shift+Enter"] {
         harness.press(keys).await;
     }

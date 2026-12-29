@@ -44,7 +44,7 @@ impl App {
 
     /// The effects of closing the manager, when it asked for that.
     #[must_use]
-    pub(super) fn close_connections_if_asked(&mut self) -> Vec<Effect> {
+    pub(in crate::app) fn close_connections_if_asked(&mut self) -> Vec<Effect> {
         if let Some(manager) = &self.connections {
             self.connections_cursor = manager.tree.cursor;
         }

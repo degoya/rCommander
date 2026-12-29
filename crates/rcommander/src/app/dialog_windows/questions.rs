@@ -330,7 +330,7 @@ impl App {
             Question::LargeFetch => t!("drag.fetch_title"),
             Question::SyncConfirm => t!("sync.confirm_title"),
             Question::AskParams => t!("user_commands.ask.title"),
-            Question::VaultPassword => t!("vault_password.title"),
+            Question::VaultPassword => self.vault_password_title(),
         };
         title.to_owned()
     }

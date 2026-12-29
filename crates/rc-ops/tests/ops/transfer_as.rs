@@ -215,6 +215,7 @@ async fn a_failed_undo_is_reported_and_a_retry_goes_on_from_the_temporary_name()
     harness.on_event(move |queue, event| {
         if let JobChange::Question {
             question: Question::Error(failure),
+            ..
         } = &event.change
         {
             seen.lock().expect("asked").push(failure.clone());

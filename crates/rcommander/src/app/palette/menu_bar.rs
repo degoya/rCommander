@@ -14,7 +14,9 @@
 //! The popup menus - the bar's and the Explorer's - follow the look too
 //! (`platform::popup_menus`, owner 2026-10-18).
 
+mod build;
 mod drawn;
+mod rows;
 mod spec;
 pub(in crate::app) mod view;
 
@@ -23,13 +25,14 @@ use iced::{
     futures::{Stream, StreamExt},
 };
 use rc_engine::{
-    Keymap, PanelView,
+    PanelView,
     settings::{MENU_BAR_KEY, MENU_BAR_STYLE_KEY, stored_bool, stored_setting},
 };
 
+pub use self::build::{build, key_of, slot};
 use self::drawn::{OpenMenu, Style, active};
-pub use self::spec::MENUS;
-use super::{Entry, PaletteMsg, reach};
+pub use self::spec::{EASY_MENUS, MENUS, menus};
+use super::{PaletteMsg, reach};
 use crate::{
     app::{
         App, Effect, Message,
@@ -38,9 +41,8 @@ use crate::{
         settings::{Page, SettingsMessage},
         workspaces::WsMsg,
     },
-    i18n,
     platform::{
-        menu_bar::{self as platform, BarItem, BarMenu, Look},
+        menu_bar::{self as platform, BarMenu, Look},
         popup_menus,
     },
 };
@@ -64,6 +66,25 @@ pub enum Slot {
     /// A dialog the palette has no row for, under its id.
     Dialog(&'static str, Dialog),
     Separator,
+    /// A submenu with its places (RC-130-102); its title's i18n key is `menubar.sub.<id>`.
+    Submenu(&'static str, &'static [Slot]),
+}
+
+impl Slot {
+    /// `slots` and what their submenus hold, in order.
+    pub fn all(slots: &'static [Self]) -> Vec<Self> {
+        slots
+            .iter()
+            .flat_map(|slot| match slot {
+                Self::Submenu(_, inner) => {
+                    let mut all = vec![*slot];
+                    all.extend(Self::all(inner));
+                    all
+                }
+                _ => vec![*slot],
+            })
+            .collect()
+    }
 }
 
 /// A dialog an entry opens without a palette row.
@@ -100,8 +121,10 @@ pub enum MenuBarMsg {
     Title(usize),
     /// The pointer on the drawn bar's title of this menu: it opens while another one is open.
     HoverTitle(usize),
-    /// The pointer on this entry of the open drawn menu.
+    /// The pointer on this line of the open drawn menu (`rows.rs`).
     HoverEntry(usize),
+    /// A click on the title of this submenu of the open drawn menu.
+    Submenu(usize),
     /// A click beside the open drawn menu.
     Close,
 }
@@ -144,6 +167,7 @@ impl MenuBar {
             return Step::Nothing;
         }
         let step = match (self.attached, wanted.drawn) {
+            (true, false) if self.applied.is_some_and(|now| now.easy != wanted.easy) => Step::Renew,
             (true, false) => Step::Apply,
             (true, true) => Step::Detach,
             (false, false) if wanted.shown => Step::Attach,
@@ -152,7 +176,7 @@ impl MenuBar {
             // No menu on the window: only the keys follow the look.
             (false, _) => Step::Detach,
         };
-        self.attached = matches!(step, Step::Attach | Step::Apply);
+        self.attached = matches!(step, Step::Attach | Step::Apply | Step::Renew);
         self.applied = Some(wanted);
         step
     }
@@ -163,80 +187,10 @@ enum Step {
     Nothing,
     Attach,
     Apply,
+    /// Other menus: the attached one is taken off and the new one attached (the easy view).
+    Renew,
     /// No system menu on the window (one attached is taken off); the keys go to the drawn bar.
     Detach,
-}
-
-/// The menus as the system shows them: each title and entry its label, an entry's key after a
-/// tab (Windows draws it right-aligned). Entries the palette does not offer are left out, then
-/// separators at either end or twice in a row, then menus left empty.
-pub fn build(keymap: &Keymap, entries: &[Entry]) -> Vec<BarMenu> {
-    MENUS
-        .iter()
-        .map(|menu| BarMenu {
-            title: i18n::code_text("menubar.title", menu.id),
-            items: items(menu, keymap, entries),
-        })
-        .filter(|menu| !menu.items.is_empty())
-        .collect()
-}
-
-fn items(menu: &Menu, keymap: &Keymap, entries: &[Entry]) -> Vec<BarItem> {
-    // The Workspaces menu starts with the workspaces (RC-100-68).
-    let mut items: Vec<BarItem> = super::workspaces::menu_items(menu.id, keymap);
-    for slot in menu.slots {
-        let id = match slot {
-            Slot::Separator => {
-                if items.last().is_some_and(|last| *last != BarItem::Separator) {
-                    items.push(BarItem::Separator);
-                }
-                continue;
-            }
-            Slot::Entry(name) if !entries.iter().any(|entry| entry.name == *name) => continue,
-            Slot::Entry(id) | Slot::Dialog(id, _) => *id,
-        };
-        let label = i18n::code_text("menubar", id);
-        let text = match key_of(keymap, id) {
-            Some(key) => format!("{label}\t{key}"),
-            None => label,
-        };
-        items.push(BarItem::Entry { id, text });
-    }
-    // The Start menu ends with its entries (RC-100-86).
-    let start = super::user_commands::menu_items(menu.id, keymap);
-    if !start.is_empty() && items.last().is_some_and(|last| *last != BarItem::Separator) {
-        items.push(BarItem::Separator);
-    }
-    items.extend(start);
-    if items.last() == Some(&BarItem::Separator) {
-        items.pop();
-    }
-    items
-}
-
-/// The first key the keymap gives `name`, as the palette prints it: a key named by place as the
-/// active layout prints it.
-pub fn key_of(keymap: &Keymap, name: &str) -> Option<String> {
-    let binding = keymap
-        .bindings()
-        .iter()
-        .find(|binding| binding.name == name);
-    let window = keymap.window().iter().find(|key| key.name == name);
-    binding
-        .map(|binding| crate::keymap::label(&binding.chord))
-        .or_else(|| window.map(|key| crate::keymap::label(&key.chord)))
-}
-
-/// The slot of the entry `id`, in any menu.
-pub fn slot(id: &str) -> Option<Slot> {
-    MENUS
-        .iter()
-        .flat_map(|menu| menu.slots)
-        .copied()
-        .find(|slot| match slot {
-            Slot::Entry(name) | Slot::Dialog(name, _) => *name == id,
-            Slot::Separator => false,
-        })
 }
 
 /// The setting `appearance.menu_bar_style` in `db`; never stored while a screen reader runs, the
@@ -311,13 +265,21 @@ impl App {
             MenuBarMsg::HoverTitle(menu) => {
                 let bar = &mut self.dialog_windows.menu_bar;
                 if bar.open.is_some_and(|open| open.menu != menu) {
-                    bar.open = Some(OpenMenu { menu, cursor: None });
+                    bar.open = Some(OpenMenu::new(menu, None));
                 }
                 Vec::new()
             }
             MenuBarMsg::HoverEntry(entry) => {
                 if let Some(open) = &mut self.dialog_windows.menu_bar.open {
                     open.cursor = Some(entry);
+                }
+                Vec::new()
+            }
+            MenuBarMsg::Submenu(number) => {
+                let bar = &mut self.dialog_windows.menu_bar;
+                if let Some(open) = &mut bar.open {
+                    drawn::turn(&bar.menus, open, number);
+                    open.cursor = Some(number);
                 }
                 Vec::new()
             }
@@ -342,7 +304,7 @@ impl App {
             MenuBarMsg::Chosen(id) => match slot(&id) {
                 Some(Slot::Entry(name)) => self.run_menu_entry(name),
                 Some(Slot::Dialog(_, dialog)) => self.open_menu_dialog(dialog),
-                Some(Slot::Separator) => Vec::new(),
+                Some(Slot::Separator | Slot::Submenu(..)) => Vec::new(),
                 // A workspace of the Workspaces menu (RC-100-68), an entry of the Start menu
                 // (RC-100-86).
                 None => match super::workspaces::key_id(&id) {
@@ -395,6 +357,21 @@ impl App {
         }
     }
 
+    /// The menus of the bar as the window stands: the easy view's or all of them.
+    fn bar_menus(&self) -> Vec<BarMenu> {
+        let entries = super::entries(&self.keymap, &reach::standard(), self.drive_bar.network);
+        build(menus(self.button_bar.settings.easy), &self.keymap, &entries)
+    }
+
+    /// The easy view was switched: an open menu closes, the drawn bar's are made anew; the
+    /// system's follow in [`App::sync_menu_bar`].
+    pub(in crate::app) fn menus_turned(&mut self) {
+        self.dialog_windows.menu_bar.open = None;
+        if self.drawn_bar_shown() {
+            self.rebuild_drawn_menus();
+        }
+    }
+
     /// Attaches the bar, or brings it and the popup menus in step with the app; after every
     /// update.
     pub(in crate::app) fn sync_menu_bar(&mut self) -> Task<Message> {
@@ -417,18 +394,17 @@ impl App {
             enabled: !self.dialog_open(),
             alt_letters: self.alt_letters_free(),
             drawn,
+            easy: self.button_bar.settings.easy,
             reopens: drawn || self.engine.can_reopen_tab(self.active),
         };
         let bar = match self.dialog_windows.menu_bar.step(wanted) {
             Step::Nothing => Task::none(),
-            Step::Attach => {
-                let entries =
-                    super::entries(&self.keymap, &reach::standard(), self.drive_bar.network);
-                let menus = build(&self.keymap, &entries);
-                platform::attach(main, menus, REOPEN_TAB, wanted).discard()
-            }
+            Step::Attach => platform::attach(main, self.bar_menus(), REOPEN_TAB, wanted).discard(),
             Step::Apply => platform::apply(main, REOPEN_TAB, wanted).discard(),
             Step::Detach => platform::detach(main, wanted).discard(),
+            Step::Renew => platform::detach(main, wanted)
+                .chain(platform::attach(main, self.bar_menus(), REOPEN_TAB, wanted))
+                .discard(),
         };
         Task::batch([popups, bar])
     }
@@ -442,8 +418,7 @@ impl App {
         let Some(main) = self.dialog_windows.main() else {
             return Task::none();
         };
-        let entries = super::entries(&self.keymap, &reach::standard(), self.drive_bar.network);
-        platform::relabel(main, build(&self.keymap, &entries)).discard()
+        platform::relabel(main, self.bar_menus()).discard()
     }
 
     /// The bar's entries again after the workspaces (RC-100-68) or the Start menu (RC-100-86)
@@ -456,8 +431,7 @@ impl App {
         let Some(main) = self.dialog_windows.main() else {
             return Task::none();
         };
-        let entries = super::entries(&self.keymap, &reach::standard(), self.drive_bar.network);
-        platform::refill(main, build(&self.keymap, &entries)).discard()
+        platform::refill(main, self.bar_menus()).discard()
     }
 
     /// The bar's keys again when the keyboard layout changed, so a key named by place shows the

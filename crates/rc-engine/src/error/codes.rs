@@ -45,8 +45,9 @@ macro_rules! codes {
             /// [`crate::search::SearchFieldError::ALL_CODES`], a saved search's one of
             /// [`crate::search::SavedSearchError::ALL_CODES`], an own command's one of
             /// [`crate::UserCommandError::ALL_CODES`], a remote edit's one of
-            /// [`crate::RemoteEditError::ALL_CODES`] and a virus check's one of
-            /// [`crate::ScanError::ALL_CODES`]; a jump host's failure keeps its own.
+            /// [`crate::RemoteEditError::ALL_CODES`], a virus check's one of
+            /// [`crate::ScanError::ALL_CODES`] and the keychain's one of
+            /// [`crate::KeychainError::ALL_CODES`]; a jump host's failure keeps its own.
             pub const ALL_CODES: &[&str] = &[$($code,)*];
 
             /// The stable code.
@@ -218,5 +219,6 @@ codes! {
         EngineError::UserCommand(error) => error.code(),
         EngineError::RemoteEdit(error) => error.code(),
         EngineError::Scan(error) => error.code(),
+        EngineError::Keychain(error) => error.code(),
     }
 }

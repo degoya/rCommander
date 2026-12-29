@@ -6,10 +6,10 @@ use super::*;
 use crate::{
     app::{
         harness::Harness,
-        palette::{entries, reach},
+        palette::{Entry, entries, reach},
         settings::{Page, Tab},
     },
-    platform::menu_bar::mnemonic,
+    platform::menu_bar::{BarItem, mnemonic},
 };
 
 /// The palette's rows where network drives are mapped (Windows).
@@ -26,22 +26,37 @@ fn catalogue() -> HashMap<String, String> {
 fn ids() -> Vec<&'static str> {
     MENUS
         .iter()
-        .flat_map(|menu| menu.slots)
+        .flat_map(|menu| Slot::all(menu.slots))
         .filter_map(|slot| match slot {
-            Slot::Entry(id) | Slot::Dialog(id, _) => Some(*id),
-            Slot::Separator => None,
+            Slot::Entry(id) | Slot::Dialog(id, _) => Some(id),
+            Slot::Separator | Slot::Submenu(..) => None,
         })
         .collect()
 }
 
 fn text_of(menus: &[BarMenu], id: &str) -> Option<String> {
-    menus
-        .iter()
-        .flat_map(|menu| &menu.items)
-        .find_map(|item| match item {
-            BarItem::Entry { id: at, text } if *at == id => Some(text.clone()),
-            _ => None,
-        })
+    items_of(menus).into_iter().find_map(|item| match item {
+        BarItem::Entry { id: at, text } if *at == id => Some(text.clone()),
+        _ => None,
+    })
+}
+
+/// Every item of the menus, their submenus' too.
+fn items_of(menus: &[BarMenu]) -> Vec<&BarItem> {
+    fn all(items: &[BarItem]) -> Vec<&BarItem> {
+        items
+            .iter()
+            .flat_map(|item| match item {
+                BarItem::Submenu { items, .. } => {
+                    let mut inner = vec![item];
+                    inner.extend(all(items));
+                    inner
+                }
+                _ => vec![item],
+            })
+            .collect()
+    }
+    menus.iter().flat_map(|menu| all(&menu.items)).collect()
 }
 
 /// An entry is a row of the palette - the menu invents no command and no binding - and every
@@ -50,21 +65,20 @@ fn text_of(menus: &[BarMenu], id: &str) -> Option<String> {
 fn every_entry_is_a_row_of_the_palette() {
     let entries = standard();
     for menu in MENUS {
-        for slot in menu.slots {
+        for slot in Slot::all(menu.slots) {
             if let Slot::Entry(name) = slot {
                 assert!(
-                    entries.iter().any(|entry| entry.name == *name),
+                    entries.iter().any(|entry| entry.name == name),
                     "{name} in {} is no row of the palette",
                     menu.id
                 );
             }
         }
     }
-    let built = build(&Keymap::standard(), &entries);
+    let built = build(MENUS, &Keymap::standard(), &entries);
     assert_eq!(built.len(), MENUS.len(), "no menu is left empty");
-    let shown = built
-        .iter()
-        .flat_map(|menu| &menu.items)
+    let shown = items_of(&built)
+        .into_iter()
         .filter(|item| matches!(item, BarItem::Entry { .. }))
         .count();
     assert_eq!(shown, ids().len(), "every entry is built");
@@ -89,29 +103,41 @@ fn every_label_is_in_the_catalogue_with_one_mnemonic() {
     let catalogue = catalogue();
     let mut used = BTreeSet::new();
     let mut titles = BTreeSet::new();
-    for menu in MENUS {
+    let easy = EASY_MENUS.iter().map(|menu| (true, menu));
+    for (easy, menu) in MENUS.iter().map(|menu| (false, menu)).chain(easy) {
         let key = format!("menubar.title.{}", menu.id);
         let title = catalogue.get(&key).unwrap_or_else(|| panic!("{key}"));
         assert_eq!(title.matches('&').count(), 1, "{key}: {title}");
-        assert!(titles.insert(mnemonic(title)), "{key}: mnemonic taken");
+        assert!(
+            titles.insert((easy, mnemonic(title))),
+            "{key}: mnemonic taken"
+        );
         used.insert(key);
-        let mut letters = BTreeSet::new();
-        for slot in menu.slots {
-            let (Slot::Entry(id) | Slot::Dialog(id, _)) = slot else {
-                continue;
-            };
-            let key = format!("menubar.{id}");
-            let label = catalogue.get(&key).unwrap_or_else(|| panic!("{key}"));
-            assert_eq!(label.matches('&').count(), 1, "{key}: {label}");
-            let letter = mnemonic(label).unwrap_or_else(|| panic!("{key}: no mnemonic"));
-            assert!(letter.is_alphanumeric(), "{key}: {label}");
-            assert!(
-                letters.insert(letter),
-                "{key}: '{letter}' taken in {}",
-                menu.id
-            );
-            assert!(!label.contains('\t'), "{key}: the key is the keymap's");
-            used.insert(key);
+        // Each submenu has the letters to itself.
+        let mut levels = vec![menu.slots];
+        while let Some(slots) = levels.pop() {
+            let mut letters = BTreeSet::new();
+            for slot in slots {
+                let key = match slot {
+                    Slot::Entry(id) | Slot::Dialog(id, _) => format!("menubar.{id}"),
+                    Slot::Submenu(id, inner) => {
+                        levels.push(inner);
+                        format!("menubar.sub.{id}")
+                    }
+                    Slot::Separator => continue,
+                };
+                let label = catalogue.get(&key).unwrap_or_else(|| panic!("{key}"));
+                assert_eq!(label.matches('&').count(), 1, "{key}: {label}");
+                let letter = mnemonic(label).unwrap_or_else(|| panic!("{key}: no mnemonic"));
+                assert!(letter.is_alphanumeric(), "{key}: {label}");
+                assert!(
+                    letters.insert(letter),
+                    "{key}: '{letter}' taken in {}",
+                    menu.id
+                );
+                assert!(!label.contains('\t'), "{key}: the key is the keymap's");
+                used.insert(key);
+            }
         }
     }
     for key in catalogue.keys().filter(|key| key.starts_with("menubar.")) {
@@ -124,7 +150,7 @@ fn every_label_is_in_the_catalogue_with_one_mnemonic() {
 #[test]
 fn the_keys_come_from_the_keymap() {
     let keymap = Keymap::standard();
-    let menus = build(&keymap, &standard());
+    let menus = build(MENUS, &keymap, &standard());
     assert_eq!(menus.first().map(|menu| menu.title.as_str()), Some("&File"));
     assert_eq!(text_of(&menus, "copy").as_deref(), Some("&Copy...\tF5"));
     assert_eq!(text_of(&menus, "delete").as_deref(), Some("&Delete\tF8"));
@@ -160,7 +186,7 @@ fn the_keys_come_from_the_keymap() {
 #[test]
 fn rows_the_palette_lacks_are_left_out_with_their_separators() {
     let entries = entries(&Keymap::standard(), &reach::standard(), false);
-    let menus = build(&Keymap::standard(), &entries);
+    let menus = build(MENUS, &Keymap::standard(), &entries);
     assert_eq!(text_of(&menus, "map_network_drive"), None);
     assert_eq!(text_of(&menus, "unmap_network_drive"), None);
     for menu in &menus {
@@ -194,6 +220,7 @@ fn the_books_attach_once_and_then_follow_the_look() {
         enabled: true,
         alt_letters: true,
         drawn: false,
+        easy: false,
         reopens: true,
     };
     let mut bar = MenuBar::default();
@@ -228,6 +255,7 @@ fn the_books_detach_for_the_drawn_bar_and_attach_again() {
         enabled: true,
         alt_letters: true,
         drawn: false,
+        easy: false,
         reopens: true,
     };
     let drawn = Look {
@@ -429,7 +457,7 @@ async fn the_virus_checks_entry_comes_and_goes_with_its_switch() {
         harness.send(wrap(ScanMsg::Enabled(on))).await;
         let app = &harness.app;
         let rows = entries(&app.keymap, &reach::standard(), app.drive_bar.network);
-        let system = build(&app.keymap, &rows);
+        let system = build(MENUS, &app.keymap, &rows);
         assert_eq!(text_of(&system, rc_engine::SCAN_ROW).is_some(), on);
         assert_eq!(system.len(), MENUS.len());
         if app.drawn_bar_shown() {

@@ -264,6 +264,11 @@ async fn prepare() -> Result<Setup, EngineError> {
         match Vault::open(db.clone()).await {
             Ok(vault) => {
                 engine.attach_vault(vault);
+                // The window alone opens it through the system's keychain, when a person switched
+                // that on (RC-130-104).
+                engine
+                    .attach_system_unlock(rc_engine::system_keychain())
+                    .await;
             }
             // The app runs without its vault; stored secrets stay out of reach until a restart.
             Err(error) => notice = notice.or_else(|| Some(error_text(error.code()))),
@@ -383,7 +388,7 @@ impl App {
         // Whether the large dialogs open in windows of their own (RC-080-15).
         let dialogs = app.dialog_windows_task();
         // The column widths and the panel divider (RC-010-20), the folder trees (RC-100-88).
-        let widths = Task::batch([app.resize_task(), app.tree_settings_task()]);
+        let widths = Task::batch([app.resize_task(), app.tree_settings_task(None)]);
         // Whether a plain click clears the marks (RC-010-02), whether a slow one renames
         // (RC-120-03).
         let clicks = Task::batch([app.click_clears_task(), app.click_renames_task()]);

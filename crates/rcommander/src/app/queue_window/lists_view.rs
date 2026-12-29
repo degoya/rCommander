@@ -24,6 +24,7 @@ use crate::{
         focus,
         icon::Icon,
         layout::{self, button_row, secondary_button, secondary_icon_button},
+        settle,
     },
 };
 
@@ -180,8 +181,8 @@ pub(super) fn lists_bar<'a>(
             ));
         bar = bar.push(field);
     }
-    if window.confirm_delete_saved.is_some() {
-        bar = bar.push(button_row(
+    if let Some(saved) = &window.confirm_delete_saved {
+        let row = button_row(
             None,
             [
                 secondary_icon_button(
@@ -194,7 +195,8 @@ pub(super) fn lists_bar<'a>(
             [Element::from(
                 fit::prose(t!("queue.confirm_delete_saved")).color(tokens.status.danger),
             )],
-        ));
+        );
+        bar = bar.push(settle::question(("saved list", saved), row));
     }
     if let Some(note) = &window.note {
         let (text, danger) = match note {

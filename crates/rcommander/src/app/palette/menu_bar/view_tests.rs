@@ -10,8 +10,9 @@ use rc_engine::Keymap;
 
 use super::{
     super::{
-        MENUS, build,
-        drawn::{OpenMenu, flatten},
+        MENUS, Slot, build,
+        drawn::OpenMenu,
+        rows::{Line, lines},
     },
     WINDOW_PADDING, with_menu,
 };
@@ -46,25 +47,60 @@ const ROUNDING: f32 = 0.5;
 fn menus(catalogue: &str) -> Vec<BarMenu> {
     let words: HashMap<String, String> = serde_json::from_str(catalogue).expect("a catalogue");
     let keymap = Keymap::standard();
-    let mut menus = build(&keymap, &entries(&keymap, &reach::standard(), true));
+    let mut menus = build(MENUS, &keymap, &entries(&keymap, &reach::standard(), true));
     assert_eq!(menus.len(), MENUS.len(), "every menu is built");
     for (menu, spec) in menus.iter_mut().zip(MENUS.iter()) {
         menu.title = words[&format!("menubar.title.{}", spec.id)].clone();
-        for item in &mut menu.items {
-            if let BarItem::Entry { id, text } = item {
+        reword(&mut menu.items, spec.slots, &words);
+        // A second line tells the entries' column from the boxes round it.
+        if menu.items.len() == 1 {
+            menu.items.push(BarItem::Separator);
+        }
+    }
+    menus
+}
+
+/// Gives `items`, made from `slots`, the texts of `words`.
+fn reword(items: &mut [BarItem], slots: &[Slot], words: &HashMap<String, String>) {
+    let mut submenus = slots.iter().filter_map(|slot| match slot {
+        Slot::Submenu(id, slots) => Some((*id, *slots)),
+        _ => None,
+    });
+    for item in items {
+        match item {
+            BarItem::Entry { id, text } => {
                 let label = &words[&format!("menubar.{id}")];
                 *text = match text.split_once('\t') {
                     Some((_, key)) => format!("{label}\t{key}"),
                     None => label.clone(),
                 };
             }
-        }
-        // A second line tells the entries' column from the boxes round it.
-        if menu.items.len() == 1 {
-            menu.items.push(BarItem::Separator);
+            BarItem::Submenu { text, items } => {
+                let (id, slots) = submenus.next().expect("its slot");
+                *text = words[&format!("menubar.sub.{id}")].clone();
+                reword(items, slots, words);
+            }
+            BarItem::Separator => {}
         }
     }
-    flatten(menus)
+}
+
+/// The menu `open` as it opens, and with each of its submenus open.
+fn openings(menus: &[BarMenu], open: usize) -> Vec<OpenMenu> {
+    let shut = OpenMenu::new(open, None);
+    let submenus = lines(&menus[open].items, None)
+        .into_iter()
+        .filter(|line| matches!(line.item, BarItem::Submenu { .. }))
+        .map(|line| OpenMenu {
+            opened: Some(line.number),
+            ..shut
+        });
+    std::iter::once(shut).chain(submenus).collect()
+}
+
+/// The lines `open` shows.
+fn shown(menus: &[BarMenu], open: OpenMenu) -> Vec<Line<'_>> {
+    lines(&menus[open.menu].items, open.opened)
 }
 
 /// A laid-out box with its place in the window.
@@ -90,14 +126,11 @@ struct Drawn {
 }
 
 /// The menu `open` of `menus` in a window of `size`.
-async fn drawn(app: &mut App, menus: &[BarMenu], open: usize, size: Size) -> Drawn {
+async fn drawn(app: &mut App, menus: &[BarMenu], open: OpenMenu, size: Size) -> Drawn {
     let bar = &mut app.dialog_windows.menu_bar;
     bar.shown = Some(true);
     bar.menus = menus.to_vec();
-    bar.open = Some(OpenMenu {
-        menu: open,
-        cursor: None,
-    });
+    bar.open = Some(open);
     let base = Space::new().width(Length::Fill).height(Length::Fill);
     let window = with_menu(app, base.into(), theme::tokens(false));
     let window = placed(&laid_out(window, size).await, Vector::ZERO);
@@ -106,23 +139,23 @@ async fn drawn(app: &mut App, menus: &[BarMenu], open: usize, size: Size) -> Dra
     let mut lines = layer.children.remove(0).children;
     let mut card = lines.pop().expect("the card's line");
     let titles = lines.pop().expect("the titles");
-    let count = menus[open].items.len();
+    let count = shown(menus, open).len();
     while card.children.len() != 1 || card.children[0].children.len() != count {
         card = card.children.pop().expect("the card");
     }
     Drawn {
-        title: titles.children[open].bounds,
+        title: titles.children[open.menu].bounds,
         card,
     }
 }
 
 /// Every entry of `menu` in `card`: the label ends before its key, the key is whole and ends at
 /// the keys' common edge, both are inside the card; with `whole` the label has the room it needs.
-fn assert_readable(card: &Placed, menu: &BarMenu, whole: bool, at: &str) {
+fn assert_readable(card: &Placed, lines: &[Line<'_>], whole: bool, at: &str) {
     let edge = card.bounds.x + card.bounds.width;
     let mut key_edges = Vec::new();
-    for (item, entry) in menu.items.iter().zip(&card.children[0].children) {
-        let BarItem::Entry { text, .. } = item else {
+    for (line, entry) in lines.iter().zip(&card.children[0].children) {
+        let (BarItem::Entry { text, .. } | BarItem::Submenu { text, .. }) = line.item else {
             continue;
         };
         let at = format!("{at}: {text:?}");
@@ -163,8 +196,9 @@ async fn the_german_mark_menu_keeps_labels_and_keys_apart() {
         .iter()
         .position(|menu| menu.id == "mark")
         .expect("the Mark menu");
-    let drawn = drawn(&mut harness.app, &menus, mark, WINDOWS[0]).await;
-    assert_readable(&drawn.card, &menus[mark], true, "de mark");
+    let open = OpenMenu::new(mark, None);
+    let drawn = drawn(&mut harness.app, &menus, open, WINDOWS[0]).await;
+    assert_readable(&drawn.card, &shown(&menus, open), true, "de mark");
 }
 
 /// Every menu in every language, at 100 % and at the largest text: labels and keys apart, the
@@ -174,11 +208,13 @@ async fn every_menu_is_readable_in_every_language() {
     let (_root, mut harness) = Harness::temp().await;
     for (language, catalogue) in CATALOGUES {
         let menus = menus(catalogue);
-        for (open, menu) in menus.iter().enumerate() {
+        let every = (0..menus.len()).flat_map(|menu| openings(&menus, menu));
+        for open in every {
             for size in WINDOWS {
-                let at = format!("{language} {} in {}", menu.title, size.width);
+                let title = &menus[open.menu].title;
+                let at = format!("{language} {title} {:?} in {}", open.opened, size.width);
                 let drawn = drawn(&mut harness.app, &menus, open, size).await;
-                assert_readable(&drawn.card, menu, true, &at);
+                assert_readable(&drawn.card, &shown(&menus, open), true, &at);
                 let card = drawn.card.bounds;
                 let end = size.width - WINDOW_PADDING;
                 assert!(card.x >= WINDOW_PADDING, "{at}");
@@ -202,7 +238,7 @@ async fn at_the_right_edge_a_menu_moves_and_in_a_narrow_window_it_is_cut() {
     let (_root, mut harness) = Harness::temp().await;
     for (language, catalogue) in CATALOGUES {
         let menus = menus(catalogue);
-        let last = menus.len() - 1;
+        let last = OpenMenu::new(menus.len() - 1, None);
         let roomy = drawn(&mut harness.app, &menus, last, WINDOWS[0]).await;
         let title_end = roomy.title.x + roomy.title.width;
         let edge = Size::new(title_end + WINDOW_PADDING, 800.0);
@@ -211,14 +247,14 @@ async fn at_the_right_edge_a_menu_moves_and_in_a_narrow_window_it_is_cut() {
         assert!(moved.card.bounds.x < roomy.card.bounds.x, "{language}");
         let end = moved.card.bounds.x + moved.card.bounds.width;
         assert!((end - title_end).abs() < ROUNDING, "{language}: {end}");
-        assert_readable(&moved.card, &menus[last], true, language);
+        assert_readable(&moved.card, &shown(&menus, last), true, language);
 
-        for (open, menu) in menus.iter().enumerate() {
+        for open in (0..menus.len()).flat_map(|menu| openings(&menus, menu)) {
             let narrow = drawn(&mut harness.app, &menus, open, Size::new(220.0, 800.0)).await;
             let card = narrow.card.bounds;
             assert!(card.x >= WINDOW_PADDING, "{language}");
             assert!(card.x + card.width <= 220.0 - WINDOW_PADDING + ROUNDING);
-            assert_readable(&narrow.card, menu, false, language);
+            assert_readable(&narrow.card, &shown(&menus, open), false, language);
         }
     }
 }

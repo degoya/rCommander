@@ -176,6 +176,23 @@ impl VaultKey {
         self.0.bytes()
     }
 
+    /// A new random key (`system`).
+    pub(crate) fn random() -> Self {
+        let mut memory = KeyMemory::new();
+        rand::rng().fill_bytes(memory.bytes_mut());
+        Self(memory)
+    }
+
+    /// The key `bytes` is, when it has a key's length.
+    pub(crate) fn from_slice(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != KEY_LEN {
+            return None;
+        }
+        let mut memory = KeyMemory::new();
+        memory.bytes_mut().copy_from_slice(bytes);
+        Some(Self(memory))
+    }
+
     /// A key from fixed bytes, for the cipher tests.
     #[cfg(test)]
     pub(crate) fn from_bytes(bytes: [u8; KEY_LEN]) -> Self {

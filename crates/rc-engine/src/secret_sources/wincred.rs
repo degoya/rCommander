@@ -2,8 +2,10 @@
 //!
 //! A WebAssembly plugin reaches no Windows API (`docs/plugins.md`), so this source is part of the
 //! core, behind the same seam as the plugin sources. It reads the person's *generic* credentials
-//! only and never writes: a search sees the target name, the user and the comment, never the
+//! only and never writes one of them: a search sees the target name, the user and the comment, never the
 //! blob; `get` reads the blob of one target. Creating and changing entries stays with Windows.
+//! The one entry rCommander writes itself, the key of `system_unlock` (RC-130-104), is no source's:
+//! [`search`] leaves it out and [`get`] refuses it; [`system_entry`] is `system_unlock`'s alone.
 //! Other platforms have no such source: it is not offered, and a reference to it answers
 //! `secret_source_missing`.
 //!
@@ -93,9 +95,11 @@ pub(crate) fn get(target: &str) -> Result<SecretString, Failure> {
         .ok_or_else(|| Failure::new(FailureKind::NotFound))
 }
 
-/// Whether a reference can name `target`: within the entry id's bounds, no control character.
+/// Whether a reference can name `target`: within the entry id's bounds, no control character, and
+/// not the entry that opens the vault.
 fn usable_target(target: &str) -> bool {
     !target.is_empty()
+        && !crate::system_unlock::is_own_entry(target)
         && target.chars().count() <= MAX_ENTRY_ID_CHARS
         && !target.chars().any(char::is_control)
 }
@@ -122,6 +126,27 @@ pub(crate) fn decode(blob: &[u8]) -> Option<String> {
         units.pop();
     }
     String::from_utf16(&units).ok()
+}
+
+/// The entry `system_unlock` keeps its key in, and no other: the callers name it by its prefix.
+#[cfg(windows)]
+pub(crate) mod system_entry {
+    use rc_plugin_types::Failure;
+    use zeroize::Zeroizing;
+
+    use super::windows;
+
+    pub(crate) fn write(target: &str, blob: &[u8]) -> Result<(), Failure> {
+        windows::write(target, blob)
+    }
+
+    pub(crate) fn read(target: &str) -> Result<Zeroizing<Vec<u8>>, Failure> {
+        windows::read(target)
+    }
+
+    pub(crate) fn delete(target: &str) -> Result<(), Failure> {
+        windows::delete(target)
+    }
 }
 
 #[cfg(windows)]

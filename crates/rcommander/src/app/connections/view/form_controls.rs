@@ -30,8 +30,18 @@ pub(super) fn text<'a>(
     shown: Field,
     edit: fn(String) -> Edit,
 ) -> Element<'a, Message> {
-    // field-label: the form's label column beside it (`line`)
-    field("", value)
+    hinted("", value, shown, edit)
+}
+
+/// [`text`] with `hint` in it while it is empty: what is taken then.
+pub(super) fn hinted<'a>(
+    hint: &str,
+    value: &str,
+    shown: Field,
+    edit: fn(String) -> Edit,
+) -> Element<'a, Message> {
+    // field-label: the form's label column beside it (`line`); the placeholder is a hint
+    field(hint, value)
         .id(shown.id())
         .on_input(move |typed| wrap(ConnMsg::Edit(edit(typed))))
         .on_submit(wrap(ConnMsg::Save))

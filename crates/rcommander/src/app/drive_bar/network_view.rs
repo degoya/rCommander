@@ -9,7 +9,7 @@
 use iced::{
     Alignment, Element, Length, Size,
     mouse::Interaction,
-    widget::{column, container, mouse_area, pick_list, row, stack, text_input},
+    widget::{button, column, container, mouse_area, pick_list, row, stack, text_input},
 };
 use rc_engine::PanelId;
 
@@ -28,7 +28,7 @@ use crate::{
         fit::{self, line, prose},
         focus,
         icon::Icon,
-        layout,
+        layout, settle,
     },
 };
 
@@ -298,12 +298,36 @@ fn unmap_card<'a>(form: &'a UnmapForm, tokens: &'static Tokens) -> Element<'a, M
         question
     });
     body = push_phase(body, &form.phase, t!("network.disconnecting"), tokens);
+    if form.in_use {
+        let buttons = in_use_buttons(form, confirm);
+        return settle::question(("in use", form.chosen()), body.push(buttons));
+    }
     body.push(buttons(
         Icon::Disconnect,
         confirm,
         editing.then_some(NetworkMsg::Confirm),
     ))
     .into()
+}
+
+/// Cancel, the primary, which Enter takes, and "Disconnect anyway" for the drive asked about.
+fn in_use_buttons<'a>(form: &UnmapForm, anyway: &'static str) -> Element<'a, Message> {
+    let editing = form.phase != Phase::Running;
+    let force = form.chosen().filter(|_| editing);
+    layout::button_row(
+        Some(layout::safe_button(
+            Icon::Close,
+            t!("network.cancel"),
+            button::primary,
+            Some(network(NetworkMsg::Close)),
+        )),
+        [layout::secondary_icon_button(
+            Icon::Disconnect,
+            anyway,
+            force.map(|drive| network(NetworkMsg::Force(drive.to_owned()))),
+        )],
+        [],
+    )
 }
 
 /// What the dialog is waiting for, or why the last try failed.

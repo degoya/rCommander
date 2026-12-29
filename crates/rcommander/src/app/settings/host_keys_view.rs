@@ -14,7 +14,7 @@ use super::{
 use crate::{
     app::Message,
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus, icon::Icon, layout, settle},
 };
 
 /// The columns' shares of the width: server, port, type, fingerprint, trusted since.
@@ -166,7 +166,8 @@ fn question<'a>(stored: &Stored, tokens: &'static Tokens) -> Element<'a, Message
             fingerprint = key.fingerprint_sha256
         ),
     };
-    layout::button_row(
+    let name = text.clone();
+    let row = layout::button_row(
         None,
         [
             layout::secondary_icon_button(
@@ -180,7 +181,8 @@ fn question<'a>(stored: &Stored, tokens: &'static Tokens) -> Element<'a, Message
             ),
         ],
         [Element::from(fit::prose(text).color(tokens.status.danger))],
-    )
+    );
+    settle::question(name, row)
 }
 
 /// Import at the left, Remove of the selected entry; both wait while one runs.

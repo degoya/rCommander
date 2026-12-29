@@ -121,6 +121,7 @@ pub fn answering(harness: &Harness, load: bool) -> Arc<Mutex<Vec<ScanVolume>>> {
     harness.on_event(move |queue, event| {
         if let JobChange::Question {
             question: Question::ScanVolume(volume),
+            ..
         } = &event.change
         {
             kept.lock().expect("asked").push(volume.clone());

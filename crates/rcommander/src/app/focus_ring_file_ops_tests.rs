@@ -27,7 +27,7 @@ use crate::{
 
 /// The file operations' layer alone: a question, else the dialog, else the progress window.
 fn file_ops_layer(harness: &Harness) -> Element<'_, Message> {
-    let base: Element<'_, Message> = Space::new().into();
+    let base: Element<'_, Message> = Space::new().width(iced::Fill).height(iced::Fill).into();
     harness.app.file_ops_layer(base, theme::tokens(false))
 }
 
@@ -79,6 +79,7 @@ async fn copy_move_and_copy_here_walk_their_target_options_and_buttons() {
 async fn the_delete_question_walks_ok_queue_and_cancel() {
     let (_root, mut harness) = beside_a_file().await;
     harness.press("F8").await;
+    crate::app::field_walk::settle_probe::waits(file_ops_layer(&harness), "OK").await;
     let mut screen = Screen::new(file_ops_layer(&harness)).await;
     let stops = walk_round(&mut screen, "delete");
     assert_eq!(kinds(&stops), [Some(Kind::Button); 3], "OK, Queue, Cancel");
@@ -118,6 +119,7 @@ async fn the_questions_and_the_progress_window_of_a_job_walk_their_buttons() {
     }
     harness.settle().await;
     assert!(harness.app.file_ops.jobs.asking().is_some(), "the conflict");
+    crate::app::field_walk::settle_probe::waits(file_ops_layer(&harness), "Overwrite").await;
     {
         let mut screen = Screen::new(file_ops_layer(&harness)).await;
         let stops = walk_round(&mut screen, "conflict");
@@ -150,6 +152,7 @@ async fn the_questions_and_the_progress_window_of_a_job_walk_their_buttons() {
     };
     let tracked = harness.app.file_ops.jobs.get_mut(job).expect("followed");
     tracked.snapshot.question = Some(Question::Error(failure));
+    crate::app::field_walk::settle_probe::waits(file_ops_layer(&harness), "Skip all").await;
     {
         let mut screen = Screen::new(file_ops_layer(&harness)).await;
         let stops = walk_round(&mut screen, "error");
@@ -180,6 +183,7 @@ async fn the_questions_and_the_progress_window_of_a_job_walk_their_buttons() {
         larger_files: 1,
         larger_bytes: 200 * 1024 * 1024,
     }));
+    crate::app::field_walk::settle_probe::waits(file_ops_layer(&harness), "Load and check").await;
     {
         let mut screen = Screen::new(file_ops_layer(&harness)).await;
         let stops = walk_round(&mut screen, "virus check volume");
@@ -192,7 +196,7 @@ async fn the_questions_and_the_progress_window_of_a_job_walk_their_buttons() {
         assert!(matches!(
             load[..],
             [Message::Tools(crate::app::tools::ToolsMsg::Scan(
-                crate::app::scan::ScanMsg::Load(_, true)
+                crate::app::scan::ScanMsg::Load(_, _, true)
             ))]
         ));
     }
@@ -214,13 +218,7 @@ async fn the_questions_and_the_progress_window_of_a_job_walk_their_buttons() {
         ));
     }
     // The engine's job still waits on its conflict.
-    harness
-        .send(Message::FileOps(FileOpsMsg::Conflict {
-            job,
-            choice: ConflictChoice::Cancel,
-            for_all: false,
-        }))
-        .await;
+    harness.app.engine().ops().cancel(job).expect("cancelled");
 }
 
 #[tokio::test]

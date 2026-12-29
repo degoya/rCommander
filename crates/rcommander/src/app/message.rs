@@ -19,7 +19,7 @@ use super::{
     properties::{PropsJob, PropsMsg},
     queue_window, quick_connect, quit, resize, search, settings, ssh_exec, tabs,
     terminal_pane::TermMessage,
-    thumbnails, tools, tree,
+    thumbnails, tools, tree, trust,
     update_ui::UpdateMsg,
     user_commands::UcMsg,
     vault_offer::VaultOfferMsg,
@@ -135,6 +135,8 @@ pub enum Message {
     SshExec(ssh_exec::ExecMsg),
     /// The FTPS certificate dialogs (RC-070-02).
     CertTrust(cert_trust::CertTrustMsg),
+    /// A connection a trust question stopped, which a yes runs again (RC-110-37, RC-130-101).
+    Stopped(Box<trust::Stopped>),
     /// The question of a file-system plugin: its controls and the engine's answer (RC-120-41).
     PluginAsk(plugin_ask::PluginAskMsg),
     /// The offer to remove an unused vault: remove or keep (RC-050-03).

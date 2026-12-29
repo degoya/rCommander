@@ -62,6 +62,7 @@ impl App {
             }
             // The button bars (RC-100-87): read again, their window, the keyboard into a bar.
             EngineEvent::ButtonBarsChanged
+            | EngineEvent::BarTurned { .. }
             | EngineEvent::ButtonBarWindow
             | EngineEvent::ButtonBarFocus { .. } => self.button_bar_event(&event),
             EngineEvent::MaximizeTerminal { panel } => self.toggle_maximized(panel),

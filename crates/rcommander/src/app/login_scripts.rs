@@ -20,7 +20,7 @@ use rc_engine::{
 };
 use rc_vault::{ExposeSecret as _, SecretString};
 
-use self::vault::VaultMsg;
+pub(crate) use self::vault::VaultMsg;
 use crate::{
     app::{
         connections::VaultPrompt,
@@ -51,7 +51,7 @@ pub(crate) struct Editor {
     /// The script whose secret is on its way to the vault.
     storing: Option<LoginScriptId>,
     /// The master-password prompt a refused secret opened (`login_scripts/vault.rs`).
-    vault: Option<VaultPrompt>,
+    pub(super) vault: Option<VaultPrompt>,
     /// "Delete the login script?" is asked (RC-130-38).
     pub(crate) asking: bool,
     /// The code of the last failure, shown under the form.

@@ -40,6 +40,8 @@ pub enum Field {
     /// Its files as root, and where the server's `sftp-server` is (RC-120-78).
     RootFiles,
     RootServer,
+    /// Shows the fields not in front (RC-130-102).
+    More,
 }
 
 impl Field {
@@ -76,6 +78,7 @@ impl Field {
             Self::ProxyKind => "rcommander.connections.proxy_kind",
             Self::RootFiles => "rcommander.connections.root_files",
             Self::RootServer => "rcommander.connections.root_server",
+            Self::More => "rcommander.connections.more",
         }
     }
 

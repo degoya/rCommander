@@ -194,7 +194,8 @@ impl Harness {
     async fn run(&mut self, message: Message) {
         let mut queue = VecDeque::from([message]);
         while let Some(message) = queue.pop_front() {
-            let effects = self.app.apply(message);
+            let mut effects = self.app.apply(message);
+            effects.extend(self.app.try_system_unlock());
             // As `App::update` does.
             self.app.show_waiting_scan();
             for effect in effects {

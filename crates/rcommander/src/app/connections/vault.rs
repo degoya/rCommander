@@ -10,8 +10,8 @@
 //! open. Escape or a wrong password runs nothing. MCP never gets here: the engine announces
 //! nothing for an agent's call, and its commands are no window jobs.
 
-use rc_engine::{Command, PanelId, VaultStateKind};
-use rc_vault::SecretString;
+use rc_engine::{Command, Outcome, PanelId, VaultStateKind};
+use rc_vault::{SecretString, VaultStatus};
 
 use super::{
     ConnectionManager,
@@ -104,6 +104,18 @@ impl VaultPrompt {
 }
 
 impl ConnectionManager {
+    /// The system's keychain answered the open unlock prompt (RC-130-104): with the vault `opened`
+    /// it goes on as after a typed password, otherwise the password is asked for.
+    pub(in crate::app) fn keychain_answered(&mut self, opened: Option<VaultStatus>) -> Vec<Effect> {
+        if let Some(status) = opened {
+            return self.vault_opened(Ok(Outcome::Vault(status)));
+        }
+        if let Some(prompt) = &mut self.prompt {
+            prompt.busy = false;
+        }
+        vec![super::keys::focus_id(super::view::VAULT_FIELD)]
+    }
+
     /// A locked vault refused `retry`: the unlock prompt opens with it, or the open one that
     /// waits for a connection's command takes it; `None` when the open prompt runs something
     /// else already (the first refused command, a save) - then `retry` fails as before.

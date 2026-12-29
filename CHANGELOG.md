@@ -5,6 +5,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-29
+
+### Changed
+
+- **Questions no longer take a double click for an answer** (RC-130-100): a question accepts clicks and touches only once it has
+  been on screen for 0.4 seconds, and an answer counts only for the question that was shown. This starts again with each
+  question and each step. Escape and the keys work at once.
+- **Packing over an existing archive, moving into an archive and disconnecting a network drive with open files** ask a question of
+  their own (RC-130-100). Cancel is its default, so Enter goes back; the yes is a button of its own.
+- **A connection goes on by itself once its host key is trusted** (RC-130-101): "Trust and save", "Connect once" and a replaced key run what the
+  question had stopped - a panel, a terminal, a copy, a connection test, the quick connection, "Run command". Cancel runs nothing, nor does a yes
+  after the panel went elsewhere.
+- **The context menu says "Delete permanently" where there is no recycle bin** (RC-130-101), as on servers; it asks first. "Delete" did nothing there.
+- **The menu Net is now called Server** (RC-130-101), with the quick connection first.
+- **The form of a connection is short** (RC-130-102): the server, the user, the sign-in and its secret in front, the other fields under "More details".
+  A saved connection has every field it uses in front. A new one is named after its server when no name is typed, with a number where that is taken.
+- **"Save and open"** (RC-130-102) saves a connection and opens it in one step, also past the question for the master password.
+- **View has submenus** (RC-130-102): Sort by, Filter, Columns, Trees, Bars and side columns. The menu bar rCommander draws opens a submenu in place,
+  the Start menu's too.
+- **An easy view** (RC-130-103), off by default: View > Easy view, Settings > Appearance > Bars or the command palette switch it (`view.toggle_easy_view`,
+  `appearance.easy_view`). It hides the button bars, the command line, the side columns and the separate tree, and shows five short menus, each ending
+  with "All commands...". The drive bar ends with "+ Server", which opens the form of a new connection. No other setting changes, every key and the palette go on working, and a covered bar that
+  a command shows stays until the easy view is switched or rCommander ends.
+- **The system's keychain can open the vault after the start** (RC-130-104), off by default: Settings > Vault, with a warning and the master password.
+  The Windows Credential Manager, the macOS keychain or the desktop's Secret Service on Linux keeps a random key, the database the vault's key
+  encrypted under it; only both open the vault. It holds for the first opening after the start. A lock, a failure or a second try asks for the
+  master password. Switching it off, a new master password, removing the vault and a restore delete both halves. MCP and plugins cannot reach it.
+  Tested with simulated keychains; a real macOS keychain and a real Linux desktop are still to be tried.
+- **The database is converted at the first start** (migration 0041): 0.58.0 cannot open it afterwards. Back it up in 0.58.0 first.
+
+### Fixed
+
+- **A hidden command line shows while something is typed in it** (RC-130-103), or a quick search or filter in its place. The text stayed unseen, and Enter ran it.
+- **A quick connection saved with "Save as connection"** (RC-130-101) no longer fails with "name taken" when it is sent again after the question for
+  the server's host key.
+
+### Security
+
+- **RUSTSEC-2026-0724 is fixed since 0.58.0**, Linux only: `zbus` 5.19.1 ignores the header fields that could end the connection
+  rCommander follows the desktop's light or dark setting over. The exception noted under 0.57.0 is gone.
+
 ## [0.58.0] - 2026-12-28
 
 ### Added

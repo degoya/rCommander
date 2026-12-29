@@ -21,6 +21,7 @@
 mod args;
 mod checks;
 mod encodings;
+mod keys;
 mod setup;
 mod transport;
 
@@ -267,7 +268,9 @@ fn no_canary_leaks_from_any_tool_transport_event_log_file_or_table() {
 async fn sweep() {
     let log = checks::capture_logs();
     let (scene, client) = setup::scene().await;
-    let secrets = setup::secret_needles();
+    // The keys of opening the vault through the system, switched on for the sweep (RC-130-104).
+    let keys = keys::switched_on(&scene.engine, &scene.db).await;
+    let secrets = setup::secret_needles().with(&keys);
     let token = McpToken::load_or_create(&scene.db).await.expect("token");
     let token_needles = Needles::of(&[token.expose()]);
     let every = secrets.clone().with(&token_needles);

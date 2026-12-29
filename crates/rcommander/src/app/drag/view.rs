@@ -11,7 +11,7 @@ use super::{DragMsg, fetch::Fetch, wrap};
 use crate::{
     app::{App, Message},
     i18n::t,
-    theme::{self, Tokens, fit::label, icon::Icon, layout},
+    theme::{self, Tokens, fit::label, icon::Icon, layout, settle},
 };
 
 impl App {
@@ -79,11 +79,12 @@ fn fetch_body<'a>(fetch: &Fetch, tokens: &'static Tokens) -> Element<'a, Message
         )],
         [],
     );
-    column![
+    let name = ("fetch", &fetch.names);
+    let asked = column![
         label(body),
         label(t!("drag.fetch_note")).color(tokens.text_secondary),
         buttons,
     ]
-    .spacing(10)
-    .into()
+    .spacing(10);
+    settle::question(name, asked)
 }

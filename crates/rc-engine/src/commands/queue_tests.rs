@@ -87,6 +87,7 @@ async fn queue_move_reorders_the_waiting_jobs_and_announces_it() {
     engine
         .dispatch(Command::OpsAnswer {
             job: first,
+            question: None,
             answer: Answer::Conflict {
                 choice: ConflictChoice::Skip,
                 for_all: false,

@@ -15,7 +15,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::recover::LockOrRecover as _;
-use crate::{Result, VaultError, kdf::VaultKey};
+use crate::{Result, VaultError, kdf::VaultKey, system::LockHook};
 
 /// The setting that holds the idle lock in minutes; `0` never locks.
 pub const IDLE_LOCK_KEY: &str = "vault.idle_lock_minutes";
@@ -146,6 +146,10 @@ pub(crate) struct Machine {
     idle_lock_minutes: u32,
     max_unlocked_hours: u32,
     failures: u32,
+    /// Whether the vault was ever open here, or told to lock: the system's keychain opens it no more.
+    spent: bool,
+    /// Runs as the vault is locked ([`crate::Vault::on_lock`]).
+    on_lock: Option<LockHook>,
 }
 
 impl Machine {
@@ -160,7 +164,17 @@ impl Machine {
             idle_lock_minutes,
             max_unlocked_hours: DEFAULT_MAX_UNLOCKED_HOURS,
             failures: 0,
+            spent: false,
+            on_lock: None,
         }
+    }
+
+    pub(crate) fn was_spent(&self) -> bool {
+        self.spent
+    }
+
+    pub(crate) fn set_on_lock(&mut self, hook: LockHook) {
+        self.on_lock = Some(hook);
     }
 
     pub(crate) fn state(&self) -> VaultState {
@@ -224,6 +238,7 @@ impl Machine {
             since: now,
             last_use: now,
         };
+        self.spent = true;
         self.failures = 0;
     }
 
@@ -245,8 +260,13 @@ impl Machine {
     pub(crate) fn lock(&mut self) -> bool {
         let was_unlocked = matches!(self.state, VaultState::Unlocked { .. });
         self.key = None;
-        if was_unlocked {
+        if self.state != VaultState::Absent {
+            // Locked before it was ever open, too: whoever locks wants the master password next.
+            self.spent = true;
             self.state = VaultState::Locked;
+            if let Some(hook) = &self.on_lock {
+                hook();
+            }
         }
         was_unlocked
     }

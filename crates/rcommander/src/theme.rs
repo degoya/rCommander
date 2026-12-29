@@ -32,6 +32,7 @@ mod light;
 mod mac;
 pub mod mnemonic;
 pub mod page_tabs;
+pub mod settle;
 pub mod spinner;
 pub mod status;
 pub mod symbols;

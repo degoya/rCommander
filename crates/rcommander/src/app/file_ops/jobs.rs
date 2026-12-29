@@ -53,6 +53,12 @@ impl Tracked {
         ratio(progress.file_bytes_done, progress.file_bytes_total)
     }
 
+    /// Whether the job waits on its question `number` ([`JobSnapshot::asked`]): an answer to the
+    /// one before is meant for another file.
+    pub fn asks(&self, number: u64) -> bool {
+        self.snapshot.question.is_some() && self.snapshot.asked == number
+    }
+
     pub fn paused(&self) -> bool {
         self.snapshot.state == JobState::Paused
     }
@@ -333,9 +339,10 @@ impl Jobs {
                 }
                 snapshot.progress = progress;
             }
-            JobChange::Question { question } => {
+            JobChange::Question { number, question } => {
                 job.rename_to = proposal(Some(&question));
                 job.note = None;
+                snapshot.asked = number;
                 snapshot.question = Some(question);
                 snapshot.state = JobState::Waiting;
             }

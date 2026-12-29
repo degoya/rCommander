@@ -20,7 +20,7 @@ use crate::{
         unsaved::{self, Editing as _},
     },
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus, icon::Icon, layout, settle},
 };
 
 pub use self::form::FORM_NAME_FIELD;
@@ -262,9 +262,10 @@ fn name_field(window: &WorkspaceWindow) -> Element<'_, Message> {
 
 /// "Delete the workspace ...?", Delete and Keep.
 fn delete_question<'a>(name: String, tokens: &'static Tokens) -> Element<'a, Message> {
-    container(
+    let question = t!("workspaces.delete_question", name = name);
+    let asked = container(
         column![
-            fit::label(t!("workspaces.delete_question", name = name)),
+            fit::label(question),
             row![
                 Space::new().width(Length::Fill),
                 small(None, t!("workspaces.yes"), Some(WsMsg::Confirm(true))),
@@ -275,8 +276,8 @@ fn delete_question<'a>(name: String, tokens: &'static Tokens) -> Element<'a, Mes
         .spacing(6),
     )
     .padding(8)
-    .style(move |_| theme::panel(tokens, true))
-    .into()
+    .style(move |_| theme::panel(tokens, true));
+    settle::question(name, asked)
 }
 
 /// A small button with its icon, a stop of the focus ring with the access key its title marks;

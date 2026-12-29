@@ -117,6 +117,8 @@ pub enum FileOpsMsg {
     Start {
         background: bool,
     },
+    /// "Delete anyway": the answer to the question about the last copies.
+    DeleteAnyway,
     /// Cancel in a dialog.
     Close,
     RenameInput(String),
@@ -134,17 +136,21 @@ pub enum FileOpsMsg {
     Expand(bool),
     /// Pause all, Resume all or Cancel all in the background bar.
     All(strip::All),
+    /// The answer to a target that exists: to the job's question of that number
+    /// ([`rc_engine::JobSnapshot::asked`]) and no other.
     Conflict {
         job: JobId,
+        question: u64,
         choice: ConflictChoice,
         for_all: bool,
     },
     ProposalInput(JobId, String),
-    /// "Rename to" with the edited name.
-    RenameTo(JobId),
+    /// "Rename to" with the edited name, for the job's question of that number.
+    RenameTo(JobId, u64),
     /// The answer to a failing file; `all` skips every later one without asking.
     Error {
         job: JobId,
+        question: u64,
         choice: ErrorChoice,
         all: bool,
     },
@@ -320,6 +326,7 @@ impl App {
                 }
             }
             FileOpsMsg::Start { background } => return self.start(background),
+            FileOpsMsg::DeleteAnyway => return self.delete_anyway(),
             FileOpsMsg::Close => self.file_ops.dialog = None,
             FileOpsMsg::RenameInput(text) => {
                 if let Some(rename) = &mut self.file_ops.rename {
@@ -342,21 +349,27 @@ impl App {
             FileOpsMsg::All(all) => return self.steer_background(all),
             FileOpsMsg::Conflict {
                 job,
+                question,
                 choice,
                 for_all,
-            } => return self.answer(job, Answer::Conflict { choice, for_all }),
+            } => return self.answer(job, question, Answer::Conflict { choice, for_all }),
             FileOpsMsg::ProposalInput(job, text) => {
                 if let Some(tracked) = self.file_ops.jobs.get_mut(job) {
                     tracked.rename_to = text;
                     tracked.note = None;
                 }
             }
-            FileOpsMsg::RenameTo(job) => return self.rename_to(job),
-            FileOpsMsg::Error { job, choice, all } => {
-                if all {
+            FileOpsMsg::RenameTo(job, question) => return self.rename_to(job, question),
+            FileOpsMsg::Error {
+                job,
+                question,
+                choice,
+                all,
+            } => {
+                if all && self.waits_on(job, question) {
                     self.file_ops.jobs.skip_errors(job);
                 }
-                return self.answer(job, Answer::Error { choice });
+                return self.answer(job, question, Answer::Error { choice });
             }
             FileOpsMsg::Modifiers(modifiers) => {
                 self.file_ops.modifiers = modifiers;
@@ -400,15 +413,33 @@ impl App {
         vec![Effect::Dispatch(panel, vec![command])]
     }
 
-    /// Answers the question job `job` waits on.
-    pub(super) fn answer(&self, job: JobId, answer: Answer) -> Vec<Effect> {
-        self.steer(job, Command::OpsAnswer { job, answer })
+    /// Whether job `job` waits on its question `number`.
+    fn waits_on(&self, job: JobId, number: u64) -> bool {
+        let tracked = self.file_ops.jobs.get(job);
+        tracked.is_some_and(|tracked| tracked.asks(number))
+    }
+
+    /// Answers the question `number` of job `job`; nothing when the job asks another one by now.
+    pub(super) fn answer(&self, job: JobId, number: u64, answer: Answer) -> Vec<Effect> {
+        if !self.waits_on(job, number) {
+            return Vec::new();
+        }
+        let question = Some(number);
+        self.steer(
+            job,
+            Command::OpsAnswer {
+                job,
+                question,
+                answer,
+            },
+        )
     }
 
     /// "Rename to" in the conflict dialog: the edited name, checked here first so a typo keeps
     /// the dialog with its reason.
-    fn rename_to(&mut self, job: JobId) -> Vec<Effect> {
-        let Some(tracked) = self.file_ops.jobs.get_mut(job) else {
+    fn rename_to(&mut self, job: JobId, question: u64) -> Vec<Effect> {
+        let tracked = self.file_ops.jobs.get_mut(job);
+        let Some(tracked) = tracked.filter(|tracked| tracked.asks(question)) else {
             return Vec::new();
         };
         let name = tracked.rename_to.trim().to_owned();
@@ -416,7 +447,7 @@ impl App {
             tracked.note = Some(error.code());
             return vec![focus(PROPOSAL_ID, None)];
         }
-        self.answer(job, Answer::RenameTo { name })
+        self.answer(job, question, Answer::RenameTo { name })
     }
 
     /// The modifiers held, for the function-key bar and a drop (Shift moves).

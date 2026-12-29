@@ -32,6 +32,7 @@ pub(super) fn one_of_each() -> Vec<Command> {
         Command::ReplaceHostKey { question: 1 },
         Command::OpsAnswer {
             job: 1,
+            question: None,
             answer: Answer::Conflict {
                 choice: ConflictChoice::Rename,
                 for_all: true,

@@ -114,6 +114,7 @@ async fn an_encrypted_entry_asks_for_the_password() {
         harness.on_event(move |queue, event| {
             if let JobChange::Question {
                 question: Question::Password { wrong, .. },
+                ..
             } = &event.change
             {
                 seen.lock().expect("seen").push(*wrong);

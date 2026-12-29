@@ -45,6 +45,7 @@ use crate::{
         focus,
         icon::Icon,
         layout::{self, primary_icon_button, secondary_icon_button},
+        settle,
         themes::seen,
     },
 };
@@ -335,7 +336,8 @@ fn file_row<'a>(page: &'a ThemesPage, tokens: &'static Tokens) -> Element<'a, Me
 fn conflict(page: &ThemesPage) -> Option<Element<'_, Message>> {
     let conflict = page.conflict.as_ref()?;
     let ask = |choice| Some(page_message(ThemesMsg::Conflict(choice)));
-    Some(
+    Some(settle::question(
+        &conflict.existing.name,
         column![
             label(t!(
                 "settings.themes.conflict",
@@ -360,9 +362,8 @@ fn conflict(page: &ThemesPage) -> Option<Element<'_, Message>> {
             ]
             .spacing(8),
         ]
-        .spacing(6)
-        .into(),
-    )
+        .spacing(6),
+    ))
 }
 
 /// The Themes tab: the editor while a theme is edited, else the modes, the list, the buttons, the

@@ -108,6 +108,35 @@ impl App {
         vec![formats::ask(self.engine.clone())]
     }
 
+    /// "Yes, pack": what the second question asked about.
+    pub(super) fn sure_pack(&mut self) -> Vec<Effect> {
+        match &self.archive {
+            Some(ArchiveDialog::Pack(pack)) if pack.adding => self.submit_add(),
+            Some(ArchiveDialog::Pack(pack)) => match pack.step {
+                PackStep::Confirm { exists } => self.submit_pack(exists),
+                PackStep::Editing | PackStep::Checking => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) fn submit_pack(&mut self, overwrite: bool) -> Vec<Effect> {
+        let Some(ArchiveDialog::Pack(pack)) = self.archive.take() else {
+            return Vec::new();
+        };
+        let command = Command::ArchivePack {
+            panel: Some(pack.panel),
+            sources: pack.sources,
+            target: Some(pack.name.trim().to_owned()),
+            settings: PackSettings {
+                overwrite,
+                ..pack.settings
+            },
+            options: JobOptions::default(),
+        };
+        vec![job(pack.panel, command, pack.folders)]
+    }
+
     /// OK in the add mode: once more when the sources go, then the job.
     pub(super) fn confirm_add(&mut self) -> Vec<Effect> {
         let Some(ArchiveDialog::Pack(pack)) = self.archive.as_mut() else {
@@ -118,13 +147,13 @@ impl App {
                 pack.step = PackStep::Confirm { exists: false };
                 Vec::new()
             }
-            PackStep::Checking => Vec::new(),
-            PackStep::Editing | PackStep::Confirm { .. } => self.submit_add(),
+            PackStep::Checking | PackStep::Confirm { .. } => Vec::new(),
+            PackStep::Editing => self.submit_add(),
         }
     }
 
     /// The `archive.add` of the dialog: into the place the other panel shows.
-    fn submit_add(&mut self) -> Vec<Effect> {
+    pub(super) fn submit_add(&mut self) -> Vec<Effect> {
         let Some(ArchiveDialog::Pack(pack)) = self.archive.take() else {
             return Vec::new();
         };

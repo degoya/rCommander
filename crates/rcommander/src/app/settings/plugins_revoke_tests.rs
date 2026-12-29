@@ -93,6 +93,11 @@ async fn revoke_key_asks_first_and_the_plugin_stops_and_stays_listed_as_revoked(
     let Some(Revoke::Key { fingerprint, .. }) = page(&harness).revoke.clone() else {
         panic!("the key's question");
     };
+    crate::app::field_walk::settle_probe::waits(
+        crate::app::field_walk::ring_settings_tests::settings_window(&harness),
+        "Revoke",
+    )
+    .await;
     assert_eq!(
         fingerprint,
         rc_plugin_host::key_fingerprint(&signing_key(7).verifying_key())

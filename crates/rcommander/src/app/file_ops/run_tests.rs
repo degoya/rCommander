@@ -17,6 +17,7 @@ fn job(id: JobId, state: JobState, batch: Option<u64>) -> JobSnapshot {
         state,
         progress: Progress::default(),
         question: None,
+        asked: 0,
         skipped: 0,
         failures: Vec::new(),
         report: None,

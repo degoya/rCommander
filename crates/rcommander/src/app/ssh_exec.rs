@@ -7,7 +7,8 @@
 //! the dialog and a run with it. The result shows the exit code, the signal or the timeout, then
 //! standard output and standard error, each with a note when it was cut off - read-only editors
 //! built once when the run ends, which lay out only the lines on screen (RC-080-53). While the
-//! dialog is open no key or click reaches the panels.
+//! dialog is open no key or click reaches the panels. A run the question for the server's key
+//! stopped starts again after a yes (`trust/retry.rs`, RC-130-101).
 
 mod view;
 
@@ -22,6 +23,7 @@ pub(super) use self::view::{COMMAND_FIELD, body, layer, title};
 use super::{
     App, Effect, Message,
     escape::{enter, escape},
+    trust::{self, Asked},
 };
 
 /// The open dialog.
@@ -34,6 +36,9 @@ pub(crate) struct ExecDialog {
     running: Option<(u64, Handle)>,
     /// The number of the latest run; an answer of an earlier one is ignored.
     runs: u64,
+    /// The open question that stopped the latest run: a yes runs the command again. Another
+    /// command drops it.
+    pub(super) asked: Option<Asked>,
     /// The latest run's output, or the code of its failure.
     pub(crate) result: Option<Result<ExecOutput, &'static str>>,
     /// The latest output's standard output and standard error as the dialog shows them.
@@ -65,6 +70,8 @@ pub enum ExecMsg {
     Cancel,
     /// Run `.0` ended: its output, or the code of its failure.
     Finished(u64, Result<Box<ExecOutput>, &'static str>),
+    /// Run `.0` was stopped by an open question for the person, with the failure's code.
+    Stopped(u64, Asked, &'static str),
     /// Scrolling or selecting in a stream; an edit is dropped.
     Scroll(Stream, Action),
     Close,
@@ -125,6 +132,7 @@ impl App {
                 command: String::new(),
                 running: None,
                 runs: 0,
+                asked: None,
                 result: None,
                 shown: None,
             });
@@ -135,7 +143,10 @@ impl App {
         };
         match message {
             ExecMsg::Open { .. } => {}
-            ExecMsg::Command(command) => dialog.command = command,
+            ExecMsg::Command(command) => {
+                dialog.command = command;
+                dialog.asked = None;
+            }
             ExecMsg::Run if dialog.is_running() || dialog.command.trim().is_empty() => {}
             ExecMsg::Run => return vec![Effect::Task(start(dialog, self.engine.clone()))],
             // Dropping the handle aborts the run.
@@ -159,6 +170,14 @@ impl App {
                         ])
                     });
                     dialog.result = Some(result);
+                }
+            }
+            ExecMsg::Stopped(run, question, code) => {
+                let latest = dialog.running.as_ref().map(|(latest, _)| *latest);
+                if latest == Some(run) {
+                    dialog.running = None;
+                    dialog.result = Some(Err(code));
+                    dialog.asked = Some(question);
                 }
             }
             ExecMsg::Scroll(stream, action) => {
@@ -186,19 +205,30 @@ fn start(dialog: &mut ExecDialog, engine: Engine) -> Task<Message> {
         max_output_bytes: None,
     };
     let (task, handle) = Task::perform(
-        async move { engine.dispatch(Command::SshExec(request)).await },
-        move |answer| {
+        async move {
+            let answer = engine.dispatch(Command::SshExec(request)).await;
+            let question = answer
+                .as_ref()
+                .err()
+                .and_then(|error| trust::asked(&engine, error));
+            (answer, question)
+        },
+        move |(answer, question)| {
             let result = match answer {
                 Ok(Outcome::SshExec(output)) => Ok(Box::new(output)),
                 Ok(_) => Err("ssh_protocol"),
                 Err(error) => Err(crate::i18n::said::shown(&error)),
             };
-            Message::SshExec(ExecMsg::Finished(run, result))
+            Message::SshExec(match (result, question) {
+                (Err(code), Some(question)) => ExecMsg::Stopped(run, question, code),
+                (result, _) => ExecMsg::Finished(run, result),
+            })
         },
     )
     .abortable();
     dialog.running = Some((run, handle.abort_on_drop()));
     dialog.result = None;
+    dialog.asked = None;
     dialog.shown = None;
     task
 }

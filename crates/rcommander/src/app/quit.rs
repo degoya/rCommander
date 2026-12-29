@@ -63,7 +63,7 @@ use crate::{
     gpu_loss,
     i18n::t,
     platform,
-    theme::{self, Tokens, fit::label, icon::Icon, layout},
+    theme::{self, Tokens, fit::label, icon::Icon, layout, settle},
 };
 
 /// What F10 does, as the setting `keys.f10` says.
@@ -300,6 +300,7 @@ impl App {
             // What PAM systems lent the sessions goes back before the app ends (RC-100-38):
             // last, a plugin's check-in being the one step that waits for somebody else.
             engine.return_all_leases().await;
+            engine.vault_locks_counted().await;
         };
         vec![Effect::Task(Task::perform(
             before_exit(QUIT_LIMIT, steps),
@@ -362,7 +363,8 @@ impl App {
         if let Some(names) = &self.quit.kept {
             body = body.push(label(t!("quit.remote_edits", names = names.as_str())));
         }
-        Some(body.push(buttons).into())
+        let name = ("quit", &self.quit.kept);
+        Some(settle::question(name, body.push(buttons)))
     }
 }
 

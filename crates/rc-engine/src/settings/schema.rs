@@ -202,6 +202,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         protected: false,
         restart: false,
     },
+    layout::EASY_VIEW,
     layout::MENU_BAR,
     layout::MENU_BAR_STYLE,
     macos::MACOS_LOOK,

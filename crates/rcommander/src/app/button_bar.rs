@@ -28,17 +28,18 @@ mod keys;
 mod layout;
 mod menu;
 mod menu_view;
+mod settings;
 mod symbols;
 mod view;
 mod window;
 
 use iced::{Rectangle, Task};
 use rc_engine::{
-    BarItem, BarPlace, ButtonAction, ButtonBar, ButtonBarId, ButtonBarsOutcome, Command, Engine,
-    EngineEvent, Outcome,
+    BarItem, BarKind, BarPlace, ButtonAction, ButtonBar, ButtonBarId, ButtonBarsOutcome, Command,
+    Engine, EngineEvent, Outcome,
     settings::{
         BUTTON_BAR_KEY, BUTTON_PADDING_KEY, COMMAND_LINE_KEY, DEFAULT_BUTTON_PADDING,
-        DRIVE_BAR_KEY, FLAT_KEY, HORIZONTAL_BAR_KEY, ICON_SIZE_KEY, STATUS_BAR_KEY,
+        DRIVE_BAR_KEY, EASY_VIEW_KEY, FLAT_KEY, HORIZONTAL_BAR_KEY, ICON_SIZE_KEY, STATUS_BAR_KEY,
         VERTICAL_BAR_KEY, VERTICAL_BUTTON_BAR_KEY, stored_bool, stored_setting,
     },
 };
@@ -47,55 +48,13 @@ pub use self::context::{BarMenu, CtxMsg};
 pub use self::drop::Target;
 pub use self::menu::{MenuKind, MenuMsg, OpenMenu};
 pub(super) use self::menu_view::with_menu;
+pub use self::settings::BarSettings;
 pub use self::symbols::SymbolKey;
 pub(super) use self::view::{horizontal, vertical};
 #[cfg(test)]
 pub use self::window::Import;
 pub use self::window::{BarWindow, NAME_FIELD, WinMsg, body as window_body};
 use super::{App, Effect, Message, icons::Rgba};
-
-/// The settings the bars read, as stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BarSettings {
-    /// `appearance.button_bar`.
-    pub horizontal: bool,
-    /// `appearance.vertical_button_bar`.
-    pub vertical: bool,
-    /// `buttonbar.horizontal`: the bar shown above the panels.
-    pub horizontal_bar: ButtonBarId,
-    /// `buttonbar.vertical`: the bar shown between them.
-    pub vertical_bar: ButtonBarId,
-    /// `buttonbar.icon_size`, in pixels.
-    pub icon_size: u16,
-    /// `buttonbar.button_padding`: the room around a symbol, in pixels on each side.
-    pub padding: u16,
-    /// `buttonbar.flat`: buttons without a frame.
-    pub flat: bool,
-    /// `appearance.drive_bar`.
-    pub drive_bar: bool,
-    /// `appearance.command_line`.
-    pub command_line: bool,
-    /// `appearance.status_bar`.
-    pub status_bar: bool,
-}
-
-impl Default for BarSettings {
-    /// The schema's defaults: the button bar on, the vertical one off, every other bar shown.
-    fn default() -> Self {
-        Self {
-            horizontal: true,
-            vertical: false,
-            horizontal_bar: 0,
-            vertical_bar: 0,
-            icon_size: 24,
-            padding: DEFAULT_BUTTON_PADDING as u16,
-            flat: false,
-            drive_bar: true,
-            command_line: true,
-            status_bar: true,
-        }
-    }
-}
 
 /// The keys of the settings the bars read.
 const KEYS: [&str; 10] = [
@@ -243,16 +202,18 @@ impl App {
                     stored_setting(&db, BUTTON_PADDING_KEY).await,
                     DEFAULT_BUTTON_PADDING as u16,
                 );
+                let easy = stored_bool(&db, EASY_VIEW_KEY).await;
                 BarSettings {
-                    horizontal: stored_bool(&db, BUTTON_BAR_KEY).await,
-                    vertical: stored_bool(&db, VERTICAL_BUTTON_BAR_KEY).await,
+                    easy,
+                    horizontal: !easy && stored_bool(&db, BUTTON_BAR_KEY).await,
+                    vertical: !easy && stored_bool(&db, VERTICAL_BUTTON_BAR_KEY).await,
                     horizontal_bar: id(stored_setting(&db, HORIZONTAL_BAR_KEY).await),
                     vertical_bar: id(stored_setting(&db, VERTICAL_BAR_KEY).await),
                     icon_size: size,
                     padding,
                     flat: stored_bool(&db, FLAT_KEY).await,
                     drive_bar: stored_bool(&db, DRIVE_BAR_KEY).await,
-                    command_line: stored_bool(&db, COMMAND_LINE_KEY).await,
+                    command_line: !easy && stored_bool(&db, COMMAND_LINE_KEY).await,
                     status_bar: stored_bool(&db, STATUS_BAR_KEY).await,
                 }
             },
@@ -266,8 +227,24 @@ impl App {
             EngineEvent::ButtonBarsChanged => vec![Effect::Task(list(self.engine.clone()))],
             EngineEvent::ButtonBarWindow => self.open_button_bar_window(None),
             EngineEvent::ButtonBarFocus { bar } => self.focus_bar(*bar),
+            EngineEvent::BarTurned { bar } => self.turn_bar(*bar),
             _ => Vec::new(),
         }
+    }
+
+    /// A bar the easy view covers, shown or hidden for the session.
+    fn turn_bar(&mut self, bar: BarKind) -> Vec<Effect> {
+        let settings = &mut self.button_bar.settings;
+        let shown = match bar {
+            BarKind::ButtonBar => &mut settings.horizontal,
+            BarKind::VerticalButtonBar => &mut settings.vertical,
+            BarKind::CommandLine => &mut settings.command_line,
+            // The easy view leaves these to their settings.
+            BarKind::DriveBar | BarKind::StatusBar | BarKind::FunctionKeyBar => return Vec::new(),
+        };
+        *shown = !*shown;
+        self.button_bar_refresh();
+        self.button_bar_symbols()
     }
 
     /// The open menu's keys, and the keys of the bar that has the keyboard (Alt+Shift+F11,
@@ -325,7 +302,11 @@ impl App {
                 Vec::new()
             }
             BbMsg::Settings(settings) => {
-                self.button_bar.settings = settings;
+                let turned = self.button_bar.settings.easy != settings.easy;
+                self.button_bar.settings = settings.after(&self.button_bar.settings);
+                if turned {
+                    self.menus_turned();
+                }
                 self.button_bar_refresh();
                 self.button_bar_symbols()
             }

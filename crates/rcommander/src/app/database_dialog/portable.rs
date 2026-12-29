@@ -12,7 +12,7 @@ use super::{DatabaseDialog, DatabaseJob, DatabaseMsg, DialogMode, Phase};
 use crate::{
     app::{App, Effect, Message, compare::Then, quit::QuitMsg},
     i18n::t,
-    theme::{Tokens, fit::prose, icon::Icon, layout},
+    theme::{Tokens, fit::prose, icon::Icon, layout, settle},
 };
 
 /// Where the portable step stands.
@@ -173,7 +173,9 @@ pub(super) fn body<'a>(
         }
     };
     let buttons = layout::button_row(Some(primary), [secondary], Vec::new());
-    Some(iced::widget::column![text, buttons].spacing(10).into())
+    let step = format!("{:?}", dialog.portable);
+    let body = iced::widget::column![text, buttons].spacing(10);
+    Some(settle::question(("portable", step), body))
 }
 
 #[cfg(test)]

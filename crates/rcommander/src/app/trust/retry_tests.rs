@@ -105,7 +105,7 @@ async fn open_in_panel(harness: &mut Harness, id: ConnectionId) -> u64 {
         harness.app.engine().certificate_questions()[0].kind,
         rc_engine::CertificateQuestionKind::Plaintext
     );
-    assert_eq!(harness.app.cert_attempts.0.len(), 1, "the attempt waits");
+    assert_eq!(harness.app.trust_attempts.0.len(), 1, "the attempt waits");
     question
 }
 
@@ -136,7 +136,7 @@ async fn send_this_time_connects_again_in_the_same_panel() {
     };
     assert_eq!(again, panel);
     assert_eq!(commands, vec![change(panel, id)]);
-    assert!(harness.app.cert_attempts.0.is_empty());
+    assert!(harness.app.trust_attempts.0.is_empty());
     let info = harness.app.info.clone().expect("a status line");
     assert_eq!(
         info,
@@ -160,7 +160,7 @@ async fn cancel_runs_nothing_again() {
     let effects = answer(&mut harness, Choice::Cancel).await;
 
     assert!(effects.is_empty(), "no connection again");
-    assert!(harness.app.cert_attempts.0.is_empty());
+    assert!(harness.app.trust_attempts.0.is_empty());
     let info = harness.app.info.clone().expect("a status line");
     assert_eq!(
         info,
@@ -190,7 +190,7 @@ async fn a_panel_that_moved_meanwhile_drops_the_attempt() {
     let effects = answer(&mut harness, Choice::TrustAndSave).await;
 
     assert!(effects.is_empty(), "no jump behind the person's back");
-    assert!(harness.app.cert_attempts.0.is_empty());
+    assert!(harness.app.trust_attempts.0.is_empty());
 }
 
 #[tokio::test]
@@ -205,7 +205,7 @@ async fn an_mcp_calls_question_runs_nothing_in_the_window() {
         .expect_err("asked");
     assert_eq!(refused.code(), "ftp_plaintext_unconfirmed");
     harness.settle().await;
-    assert!(harness.app.cert_attempts.0.is_empty());
+    assert!(harness.app.trust_attempts.0.is_empty());
 
     let effects = answer(&mut harness, Choice::AcceptOnce).await;
 

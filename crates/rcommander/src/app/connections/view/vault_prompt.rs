@@ -59,6 +59,10 @@ pub(super) fn vault_fields<'a>(
                 .on_submit(wrap(ConnMsg::VaultSubmit)),
         ));
     }
+    // Busy with nothing typed: the one try through the system's keychain (RC-130-104).
+    if prompt.busy && prompt.password.expose_secret().is_empty() {
+        body = body.push(hint(t!("system_unlock.asking"), tokens));
+    }
     if let Some(error) = &prompt.error {
         body = body.push(fit::prose(error.as_str()).color(tokens.status.danger));
     }

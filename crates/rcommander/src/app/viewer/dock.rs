@@ -27,7 +27,9 @@ use iced::{
 use rc_db::Db;
 use rc_engine::{
     DockColumn, EngineEvent,
-    settings::{FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY, PREVIEW_INSPECTOR_KEY, stored_bool},
+    settings::{
+        EASY_VIEW_KEY, FAVORITES_COLUMN_KEY, PREVIEW_COLUMN_KEY, PREVIEW_INSPECTOR_KEY, stored_bool,
+    },
     tree::SeparateTree,
 };
 
@@ -161,11 +163,13 @@ pub async fn read_after(db: Db, key: String) -> ViewerMessage {
     ViewerMessage::Dock(load(db).await, how)
 }
 
-/// The stored switches; off where nothing is stored.
+/// The stored switches; off where nothing is stored. The easy view starts without the columns;
+/// their commands show them all the same (RC-130-103).
 pub async fn load(db: Db) -> Columns {
+    let easy = stored_bool(&db, EASY_VIEW_KEY).await;
     Columns {
-        favorites: stored_bool(&db, FAVORITES_COLUMN_KEY).await,
-        preview: stored_bool(&db, PREVIEW_COLUMN_KEY).await,
+        favorites: !easy && stored_bool(&db, FAVORITES_COLUMN_KEY).await,
+        preview: !easy && stored_bool(&db, PREVIEW_COLUMN_KEY).await,
         inspector: stored_bool(&db, PREVIEW_INSPECTOR_KEY).await,
     }
 }

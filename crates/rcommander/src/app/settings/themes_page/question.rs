@@ -26,7 +26,7 @@ use crate::{
         settings::{draft::Draft, view::label},
     },
     i18n::t,
-    theme::{self, Tokens, fit, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout, settle},
 };
 
 /// The id of the question's container, scrolled into view when it opens: the button may be a
@@ -159,12 +159,12 @@ pub(super) fn card<'a>(
             fit::prose(warning).color(tokens.status.danger),
         )],
     );
-    container(lines.push(buttons))
+    let asked = container(lines.push(buttons))
         .id(QUESTION)
         .padding(10)
         .style(move |_| theme::header(tokens))
-        .width(Length::Fill)
-        .into()
+        .width(Length::Fill);
+    settle::question(format!("{question:?}"), asked)
 }
 
 #[cfg(test)]

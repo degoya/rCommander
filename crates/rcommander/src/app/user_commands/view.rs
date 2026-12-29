@@ -28,7 +28,7 @@ use crate::{
         unsaved::{self, Editing as _},
     },
     i18n::t,
-    theme::{self, Tokens, fit, icon::Icon, layout, page_tabs},
+    theme::{self, Tokens, fit, icon::Icon, layout, page_tabs, settle},
 };
 
 /// The own commands' filter: the keyboard starts here on their tab.
@@ -153,7 +153,8 @@ pub fn body<'a>(
 
 /// "Delete ...?", Delete and Keep.
 fn delete_question<'a>(question: String, tokens: &'static Tokens) -> Element<'a, Message> {
-    container(
+    let name = question.clone();
+    let asked = container(
         column![
             fit::label(question),
             row![
@@ -166,6 +167,6 @@ fn delete_question<'a>(question: String, tokens: &'static Tokens) -> Element<'a,
         .spacing(6),
     )
     .padding(8)
-    .style(move |_| theme::panel(tokens, true))
-    .into()
+    .style(move |_| theme::panel(tokens, true));
+    settle::question(name, asked)
 }

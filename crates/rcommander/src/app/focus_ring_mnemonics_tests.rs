@@ -142,7 +142,7 @@ async fn the_questions_and_the_progress_window_answer_to_their_letters() {
         let (messages, _) = screen.type_letter('t', true);
         assert!(matches!(
             messages[..],
-            [Message::FileOps(FileOpsMsg::RenameTo(_))]
+            [Message::FileOps(FileOpsMsg::RenameTo(..))]
         ));
         let (messages, _) = screen.type_letter('c', true);
         assert!(matches!(
@@ -198,6 +198,7 @@ async fn the_questions_and_the_progress_window_answer_to_their_letters() {
     harness
         .send(Message::FileOps(FileOpsMsg::Conflict {
             job,
+            question: 1,
             choice: ConflictChoice::Cancel,
             for_all: false,
         }))

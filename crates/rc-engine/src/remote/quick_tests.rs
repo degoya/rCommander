@@ -196,6 +196,57 @@ async fn an_untrusted_host_key_is_asked_about_and_nothing_is_kept() {
     );
 }
 
+/// RC-130-101: the form is sent again as it was once the key is trusted; its name is the
+/// connection's saved by the first try, no error.
+#[tokio::test]
+async fn a_saved_one_goes_on_after_its_host_key_is_trusted() {
+    let harness = harness().await;
+    let stranger = TestServer::start(ServerOptions {
+        sftp: Some(SftpServe::new(harness.served.path())),
+        ..ServerOptions::new(host_key_b())
+    })
+    .await;
+    let saving = QuickConnectRequest {
+        port: Some(stranger.port),
+        ..request(&harness, Some("new box"))
+    };
+    let refused = harness
+        .engine
+        .dispatch(Command::QuickConnect(saving.clone()))
+        .await
+        .expect_err("unknown key");
+    assert_eq!(refused.code(), "host_key_unknown");
+    let question = harness.engine.host_key_questions()[0].id;
+    harness
+        .engine
+        .dispatch(Command::AnswerHostKey {
+            question,
+            answer: crate::HostKeyAnswer::TrustAndSave,
+        })
+        .await
+        .expect("trusted");
+
+    harness
+        .engine
+        .dispatch(Command::QuickConnect(saving.clone()))
+        .await
+        .expect("connected");
+
+    let named = tree(&harness)
+        .await
+        .into_iter()
+        .filter(|connection| connection.name == "new box")
+        .count();
+    assert_eq!(named, 1);
+    // Only that once: the name is taken from now on.
+    let taken = harness
+        .engine
+        .dispatch(Command::QuickConnect(saving))
+        .await
+        .expect_err("the name is taken");
+    assert_eq!(taken.code(), "name_taken");
+}
+
 #[tokio::test]
 async fn host_port_and_user_are_checked_before_anything_is_sent() {
     let harness = harness().await;

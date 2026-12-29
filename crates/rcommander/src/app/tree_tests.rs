@@ -3,10 +3,14 @@
 
 use std::path::{Path, PathBuf};
 
-use rc_engine::{Chord, Command, PanelId, PanelView, VfsPath, tree::SeparateTree};
+use rc_engine::{
+    Chord, Command, PanelId, PanelView, VfsPath,
+    settings::{EASY_VIEW_KEY, SEPARATE_TREE_KEY},
+    tree::SeparateTree,
+};
 use tempfile::TempDir;
 
-use super::{TreeId, TreeMsg, keys::passes};
+use super::{TreeId, TreeMsg, keys::passes, load};
 use crate::app::{Message, cmdline::CmdLineMsg, harness::Harness};
 
 /// A folder holding `apple/`, `berry/` and a file, by a name no tree hides.
@@ -187,4 +191,17 @@ async fn alt_f10_opens_the_dialog_and_enter_sends_the_panel_there() {
     harness.press("Enter").await;
     assert!(harness.app.tree.dialog.is_none());
     assert_eq!(path(&harness, PanelId::Left), here.join("berry"));
+}
+
+/// RC-130-103: the easy view covers a stored separate tree; one switched on while it is on is
+/// read as it is.
+#[tokio::test]
+async fn the_easy_view_covers_the_separate_tree() {
+    let db = rc_db::Db::open_in_memory().await.expect("db");
+    let two = "two";
+    db.set(SEPARATE_TREE_KEY, &two).await.expect("set");
+    assert_eq!(load(db.clone(), true).await, (SeparateTree::Two, false));
+    db.set(EASY_VIEW_KEY, &true).await.expect("set");
+    assert_eq!(load(db.clone(), true).await, (SeparateTree::Off, false));
+    assert_eq!(load(db, false).await, (SeparateTree::Two, false));
 }

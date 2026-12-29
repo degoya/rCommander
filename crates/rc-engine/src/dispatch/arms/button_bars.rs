@@ -30,6 +30,7 @@ macro_rules! arms {
             Command::ToggleButtonBar {} => {
                 on_heap(|| $self.toggle_bar(crate::BarKind::ButtonBar)).await
             }
+            Command::ToggleEasyView {} => on_heap(|| $self.toggle_easy_view()).await,
             Command::ToggleVerticalButtonBar {} => {
                 on_heap(|| $self.toggle_bar(crate::BarKind::VerticalButtonBar)).await
             }

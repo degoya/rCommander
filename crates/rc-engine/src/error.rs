@@ -412,6 +412,10 @@ pub enum EngineError {
     /// A command of the virus check did nothing (RC-130-63); keeps its error's code.
     #[error(transparent)]
     Scan(crate::ScanError),
+    /// The system's keychain could not be used (RC-130-104); keeps the code of its
+    /// [`crate::KeychainError`].
+    #[error(transparent)]
+    Keychain(crate::KeychainError),
 }
 
 /// `names` for an error's text: quoted, control characters spelled out.

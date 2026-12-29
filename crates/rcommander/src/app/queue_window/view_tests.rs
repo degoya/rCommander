@@ -49,6 +49,7 @@ fn running(progress: Progress) -> JobSnapshot {
         state: JobState::Running,
         progress,
         question: None,
+        asked: 0,
         skipped: 0,
         failures: Vec::new(),
         report: None,

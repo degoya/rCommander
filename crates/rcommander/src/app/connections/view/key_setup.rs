@@ -20,7 +20,7 @@ use crate::{
         },
     },
     i18n::t,
-    theme::{self, Tokens, fit, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout, settle},
 };
 
 /// The width a line of text gets.
@@ -104,6 +104,7 @@ fn question<'a>(
             .align_y(Alignment::Center);
         return over(body, waits.into());
     }
+    let name = ("key setup", plan.question);
     let yes = if adds(plan) {
         t!("connections.key_setup.add")
     } else {
@@ -122,7 +123,7 @@ fn question<'a>(
         )],
         [],
     );
-    over(body, buttons)
+    settle::question(name, over(body, buttons))
 }
 
 fn result<'a>(report: &'a KeySetupReport, tokens: &'static Tokens) -> Element<'a, Message> {

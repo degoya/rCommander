@@ -277,6 +277,8 @@ async fn the_question_and_the_result_follow_the_ring() {
     open.key_setup_answered(Then::KeySetup(ID), asked(3));
     {
         let shown = harness.app.connections.as_ref().expect("the manager");
+        crate::app::field_walk::settle_probe::waits(connections::layer(shown, tokens), "Add line")
+            .await;
         let mut screen = Screen::new(connections::layer(shown, tokens)).await;
         let stops = walk_round(&mut screen, "key sign-in question");
         for label in ["Copy line", "Add line", "Cancel"] {

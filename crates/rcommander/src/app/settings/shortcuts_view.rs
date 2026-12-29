@@ -32,7 +32,7 @@ use crate::{
         user_commands::known,
     },
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus, icon::Icon, layout, settle},
 };
 
 /// The columns' shares of the width: action, key, where it applies, the mark.
@@ -241,7 +241,8 @@ fn question<'a>(
         holder = label(holder),
         name = label(name)
     );
-    layout::button_row(
+    let name = text.clone();
+    let row = layout::button_row(
         None,
         [
             layout::secondary_icon_button(
@@ -255,7 +256,8 @@ fn question<'a>(
             ),
         ],
         [Element::from(fit::prose(text).color(tokens.status.danger))],
-    )
+    );
+    settle::question(name, row)
 }
 
 /// "Add key for a theme...": the theme to choose, then "Record key" or "Cancel".

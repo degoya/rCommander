@@ -8,10 +8,11 @@ use rc_engine::{Command, CursorTarget, Engine, EngineError, PanelId};
 
 use super::{
     App, Effect, Job, Message,
-    cert_trust::{self, Again, CertTrustMsg},
     connections::{ConnMsg, LoginPasswordMsg},
     database_dialog::DatabaseMsg,
-    field_walk, file_ops, queue_window, window_state,
+    field_walk, file_ops, queue_window,
+    trust::{self, Again, Stopped},
+    window_state,
 };
 use crate::i18n::said::shown;
 
@@ -154,8 +155,8 @@ impl App {
 /// Runs a window job: [`Message::Done`] with the code of its first failure, or
 /// [`Message::VaultRefused`] when a locked vault refused a command - with that command and those
 /// after it, which the unlock prompt runs again once the master password opened the vault. A
-/// connection a certificate or plain FTP question stopped comes back as
-/// [`CertTrustMsg::Refused`] the same way, for the answer to run again (RC-110-37).
+/// connection a certificate, plain FTP or host-key question stopped comes back as
+/// [`Message::Stopped`] the same way, for the answer to run again (RC-110-37, RC-130-101).
 pub async fn run_job(engine: &Engine, job: Job) -> Message {
     let mut commands = job.commands.into_iter();
     while let Some(command) = commands.next() {
@@ -187,13 +188,13 @@ pub async fn run_job(engine: &Engine, job: Job) -> Message {
                 )));
             }
             Err(error) => {
-                if let Some(question) = cert_trust::asked(engine, &error) {
+                if let Some(question) = trust::asked(engine, &error) {
                     let again = std::iter::once(again).chain(commands).collect();
-                    return Message::CertTrust(CertTrustMsg::Refused {
+                    return Message::Stopped(Box::new(Stopped {
                         question,
                         panel: job.panel,
                         again: Again::Job(again),
-                    });
+                    }));
                 }
                 // A folder the login user may not open is offered as root (RC-120-78).
                 if let Some(folder) = super::tabs::refused_folder(&again, &error) {

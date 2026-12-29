@@ -129,3 +129,12 @@ async fn a_late_deletion_leaves_another_bar_alone() {
     harness.send(say(answer)).await;
     assert_eq!(window(&harness).bar, Some(8));
 }
+
+/// The question before a deletion takes no double click for its yes (RC-130-100).
+#[tokio::test]
+async fn the_delete_question_waits_for_a_click() {
+    let (_root, mut harness) = opened::<BarWindow>(false).await;
+    harness.send(say(WinMsg::DeleteBar)).await;
+    let layer = harness.app.button_bar_layer(crate::theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(layer.expect("the window"), "Yes").await;
+}

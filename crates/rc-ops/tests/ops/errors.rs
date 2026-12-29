@@ -40,7 +40,7 @@ async fn a_full_disk_asks_and_the_job_goes_on_after_skip() {
     write(&one, "/b.bin", &payload(8_000, 2)).await;
     write(&one, "/c.txt", b"fits").await;
     harness.on_event(|queue, event| {
-        if let JobChange::Question { question } = &event.change {
+        if let JobChange::Question { question, .. } = &event.change {
             let Question::Error(failure) = question else {
                 panic!("an error question: {question:?}");
             };

@@ -304,7 +304,13 @@ pub(super) fn page_view<'a>(
     match page {
         Page::Retention => rows = rows.push(retention(draft, tokens)),
         Page::Import => rows = rows.push(import(draft, tokens)),
-        Page::Vault => rows = rows.push(vault_password::settings_row(draft.has_vault(), tokens)),
+        Page::Vault => {
+            rows = rows.push(vault_password::settings_row(
+                draft.has_vault(),
+                draft.system_unlock(),
+                tokens,
+            ))
+        }
         _ => {}
     }
     rows

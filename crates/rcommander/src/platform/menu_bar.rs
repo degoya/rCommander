@@ -70,6 +70,8 @@ pub struct Look {
     pub alt_letters: bool,
     /// rCommander draws the bar (`drawn::active`): no system menu on the window (RC-100-66).
     pub drawn: bool,
+    /// The easy view's menus (RC-130-103): others need the bar attached anew.
+    pub easy: bool,
     /// Whether the entry that opens a closed tab again runs; else it is grey (RC-130-74).
     pub reopens: bool,
 }

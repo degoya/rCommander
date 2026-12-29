@@ -17,7 +17,7 @@ use crate::{
         },
     },
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus, icon::Icon, layout, settle},
 };
 
 /// The rows of the list seen at once; the wheel and the arrows reach the others.
@@ -119,9 +119,8 @@ pub(super) fn question<'a>(search: &SavedSearch, tokens: &'static Tokens) -> Ele
         ))
         .spacing(layout::BUTTON_SPACING)
         .align_y(Alignment::Center);
-    container(focus::arrows::group(row))
-        .id(theme::DIALOG_ID)
-        .into()
+    let asked = container(focus::arrows::group(row)).id(theme::DIALOG_ID);
+    settle::question(&search.name, asked)
 }
 
 #[cfg(test)]

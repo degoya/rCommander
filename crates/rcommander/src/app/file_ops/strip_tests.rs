@@ -25,6 +25,7 @@ fn entry(id: JobId) -> QueueEntry {
             state: JobState::Queued,
             progress: Progress::default(),
             question: None,
+            asked: 0,
             skipped: 0,
             failures: Vec::new(),
             report: None,

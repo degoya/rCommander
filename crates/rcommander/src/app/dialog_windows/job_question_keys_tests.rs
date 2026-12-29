@@ -151,6 +151,7 @@ async fn after_a_click_tab_begins_in_the_question() {
         let mut front = window_of(&harness, question).await;
         let mut behind = window_of(&harness, progress).await;
         front.focus(SAFE_ID);
+        crate::app::field_walk::settle_probe::settled(&mut front);
         front.click("Existing");
         assert_eq!(front.at(), None, "the click takes the ring");
         let walked = harness.app.dialog_windows.keyboard();

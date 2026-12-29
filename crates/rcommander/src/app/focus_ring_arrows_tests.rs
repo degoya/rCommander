@@ -83,6 +83,7 @@ pub async fn cancel(harness: &mut Harness, job: JobId) {
     harness
         .send(Message::FileOps(FileOpsMsg::Conflict {
             job,
+            question: 1,
             choice: ConflictChoice::Cancel,
             for_all: false,
         }))

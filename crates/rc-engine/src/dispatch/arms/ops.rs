@@ -4,8 +4,13 @@
 macro_rules! arms {
     ($next:ident, $state:tt, $self:ident, { $($done:tt)* }) => {
         $next! { $state, $self, { $($done)*
-            Command::OpsAnswer { job, answer } => {
-                Ok(Outcome::job($self.inner.ops.answer(job, answer)?))
+            Command::OpsAnswer {
+                job,
+                question,
+                answer,
+            } => {
+                let ops = &$self.inner.ops;
+                Ok(Outcome::job(ops.answer_question(job, question, answer)?))
             }
             Command::OpsCancel { job } => Ok(Outcome::job($self.inner.ops.cancel(job)?)),
             Command::OpsCopy(crate::TransferRequest {

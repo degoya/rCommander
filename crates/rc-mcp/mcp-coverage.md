@@ -370,12 +370,13 @@ asks by.
 | `button_bar.save` | gui_only | omitted: GUI only: human decision | Save a button bar: its name and buttons, each a command or a sub-bar, or a separator |
 | `view.toggle_bar` | read | omitted: agents switch a bar with settings_set | Show or hide a bar of the window: the button bar, the vertical one, the drive bar, the command line, the status bar or the function-key bar |
 | `view.toggle_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the button bar above the panels |
+| `view.toggle_easy_view` | read | omitted: agents switch the easy view with settings_set | Switch the easy view on or off: fewer bars and short menus; every setting stays as it is |
 | `view.toggle_vertical_button_bar` | read | omitted: agents switch a bar with settings_set | Show or hide the vertical button bar between the panels |
 | `scan.files` | read | `files_scan` | Check files and folders for viruses with this computer's virus scanner; nothing is changed or deleted |
 | `scan.save_report` | gui_only | omitted: GUI only: human decision | Save the report of a virus check as a new text file |
 | `scan.test_scanner` | gui_only | omitted: GUI only: human decision | Try the virus scanner with the harmless test pattern and a harmless text |
 
-364 commands: 230 covered, 134 omitted.
+365 commands: 230 covered, 135 omitted.
 
 ## The server's own tools
 

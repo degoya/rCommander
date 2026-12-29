@@ -1,17 +1,21 @@
 //! What the host-key (`hostkeys.rs`) and the certificate dialogs (`cert_trust.rs`) share: the
 //! engine's open trust questions, one shown at a time over everything else, the step of its
 //! dialog, the button the keyboard is on and the answer on its way ([`QuestionQueue`]), the keys
-//! of such a dialog ([`QuestionQueue::key`]), and the drawn pieces (`trust/view.rs`).
+//! of such a dialog ([`QuestionQueue::key`]), the attempts a yes runs again (`trust/retry.rs`) and
+//! the drawn pieces (`trust/view.rs`).
 //!
 //! The keyboard starts on the safe button, the last of each dialog, and goes back to it whenever
 //! another question is shown: Enter alone never trusts anything.
 
+mod retry;
 pub mod view;
 
 use std::fmt;
 
 // The window keeps at most as many questions as the engine does: `MAX_QUESTIONS`.
 use rc_engine::{Chord, MAX_QUESTIONS};
+
+pub use self::retry::{Again, Asked, Attempts, Stopped, asked};
 
 use crate::i18n::error_text;
 

@@ -13,6 +13,7 @@ fn job(kind: JobKind, report: JobReport) -> JobSnapshot {
         state: JobState::Completed,
         progress: Progress::default(),
         question: None,
+        asked: 0,
         skipped: 0,
         failures: Vec::new(),
         report: Some(report),

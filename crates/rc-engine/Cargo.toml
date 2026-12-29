@@ -89,6 +89,13 @@ nix = { workspace = true, features = ["signal"] }
 # (`drives/macos.rs`, RC-110-40); a feature of the crate already in the tree.
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = { workspace = true, features = ["mount"] }
+# The login keychain, for opening the vault through the system (`system_unlock/keychain/macos.rs`,
+# RC-130-104); already in the tree through the certificate verifier.
+security-framework.workspace = true
+
+# The desktop's Secret Service for the same (`system_unlock/keychain/linux.rs`).
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service.workspace = true
 
 # The drive letters and their kinds (`drives/windows.rs`); Total Commander's registry key
 # (`import/total_commander_path/windows.rs`).

@@ -95,6 +95,13 @@ async fn yes_and_no_walk_their_ring_which_starts_on_no() {
         harness.app.plugin_ask_title().as_deref(),
         Some("The plugin \"Demo\" asks")
     );
+    let layer = harness.app.plugin_ask_layer(theme::tokens(false));
+    let sent = crate::app::field_walk::settle_probe::waits(
+        layer.expect("the dialog"),
+        t!("plugin_ask.yes"),
+    )
+    .await;
+    assert!(!sent.is_empty());
     let mut screen = screen(&harness).await;
     let stops = walk_round(&mut screen, "confirm");
     assert_eq!(kinds(&stops), [Some(Kind::Button); 2]);
@@ -124,7 +131,7 @@ async fn a_choice_is_one_stop_whose_arrows_choose() {
         let down = press_at(&mut screen, 0, Named::ArrowDown);
         assert!(matches!(
             down[..],
-            [Message::PluginAsk(PluginAskMsg::Choose(0))]
+            [Message::PluginAsk(PluginAskMsg::Choose(1, 0))]
         ));
     }
     rest(&mut harness);
@@ -135,7 +142,7 @@ async fn a_choice_is_one_stop_whose_arrows_choose() {
     );
     assert_eq!(on_top(&harness), Some(1));
     for index in [15, 16] {
-        let _ = answers(&mut harness, say(PluginAskMsg::Choose(index)));
+        let _ = answers(&mut harness, say(PluginAskMsg::Choose(1, index)));
     }
     {
         let mut screen = screen(&harness).await;
@@ -167,7 +174,7 @@ async fn a_text_starts_with_the_default_and_is_capped() {
         assert_eq!(screen.at(), Some(0), "the field");
     }
     let long = "x".repeat(MAX_PLUGIN_ANSWER_CHARS + 5);
-    let _ = answers(&mut harness, say(PluginAskMsg::Input(long)));
+    let _ = answers(&mut harness, say(PluginAskMsg::Input(1, long)));
     let ok = say(PluginAskMsg::Press(1, Button::Ok));
     let sent = answers(&mut harness, ok);
     assert_eq!(
@@ -219,7 +226,7 @@ async fn one_question_is_on_top_and_the_next_follows() {
     harness.send(asked(question(2, text("two")))).await;
     harness.send(asked(question(3, choice(2)))).await;
     assert_eq!(on_top(&harness), Some(1));
-    let _ = answers(&mut harness, say(PluginAskMsg::Input("typed".into())));
+    let _ = answers(&mut harness, say(PluginAskMsg::Input(1, "typed".into())));
     harness
         .send(Message::Engine(EngineEvent::PluginQuestionClosed {
             question: 1,

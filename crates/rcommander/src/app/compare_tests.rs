@@ -348,6 +348,7 @@ async fn compare_in_the_conflict_dialog_opens_the_pair_over_the_question() {
     harness
         .send(Message::FileOps(FileOpsMsg::Conflict {
             job,
+            question: 1,
             choice: ConflictChoice::Overwrite,
             for_all: false,
         }))

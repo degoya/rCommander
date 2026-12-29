@@ -12,7 +12,10 @@ use iced::{
     widget::{Space, column, container, mouse_area, row, stack},
 };
 
-use super::{MenuBarMsg, PaletteMsg};
+use super::{
+    MenuBarMsg, PaletteMsg,
+    rows::{Line, lines},
+};
 use crate::{
     app::{
         App, Message,
@@ -98,13 +101,13 @@ pub(in crate::app) fn with_menu<'a>(
         .iter()
         .map(|menu| popup::caption_width(&menu.title) + 2.0 * TITLE_PADDING)
         .sum();
-    let columns = Columns::of(menu.items.iter().filter_map(words));
+    let shown = lines(&menu.items, open.opened);
+    let columns = Columns::of(shown.iter().filter_map(words));
     let card = popup::pinned(Point::new(before, 0.0), columns.width(), move |width| {
         let columns = columns.within(width);
-        let entries =
-            menu.items.iter().enumerate().map(|(index, item)| {
-                entry(item, index, open.cursor == Some(index), columns, tokens)
-            });
+        let entries = shown
+            .iter()
+            .map(|line| entry(*line, open.cursor == Some(line.number), columns, tokens));
         popup::card(column(entries), width, tokens).into()
     });
     let layer = column![row(titles), card];
@@ -120,15 +123,31 @@ pub(in crate::app) fn with_menu<'a>(
     stack![base, layer].into()
 }
 
-/// The words of `item` as the menu draws them, none of a separator: the label without its access
-/// key's mark, and the key while the menus show keys.
-fn words(item: &BarItem) -> Option<(Cow<'_, str>, &str)> {
-    let text = match item {
-        BarItem::Entry { text, .. } | BarItem::Submenu { text, .. } => text,
+/// The words of `line` as the menu draws them, none of a separator: the label without its access
+/// key's mark, moved in by its depth, and the key while the menus show keys - a submenu's sign.
+fn words<'a>(line: &Line<'a>) -> Option<(Cow<'a, str>, &'a str)> {
+    let (text, sign) = match line.item {
+        BarItem::Entry { text, .. } => (text, None),
+        BarItem::Submenu { text, items } => (text, (!items.is_empty()).then(|| sign(line.open))),
         BarItem::Separator => return None,
     };
     let (label, key) = split(text);
-    Some((Label::parse(label).text, key))
+    let shown = Label::parse(label).text;
+    let shown = match line.depth {
+        0 => shown,
+        depth => Cow::Owned(format!("{}{shown}", indent(depth))),
+    };
+    Some((shown, sign.unwrap_or(key)))
+}
+
+/// What stands before the words of a line in `depth` submenus: an em space each.
+fn indent(depth: usize) -> String {
+    "\u{2003}".repeat(depth)
+}
+
+/// The sign at the right of a submenu's title.
+fn sign(open: bool) -> &'static str {
+    if open { "\u{25BE}" } else { "\u{25B8}" }
 }
 
 /// An item's label and its key, which stands after a tab; no key while the menus show none.
@@ -137,30 +156,20 @@ fn split(text: &str) -> (&str, &str) {
     (label, if keys::shown() { key } else { "" })
 }
 
-/// One entry: its label with its access key, its key on the right while the menus show keys; a
-/// separator a line, a submenu's title a heading.
+/// One line: its label with its access key, its key on the right while the menus show keys, a
+/// submenu's sign there; a separator a line, a title without items grey.
 fn entry<'a>(
-    item: &'a BarItem,
-    index: usize,
+    line: Line<'a>,
     cursor: bool,
     columns: Columns,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    // The label's words and key in their columns, in `color` where it has one of its own.
-    let face = |text: &'a str, color| {
-        let (label, key) = split(text);
-        let shown = Label::parse(label).text;
-        columns.row(&shown, layout::caption(label, color), key, color, tokens)
-    };
-    let (id, text) = match item {
-        BarItem::Entry { id, text } => (id, text),
-        // A submenu's title over its entries (`drawn::flatten`, RC-100-86): no choice.
-        BarItem::Submenu { text, .. } => {
-            return container(face(text, Some(tokens.text_secondary)))
-                .height(theme::ROW_HEIGHT)
-                .align_y(Alignment::Center)
-                .into();
-        }
+    let (text, press) = match line.item {
+        BarItem::Entry { id, text } => (text, Some(MenuBarMsg::Chosen((*id).to_owned()))),
+        BarItem::Submenu { text, items } => (
+            text,
+            (!items.is_empty()).then_some(MenuBarMsg::Submenu(line.number)),
+        ),
         BarItem::Separator => {
             let line = container(Space::new().height(1)).width(Length::Fill);
             return container(line.style(move |_| theme::divider(tokens)))
@@ -168,9 +177,25 @@ fn entry<'a>(
                 .into();
         }
     };
-    mouse_area(popup::face(face(text, None), cursor, tokens))
-        .on_press(message(MenuBarMsg::Chosen((*id).to_owned())))
-        .on_enter(message(MenuBarMsg::HoverEntry(index)))
+    let color = press.is_none().then_some(tokens.text_secondary);
+    let (shown, key) = words(&line).unwrap_or_default();
+    let label = layout::caption(split(text).0, color);
+    let label = if line.depth == 0 {
+        label
+    } else {
+        let before = popup::columns::measured(&indent(line.depth));
+        row![Space::new().width(before), label].into()
+    };
+    let face = columns.row(&shown, label, key, color, tokens);
+    let Some(press) = press else {
+        return container(face)
+            .height(theme::ROW_HEIGHT)
+            .align_y(Alignment::Center)
+            .into();
+    };
+    mouse_area(popup::face(face, cursor, tokens))
+        .on_press(message(press))
+        .on_enter(message(MenuBarMsg::HoverEntry(line.number)))
         .interaction(Interaction::Pointer)
         .into()
 }

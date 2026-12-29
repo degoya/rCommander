@@ -17,7 +17,9 @@ use super::{
     error::store_error, import,
 };
 use crate::{
-    Engine, EngineError, EngineEvent, Outcome, recover::LogPanic as _, settings::stored_bool,
+    Engine, EngineError, EngineEvent, Outcome,
+    recover::LogPanic as _,
+    settings::{EASY_VIEW_KEY, stored_bool},
 };
 
 /// The row `stored` as a bar: buttons that do not read leave it without any.
@@ -232,10 +234,24 @@ impl Engine {
     }
 
     /// `view.toggle_bar`: the bar's setting turned over and announced, as `settings.set` does.
+    /// While the easy view covers that setting it stays as it is: the window is told to show or
+    /// hide the bar for the session (RC-130-103).
     pub(crate) async fn toggle_bar(&self, bar: BarKind) -> Result<Outcome, EngineError> {
-        let key = bar.setting_key();
-        let shown = stored_bool(self.db()?, key).await;
-        self.set_setting(key, &Value::Bool(!shown)).await
+        if bar.hidden_in_easy_view() && stored_bool(self.db()?, EASY_VIEW_KEY).await {
+            self.publish(EngineEvent::BarTurned { bar });
+            return Ok(Outcome::Panel(self.snapshot(None)));
+        }
+        self.turn_over(bar.setting_key()).await
+    }
+
+    /// `view.toggle_easy_view`.
+    pub(crate) async fn toggle_easy_view(&self) -> Result<Outcome, EngineError> {
+        self.turn_over(EASY_VIEW_KEY).await
+    }
+
+    async fn turn_over(&self, key: &str) -> Result<Outcome, EngineError> {
+        let on = stored_bool(self.db()?, key).await;
+        self.set_setting(key, &Value::Bool(!on)).await
     }
 }
 

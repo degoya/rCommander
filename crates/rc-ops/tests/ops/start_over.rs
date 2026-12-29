@@ -260,6 +260,7 @@ async fn another_file_of_the_same_size_is_asked_about() {
                 harness.on_event(move |queue, event| {
                     if let JobChange::Question {
                         question: Question::Conflict { .. },
+                        ..
                     } = &event.change
                     {
                         let choice = match std::mem::take(&mut first) {

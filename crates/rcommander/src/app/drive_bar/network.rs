@@ -188,6 +188,8 @@ pub enum NetworkMsg {
     /// A network drive of the disconnect dialog was clicked.
     Choose(usize),
     Confirm,
+    /// "Disconnect anyway": the answer to the question about open files on this drive.
+    Force(String),
     Close,
     /// The engine's answer to the dialog of this generation: done, or the code of its refusal.
     Finished(u64, Result<(), &'static str>),
@@ -251,7 +253,8 @@ impl App {
             return Vec::new();
         };
         match message {
-            NetworkMsg::Confirm => return self.confirm_network(),
+            NetworkMsg::Confirm => return self.confirm_network(None),
+            NetworkMsg::Force(drive) => return self.confirm_network(Some(&drive)),
             NetworkMsg::Close => {
                 // A running command cannot be called back; its answer then finds no dialog, or
                 // one of another generation.
@@ -330,7 +333,8 @@ impl App {
         })
     }
 
-    /// A key while a dialog is open: Escape closes, Enter confirms, Tab walks the fields, the
+    /// A key while a dialog is open: Escape closes, Enter confirms - the question about open files
+    /// takes it as Cancel -, Tab walks the fields, the
     /// arrows choose a network drive to disconnect; the fields take the rest.
     fn network_key(&mut self, chord: &Chord) -> Vec<Effect> {
         if let Some(effects) = crate::app::field_walk::walk_key(chord) {
@@ -341,7 +345,8 @@ impl App {
         }
         match chord.key.as_str() {
             "Escape" => self.drive_bar.dialog = None,
-            "Enter" => return self.confirm_network(),
+            "Enter" if self.asks_in_use() => self.drive_bar.dialog = None,
+            "Enter" => return self.confirm_network(None),
             step @ ("ArrowUp" | "ArrowDown") => {
                 if let Some(NetworkDialog {
                     form: NetworkForm::Unmap(form),
@@ -362,9 +367,17 @@ impl App {
         Vec::new()
     }
 
+    /// Whether the disconnect dialog asks about files open on the chosen drive.
+    fn asks_in_use(&self) -> bool {
+        let form = self.drive_bar.dialog.as_ref().map(|dialog| &dialog.form);
+        matches!(form, Some(NetworkForm::Unmap(form)) if form.in_use)
+    }
+
     /// Sends the dialog's command off the window's thread. Enter on a form that already failed
-    /// tries again; nothing while one is on its way.
-    fn confirm_network(&mut self) -> Vec<Effect> {
+    /// tries again; nothing while one is on its way. `force` is the drive whose open files the
+    /// person was asked about: without that question it does nothing, and while it is open
+    /// nothing else sends (RC-130-100).
+    fn confirm_network(&mut self, force: Option<&str>) -> Vec<Effect> {
         let Some(dialog) = self.drive_bar.dialog.as_mut() else {
             return Vec::new();
         };
@@ -389,6 +402,9 @@ impl App {
                 let Some(drive) = form.chosen() else {
                     return Vec::new();
                 };
+                if form.in_use != force.is_some() || force.is_some_and(|asked| asked != drive) {
+                    return Vec::new();
+                }
                 Command::UnmapNetworkDrive {
                     drive: drive.to_owned(),
                     force: form.in_use,

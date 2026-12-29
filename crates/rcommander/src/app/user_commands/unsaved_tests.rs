@@ -177,3 +177,17 @@ async fn an_untouched_new_command_is_no_change() {
     harness.send(say(UcMsg::Close)).await;
     assert!(CommandsWindow::of(&harness.app).is_none());
 }
+
+/// The question before a deletion takes no double click for its yes (RC-130-100).
+#[tokio::test]
+async fn the_delete_question_waits_for_a_click() {
+    let (_root, mut harness) = opened::<CommandsWindow>(false).await;
+    harness.send(say(UcMsg::Delete)).await;
+    let layer = harness.app.user_commands_layer(crate::theme::tokens(false));
+    let layer = layer.expect("the window");
+    let sent = crate::app::field_walk::settle_probe::waits(layer, "Delete").await;
+    assert!(matches!(
+        sent[..],
+        [Message::UserCommands(UcMsg::Confirm(true))]
+    ));
+}

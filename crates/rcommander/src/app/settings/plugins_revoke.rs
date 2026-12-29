@@ -20,7 +20,7 @@ use super::{
 use crate::{
     app::{Effect, Message},
     i18n::t,
-    theme::{self, Tokens, fit, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout, settle},
 };
 
 /// What the open question takes back.
@@ -181,6 +181,7 @@ pub fn question<'a>(revoke: &'a Revoke, tokens: &'static Tokens) -> Element<'a, 
             Icon::Stop,
         ),
     };
+    let asked_about = asked.clone();
     let mut lines = column![label(asked)].spacing(4);
     if let Revoke::Key { fingerprint, .. } = revoke {
         lines = lines.push(fit::cut(
@@ -209,11 +210,11 @@ pub fn question<'a>(revoke: &'a Revoke, tokens: &'static Tokens) -> Element<'a, 
             fit::prose(warning).color(tokens.status.danger),
         )],
     );
-    container(lines.push(buttons))
+    let asked = container(lines.push(buttons))
         .padding(10)
         .style(move |_| theme::header(tokens))
-        .width(Length::Fill)
-        .into()
+        .width(Length::Fill);
+    settle::question(asked_about, asked)
 }
 
 #[cfg(test)]

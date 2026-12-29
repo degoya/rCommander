@@ -136,13 +136,16 @@ windows = { workspace = true, features = [
 windows-core.workspace = true
 
 [dev-dependencies]
+# The keychain of the tests for opening the vault through the system (RC-130-104).
+async-trait.workspace = true
 # An update handed over without an updater, for the tests of the way out (RC-130-89).
 rc-engine = { path = "../rc-engine", features = ["test-support"] }
 # The error-code lists the i18n test holds against the catalogue.
 rc-ops = { path = "../rc-ops" }
 # A signed viewer package for the Plugins page's tests (RC-100-09).
 rc-plugin-host = { path = "../rc-plugin-host", features = ["test-support"] }
-rc-remote = { path = "../rc-remote" }
+# With the in-process SSH server of the host-key question's tests (RC-130-101).
+rc-remote = { path = "../rc-remote", features = ["testkit"] }
 # An MCP client for the test that an agent's navigate moves the panel on screen.
 rmcp.workspace = true
 tempfile.workspace = true

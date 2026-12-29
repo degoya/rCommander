@@ -87,6 +87,11 @@ async fn the_host_key_question_walks_its_own_buttons_round() {
             .app
             .host_key_layer(theme::tokens(false))
             .expect("the dialog");
+        crate::app::field_walk::settle_probe::waits(layer, "Trust and save").await;
+        let layer = harness
+            .app
+            .host_key_layer(theme::tokens(false))
+            .expect("the dialog");
         let mut screen = Screen::new(layer).await;
         let stops = walk_round(&mut screen, "host key");
         assert_eq!(kinds(&stops), [Some(Kind::Button); 3]);
@@ -158,6 +163,11 @@ async fn the_certificate_question_walks_its_own_buttons_round() {
             .app
             .cert_trust_layer(theme::tokens(false))
             .expect("the dialog");
+        crate::app::field_walk::settle_probe::waits(layer, "Trust and save").await;
+        let layer = harness
+            .app
+            .cert_trust_layer(theme::tokens(false))
+            .expect("the dialog");
         let mut screen = Screen::new(layer).await;
         let stops = walk_round(&mut screen, "certificate");
         assert_eq!(kinds(&stops), [Some(Kind::Button); 3]);
@@ -200,6 +210,8 @@ async fn the_mcp_question_starts_on_deny_and_allows_by_key_after_a_second() {
     harness.settle().await;
     let id = harness.app.mcp_questions.first().expect("a question").id;
     assert!(!harness.app.mcp_armed(), "the question's first second");
+    let layer = mcp_confirm::layer(&harness.app.mcp_questions, false, theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(layer.expect("shown"), "Allow").await;
     let mut early = Vec::new();
     {
         let layer = mcp_confirm::layer(&harness.app.mcp_questions, false, theme::tokens(false))

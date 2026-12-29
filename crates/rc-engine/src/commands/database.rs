@@ -59,6 +59,14 @@ impl Engine {
     /// `db.restore`: checked now, staged for the next start after a backup of the current state.
     pub(crate) async fn restore_database(&self, path: &str) -> Result<Outcome, EngineError> {
         let report = self.db()?.restore_from(Path::new(path)).await?;
+        // The database this one makes way for takes its keychain entry with it (RC-130-104); the
+        // restore itself drops the backup's.
+        if let Err(error) = self.forget_system_unlock().await {
+            tracing::warn!(
+                code = error.code(),
+                "opening through the system stays on until the restart"
+            );
+        }
         Ok(Outcome::RestoreStaged(report))
     }
 }

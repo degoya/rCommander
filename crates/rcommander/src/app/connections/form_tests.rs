@@ -98,7 +98,10 @@ fn a_stored_secret_is_never_in_the_form_and_a_typed_one_goes_to_the_plan() {
     let mut form = Form::of(&stored(true), false);
     assert!(form.stored.has_password);
     assert_eq!(rc_vault::ExposeSecret::expose_secret(&form.password), "");
-    assert!(form.fields().contains(&Field::Forget(SecretKind::Password)));
+    assert!(
+        form.all_fields()
+            .contains(&Field::Forget(SecretKind::Password))
+    );
     assert!(form.plan().expect("valid").secrets.is_empty());
 
     form.secret(SecretKind::Password, SecretString::from("hunter2"));
@@ -199,8 +202,8 @@ fn the_themes_of_each_mode_go_into_the_patch_and_the_draft() {
     let mut form = Form::of(&stored, false);
     assert_eq!(form.theme(true), Some("nord-dark"));
     assert_eq!(form.theme(false), None);
-    assert!(form.fields().contains(&Field::ThemeLight));
-    assert!(form.fields().contains(&Field::ThemeDark));
+    assert!(form.all_fields().contains(&Field::ThemeLight));
+    assert!(form.all_fields().contains(&Field::ThemeDark));
     let unchanged = form.plan().expect("valid");
     let SaveFields::Update { patch, .. } = &unchanged.fields else {
         panic!("a change");

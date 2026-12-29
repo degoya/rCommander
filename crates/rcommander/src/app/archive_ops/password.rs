@@ -36,6 +36,7 @@ impl App {
             change:
                 JobChange::Question {
                     question: Question::Password { archive, wrong },
+                    ..
                 },
         } = event
         {

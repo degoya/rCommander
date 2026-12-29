@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.59.0
+
+- Before the first start: make a backup in 0.58 with "Back up the database". 0.59 converts the database when it first starts, and 0.58 cannot open it after that.
+- Questions no longer take a double click for an answer. Clicks and touches count after a short moment; the keys work at once. Enter goes back before packing over an archive.
+- Trust a new server once, and the connection goes on by itself. You no longer have to open it a second time.
+- On a server, the right-click menu offers "Delete permanently" and asks first. The menu Net is now called Server, and the View menu has submenus.
+- New, and off by default: an easy view with fewer bars and short menus. Switch it on in the View menu. Your settings stay as they are, and every key still works.
+- A new connection needs only its server, user and password; the rest waits under "More details". "Save and open" takes you there in one step.
+- New, and off by default: your system's keychain can open the vault after the start. The settings say what this means for your safety; your master password stays valid.
+- The keychain on macOS and on Linux desktops is tested with simulated systems only so far. If it does not answer, rCommander asks for the master password as before.
+
 ## 0.58.0
 
 - Windows: drag whole mails from Outlook into a panel, or paste them with Ctrl+V. Each becomes a .msg file named by its subject.

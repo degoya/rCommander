@@ -64,7 +64,10 @@ pub async fn run_stdio() -> anyhow::Result<()> {
     engine.attach_db(db.clone());
     // Headless, the vault can only be read and locked: nobody is there to type its password.
     engine.attach_vault(Vault::open(db.clone()).await?);
-    serve_io(McpContext::new(engine, db), read, write).await
+    let served = serve_io(McpContext::new(engine.clone(), db), read, write).await;
+    // A lock ends the other windows' opening through the system, also as the last thing done here.
+    engine.vault_locks_counted().await;
+    served
 }
 
 /// Opens the database at `path` under this server's share of its lock, held while it runs: an

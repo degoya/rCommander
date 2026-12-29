@@ -21,7 +21,7 @@ use crate::{
     app::{App, Message},
     format,
     i18n::{counted::Counted, error_text, t},
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus, icon::Icon, layout, settle},
 };
 
 impl App {
@@ -262,7 +262,8 @@ pub(super) fn dialog_card<'a>(dialog: &'a Dialog, tokens: &'static Tokens) -> Ca
         Some(wrap(FileOpsMsg::Start { background: false })),
     );
     let body = body.push(layout::button_row(Some(ok), secondary, []));
-    (title.into(), body.into())
+    let body = settle::question(("file dialog", dialog.kind), body);
+    (title.into(), body)
 }
 
 /// The icon of a file dialog's OK: its action.

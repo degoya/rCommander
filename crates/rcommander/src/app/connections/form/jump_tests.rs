@@ -77,7 +77,7 @@ fn the_form_sends_its_jump_host_and_ftp_has_none() {
     let mut form = Form::new(None);
     form.edit(Edit::Name("target".into()));
     form.edit(Edit::Host("target.example.org".into()));
-    assert!(form.fields().contains(&Field::Jump));
+    assert!(form.all_fields().contains(&Field::Jump));
     form.set_jump(Some(ConnectionId(1)));
     let SaveFields::Create { connection, .. } = form.plan().expect("valid").fields else {
         panic!("a new connection");
@@ -85,7 +85,7 @@ fn the_form_sends_its_jump_host_and_ftp_has_none() {
     assert_eq!(connection.jump_id, Some(ConnectionId(1)));
     form.set_kind(ConnectionKind::Ftp);
     assert_eq!(form.jump, None);
-    assert!(!form.fields().contains(&Field::Jump));
+    assert!(!form.all_fields().contains(&Field::Jump));
     let stored = connection_with_jump();
     let mut form = Form::of(&stored, false);
     form.set_jump(None);

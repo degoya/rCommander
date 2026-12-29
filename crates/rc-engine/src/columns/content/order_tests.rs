@@ -72,6 +72,9 @@ async fn the_entries_stay_until_every_file_has_answered_and_another_sort_cancels
     })
     .await;
     assert_eq!(names(&engine), before, "sorted once, not as values arrive");
+    // Stopped between two files, the run ends without a call to stop: one has just begun.
+    let asked = seen.calls().len();
+    until("the next file", || seen.calls().len() > asked).await;
 
     sort(&engine, SortKey::Ext).await;
     let by_extension = names(&engine);

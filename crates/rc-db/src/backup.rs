@@ -32,7 +32,7 @@ pub use error::BackupError;
 pub use private_file::write_private_file;
 pub use prune::{KEEP_RANGE, prune_backups};
 
-use crate::{BUSY_TIMEOUT, Db};
+use crate::{BUSY_TIMEOUT, Db, system_unlock::forget_copied};
 
 /// The folder for backups beside the database file (`<data dir>/backups`): where MCP's
 /// `db_backup` writes, under a generated name. `rc_mcp::BACKUP_DIR` (RC-020-07) names the same
@@ -264,6 +264,8 @@ async fn write_verified(
         .persistent(false)
         .execute(&mut *connection)
         .await?;
+    // The half that opens the vault through the system stays with the original (RC-130-104).
+    forget_copied(&part.path).await?;
     verify(&part.path).await?;
     flush(&part.path)
         .await

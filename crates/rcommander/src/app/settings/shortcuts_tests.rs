@@ -129,7 +129,7 @@ async fn a_recorded_key_replaces_the_rows_key_and_the_menus_follow() {
         .find(|entry| entry.name == "copy")
         .expect("copy");
     assert_eq!(copy.keys, crate::keymap::label_text("Ctrl+K"));
-    let menus = menu_bar::build(keymap, &rows);
+    let menus = menu_bar::build(menu_bar::MENUS, keymap, &rows);
     let shown = menus
         .iter()
         .flat_map(|menu| &menu.items)
@@ -203,6 +203,11 @@ async fn a_taken_key_asks_before_it_moves() {
     select(&mut harness, "copy", "F5").await;
     record(&mut harness, Recording::Change, "F6").await;
     let asking = page(&harness).asking.clone().expect("the question");
+    crate::app::field_walk::settle_probe::waits(
+        crate::app::field_walk::ring_settings_tests::settings_window(&harness),
+        "Replace",
+    )
+    .await;
     assert_eq!(asking.holder, "move");
     assert_eq!(overrides(&harness), "", "nothing yet");
     harness.press("Escape").await;

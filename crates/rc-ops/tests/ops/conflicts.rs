@@ -6,6 +6,7 @@ use rc_ops::{
     Question,
 };
 use rc_vfs::MemoryFs;
+use std::sync::{Arc, Mutex};
 
 /// `Memory(1)` holds `/src/{a,b,c}.txt` (new), `Memory(2)` holds `/dst/{a,b}.txt` (old) and
 /// `/dst/c.txt` (newer than the source).
@@ -54,7 +55,7 @@ async fn asked(harness: &Harness, answers: Vec<Answer>) -> (JobSnapshot, usize) 
     let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counter = std::sync::Arc::clone(&count);
     harness.on_event(move |jobs, event| {
-        if let JobChange::Question { question } = &event.change {
+        if let JobChange::Question { question, .. } = &event.change {
             assert!(
                 matches!(question, Question::Conflict { .. }),
                 "{question:?}"
@@ -395,4 +396,37 @@ async fn copy_all_smaller_replaces_only_larger_targets() {
     assert_eq!(read(&two, "/dst/big.txt").await, b"old-b");
     assert_eq!(read(&two, "/dst/small.txt").await, b"s");
     assert_eq!(done.skipped, 1);
+}
+
+/// An answer that names its question counts for that one alone (RC-130-100): given late, once the
+/// job asks about the next file, it answers nothing and that question stays open.
+#[tokio::test]
+async fn an_answer_to_the_question_before_answers_nothing() {
+    let harness = Harness::start();
+    let (_, two) = setup(&harness).await;
+    let numbers = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&numbers);
+    harness.on_event(move |jobs, event| {
+        if let JobChange::Question { number, .. } = event.change {
+            seen.lock().expect("numbers").push(number);
+            let asked = jobs.job(event.job).expect("known").asked;
+            assert_eq!(asked, number, "the snapshot names the open question");
+            if number > 1 {
+                let late = jobs.answer_question(
+                    event.job,
+                    Some(number - 1),
+                    conflict(ConflictChoice::Overwrite, true),
+                );
+                assert_eq!(late.map(|_| ()).map_err(|e| e.code()), Err("no_question"));
+            }
+            let skip = conflict(ConflictChoice::Skip, false);
+            jobs.answer_question(event.job, Some(number), skip)
+                .expect("the open question");
+        }
+    });
+    let done = harness.run(copy(None)).await;
+    assert_eq!(done.state, JobState::Completed, "{done:?}");
+    assert_eq!(*numbers.lock().expect("numbers"), [1, 2, 3]);
+    assert_eq!(read(&two, "/dst/a.txt").await, b"old a");
+    assert_eq!(read(&two, "/dst/b.txt").await, b"old b");
 }

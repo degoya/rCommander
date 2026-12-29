@@ -14,6 +14,7 @@
 
 mod field;
 mod jump;
+mod more;
 mod plan;
 mod proxy;
 mod root;
@@ -108,6 +109,10 @@ pub struct Form {
     /// A connection's shared credential, and whether the choice is offered.
     pub shared: Option<CredentialId>,
     pub offer_shared: bool,
+    /// The fields not in front are shown (RC-130-102, `form/more.rs`).
+    pub more: bool,
+    /// The name a new connection gets when none is typed.
+    pub suggested: String,
     /// The messages at the fields.
     pub errors: Vec<(Field, String)>,
     /// Something was changed since it was loaded or saved.
@@ -155,6 +160,8 @@ impl Form {
             stored_key: None,
             shared: None,
             offer_shared: false,
+            more: false,
+            suggested: String::new(),
             errors: Vec::new(),
             dirty: false,
             original: None,
@@ -315,6 +322,11 @@ impl Form {
                 self.script_password_open = true;
                 return;
             }
+            Field::More => {
+                // Shows more of it, changes nothing.
+                self.more = !self.more;
+                return;
+            }
             Field::Favourite => self.favourite = !self.favourite,
             Field::RootFiles => self.root.toggle(),
             Field::Forget(kind) => {
@@ -355,8 +367,8 @@ impl Form {
             || (self.is_connection() && self.shared.is_none() && self.auth == AuthMethod::Key)
     }
 
-    /// The controls shown, in Tab order.
-    pub fn fields(&self) -> Vec<Field> {
+    /// Every control the form has as it stands, in order; [`Form::fields`] shows them.
+    pub(in crate::app::connections) fn all_fields(&self) -> Vec<Field> {
         if self.is_credential() {
             let mut fields = vec![
                 Field::Name,

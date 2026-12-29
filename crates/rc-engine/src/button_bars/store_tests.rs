@@ -9,7 +9,7 @@ use crate::{
     button_bars::{
         BarButton, DEFAULT_BAR_NAME, ImportPreview, PreviewBar, PreviewItem, PreviewResult,
     },
-    settings::stored_bool,
+    settings::{EASY_VIEW_KEY, stored_bool},
     test_support,
 };
 
@@ -204,6 +204,36 @@ async fn the_button_bars_toggle_by_their_own_commands() {
         .expect("switched");
     assert!(shown(BarKind::VerticalButtonBar).await);
     assert!(!shown(BarKind::ButtonBar).await, "the other bar stays");
+}
+
+/// RC-130-103: the easy view switches on and off and no other setting changes; while it is on, a
+/// bar it covers is turned over in the window alone, one it leaves by its setting.
+#[tokio::test]
+async fn the_easy_view_covers_the_bars_and_changes_none() {
+    let (_root, engine) = test_support::engine_with_db(&[]).await;
+    let db = engine.db().expect("a database").clone();
+    let mut stored = Vec::new();
+    for bar in BarKind::ALL {
+        stored.push(stored_bool(&db, bar.setting_key()).await);
+    }
+    assert!(!stored_bool(&db, EASY_VIEW_KEY).await, "off at the start");
+    let easy = || engine.dispatch(Command::ToggleEasyView {});
+    easy().await.expect("on");
+    assert!(stored_bool(&db, EASY_VIEW_KEY).await);
+    for (bar, was) in BarKind::ALL.into_iter().zip(&stored) {
+        assert_eq!(stored_bool(&db, bar.setting_key()).await, *was, "{bar:?}");
+        let hidden = bar.hidden_in_easy_view();
+        let mut events = engine.subscribe();
+        engine.dispatch(bar.toggle_command()).await.expect("turned");
+        let turned = events.try_recv().ok() == Some(EngineEvent::BarTurned { bar });
+        assert_eq!(turned, hidden, "{bar:?}");
+        let now = stored_bool(&db, bar.setting_key()).await;
+        assert_eq!(now, *was != !hidden, "{bar:?}");
+    }
+    easy().await.expect("off");
+    assert!(!stored_bool(&db, EASY_VIEW_KEY).await);
+    let bar = BarKind::ButtonBar.toggle_command();
+    engine.dispatch(bar).await.expect("its own again");
 }
 
 #[tokio::test]

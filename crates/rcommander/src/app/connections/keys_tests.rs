@@ -28,7 +28,7 @@ fn the_keys_follow_the_ring() {
     manager.ring_moved(None);
     assert_eq!(manager.focus, Focus::Ring, "a button");
     manager.form = Some(Form::new(None));
-    for field in [Field::Name, Field::Kind, Field::Host] {
+    for field in [Field::Host, Field::User, Field::More] {
         manager.ring_moved(Some(&Id::new(field.id())));
         assert_eq!(manager.focus, Focus::Field(field));
     }
@@ -39,7 +39,8 @@ fn the_keys_follow_the_ring() {
 /// Every control of the form has an id of its own, so the ring tells them apart.
 #[test]
 fn every_field_has_its_own_id() {
-    let form = Form::new(None);
+    let mut form = Form::new(None);
+    form.more = true;
     let ids: Vec<&str> = form.fields().into_iter().map(Field::id).collect();
     let mut unique = ids.clone();
     unique.sort_unstable();

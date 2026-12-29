@@ -27,7 +27,7 @@ use super::{
     place::{self, Button},
 };
 use crate::{
-    app::{App, Message, path_bar::plugin_location},
+    app::{App, Message, connections::ConnMsg, path_bar::plugin_location},
     i18n::t,
     theme::{
         self, Tokens,
@@ -110,6 +110,9 @@ fn bar<'a>(app: &'a App, panel: Option<PanelId>, tokens: &'static Tokens) -> Ele
     })
     .height(Length::Shrink);
     let mut line = row![buttons].align_y(Alignment::Center).spacing(6);
+    if app.button_bar.settings.easy {
+        line = line.push(new_server_button(tokens));
+    }
     if panel != Some(PanelId::Left) {
         line = line.push(layout_button(app.drive_bar.layout, tokens));
     }
@@ -238,6 +241,18 @@ fn folder_button<'a>(
         .interaction(Interaction::Pointer);
     let name = path.join(" / ");
     with_tooltip(button.into(), t!("drives.folder", name = name), tokens)
+}
+
+/// "+ Server" at the end of the easy view's bar (RC-130-103): the form of a new connection.
+fn new_server_button<'a>(tokens: &'static Tokens) -> Element<'a, Message> {
+    let face = container(small(t!("drives.new_server")))
+        .padding([2, 7])
+        .style(move |_| button_style(tokens, false));
+    let button = mouse_area(face)
+        .on_press(Message::Connections(ConnMsg::OpenNew))
+        .interaction(Interaction::Pointer);
+    let hint = t!("drives.new_server_tip").to_owned();
+    with_tooltip(button.into(), hint, tokens)
 }
 
 fn layout_button<'a>(layout: DriveBarLayout, tokens: &'static Tokens) -> Element<'a, Message> {

@@ -28,6 +28,9 @@ pub enum JobChange {
     },
     /// The job waits for [`crate::Queue::answer`].
     Question {
+        /// Its number, as [`crate::JobSnapshot::asked`] has it.
+        #[serde(default)]
+        number: u64,
         question: Question,
     },
     /// The question is answered (or the job was cancelled while it waited).

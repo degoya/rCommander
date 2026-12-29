@@ -71,6 +71,8 @@ async fn clearing_the_last_secret_offers_to_remove_the_vault() {
     let (_root, mut harness, id) = harness().await;
     clear_last_secret(&mut harness, id).await;
     assert!(harness.app.vault_offer, "the offer is open");
+    let layer = harness.app.vault_offer_layer(crate::theme::tokens(false));
+    crate::app::field_walk::settle_probe::waits(layer.expect("the offer"), "Remove").await;
 
     // A key typed while the offer is open reaches nothing below it.
     harness.press("Tab").await;

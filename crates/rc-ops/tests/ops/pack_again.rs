@@ -60,6 +60,7 @@ fn retry_once(harness: &Harness) -> Arc<AtomicUsize> {
     harness.on_event(move |queue, event| {
         if let JobChange::Question {
             question: Question::Error(_),
+            ..
         } = &event.change
         {
             let choice = match count.fetch_add(1, Ordering::SeqCst) {

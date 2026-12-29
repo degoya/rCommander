@@ -68,6 +68,7 @@ fn asked(saving: bool) -> Element<'static, Message> {
 /// Three buttons, each a stop, Discard with its access key; while the save runs Cancel alone.
 #[tokio::test]
 async fn the_questions_buttons_are_a_ring() {
+    crate::app::field_walk::settle_probe::waits(asked(false), "Discard").await;
     let mut screen = Screen::new(asked(false)).await;
     let stops = walk_round(&mut screen, "changes not saved");
     assert_eq!(stops.len(), 3, "{stops:?}");

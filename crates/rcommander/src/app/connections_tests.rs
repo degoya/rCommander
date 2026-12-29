@@ -163,7 +163,7 @@ async fn the_keyboard_alone_builds_changes_moves_and_deletes_the_tree() {
     harness.press("Insert").await;
     assert_eq!(
         manager(&harness).focus,
-        Focus::Field(super::form::Field::Name)
+        Focus::Field(super::form::Field::Host)
     );
     send(&mut harness, ConnMsg::Edit(Edit::Name("web".into()))).await;
     send(
@@ -206,6 +206,7 @@ async fn the_keyboard_alone_builds_changes_moves_and_deletes_the_tree() {
         manager(&harness).pending,
         Some(Pending::Delete { connections: 1, .. })
     ));
+    crate::app::field_walk::settle_probe::manager_waits(&harness, "Delete").await;
     harness.press("Enter").await;
     let gone = harness
         .app

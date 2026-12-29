@@ -65,6 +65,7 @@ pub async fn load(engine: Engine, db: Db) -> Result<Loaded, &'static str> {
         fonts: installed_fonts().await,
         unrar,
         vault: crate::app::vault_password::master_password_set(&engine),
+        system_unlock: engine.system_unlock_state().await,
         tabs: super::tabs::load(&db).await,
     })
 }

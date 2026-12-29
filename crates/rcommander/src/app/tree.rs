@@ -20,7 +20,9 @@ use iced::Task;
 use rc_db::Db;
 use rc_engine::{
     Engine, PanelChange, PanelId, PanelView, VfsPath,
-    settings::{SEPARATE_TREE_KEY, TREE_OPEN_ON_ENTER_KEY, stored_bool, stored_setting},
+    settings::{
+        EASY_VIEW_KEY, SEPARATE_TREE_KEY, TREE_OPEN_ON_ENTER_KEY, stored_bool, stored_setting,
+    },
     shown_path,
     tree::{FOLLOW_PAUSE, Follow, SeparateTree, TreeLevel, tree_root},
 };
@@ -124,15 +126,20 @@ pub fn concerns(key: &str) -> bool {
     key == SEPARATE_TREE_KEY || key == TREE_OPEN_ON_ENTER_KEY
 }
 
-/// The separate tree's mode and whether only Enter leads a panel, as stored.
-pub async fn load(db: Db) -> (SeparateTree, bool) {
+/// The separate tree's mode and whether only Enter leads a panel, as stored; `covered`: no
+/// separate tree while the easy view is on (RC-130-103).
+pub async fn load(db: Db, covered: bool) -> (SeparateTree, bool) {
+    let on_enter = stored_bool(&db, TREE_OPEN_ON_ENTER_KEY).await;
+    if covered && stored_bool(&db, EASY_VIEW_KEY).await {
+        return (SeparateTree::Off, on_enter);
+    }
     let mode = stored_setting(&db, SEPARATE_TREE_KEY)
         .await
         .as_ref()
         .and_then(serde_json::Value::as_str)
         .map(SeparateTree::from_setting)
         .unwrap_or_default();
-    (mode, stored_bool(&db, TREE_OPEN_ON_ENTER_KEY).await)
+    (mode, on_enter)
 }
 
 /// A tree of the location of `path`, its root's folders not read yet.
@@ -429,12 +436,19 @@ impl App {
         loads(id, paths)
     }
 
-    /// Reads `panels.separate_tree` and `tree.open_on_enter` (the start, and after a change).
-    pub(super) fn tree_settings_task(&self) -> Task<Message> {
+    /// Reads `panels.separate_tree` and `tree.open_on_enter`: at the start, and after the setting
+    /// `key` changed. The easy view covers a stored tree; one switched on while it is on, by its
+    /// key, shows.
+    pub(super) fn tree_settings_task(&self, key: Option<&str>) -> Task<Message> {
         let Some(db) = self.db.clone() else {
             return Task::none();
         };
-        Task::perform(load(db), |(mode, on_enter)| {
+        let covered = match key {
+            Some(SEPARATE_TREE_KEY) => false,
+            Some(TREE_OPEN_ON_ENTER_KEY) => self.tree.mode == SeparateTree::Off,
+            _ => true,
+        };
+        Task::perform(load(db, covered), |(mode, on_enter)| {
             Message::Tree(TreeMsg::Settings(mode, on_enter))
         })
     }

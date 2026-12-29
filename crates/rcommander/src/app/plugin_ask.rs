@@ -37,10 +37,10 @@ const KEYS_AFTER: Duration = Duration::from_secs(1);
 /// What the dialog's controls say.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginAskMsg {
-    /// An option was chosen, by a click or an arrow.
-    Choose(u32),
-    /// The text field changed.
-    Input(String),
+    /// An option of the question with this id was chosen, by a click or an arrow.
+    Choose(u64, u32),
+    /// Its text field changed.
+    Input(u64, String),
     /// A click on a button of the question with this id.
     Press(u64, Button),
     /// Enter or Space on it: an answer once the question's keys work.
@@ -214,8 +214,13 @@ impl App {
     /// A control of the dialog.
     pub(super) fn on_plugin_ask(&mut self, message: PluginAskMsg) -> Vec<Effect> {
         match message {
-            PluginAskMsg::Choose(index) => self.choose_plugin_option(index),
-            PluginAskMsg::Input(text) => {
+            PluginAskMsg::Choose(id, _) | PluginAskMsg::Input(id, _)
+                if self.plugin_ask.top.as_ref().is_none_or(|top| top.id != id) =>
+            {
+                Vec::new()
+            }
+            PluginAskMsg::Choose(_, index) => self.choose_plugin_option(index),
+            PluginAskMsg::Input(_, text) => {
                 if let Some(top) = self.plugin_ask.top.as_mut() {
                     top.text = text.chars().take(MAX_PLUGIN_ANSWER_CHARS).collect();
                 }

@@ -19,18 +19,18 @@ fn on(path: Option<&str>) -> RootFiles {
 #[test]
 fn the_option_is_off_and_its_path_shows_with_it() {
     let mut form = form();
-    assert!(form.fields().contains(&Field::RootFiles));
-    assert!(!form.fields().contains(&Field::RootServer));
+    assert!(form.all_fields().contains(&Field::RootFiles));
+    assert!(!form.all_fields().contains(&Field::RootServer));
     assert_eq!(form.root_change(), None);
     form.toggle(Field::RootFiles);
     assert!(form.dirty);
-    assert!(form.fields().contains(&Field::RootServer));
+    assert!(form.all_fields().contains(&Field::RootServer));
     assert_eq!(form.root_change(), Some(on(None)));
     form.edit(Edit::RootServer(" /opt/sftp-server ".to_owned()));
     assert_eq!(form.root_change(), Some(on(Some("/opt/sftp-server"))));
 
     form.set_kind(ConnectionKind::Ftp);
-    assert!(!form.fields().contains(&Field::RootFiles));
+    assert!(!form.all_fields().contains(&Field::RootFiles));
     assert_eq!(form.root_change(), None, "SSH only");
 }
 

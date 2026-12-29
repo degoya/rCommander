@@ -15,7 +15,7 @@ use crate::{
     app::Message,
     format,
     i18n::{error_text, t},
-    theme::{self, Tokens, fit::line, icon::Icon, layout},
+    theme::{self, Tokens, fit::line, icon::Icon, layout, settle},
 };
 
 fn edit(message: EditMsg) -> CompareMsg {
@@ -111,7 +111,7 @@ pub fn buttons<'a>(window: &'a DiffWindow, tokens: &'static Tokens) -> Element<'
 
 /// A question over the buttons: its text and its answers, the first the default.
 fn question<'a>(ask: Ask, tokens: &'static Tokens) -> Element<'a, Message> {
-    let answer = |answer| Some(wrap(edit(EditMsg::Answer(answer))));
+    let answer = |answer| Some(wrap(edit(EditMsg::Answered(ask, answer))));
     let (text, first, second) = match ask {
         Ask::Unsaved(_) => (
             t!("compare.ask_unsaved").to_owned(),
@@ -146,7 +146,8 @@ fn question<'a>(ask: Ask, tokens: &'static Tokens) -> Element<'a, Message> {
         answer(Answer::Cancel),
     );
     let label: Element<'a, Message> = line(text).color(tokens.accent_text).into();
-    layout::button_row(Some(first), [second, cancel], [label])
+    let row = layout::button_row(Some(first), [second, cancel], [label]);
+    settle::question(format!("{ask:?}"), row)
 }
 
 /// What the edit mode says under the paths: the cursor's line and side, changes not saved, a

@@ -333,6 +333,14 @@ mod tests;
 pub(super) mod probe;
 
 #[cfg(test)]
+#[path = "settle_probe.rs"]
+pub(super) mod settle_probe;
+
+#[cfg(test)]
+#[path = "settle_hotlist_tests.rs"]
+mod settle_hotlist_tests;
+
+#[cfg(test)]
 #[path = "focus_ring_beside_tests.rs"]
 pub(super) mod ring_beside_tests;
 

@@ -10,7 +10,7 @@ use rc_engine::{Command, DEFAULT_LIST, DeleteMode, FileDialog, VfsPath};
 use super::{Dialog, FileOpsMsg, Preset, Submit, question::Card, wrap};
 use crate::{
     i18n::{error_text, t},
-    theme::{self, Tokens, fit, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout, settle},
 };
 
 /// What the question is about, and what a yes sends.
@@ -102,11 +102,12 @@ impl LastCopies {
             [layout::secondary_icon_button(
                 Icon::Delete,
                 t!("ops.last_copies.delete_anyway"),
-                Some(wrap(FileOpsMsg::Start { background: false })),
+                Some(wrap(FileOpsMsg::DeleteAnyway)),
             )],
             [],
         );
-        (title.into(), body.push(buttons).into())
+        let body = settle::question(("last copies", self.groups), body.push(buttons));
+        (title.into(), body)
     }
 }
 

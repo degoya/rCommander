@@ -13,7 +13,8 @@
 //! Alt+Enter properties, RC-020-06). For entries the menu also copies their names or full paths
 //! to the clipboard, as Total Commander's `cm_CopyNamesToClip` and `cm_CopyFullNamesToClip` do,
 //! which have no key of their own there (`clipboard.copy_names`). Checksum files only also get
-//! "Verify checksums", Ctrl+Shift+F10's check (RC-020-10). Above all of them stand the commands
+//! "Verify checksums", Ctrl+Shift+F10's check (RC-020-10). Where there is no recycle bin, "Delete"
+//! is "Delete permanently", Shift+F8's, with its question (RC-130-101). Above all of them stand the commands
 //! of the file's internal association, each "(internal)", as in Total Commander (RC-100-91).
 
 use iced::{Point, Rectangle};
@@ -53,6 +54,8 @@ enum Action {
     Move,
     Rename,
     Delete,
+    /// In place of `Delete` where there is no recycle bin.
+    DeletePermanent,
     Properties,
     NewFolder,
     Refresh,
@@ -87,6 +90,7 @@ impl Action {
             Self::Move => "F6",
             Self::Rename => "Shift+F6",
             Self::Delete => "F8",
+            Self::DeletePermanent => "Shift+F8",
             Self::Properties => "Alt+Enter",
             Self::NewFolder => "F7",
             Self::Refresh => "Ctrl+R",
@@ -104,6 +108,7 @@ impl Action {
             Self::Move => t!("context_menu.move"),
             Self::Rename => t!("context_menu.rename"),
             Self::Delete => t!("context_menu.delete"),
+            Self::DeletePermanent => t!("context_menu.delete_permanent"),
             Self::Properties if over_shell => t!("context_menu.own_properties"),
             Self::Properties => t!("context_menu.properties"),
             Self::NewFolder => t!("context_menu.new_folder"),
@@ -181,11 +186,13 @@ const COPY: [NameFormat; 2] = [NameFormat::Names, NameFormat::FullPaths];
 /// command still has a key - `key` names the key that runs now what the entry's standard key runs
 /// in the standard keymap, none when it has none (RC-100-21) - "Verify checksums" too when the
 /// entries are all checksum files (`checksums`) -, then for entries copying their names and full
-/// paths.
+/// paths. "Delete permanently" stands in place of "Delete" where F8 would find no recycle bin
+/// (`binless`).
 pub fn items(
     target: &Target,
     over_shell: bool,
     checksums: bool,
+    binless: bool,
     key: impl Fn(&Chord) -> Option<Chord>,
 ) -> Vec<Item> {
     let actions: &[Action] = match (target, over_shell) {
@@ -196,6 +203,10 @@ pub fn items(
     };
     let verify = (checksums && matches!(target, Target::Entries(_))).then_some(Action::Verify);
     let keys = actions.iter().copied().chain(verify).filter_map(|action| {
+        let action = match action {
+            Action::Delete if binless => Action::DeletePermanent,
+            action => action,
+        };
         let standard: Chord = action.keys().parse().ok()?;
         let chord = key(&standard)?;
         Some(Item {

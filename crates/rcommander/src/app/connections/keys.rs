@@ -153,7 +153,7 @@ impl ConnectionManager {
                 }
                 // The form of a plugin's connection has the ring's stops alone: Enter saves it.
                 if chord.key == "Enter" && chord.is_plain() && self.plugin_form.is_some() {
-                    return self.save();
+                    return self.save_only();
                 }
                 Vec::new()
             }
@@ -186,7 +186,11 @@ impl ConnectionManager {
             self.focus,
             Focus::Ring
                 | Focus::Field(
-                    Field::ImportKey | Field::Favourite | Field::ScriptPassword | Field::Forget(_)
+                    Field::ImportKey
+                        | Field::Favourite
+                        | Field::ScriptPassword
+                        | Field::More
+                        | Field::Forget(_)
                 )
         );
         single && !chord.ctrl && (chord.alt || presses)
@@ -298,7 +302,7 @@ impl ConnectionManager {
                 self.close = true;
                 Vec::new()
             }
-            ("Enter", false) => self.save(),
+            ("Enter", false) => self.save_only(),
             ("ArrowLeft" | "ArrowRight" | "Space", false) => {
                 let by = if chord.key == "ArrowLeft" { -1 } else { 1 };
                 // The jump hosts the tree offers (RC-110-03).
@@ -378,7 +382,9 @@ fn change(
             let next = cycle(&places, at, by);
             form.set_theme(dark, choices.swap_remove(next));
         }
-        Field::ImportKey | Field::Favourite | Field::Forget(_) => form.toggle(field),
+        Field::ImportKey | Field::Favourite | Field::More | Field::Forget(_) => {
+            form.toggle(field);
+        }
         _ => {}
     }
 }

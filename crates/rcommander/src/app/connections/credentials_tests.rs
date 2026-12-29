@@ -61,7 +61,7 @@ async fn saved_credential(harness: &mut Harness) -> CredentialId {
     let form = manager(harness).form.as_ref().expect("a form");
     assert!(form.is_credential());
     assert_eq!(
-        form.fields(),
+        form.all_fields(),
         [
             Field::Name,
             Field::User,
@@ -116,11 +116,14 @@ async fn a_connection_points_at_a_credential_instead_of_its_own_secrets() {
     )
     .await;
     let form = manager(&harness).form.as_ref().expect("a form");
-    assert!(form.fields().contains(&Field::Credential), "offered");
-    assert!(form.fields().contains(&Field::Password));
+    assert!(form.all_fields().contains(&Field::Credential), "offered");
+    assert!(form.all_fields().contains(&Field::Password));
     send(&mut harness, ConnMsg::Shared(Some(id))).await;
     let form = manager(&harness).form.as_ref().expect("a form");
-    assert!(!form.fields().contains(&Field::Password), "no own secret");
+    assert!(
+        !form.all_fields().contains(&Field::Password),
+        "no own secret"
+    );
     send(&mut harness, ConnMsg::Save).await;
     harness.settle().await;
     let Some(TreeItem::Connection(web)) = manager(&harness).tree.cursor else {

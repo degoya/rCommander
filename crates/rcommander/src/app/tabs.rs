@@ -110,6 +110,8 @@ pub enum TabsMessage {
     CloseAll(PanelId, bool),
     /// A click on a popup's row.
     Pick(usize),
+    /// A row of the question before all tabs close was clicked.
+    Answer(usize),
     /// A click beside the popup.
     ClosePopup,
     /// The hotlist was read, or the error code of the read.
@@ -289,22 +291,8 @@ impl App {
                 self.tabs.popup = Some(Popup::tabs(panel, &self.tabs.strips[panel.index()]));
                 self.popup_in_view()
             }
-            TabsMessage::Pick(index) => {
-                let Some(popup) = self.tabs.popup.take() else {
-                    return Vec::new();
-                };
-                match popup.take(index) {
-                    PopupKey::Take(action) => {
-                        let mut effects = self.popup_action(popup.panel, action);
-                        effects.push(Effect::FocusTerminal(popup.panel));
-                        effects
-                    }
-                    _ => {
-                        self.tabs.popup = Some(popup);
-                        Vec::new()
-                    }
-                }
-            }
+            TabsMessage::Pick(index) => self.take_row(index, false),
+            TabsMessage::Answer(index) => self.take_row(index, true),
             TabsMessage::ClosePopup => match self.tabs.popup.take() {
                 Some(popup) => vec![Effect::FocusTerminal(popup.panel)],
                 None => Vec::new(),
@@ -324,6 +312,26 @@ impl App {
                 self.popup_action(panel, PopupAction::CloseAllNow(false))
             }
             other => self.editor_message(other),
+        }
+    }
+
+    /// A click on row `index` of the open menu, or as an `answer` of the question before all tabs
+    /// close: a click on the menu before is no answer to it.
+    fn take_row(&mut self, index: usize, answer: bool) -> Vec<Effect> {
+        let popup = &mut self.tabs.popup;
+        let Some(popup) = popup.take_if(|popup| popup.asks() == answer) else {
+            return Vec::new();
+        };
+        match popup.take(index) {
+            PopupKey::Take(action) => {
+                let mut effects = self.popup_action(popup.panel, action);
+                effects.push(Effect::FocusTerminal(popup.panel));
+                effects
+            }
+            _ => {
+                self.tabs.popup = Some(popup);
+                Vec::new()
+            }
         }
     }
 

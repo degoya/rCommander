@@ -172,10 +172,15 @@ impl App {
     /// first, then those whose commands have a key, each with the key it has now.
     fn items(&self, panel: PanelId, target: &Target, over_shell: bool) -> Vec<menu::Item> {
         let checksums = checksum_files(self.pane(panel), target);
+        let binless = self.engine.lacks_recycle_bin(&self.pane(panel).state.path);
         let mut items = self.association_items(panel, target);
-        items.extend(menu::items(target, over_shell, checksums, |chord| {
-            self.keymap.moved_key(chord).cloned()
-        }));
+        items.extend(menu::items(
+            target,
+            over_shell,
+            checksums,
+            binless,
+            |chord| self.keymap.moved_key(chord).cloned(),
+        ));
         items.extend(menu::scan_item(target));
         items
     }

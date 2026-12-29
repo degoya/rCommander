@@ -66,6 +66,8 @@ pub struct DatabaseDialog {
     /// Replace an existing backup file.
     pub overwrite: bool,
     pub phase: Phase,
+    /// The system's keychain is asked for the vault first (RC-130-104).
+    pub(super) system: bool,
     /// The export's and the import's fields.
     pub exchange: ExchangeForm,
     /// "Make this copy portable..." (RC-100-95).
@@ -100,6 +102,7 @@ impl DatabaseDialog {
             path,
             overwrite: false,
             phase: Phase::Editing,
+            system: false,
             exchange: ExchangeForm::default(),
             portable: PortableStep::Idle,
             folder,

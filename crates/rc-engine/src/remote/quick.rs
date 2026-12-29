@@ -65,11 +65,18 @@ pub(crate) struct QuickConnections {
     open: Mutex<HashMap<ConnectionId, Arc<QuickConnection>>>,
     /// The last id handed out; the next is one below.
     last: AtomicI64,
+    /// The saved connection whose first login the question for the server's key stopped: the same
+    /// form sent again after the answer goes on with it (RC-130-101).
+    stopped: Mutex<Option<(ConnectionDraft, ConnectionId)>>,
 }
 
 impl QuickConnections {
     fn open(&self) -> MutexGuard<'_, HashMap<ConnectionId, Arc<QuickConnection>>> {
         self.open.lock_or_recover("quick.open")
+    }
+
+    fn stopped(&self) -> MutexGuard<'_, Option<(ConnectionDraft, ConnectionId)>> {
+        self.stopped.lock_or_recover("quick.stopped")
     }
 }
 
@@ -126,7 +133,8 @@ impl Engine {
     /// The host, port or user is missing or invalid; the vault is not unlocked for a save
     /// (`vault_locked`, or `vault_absent` before the first secret); the name is taken; the login
     /// fails with the codes of `connections.connect` (`host_key_unknown` files the question for
-    /// a person); the server offers no SFTP; `cancelled` when the call's token ended it: the
+    /// a person, and the same request sent again goes on with the connection saved then); the
+    /// server offers no SFTP; `cancelled` when the call's token ended it: the
     /// session is closed and an unsaved connection forgotten, a saved one stays in the tree.
     pub(crate) async fn quick_connect(
         &self,
@@ -154,6 +162,7 @@ impl Engine {
         if cancel.is_cancelled() {
             return Err(EngineError::Cancelled);
         }
+        let mut saved = None;
         let id = match given(request.save_as.as_deref()) {
             Some(name) => {
                 let draft = ConnectionDraft {
@@ -168,7 +177,9 @@ impl Engine {
                     key_path,
                     ..ConnectionDraft::new(name, host)
                 };
-                self.save_quick(&draft, password, passphrase).await?
+                let id = self.save_quick(&draft, password, passphrase).await?;
+                saved = Some(draft);
+                id
             }
             None => self.add_quick(QuickConnection {
                 name: if port == SSH_PORT {
@@ -190,6 +201,12 @@ impl Engine {
                 Err(error) => {
                     // A failed quick connection is not kept: the next try types it again.
                     self.forget_quick(id);
+                    if matches!(
+                        error,
+                        EngineError::HostKeyUnknown { .. } | EngineError::HostKeyChanged { .. }
+                    ) {
+                        *self.inner.remotes.quick.stopped() = saved.map(|draft| (draft, id));
+                    }
                     return Err(error);
                 }
             };
@@ -213,7 +230,8 @@ impl Engine {
 
     /// Creates the connection of `draft` and stores its secrets; the vault is asked first, so a
     /// locked one leaves the tree as it was. A secret that cannot be stored takes the new
-    /// connection with it: none is left without what it was saved with (RC-080-51).
+    /// connection with it: none is left without what it was saved with (RC-080-51). One the
+    /// question for the server's key stopped is taken up again, its secrets as typed now.
     async fn save_quick(
         &self,
         draft: &ConnectionDraft,
@@ -226,6 +244,24 @@ impl Engine {
                 VaultStateKind::Locked => return Err(EngineError::VaultLocked),
                 VaultStateKind::Absent => return Err(rc_vault::VaultError::Absent.into()),
             }
+        }
+        let stopped = self.inner.remotes.quick.stopped().take();
+        if let Some((_, id)) = stopped.filter(|(stopped, _)| stopped == draft)
+            && let Ok(connection) = self.db()?.connection(id).await
+            && connection.name == draft.name
+            && connection.host == draft.host
+            && Some(i64::from(connection.port)) == draft.port
+            && connection.username == draft.username
+        {
+            for (kind, secret) in [
+                (SecretKind::Password, password),
+                (SecretKind::Passphrase, passphrase),
+            ] {
+                if let Some(secret) = secret {
+                    self.set_secret(id, kind, secret).await?;
+                }
+            }
+            return Ok(id);
         }
         let Outcome::Connection { connection } = self.create_connection(None, draft).await? else {
             return Err(EngineError::DatabaseUnavailable);

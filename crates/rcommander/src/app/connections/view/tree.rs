@@ -26,7 +26,7 @@ use crate::{
         },
     },
     i18n::{counted::Counted, t},
-    theme::{self, Tokens, focus, icon::Icon, layout},
+    theme::{self, Tokens, focus, icon::Icon, layout, settle},
 };
 
 /// Pixels a level of the tree indents.
@@ -379,7 +379,8 @@ fn delete_question<'a>(
             count = connections
         ),
     };
-    container(
+    let name = question.clone();
+    let asked = container(
         column![
             label(question),
             row![
@@ -392,8 +393,8 @@ fn delete_question<'a>(
         .spacing(6),
     )
     .padding(8)
-    .style(move |_| theme::panel(tokens, true))
-    .into()
+    .style(move |_| theme::panel(tokens, true));
+    settle::question(name, asked)
 }
 
 /// A small button with its icon, a stop of the focus ring with the access key its title marks;

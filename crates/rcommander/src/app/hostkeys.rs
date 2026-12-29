@@ -9,7 +9,8 @@
 //! on the safe button (Cancel, Back) - Enter alone never trusts anything.
 //!
 //! The answers are the engine's `GuiOnly` commands `hostkeys.answer` and `hostkeys.replace`; the
-//! dialog only sends the choices its current step shows. While a question is open the dialog has
+//! dialog only sends the choices its current step shows. A yes, or a replaced key, runs the window's
+//! own connection the question stopped again (`trust/retry.rs`, RC-130-101). While a question is open the dialog has
 //! the keys - Tab and the arrows move between the buttons, Enter chooses, Escape cancels (or goes
 //! back from the replace step) - and the clicks; nothing reaches the panels under it.
 
@@ -22,7 +23,7 @@ use rc_engine::{
 
 use super::{
     App, Effect, Message,
-    trust::{Pressed, Question, QuestionQueue},
+    trust::{Asked, Pressed, Question, QuestionQueue},
 };
 use crate::i18n::t;
 
@@ -171,7 +172,7 @@ impl App {
                 }
             }
             HostKeyMsg::Finished { id, server, result } => {
-                self.host_key_finished(id, &server, *result);
+                return self.host_key_finished(id, &server, *result);
             }
         }
         Vec::new()
@@ -224,8 +225,22 @@ impl App {
     }
 
     /// The engine's answer: the question goes and the status bar says what happened, or the
-    /// dialog stays with the reason. The engine's close event may have come first.
-    fn host_key_finished(&mut self, id: u64, server: &str, result: Result<Outcome, &'static str>) {
+    /// dialog stays with the reason. The engine's close event may have come first. A yes runs the
+    /// connections the question stopped again; a no, or a question gone, drops them.
+    fn host_key_finished(
+        &mut self,
+        id: u64,
+        server: &str,
+        result: Result<Outcome, &'static str>,
+    ) -> Vec<Effect> {
+        let connect = match &result {
+            Ok(Outcome::HostKeyAnswered { answer, .. }) => Some(*answer != HostKeyAnswer::Cancel),
+            Ok(outcome) => Some(matches!(outcome, Outcome::HostKeyReplaced { .. })),
+            // The question went without an answer: nothing runs again.
+            Err(code) if *code == QUESTION_GONE => Some(false),
+            // The dialog stays with the reason, and the attempts with it.
+            Err(_) => None,
+        };
         let result = result.map(|outcome| match outcome {
             Outcome::HostKeyAnswered {
                 answer: HostKeyAnswer::ConnectOnce,
@@ -242,6 +257,9 @@ impl App {
         if let Some(info) = self.host_keys.finished(id, result, QUESTION_GONE) {
             self.info = Some(info);
         }
+        connect.map_or_else(Vec::new, |connect| {
+            self.trust_answered(Asked::HostKey(id), connect)
+        })
     }
 }
 

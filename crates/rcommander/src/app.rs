@@ -188,8 +188,8 @@ pub struct App {
     ssh_exec: Option<ssh_exec::ExecDialog>,
     /// The open FTPS certificate questions and their dialog (RC-070-02).
     cert_trust: cert_trust::CertTrustDialogs,
-    /// The window's connections those questions stopped, run again after a yes (RC-110-37).
-    cert_attempts: cert_trust::Attempts,
+    /// The window's connections a trust question stopped, run again after a yes (RC-110-37).
+    trust_attempts: trust::Attempts,
     /// The questions of file-system plugins and their dialog (RC-120-41).
     plugin_ask: plugin_ask::PluginAsk,
     /// The offer to remove the vault, open after the last secret went (RC-050-03).
@@ -279,7 +279,7 @@ impl App {
             quick: None,
             ssh_exec: None,
             cert_trust: cert_trust::CertTrustDialogs::default(),
-            cert_attempts: cert_trust::Attempts::default(),
+            trust_attempts: trust::Attempts::default(),
             plugin_ask: plugin_ask::PluginAsk::default(),
             vault_offer: false,
             vault_password: None,
@@ -472,12 +472,12 @@ impl App {
             Message::Associations(message) => return self.on_associations(message),
             Message::Tools(message) => return self.on_tools(message),
             Message::ButtonBar(message) => return self.on_button_bar(message),
-            // The intercept closes the editor; without one open there is nothing to close. The
-            // self-update's messages are its intercept's (`update_ui.rs`), `Refocus` the queue's.
+            // The intercepts' own: the editor's, the self-update's (`update_ui.rs`), the queue's.
             Message::CloseLoginScripts | Message::Update(_) | Message::Refocus(_) => {}
             Message::QuickConnect(message) => return self.on_quick_connect(message),
             Message::SshExec(message) => return self.on_ssh_exec(message),
             Message::CertTrust(message) => return self.on_cert_trust(message),
+            Message::Stopped(stopped) => return self.trust_stopped(*stopped),
             Message::PluginAsk(message) => return self.on_plugin_ask(message),
             Message::VaultOffer(message) => return self.on_vault_offer(message),
             Message::VaultPassword(message) => return self.on_vault_password(message),

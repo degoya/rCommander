@@ -180,6 +180,23 @@ async fn ctrl_alt_letters_search_and_the_arrows_step_between_matches() {
     assert_eq!(cursor_name(&harness), "f11.txt");
 }
 
+/// RC-130-103: a hidden line shows while it holds text or a search is typed in its place, and
+/// goes when that ends: Enter never runs a text nobody sees.
+#[tokio::test]
+async fn a_hidden_line_shows_while_something_is_typed() {
+    let root = tree();
+    let mut harness = Harness::headless(root.path()).await;
+    assert!(!harness.app.cmdline.in_use());
+    type_text(&mut harness, "di").await;
+    assert!(harness.app.cmdline.in_use(), "text");
+    harness.press("Escape").await;
+    assert!(!harness.app.cmdline.in_use(), "emptied");
+    harness.press("Ctrl+S").await;
+    assert!(harness.app.cmdline.in_use(), "a filter");
+    harness.press("Escape").await;
+    assert!(!harness.app.cmdline.in_use());
+}
+
 #[tokio::test]
 async fn letters_alone_search_when_the_setting_says_so() {
     let root = tree();

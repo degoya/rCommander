@@ -77,6 +77,11 @@ async fn install_previews_then_confirms_and_disable_switches_it_off() {
     let preview = page(&harness).preview.clone().expect("the preview");
     assert_eq!(preview.preview.key, KeyStatus::Untrusted);
     assert!(preview.installable);
+    crate::app::field_walk::settle_probe::waits(
+        crate::app::field_walk::ring_settings_tests::settings_window(&harness),
+        "Install",
+    )
+    .await;
     assert!(
         runs(&root).is_none(),
         "nothing is installed before the confirmation"

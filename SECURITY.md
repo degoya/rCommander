@@ -64,6 +64,9 @@ Stated so a report can be aimed at what is *not* covered, rather than at what is
 - Stored secrets are encrypted per field with XChaCha20-Poly1305 under a key derived from the
   master password with Argon2id; the vault locks after an idle time and, when set, with the
   Windows session.
+- With a switch that is off by default, the system's keychain can open the vault once after the
+  start. The keychain holds a random key and the database what that key encrypts; one alone opens
+  nothing. Other programs under the same account can then open the vault too.
 - The MCP server listens on `127.0.0.1` only, requires a token, checks the Host and Origin
   headers, gates every tool by its class and masks every stored secret in its answers.
 - SSH host keys and FTPS certificates are trusted only by a person, in the window; a changed key

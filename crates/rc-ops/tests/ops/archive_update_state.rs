@@ -85,7 +85,8 @@ fn asked_for_another_try(harness: &Harness) -> bool {
         matches!(
             event.change,
             JobChange::Question {
-                question: Question::Error(_)
+                question: Question::Error(_),
+                ..
             }
         )
     })
@@ -148,7 +149,7 @@ async fn another_try_finds_the_archive_changed_and_removes_nothing() {
     harness.local();
     let changed = archive.clone();
     harness.on_event(move |queue, event| {
-        if let JobChange::Question { question } = &event.change {
+        if let JobChange::Question { question, .. } = &event.change {
             assert!(
                 matches!(question, Question::Error(failure) if failure.code == "archive_encrypted"),
                 "{question:?}"
@@ -182,6 +183,7 @@ async fn a_change_while_the_deletion_runs_ends_the_job() {
     harness.on_event(move |queue, event| {
         if let JobChange::Question {
             question: Question::Conflict { .. },
+            ..
         } = &event.change
         {
             fs::remove_file(&changed).expect("removed");

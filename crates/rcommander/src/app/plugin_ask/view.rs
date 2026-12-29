@@ -14,7 +14,7 @@ use super::{Button, PluginAskMsg, Top};
 use crate::{
     app::{App, Message},
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, focus, icon::Icon, layout, settle},
 };
 
 /// The control the keyboard starts on: No, the options, or the text field.
@@ -74,7 +74,7 @@ impl App {
             .extend(answer(question, top))
             .push(fit::help_line(note, tokens))
             .push(buttons(question, top));
-        Some(body.into())
+        Some(settle::question(("plugin", question.id), body))
     }
 }
 
@@ -103,15 +103,15 @@ fn framed<'a>(words: text::Text<'a>, tokens: &'static Tokens) -> Element<'a, Mes
 fn answer<'a>(question: &'a PluginQuestion, top: &'a Top) -> Option<Element<'a, Message>> {
     match &question.kind {
         PluginQuestionKind::Confirm => None,
-        PluginQuestionKind::Choice { options } => Some(choices(options, top.choice)),
+        PluginQuestionKind::Choice { options } => Some(choices(question.id, options, top.choice)),
         PluginQuestionKind::Text { .. } => Some(field(question.id, &top.text)),
     }
 }
 
 /// The options as one stop of the ring, whose arrows choose; they wrap rather than run out of the
 /// dialog, and more than fit scroll.
-fn choices(options: &[Option<String>], chosen: Option<u32>) -> Element<'_, Message> {
-    let choose = |index: u32| wrap(PluginAskMsg::Choose(index));
+fn choices(id: u64, options: &[Option<String>], chosen: Option<u32>) -> Element<'_, Message> {
+    let choose = move |index: u32| wrap(PluginAskMsg::Choose(id, index));
     let indexes: Vec<u32> = (0..).take(options.len()).collect();
     let moves = focus::moves(&indexes, chosen.as_ref(), &choose);
     let rows = indexes.iter().zip(options).map(|(index, option)| {
@@ -153,7 +153,7 @@ fn field(id: u64, typed: &str) -> Element<'_, Message> {
         .size(theme::TEXT_SIZE)
         .padding([5, 8])
         .style(theme::text_field)
-        .on_input(|typed| wrap(PluginAskMsg::Input(typed)))
+        .on_input(move |typed| wrap(PluginAskMsg::Input(id, typed)))
         .on_submit(wrap(PluginAskMsg::Key(id, Button::Ok)));
     column![fit::label(t!("plugin_ask.answer")), field]
         .spacing(4)
@@ -186,7 +186,8 @@ fn buttons<'a>(question: &PluginQuestion, top: &Top) -> Element<'a, Message> {
     layout::deliberate_button_row(Some(primary), [secondary.into()], [])
 }
 
-/// A button of the question `id`: a click answers at once, Enter and Space on its stop only once
+/// A button of the question `id`: a click answers once the question has stood a
+/// moment (`theme::settle`), Enter and Space on its stop only once
 /// the question's keys work ([`PluginAskMsg::Key`]). Without an access key, so no letter typed as
 /// the question appears answers it.
 fn press<'a>(

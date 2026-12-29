@@ -122,6 +122,7 @@ async fn the_password_comes_only_from_the_window() {
             change:
                 JobChange::Question {
                     question: Question::Password { .. },
+                    ..
                 },
             ..
         } = event

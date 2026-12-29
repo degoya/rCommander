@@ -60,6 +60,7 @@ fn loaded() -> Loaded {
         fonts: Vec::new(),
         unrar: None,
         vault: false,
+        system_unlock: rc_engine::SystemUnlockState::Unavailable,
         tabs: None,
     }
 }

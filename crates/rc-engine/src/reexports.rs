@@ -161,3 +161,9 @@ pub use crate::tabs::{
         UpdateHotlistRequest,
     },
 };
+
+// Opening the vault through the system's keychain: the window's alone (RC-130-104).
+pub use crate::system_unlock::{
+    DeviceKey, Keychain, KeychainError, SystemAttempt, SystemOpening, SystemUnlockOff,
+    SystemUnlockState, system_keychain,
+};

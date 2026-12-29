@@ -322,8 +322,24 @@ impl Queue {
     /// `job_not_found`, `job_finished`, `no_question` when the job asks nothing or something
     /// else.
     pub fn answer(&self, id: JobId, answer: Answer) -> Result<JobSnapshot, OpsError> {
+        self.answer_question(id, None, answer)
+    }
+
+    /// [`Queue::answer`] meant for the question `number` ([`JobSnapshot::asked`]) and no other:
+    /// an answer that comes after the job has gone on to its next question changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// `job_not_found`, `job_finished`, `no_question` when the job asks nothing or something
+    /// else.
+    pub fn answer_question(
+        &self,
+        id: JobId,
+        number: Option<u64>,
+        answer: Answer,
+    ) -> Result<JobSnapshot, OpsError> {
         let job = self.running(id)?;
-        job.answer(answer)?;
+        job.answer(number, answer)?;
         Ok(job.snapshot())
     }
 

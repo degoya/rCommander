@@ -276,6 +276,11 @@ async fn the_question_is_in_the_focus_ring() {
     let root = tempfile::tempdir().expect("temp dir");
     let mut harness = two_versions(&root).await;
     ask(&mut harness, "1.1.0").await;
+    crate::app::field_walk::settle_probe::waits(
+        crate::app::field_walk::ring_settings_tests::settings_window(&harness),
+        "Remove",
+    )
+    .await;
     let mut screen = Screen::new(settings_window(&harness)).await;
     let stops = walk_round(&mut screen, "the question before a removal");
     assert_eq!(screen.loose_buttons(), 0);

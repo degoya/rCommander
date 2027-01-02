@@ -1,5 +1,6 @@
 use rc_db::Db;
 use rc_engine::{Keymap, Outcome, settings::themes};
+use rcubes::palette::Event;
 
 use super::*;
 use crate::app::harness::chord;
@@ -156,7 +157,9 @@ async fn a_picked_row_selects_the_theme() {
                 .is_some_and(|entry| entry.name == "theme:dark:nord-dark")
         })
         .expect("a row for Nord");
-    harness.send(Message::Palette(PaletteMsg::Pick(at))).await;
+    harness
+        .send(Message::Palette(PaletteMsg::Find(Event::Pick(at))))
+        .await;
     assert!(harness.app.palette.is_none());
     assert_eq!(chosen_dark(&harness).await, "nord-dark");
 }

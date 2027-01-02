@@ -133,16 +133,16 @@ fn typing_narrows_and_the_arrows_choose() {
     palette.set_query(String::new());
     assert_eq!(palette.shown.len(), all);
     assert_eq!(key(&mut palette, &chord("ArrowDown")), PaletteKey::Stay);
-    assert_eq!(palette.selected, 1);
+    assert_eq!(palette.selected(), 1);
     key(&mut palette, &chord("ArrowUp"));
     key(&mut palette, &chord("ArrowUp"));
-    assert_eq!(palette.selected, 0, "stays on the first row");
+    assert_eq!(palette.selected(), 0, "stays on the first row");
     key(&mut palette, &chord("PageDown"));
-    assert_eq!(palette.selected, PAGE);
+    assert_eq!(palette.selected(), PAGE);
     for _ in 0..all {
         key(&mut palette, &chord("PageDown"));
     }
-    assert_eq!(palette.selected, all - 1, "stays on the last row");
+    assert_eq!(palette.selected(), all - 1, "stays on the last row");
     palette.set_query("no such command anywhere".into());
     assert!(palette.shown.is_empty());
     assert_eq!(key(&mut palette, &chord("Enter")), PaletteKey::Stay);
@@ -159,7 +159,9 @@ async fn ctrl_shift_p_opens_the_palette_and_a_row_runs_its_key() {
     harness.press("Ctrl+T").await;
     assert_eq!(harness.app.tabs.strips[0].len(), 1);
     harness
-        .send(Message::Palette(PaletteMsg::Query("ctrl+t".into())))
+        .send(Message::Palette(PaletteMsg::Find(Event::Typed(
+            "ctrl+t".into(),
+        ))))
         .await;
     harness.press("Enter").await;
     assert!(harness.app.palette.is_none());
@@ -185,7 +187,9 @@ async fn the_palette_opens_the_settings() {
                 .is_some_and(|entry| entry.name == "settings")
         })
         .expect("a settings row");
-    harness.send(Message::Palette(PaletteMsg::Pick(at))).await;
+    harness
+        .send(Message::Palette(PaletteMsg::Find(Event::Pick(at))))
+        .await;
     assert!(harness.app.palette.is_none());
     assert!(harness.app.settings.is_some());
 }

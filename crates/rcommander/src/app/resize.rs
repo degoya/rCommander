@@ -1,8 +1,8 @@
 //! Column widths and the divider between the panels, dragged with the mouse (RC-010-20), after
 //! Total Commander: the gap left of a fixed column's title is that column's grip, the gap between
-//! the panels the divider's; the pointer turns into the resize arrows over either. A press grabs,
-//! the window follows the pointer's moves until the button is released (or the pointer leaves
-//! the window), then stores the new width as a setting. A double-click puts a column back to its
+//! the panels the divider's; the pointer turns into the resize arrows over either. rCubes' table and
+//! split follow the pointer and say how wide; once the button is released the new width is stored as
+//! a setting. A double-click puts a column back to its
 //! default width and the divider to 50:50, as the command palette's "Divider to 50 %" does.
 //!
 //! The widths are shared by both panels and kept at the default list font size; the file list
@@ -12,18 +12,12 @@
 //! `panels.split_permille`): MCP reads and sets them with `settings_get` and `settings_set`, and a
 //! change from there shows at once. A drag is a gesture of the window, not a command. The
 //! separate folder tree's width (`panels.tree_width`, RC-100-88) is dragged at its right edge the
-//! same way; one width for both trees, kept at the default list font size too. A column set's
-//! widths (RC-100-90) are its own: dragged the same way, kept in the set with
-//! `column_sets.update` when the button goes up (`sets.rs`, which also reads the sets); the
-//! columns content plugins fill are `content.rs`'s (RC-120-42).
+//! same way ([`beside_tree`]); one width for both trees, kept at the default
+//! list font size too. A column set's widths (RC-100-90) are its own: dragged the same way, kept
+//! in the set with `column_sets.update` when the button goes up (`sets.rs`, which also reads the
+//! sets); the columns content plugins fill are `content.rs`'s (RC-120-42).
 
-use iced::{
-    Element, Length, Point, Size, Task,
-    event::{self, Event},
-    mouse,
-    widget::{Space, mouse_area},
-    window,
-};
+use iced::{Element, Size, Task};
 use rc_db::Db;
 use rc_engine::{
     Command,
@@ -32,13 +26,20 @@ use rc_engine::{
         stored_setting,
     },
 };
+use rcubes::{
+    focus::Marked,
+    split::{At, Split},
+};
 use serde_json::Value;
 
 use super::{
     App, Effect, Message,
     file_list::{Column, ColumnWidths},
 };
-use crate::theme::fonts;
+use crate::{
+    i18n::t,
+    theme::{cubes, fonts},
+};
 
 mod content;
 mod sets;
@@ -59,27 +60,30 @@ pub enum Target {
     SetColumn { set: i64, index: usize },
     /// The divider between the panels.
     Divider,
-    /// The separate folder tree's right edge (RC-100-88).
-    Tree,
 }
 
 #[derive(Debug, Clone)]
 pub enum ResizeMsg {
-    /// A press on a grip.
-    Grab(Target),
     /// A double-click on a grip: the column's default width, the divider in the middle.
     Reset(Target),
-    /// The pointer moved while a grip is held, in the window's coordinates.
-    Moved(Point),
-    /// The button went up, or the pointer left the window: the drag ends.
-    Released,
+    /// A column gets this width, at the default list font size, while its grip is held.
+    Width(Target, f32),
+    /// The grip of a column was let go after a move.
+    Held(Target),
+    /// The divider goes to this share of the left panel, per mille, while it is held.
+    Split(f32),
+    /// The divider was let go after a move.
+    SplitMoved,
     /// The panels' area was measured.
     Area(Size),
     /// The stored widths (with the owner column's switch) and the divider's share, read at the
     /// start and after one changed.
     Loaded(ColumnWidths, f32),
-    /// The separate tree's stored width, read at the start and after it changed.
+    /// The separate tree's width: the stored one, read at the start and after it changed, or
+    /// where its edge is dragged to.
     TreeWidth(f32),
+    /// The tree's edge was let go after a move.
+    TreeMoved,
     /// The column sets, read at the start and after one changed (RC-100-90).
     Sets(Vec<rc_engine::ColumnSet>),
     /// The fields the content plugins offer, read after the sets (RC-120-42).
@@ -103,7 +107,8 @@ pub struct Resize {
     area: f32,
     /// The separate tree's width at the default list font size.
     tree: f32,
-    grab: Option<Grab>,
+    /// The column whose grip is held, with its width before that.
+    held: Option<(Target, f32)>,
 }
 
 impl Default for Resize {
@@ -115,31 +120,15 @@ impl Default for Resize {
             split: split_bounds().2,
             area: 0.0,
             tree: tree_bounds().2,
-            grab: None,
+            held: None,
         }
     }
-}
-
-/// A grip held.
-#[derive(Debug, Clone, Copy)]
-struct Grab {
-    target: Target,
-    /// The pointer's first position after the press, from which the drag counts.
-    from: Option<f32>,
-    /// The width or the share when grabbed.
-    start: f32,
-    moved: bool,
 }
 
 impl Resize {
     /// The left panel's share of the panels' area, per mille, held for the area as measured.
     pub fn left_share(&self) -> u16 {
         clamp_split(self.split, self.area)
-    }
-
-    /// Whether a grip is held, so the window follows the pointer.
-    pub fn grabbing(&self) -> bool {
-        self.grab.is_some()
     }
 
     /// The separate tree's width on screen, scaled with the list font as the columns are.
@@ -152,7 +141,6 @@ impl Resize {
             Target::Column(column) => self.columns.get(column).unwrap_or_default(),
             Target::SetColumn { set, index } => self.set_width(set, index).unwrap_or_default(),
             Target::Divider => self.split,
-            Target::Tree => self.tree,
         }
     }
 
@@ -161,35 +149,7 @@ impl Resize {
             Target::Column(column) => self.columns.set(column, value),
             Target::SetColumn { set, index } => self.set_set_width(set, index, value),
             Target::Divider => self.split = f32::from(clamp_split(value, self.area)),
-            Target::Tree => {
-                let (min, max, _) = tree_bounds();
-                self.tree = value.clamp(min, max).round();
-            }
         }
-    }
-
-    /// The pointer at `x`: the held column's left edge or the divider follows it.
-    fn drag(&mut self, x: f32) {
-        let Some(grab) = self.grab.as_mut() else {
-            return;
-        };
-        let from = *grab.from.get_or_insert(x);
-        let moved = x - from;
-        grab.moved |= moved != 0.0;
-        let grab = *grab;
-        let value = match grab.target {
-            // The grip is the column's left edge: to the right narrows it.
-            Target::Column(_) | Target::SetColumn { .. } => {
-                grab.start - moved / fonts::list().column_scale()
-            }
-            // The grip is the tree's right edge: to the right widens it.
-            Target::Tree => grab.start + moved / fonts::list().column_scale(),
-            Target::Divider if self.area > DIVIDER_WIDTH => {
-                grab.start + moved * 1000.0 / (self.area - DIVIDER_WIDTH)
-            }
-            Target::Divider => return,
-        };
-        self.set_value(grab.target, value);
     }
 }
 
@@ -272,48 +232,47 @@ async fn number(db: &Db, key: &str) -> Option<f64> {
         .and_then(|value| value.as_f64())
 }
 
-/// While a grip is held: the pointer's moves, the button's release, the pointer leaving the
-/// window.
-pub fn pointer_events(event: Event, _status: event::Status, _id: window::Id) -> Option<Message> {
-    let message = match event {
-        Event::Mouse(mouse::Event::CursorMoved { position }) => ResizeMsg::Moved(position),
-        Event::Mouse(
-            mouse::Event::ButtonReleased(mouse::Button::Left) | mouse::Event::CursorLeft,
-        ) => ResizeMsg::Released,
-        _ => return None,
-    };
-    Some(wrap(message))
+/// The panels `left` and `right` with the divider between them, each no narrower than
+/// [`MIN_PANEL`]; in an area too narrow for that they share it evenly. `beside` stands between the
+/// divider and the right one, always so wide.
+pub(super) fn panels<'a>(
+    resize: &Resize,
+    left: Element<'a, Message>,
+    right: Element<'a, Message>,
+    beside: Option<(Element<'a, Message>, f32)>,
+) -> Element<'a, Message> {
+    let (min, max, usual) = split_bounds();
+    let name = Marked::parse(t!("setting.panels.split_permille")).text;
+    let dragged = |at: At| wrap(ResizeMsg::Split(at.value() * 1000.0));
+    let split = Split::new(name, left, right, At::Share(resize.split / 1000.0), dragged)
+        .least(MIN_PANEL, MIN_PANEL)
+        .shares(min / 1000.0..=max / 1000.0)
+        .usual(At::Share(usual / 1000.0))
+        .on_end(wrap(ResizeMsg::SplitMoved))
+        .look(cubes::bars::edge(DIVIDER_WIDTH));
+    match beside {
+        Some((part, width)) => split.behind(part, width).into(),
+        None => split.into(),
+    }
 }
 
-/// The grip left of a column's title in the header that drags `target`, `width` wide and
-/// `height` high.
-pub(super) fn column_grip<'a>(target: Target, width: f32, height: f32) -> Element<'a, Message> {
-    grip(target, Space::new().width(width).height(height))
-}
-
-/// The divider between the panels.
-pub(super) fn divider_grip<'a>() -> Element<'a, Message> {
-    grip(
-        Target::Divider,
-        Space::new().width(DIVIDER_WIDTH).height(Length::Fill),
-    )
-}
-
-/// The separate tree's right edge, as wide as the divider.
-pub(super) fn tree_grip<'a>() -> Element<'a, Message> {
-    grip(
-        Target::Tree,
-        Space::new().width(DIVIDER_WIDTH).height(Length::Fill),
-    )
-}
-
-fn grip<'a>(target: Target, area: Space) -> Element<'a, Message> {
-    mouse_area(area)
-        .interaction(mouse::Interaction::ResizingHorizontally)
-        .on_press(wrap(ResizeMsg::Grab(target)))
-        // A click quicker than the pointer's subscription still ends here.
-        .on_release(wrap(ResizeMsg::Released))
-        .on_double_click(wrap(ResizeMsg::Reset(target)))
+/// The separate tree `tree` left of `body`, its right edge, as wide as the divider, dragged
+/// within the bounds of its width.
+pub(super) fn beside_tree<'a>(
+    resize: &Resize,
+    tree: impl Into<Element<'a, Message>>,
+    body: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let scale = fonts::list().column_scale();
+    let (min, max, usual) = tree_bounds();
+    let name = Marked::parse(t!("setting.panels.tree_width")).text;
+    let dragged = move |at: At| wrap(ResizeMsg::TreeWidth(at.value() / scale));
+    Split::new(name, tree, body, At::First(resize.tree_width()), dragged)
+        .least(min * scale, 0.0)
+        .most(max * scale, f32::INFINITY)
+        .usual(At::First(usual * scale))
+        .on_end(wrap(ResizeMsg::TreeMoved))
+        .look(cubes::bars::edge(DIVIDER_WIDTH))
         .into()
 }
 
@@ -325,43 +284,44 @@ impl App {
     pub(super) fn on_resize(&mut self, message: ResizeMsg) -> Vec<Effect> {
         let resize = &mut self.resize;
         match message {
-            ResizeMsg::Grab(target) => {
-                resize.grab = Some(Grab {
-                    target,
-                    from: None,
-                    start: resize.value(target),
-                    moved: false,
-                });
-            }
             ResizeMsg::Reset(target) => {
-                resize.grab = None;
+                resize.held = None;
                 let value = match target {
                     Target::Column(column) => column.bounds().2,
                     Target::SetColumn { set, index } => resize.default_width(set, index),
                     Target::Divider => split_bounds().2,
-                    Target::Tree => tree_bounds().2,
                 };
                 resize.set_value(target, value);
                 return self.store_size(target);
             }
-            ResizeMsg::Moved(at) => resize.drag(at.x),
-            ResizeMsg::Released => {
-                if let Some(grab) = resize.grab.take()
-                    && grab.moved
-                {
-                    return self.store_size(grab.target);
-                }
+            ResizeMsg::Split(share) => resize.set_value(Target::Divider, share),
+            ResizeMsg::SplitMoved => return self.store_size(Target::Divider),
+            ResizeMsg::Width(target, width) => {
+                let held = resize.held.filter(|(held, _)| *held == target);
+                let before = held.map_or_else(|| resize.value(target), |(_, before)| before);
+                resize.set_value(target, width);
+                // Escape brings the width of before, and the grip is not held any more.
+                let moved = (resize.value(target) - before).abs() > 0.01;
+                resize.held = moved.then_some((target, before));
+            }
+            ResizeMsg::Held(target) => {
+                resize.held = None;
+                return self.store_size(target);
             }
             ResizeMsg::Area(size) => resize.area = size.width,
             ResizeMsg::Loaded(columns, split) => {
                 resize.columns = columns;
                 resize.split = split;
             }
-            ResizeMsg::TreeWidth(width) => resize.set_value(Target::Tree, width),
+            ResizeMsg::TreeWidth(width) => {
+                let (min, max, _) = tree_bounds();
+                resize.tree = width.clamp(min, max).round();
+            }
+            ResizeMsg::TreeMoved => return self.store_number(TREE_WIDTH_KEY, self.resize.tree),
             // While a set's column is dragged, its width stays the dragged one.
             ResizeMsg::Sets(sets) => {
                 self.columns_page_read(&sets);
-                if self.resize.grab.is_none() {
+                if self.resize.held.is_none() {
                     self.resize.sets = sets;
                 }
                 return vec![Effect::Task(self.content_task())];
@@ -381,11 +341,14 @@ impl App {
             Target::Column(column) => (column.setting(), self.resize.columns.get(column)),
             Target::SetColumn { set, .. } => return self.store_set(set),
             Target::Divider => (Some(PANEL_SPLIT_KEY), Some(self.resize.split)),
-            Target::Tree => (Some(TREE_WIDTH_KEY), Some(self.resize.tree)),
         };
-        let (Some(key), Some(value)) = (key, value) else {
-            return Vec::new();
-        };
+        match (key, value) {
+            (Some(key), Some(value)) => self.store_number(key, value),
+            _ => Vec::new(),
+        }
+    }
+
+    fn store_number(&self, key: &str, value: f32) -> Vec<Effect> {
         let set = Command::SetSetting {
             key: key.to_owned(),
             value: Value::from(value.round() as i64),

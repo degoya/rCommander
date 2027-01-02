@@ -315,7 +315,7 @@ pub(super) fn notice<'a>(app: &App, tokens: &'static Tokens) -> Element<'a, Mess
             .color(tokens.accent_text)
             .wrapping(text::Wrapping::None);
         return row![
-            theme::spinner::spinner(tokens.accent_text),
+            theme::cubes::spinner(page_view::install_line(&install), tokens.accent_text),
             theme::fit::tip(line, page_view::install_line(&install), tokens),
         ]
         .spacing(8)

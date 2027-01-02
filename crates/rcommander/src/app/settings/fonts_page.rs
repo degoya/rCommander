@@ -8,12 +8,13 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Font,
-    widget::{Column, pick_list, row, text},
+    widget::{Column, row, text},
 };
 use rc_engine::settings::{
     DEFAULT_FONT_SIZE, LIST_FONT_KEY, LIST_FONT_SIZE_KEY, TERMINAL_FONT_KEY,
     TERMINAL_FONT_SIZE_KEY, VIEWER_FONT_KEY, VIEWER_FONT_SIZE_KEY,
 };
+use rcubes::{float::Select, focus::Marked};
 
 use super::{
     SettingsMessage,
@@ -25,7 +26,7 @@ use crate::{
     app::Message,
     i18n::t,
     theme::{
-        Tokens, focus,
+        self, Tokens, focus,
         fonts::{AreaFont, Family, Fonts, intern, sizes_of},
         layout,
     },
@@ -85,7 +86,9 @@ pub(super) fn control<'a>(
     let current = FontChoice(chosen.to_owned());
     let edit = move |choice: FontChoice| wrap(SettingsMessage::Edit(key, choice.0));
     let moves = focus::moves(options, Some(&current), &edit);
-    let picker = pick_list(options, Some(current), edit).width(280);
+    let picker = Select::new(Marked::parse(name), options, Some(current), edit)
+        .look(theme::cubes::window_choice())
+        .width(280);
     let picker = layout::keyed(focus::Stop::pick(picker, key, moves), name);
     let mut rows = Column::new().spacing(4);
     rows = rows.push(if key == LIST_FONT_KEY {
@@ -95,7 +98,13 @@ pub(super) fn control<'a>(
             true,
             |on| wrap(SettingsMessage::MonoOnly(on)),
         );
-        Element::from(row![picker, filter].spacing(12).align_y(Alignment::Center))
+        Element::from(
+            // In a large text size the two do not fit beside each other.
+            row![picker, filter]
+                .spacing(12)
+                .align_y(Alignment::Center)
+                .wrap(),
+        )
     } else {
         picker
     });

@@ -3,24 +3,19 @@
 //! RC-050-15) and the drive-bar mark of a connection or a folder. Each is one command; the tree
 //! comes back through the engine's event.
 
-use rc_engine::{
-    Command, ConnectionId, ConnectionPatch, CredentialFields, CredentialPatch, FolderId, Outcome,
-    ProxyFields, ProxyPatch, SaveCredentialRequest, SaveProxyRequest,
-};
+use rc_engine::{Command, ConnectionId, FolderId, Outcome};
 
 use super::{
     ConnectionManager, Focus, NameFor, Pending, TreeItem,
     arrange::moved,
-    drop::{DropAt, Zone},
     form::{Field, Form},
     jobs::Then,
     keys::focus_id,
-    plugin_connection::kept,
     run,
     tree::contents,
     tree_edit::TreeEdit,
+    tree_name::name_takes_keys,
     vault::{AfterVault, Ask, Retry},
-    view::NAME_FIELD,
 };
 use crate::{
     app::Effect,
@@ -46,7 +41,7 @@ impl ConnectionManager {
             target: NameFor::NewFolder(parent),
             text: t!("connections.new_folder_name").to_owned(),
         });
-        vec![focus_id(NAME_FIELD), select_all(NAME_FIELD)]
+        vec![name_takes_keys()]
     }
 
     /// Shift+F5 or the button: a copy of the connection at the cursor, secrets included.
@@ -79,7 +74,7 @@ impl ConnectionManager {
                     target: NameFor::Rename(item),
                     text: connection.name,
                 });
-                vec![focus_id(NAME_FIELD), select_all(NAME_FIELD)]
+                vec![name_takes_keys()]
             }
             Ok(_) => Vec::new(),
             Err(code) => match Ask::for_code(code) {
@@ -109,66 +104,7 @@ impl ConnectionManager {
             target: NameFor::Rename(item),
             text: self.tree.name_of(item),
         });
-        vec![focus_id(NAME_FIELD), select_all(NAME_FIELD)]
-    }
-
-    /// Enter in the name field: the folder is made, or the item renamed.
-    pub(super) fn submit_name(&mut self) -> Vec<Effect> {
-        let Some(Pending::Name { target, text }) = self.pending.take() else {
-            return Vec::new();
-        };
-        self.focus = Focus::Tree;
-        let name = text.trim().to_owned();
-        if name.is_empty() {
-            self.note = Some((error_text("name_empty"), true));
-            return Vec::new();
-        }
-        let command = match target {
-            NameFor::NewFolder(parent_id) => {
-                if let Some(parent) = parent_id {
-                    self.tree.fold(parent, Some(true));
-                }
-                Command::CreateFolder { parent_id, name }
-            }
-            NameFor::Rename(TreeItem::Folder(id)) => Command::RenameFolder { id, name },
-            NameFor::Rename(TreeItem::Connection(id)) => Command::UpdateConnection {
-                id,
-                patch: ConnectionPatch {
-                    name: Some(name),
-                    ..ConnectionPatch::default()
-                },
-            },
-            NameFor::Rename(TreeItem::Credential(id)) => {
-                Command::SaveCredential(SaveCredentialRequest {
-                    fields: CredentialFields::Update {
-                        id,
-                        patch: CredentialPatch {
-                            name: Some(name),
-                            ..CredentialPatch::default()
-                        },
-                    },
-                    secrets: Vec::new(),
-                })
-            }
-            NameFor::Rename(TreeItem::Proxy(id)) => Command::SaveProxy(SaveProxyRequest {
-                fields: ProxyFields::Update {
-                    id,
-                    patch: ProxyPatch {
-                        name: Some(name),
-                        ..ProxyPatch::default()
-                    },
-                },
-                password: None,
-            }),
-            NameFor::Rename(TreeItem::Plugin(id)) => {
-                let Some(mut place) = self.tree.plugin(id).and_then(kept) else {
-                    return vec![unfocus()];
-                };
-                place.name = name;
-                Command::PlacePluginConnection(place)
-            }
-        };
-        vec![run(Then::Select, command), unfocus()]
+        vec![name_takes_keys()]
     }
 
     /// F8 or Delete: the question, with what a folder holds or how many connections use a
@@ -258,9 +194,8 @@ impl ConnectionManager {
         vec![run(Then::Select, command)]
     }
 
-    /// A row pressed: the cursor goes there and a drag may start.
+    /// A row pressed: the cursor goes there.
     pub(super) fn press(&mut self, item: TreeItem) -> Vec<Effect> {
-        self.drag = Some(item);
         self.edit = TreeEdit::default();
         self.focus = Focus::Tree;
         self.pending = None;
@@ -269,18 +204,6 @@ impl ConnectionManager {
             self.show(Some(item));
         }
         vec![unfocus()]
-    }
-
-    /// Released over a row: a drag from another row drops before, into or after it, as the
-    /// pointer last stood on it (`drop.rs`, RC-100-63); without a move seen, into a folder and
-    /// after anything else.
-    pub(super) fn release(&mut self, target: TreeItem) -> Vec<Effect> {
-        let zone = match self.edit.hover {
-            Some(DropAt::Row(on, zone)) if on == target => zone,
-            _ if matches!(target, TreeItem::Folder(_)) => Zone::Into,
-            _ => Zone::After,
-        };
-        self.drop_at(DropAt::Row(target, zone))
     }
 
     /// Enter or a double click: a folder opens or closes, an SSH server opens in the active
@@ -311,12 +234,6 @@ impl ConnectionManager {
             _ => Vec::new(),
         }
     }
-}
-
-fn select_all(id: &'static str) -> Effect {
-    Effect::Task(iced::widget::operation::select_all(iced::widget::Id::new(
-        id,
-    )))
 }
 
 /// Takes the keys from every text field: the tree has them.

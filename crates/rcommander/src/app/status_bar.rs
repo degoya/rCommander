@@ -7,16 +7,18 @@
 
 use iced::{
     Element,
-    widget::{Space, row, text},
+    widget::{Space, text},
 };
 use rc_engine::Forward;
+use rcubes::status;
 
 use super::{App, Message};
 use crate::{
     i18n::t,
     mcp::McpStatus,
     theme::{
-        self, Tokens,
+        self, Tokens, cubes,
+        ellipsis::visible_lines,
         fit::{self, label_or_glyph, line},
     },
 };
@@ -31,27 +33,29 @@ pub(super) fn status_bar<'a>(app: &'a App, tokens: &'static Tokens) -> Element<'
         McpStatus::Failed(reason) => t!("status.mcp_failed", error = reason),
     };
     let (left, color) = match (&app.notice, &app.info) {
+        // What Shift does, while entries are dragged.
+        _ if app.drag_hint().is_some() => (app.drag_hint().unwrap_or_default(), tokens.text),
+        _ if app.slow.text().is_some() => (app.slow.text().unwrap_or_default(), tokens.text),
         (Some(notice), _) => (notice.as_str(), theme::iced_theme(tokens).palette().danger),
         (None, Some(info)) => (info.as_str(), tokens.text_secondary),
         (None, None) => ("", tokens.text_secondary),
     };
-    row![
-        // Cut at its end in the room the parts on the right leave (RC-110-17).
-        fit::status_message(left, theme::STATUS_SIZE, color, tokens),
-        app.receive_status(tokens),
-        super::tabs::root_offer(app, tokens),
-        super::update_ui::notice(app, tokens),
-        super::mcp_confirm::status(&app.mcp_questions, tokens),
-        super::mcp_confirm::grants(&app.mcp_grants, tokens),
-        forwards(app, tokens),
-        super::quit::remote_edit::status(app, tokens),
-        line(mcp)
-            .size(theme::STATUS_SIZE)
-            .color(tokens.text_secondary),
-    ]
-    .spacing(16)
-    .padding([0, 4])
-    .into()
+    let mcp = line(mcp)
+        .size(theme::STATUS_SIZE)
+        .color(tokens.text_secondary);
+    // The message is cut at its end in the room the parts on the right leave (RC-110-17).
+    status::status_bar(t!("status.name"), visible_lines(left).into_owned())
+        .part(app.receive_status(tokens))
+        .part(super::tabs::root_offer(app, tokens))
+        .part(super::update_ui::notice(app, tokens))
+        .part(super::mcp_confirm::status(&app.mcp_questions, tokens))
+        .part(super::mcp_confirm::grants(&app.mcp_grants, tokens))
+        .part(forwards(app, tokens))
+        .part(super::quit::remote_edit::status(app, tokens))
+        .part(mcp)
+        .one_line()
+        .look(cubes::bars::status(tokens, color))
+        .into()
 }
 
 /// "Forwards: 2" while port forwards run, each in the tooltip as `127.0.0.1:5432 -> db:5432

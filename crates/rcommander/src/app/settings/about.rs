@@ -33,7 +33,6 @@ use super::{SettingsMessage, wrap};
 use crate::{
     app::{App, Effect, Message, viewer::links},
     i18n::t,
-    theme::page_tabs,
 };
 
 /// The page's tabs.
@@ -81,7 +80,7 @@ impl AboutPage {
 
     /// Ctrl+Tab (`back`: Ctrl+Shift+Tab): the other tab (RC-100-20).
     pub(super) fn turn(&mut self, back: bool) {
-        self.tab = page_tabs::turn(&TABS, self.tab, back);
+        self.tab = rcubes::tabs::turn(&TABS, &self.tab, back);
     }
 }
 

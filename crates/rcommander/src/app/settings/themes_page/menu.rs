@@ -5,10 +5,7 @@
 //! Delete under their rules. A "Use for ..." edits the draft as that environment's pick list does;
 //! one checked changes nothing.
 //!
-//! It is the file list's own menu in a dialog (`app/popup.rs`, as the connection tree's,
-//! `connections/tree_menu.rs`): the same width and card, the arrows, Home and End move past the
-//! entries greyed out and wrap at the end, a letter takes or moves (`menu_letter`), Enter or Space
-//! take the entry, Escape, Shift+F10 and the menu key close it; every other key is swallowed.
+//! It is a drawn menu as every other (`app/popup/menu.rs`), of a fixed width.
 //! Opening measures the row and the tab's scrolled area, so the card stands under the row - over
 //! it where it would pass the area's bottom - even in a scrolled page ([`spot`]). Drawn by
 //! `menu_view.rs`.
@@ -34,7 +31,8 @@ use super::{
 use crate::{
     app::{
         App, Effect, Message,
-        popup::{self, Key, Menu},
+        escape::escape,
+        popup,
         settings::{Page, SettingsMessage, Tab, draft::Draft},
     },
     i18n::t,
@@ -72,23 +70,12 @@ pub struct Item {
     pub enabled: bool,
 }
 
-impl popup::Entry for Item {
-    fn enabled(&self) -> bool {
-        self.enabled
-    }
-
-    fn label(&self) -> Option<&str> {
-        Some(&self.label)
-    }
-}
-
 /// The open menu.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThemeMenu {
     /// The id of the theme it is for.
     pub theme: String,
-    /// The entries and the one the keyboard or the pointer is on.
-    pub items: Menu<Item>,
+    pub items: Vec<Item>,
     /// Its top-left corner in the tab's scrolled area; `None` until measured.
     pub at: Option<Point>,
 }
@@ -101,22 +88,10 @@ pub enum MenuMsg {
     Wanted(Option<Id>),
     /// Where the menu stands; `None` when the row is not shown.
     Placed(Option<Point>),
-    /// The pointer is over this entry.
-    Hover(usize),
-    /// A click on this entry.
-    Pick(usize),
-    /// A click beside the menu, a scroll.
+    /// This entry of the menu of the theme with this id was taken; the menu has closed before it.
+    Pick(String, Entry),
+    /// The menu closed itself.
     Close,
-}
-
-/// What a key does to the open menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuKey {
-    /// It stays open; the cursor may have moved.
-    Stay,
-    Close,
-    /// The menu closes and this entry runs.
-    Run(usize),
 }
 
 /// The entries for `theme`: "Use for ..." each environment it can be used for, checked where the
@@ -161,31 +136,6 @@ pub fn is_menu_key(chord: &Chord) -> bool {
         "F10" => chord.shift && !chord.ctrl && !chord.alt,
         "ContextMenu" => chord.is_plain(),
         _ => false,
-    }
-}
-
-impl ThemeMenu {
-    /// The menu for the theme `theme` with `items`, on its first entry that runs.
-    pub fn new(theme: String, items: Vec<Item>) -> Self {
-        Self {
-            theme,
-            items: Menu::new(items),
-            at: None,
-        }
-    }
-
-    /// A key while the menu is open, as every drawn menu takes it (`app/popup.rs`); an entry
-    /// greyed out is passed by the arrows and the letters, every other key is swallowed.
-    pub fn key(&mut self, chord: &Chord) -> MenuKey {
-        let key = self
-            .items
-            .letter(chord)
-            .unwrap_or_else(|| self.items.key(chord));
-        match key {
-            Key::Stay | Key::Pass => MenuKey::Stay,
-            Key::Close => MenuKey::Close,
-            Key::Take(at) => MenuKey::Run(at),
-        }
     }
 }
 
@@ -289,14 +239,14 @@ impl App {
         if page.editor.is_some() {
             return None;
         }
-        let action = page.menu.as_mut().map(|menu| menu.key(chord));
-        match action {
-            Some(MenuKey::Stay) => Some(Vec::new()),
-            Some(MenuKey::Close) => {
-                page.menu = None;
+        match page.menu {
+            // A key the open menu did not take itself: before it is drawn, or F10 as Escape.
+            Some(_) => {
+                if *chord == escape() {
+                    page.menu = None;
+                }
                 Some(Vec::new())
             }
-            Some(MenuKey::Run(at)) => Some(self.run_theme_entry(at)),
             None if is_menu_key(chord) => {
                 let wanted = |id| page_message(ThemesMsg::Menu(MenuMsg::Wanted(id)));
                 Some(vec![Effect::FollowRing(wanted)])
@@ -319,25 +269,21 @@ impl App {
                     return self.open_theme_menu(None);
                 }
             }
-            MenuMsg::Pick(at) => return self.run_theme_entry(at),
-            other @ (MenuMsg::Placed(_) | MenuMsg::Hover(_) | MenuMsg::Close) => {
-                let Some(page) = self.settings.as_mut().map(|dialog| &mut dialog.themes) else {
-                    return Vec::new();
-                };
-                let open = match (other, page.menu.as_mut()) {
-                    (MenuMsg::Placed(Some(at)), Some(menu)) => {
-                        menu.at = Some(at);
-                        true
+            MenuMsg::Pick(theme, entry) => return self.run_theme_entry(theme, entry),
+            MenuMsg::Placed(at) => {
+                if let Some(dialog) = self.settings.as_mut() {
+                    let page = &mut dialog.themes;
+                    // Not measured: the row is not shown.
+                    page.menu = page.menu.take().filter(|_| at.is_some());
+                    if let Some(menu) = page.menu.as_mut() {
+                        menu.at = at;
                     }
-                    (MenuMsg::Hover(at), Some(menu)) => {
-                        menu.items.hover(at);
-                        true
-                    }
-                    // Not measured (the row is not shown), or a click beside it.
-                    _ => false,
-                };
-                if !open {
-                    page.menu = None;
+                }
+            }
+            MenuMsg::Close => {
+                self.menu_shut = true;
+                if let Some(dialog) = self.settings.as_mut() {
+                    dialog.themes.menu = None;
                 }
             }
         }
@@ -367,38 +313,31 @@ impl App {
         let items = items(page, theme, draft, state);
         let id = theme.id.clone();
         let count = items.len();
-        page.menu = Some(ThemeMenu::new(id.clone(), items));
+        page.menu = Some(ThemeMenu {
+            theme: id.clone(),
+            items,
+            at: None,
+        });
         vec![Effect::Task(measure(&id, count))]
     }
 
-    /// The entry `at` of the open menu, which closes: the theme used for an environment as its
-    /// pick list would set it, or the row's button pressed for the menu's theme.
-    fn run_theme_entry(&mut self, at: usize) -> Vec<Effect> {
+    /// An entry of the menu of `theme`: the theme used for an environment as its pick list would
+    /// set it - nothing where it is already -, or the row's button pressed for it.
+    fn run_theme_entry(&mut self, theme: String, entry: Entry) -> Vec<Effect> {
         let Some(dialog) = self.settings.as_mut() else {
             return Vec::new();
         };
-        let Some(menu) = dialog.themes.menu.take() else {
-            return Vec::new();
-        };
-        let theme = menu.theme;
-        let Some(item) = menu
-            .items
-            .entries
-            .into_iter()
-            .nth(at)
-            .filter(|item| item.enabled)
-        else {
-            return Vec::new();
-        };
         dialog.themes.selected = Some(theme.clone());
-        let pressed = match item.entry {
-            Entry::Use(_) if item.checked => return Vec::new(),
+        let pressed = match entry {
             Entry::Use(environment) => {
                 let (Some(draft), Some(state)) =
                     (dialog.draft.as_ref(), dialog.themes.state.as_ref())
                 else {
                     return Vec::new();
                 };
+                if usage::uses(&environment, &theme, draft, state) {
+                    return Vec::new();
+                }
                 let (key, text) = usage::assign(&environment, &theme, draft, state);
                 return self.settings_message(SettingsMessage::Edit(key, text));
             }

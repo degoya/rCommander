@@ -4,10 +4,11 @@
 //! shows beside the tree: its name and whether the drive bar shows it as a button.
 
 use iced::{
-    Element, Pixels,
-    widget::{Row, button, column, text},
+    Element,
+    widget::{Row, button, column},
 };
 use rc_engine::FolderId;
+use rcubes::input;
 
 use super::{hint, label, wrap};
 use crate::{
@@ -20,7 +21,7 @@ use crate::{
     },
     i18n::t,
     keymap,
-    theme::{self, Tokens, fit, focus, icon, layout},
+    theme::{self, Tokens, fit, focus, layout},
 };
 
 /// The toolbar: one button per action of [`TreeAction::TOOLBAR`].
@@ -41,16 +42,9 @@ pub(super) fn bar<'a>(
 
 /// One button: the action's icon, its name and key in the tooltip ("Move up (Ctrl+Up)").
 fn tool<'a>(action: TreeAction, enabled: bool, tokens: &'static Tokens) -> Element<'a, Message> {
-    let line_height = text::LineHeight::default().to_absolute(Pixels(theme::TEXT_SIZE));
-    let glyph = text(action.icon().glyph())
-        .font(icon::FONT)
-        .size(icon::SIZE)
-        .line_height(line_height);
     let on_press = enabled.then(|| wrap(ConnMsg::Tree(TreeMsg::Action(action))));
-    let control = button(glyph)
-        .padding([4, 8])
-        .style(button::secondary)
-        .on_press_maybe(on_press.clone());
+    let control = input::icon_button(action.icon(), action.label(), on_press.clone())
+        .look(theme::cubes::button(button::secondary).padding([4, 8]));
     let tip = format!("{} ({})", action.label(), keymap::label_text(action.keys()));
     fit::tip(
         focus::Stop::button(control, action.label(), on_press),

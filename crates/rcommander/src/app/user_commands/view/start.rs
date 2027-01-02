@@ -241,7 +241,7 @@ fn form_rows<'a>(
     if form.kind == StartItemKind::Separator {
         return rows;
     }
-    let title = field("", &form.title)
+    let title = field(t!("user_commands.field.title"), "", &form.title)
         .id(TITLE_FIELD)
         .on_input(|typed| start(StartMsg::Title(typed)))
         .on_submit(wrap(UcMsg::Save));

@@ -5,7 +5,7 @@
 use rc_engine::{ConnectionId, CredentialId, FolderId, PluginConnectionId, ProxyId};
 
 /// One node, by its id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TreeItem {
     Folder(FolderId),
     Connection(ConnectionId),

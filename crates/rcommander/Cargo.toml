@@ -57,6 +57,8 @@ rc-term-widget = { path = "../rc-term-widget" }
 # The hidden `apply-update` and the recovery before the window opens (RC-100-06).
 rc-update = { path = "../rc-update" }
 rc-vault = { path = "../rc-vault" }
+# The blocks of the interface: buttons, ticks, tooltips (RC-130-109).
+rcubes.workspace = true
 # The backend of a listing: per-file icons only on the local file system (RC-010-10).
 rc-vfs = { path = "../rc-vfs" }
 serde.workspace = true
@@ -152,6 +154,9 @@ tempfile.workspace = true
 # The icon fonts given to the software renderer for the settings' pictures (layout_tests.rs);
 # already in the tree.
 iced_graphics.workspace = true
+# Runs a whole window without a screen for the pictures (app/pictures_tests.rs); already in the tree
+# through iced.
+iced_runtime = "0.14"
 # Reads the bundled icon font in its tests (theme/icon_tests.rs); already in the tree through
 # iced's font stack.
 ttf-parser = "0.25"

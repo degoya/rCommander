@@ -6,8 +6,9 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, center, container, mouse_area, pick_list, row, sensor},
+    widget::{Column, Space, center, container, mouse_area, row, sensor},
 };
+use rcubes::float::Select;
 
 use super::{
     ViewerMessage,
@@ -105,9 +106,9 @@ pub fn title<'a>(lister: &'a Lister, name: Element<'a, Message>) -> Element<'a, 
     let views = document.views();
     let current = document.view();
     let pick = move |view: DocView| wrap(ViewerMessage::Document(id, DocumentMessage::View(view)));
-    let list = pick_list(views, Some(current), pick)
-        .text_size(theme::TEXT_SIZE)
-        .padding([2, 8]);
+    let list = Select::new(t!("viewer.views"), views, Some(current), pick)
+        .look(theme::cubes::choice().padding([2, 8]))
+        .width(Length::Shrink);
     let list = focus::pick(list, t!("viewer.views"), views, Some(&current), pick);
     row![container(name).width(Length::Fill).clip(true), list]
         .spacing(12)

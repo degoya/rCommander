@@ -3,14 +3,12 @@
 
 use std::fmt;
 
-use iced::{
-    Alignment, Element, Length,
-    widget::{pick_list, row},
-};
+use iced::{Alignment, Element, Length, widget::row};
 use rc_engine::{
     columns::{ContentLabel, FieldType},
     search::FieldCompare,
 };
+use rcubes::{float::Select, focus::Marked};
 
 use super::{field, wrap};
 use crate::{
@@ -93,8 +91,8 @@ pub(super) fn condition(dialog: &SearchDialog) -> Element<'_, Message> {
     let choose = |offer: Offer| wrap(SearchMsg::PluginField(offer.offer.map(Box::new)));
     let label = t!("search.plugin_field");
     let moves = focus::moves(&offers, Some(&chosen), &choose);
-    let fields = pick_list(offers, Some(chosen), choose)
-        .text_size(theme::TEXT_SIZE)
+    let fields = Select::new(Marked::parse(label), offers, Some(chosen), choose)
+        .look(theme::cubes::choice())
         .width(260);
     let mut controls = row![layout::keyed(
         focus::Stop::pick(fields, label, moves),
@@ -119,9 +117,14 @@ fn comparison<'a>(offer: &PluginOffer, compare: FieldCompare) -> Element<'a, Mes
         .collect();
     let choose = |compare: Comparison| wrap(SearchMsg::PluginCompare(compare.0));
     let moves = focus::moves(&fitting, Some(&Comparison(compare)), &choose);
-    let list = pick_list(fitting, Some(Comparison(compare)), choose)
-        .text_size(theme::TEXT_SIZE)
-        .width(110);
+    let list = Select::new(
+        t!("search.plugin_compare"),
+        fitting,
+        Some(Comparison(compare)),
+        choose,
+    )
+    .look(theme::cubes::choice())
+    .width(110);
     focus::Stop::pick(list, t!("search.plugin_compare"), moves).into()
 }
 
@@ -138,8 +141,8 @@ fn value<'a>(offer: &PluginOffer, typed: &'a str) -> Element<'a, Message> {
     let chosen = values.iter().find(|value| value.0.key == typed).cloned();
     let choose = |choice: Choice| wrap(SearchMsg::Text(Field::PluginValue, choice.0.key));
     let moves = focus::moves(&values, chosen.as_ref(), &choose);
-    let list = pick_list(values, chosen, choose)
-        .text_size(theme::TEXT_SIZE)
+    let list = Select::new(Marked::parse(label), values, chosen, choose)
+        .look(theme::cubes::choice())
         .width(Length::Fill);
     layout::keyed(focus::Stop::pick(list, label, moves), label)
 }

@@ -244,8 +244,6 @@ pub enum SearchMsg {
     Click(usize),
     /// A hit double-clicked: go to it.
     Open(usize),
-    /// The wheel over the hits, in rows.
-    Scroll(isize),
     /// The hit list is this many rows high.
     Viewport(usize),
     /// A batch of the search numbered so.
@@ -351,7 +349,6 @@ impl App {
                 dialog.results.point_at(index);
                 return self.go_to_hit();
             }
-            SearchMsg::Scroll(rows) => dialog.results.scroll(rows),
             SearchMsg::Viewport(rows) => dialog.results.set_page(rows),
             SearchMsg::Updates(generation, updates) => {
                 if dialog.generation == generation {

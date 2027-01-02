@@ -3,9 +3,10 @@
 //! comes in, not worked out for every entry at every frame (`view.rs`).
 
 use rc_engine::{Drive, JobId, QueueEntry, VfsPath, drive_of};
+use rcubes::list::count_tall;
 
 use super::{QueueWindow, rows};
-use crate::i18n::t;
+use crate::{i18n::t, theme::ROW_HEIGHT};
 
 impl QueueWindow {
     /// `entries` from now on, with their lanes - named by `drives` - and their heights.
@@ -16,6 +17,7 @@ impl QueueWindow {
             .map(|entry| rows::height(&entry.job))
             .collect();
         self.entries = entries;
+        self.count_tall();
     }
 
     /// The row of `job` measured again after its progress came in: a running job on a file has
@@ -25,8 +27,16 @@ impl QueueWindow {
             return;
         };
         if let (Some(entry), Some(height)) = (self.entries.get(at), self.heights.get_mut(at)) {
-            *height = rows::height(&entry.job);
+            let now = rows::height(&entry.job);
+            if now != *height {
+                *height = now;
+                self.count_tall();
+            }
         }
+    }
+
+    fn count_tall(&mut self) {
+        self.tall = count_tall(self.heights.iter().map(|height| *height > ROW_HEIGHT));
     }
 }
 

@@ -4,9 +4,10 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Row, column, container, mouse_area, row, scrollable, text_input},
+    widget::{Column, Row, column, container, mouse_area, row, scrollable},
 };
 use rc_engine::search::SavedSearch;
+use rcubes::{focus::Marked, input};
 
 use crate::{
     app::{
@@ -27,13 +28,10 @@ const ROWS: f32 = 5.0;
 pub(super) fn page<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a, Message> {
     let saved = &dialog.saved;
     // field-label: captioned_beside gives it its caption
-    let name = text_input("", &saved.name)
-        .style(theme::text_field)
+    let name = input::field(Marked::parse(t!("search.saved_name")), &saved.name)
+        .look(theme::cubes::field())
         .on_input(|name| wrap(SavedMsg::Name(name)))
-        .on_submit(wrap(SavedMsg::Save))
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8]);
+        .on_submit(wrap(SavedMsg::Save));
     let name = layout::captioned_beside(t!("search.saved_name"), name);
     let chosen = saved.chosen.is_some();
     let actions = row![

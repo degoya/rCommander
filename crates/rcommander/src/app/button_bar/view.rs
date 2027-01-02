@@ -15,14 +15,15 @@
 use iced::{
     Alignment, Element, Length,
     advanced::widget::Id,
-    mouse::Interaction,
-    widget::{
-        Column, Row, Space, container,
-        image::{Handle, Image},
-        mouse_area, responsive, text,
-    },
+    widget::{Column, Row, Space, container, image::Image, mouse_area, responsive},
 };
 use rc_engine::{BarButton, BarItem, BarPlace, ButtonAction, ButtonBar, CommandKind};
+use rcubes::{
+    icon::{Glyph, Pictures},
+    input::{button, icon_button},
+    look,
+    toolbar::room_for,
+};
 
 use super::{
     BbMsg, glyphs,
@@ -32,16 +33,13 @@ use super::{
 use crate::{
     app::{
         App, Message,
-        drive_bar::{SMALL, button_style, with_tooltip},
+        drive_bar::{SMALL, with_tooltip},
         palette, user_commands,
     },
     i18n::t,
-    theme::{self, Tokens, ellipsis},
+    theme::{self, Tokens, cubes::bars, ellipsis},
 };
 
-/// The text size of a button without a symbol.
-/// The bar's words, as the drive bar's (RC-120-31).
-pub(super) use crate::app::drive_bar::small;
 /// The widest a button's text gets before its middle is cut.
 pub const MAX_TEXT: f32 = 120.0;
 /// The space between two items.
@@ -113,62 +111,74 @@ pub fn label_of(button: &BarButton, app: &App) -> String {
     }
 }
 
-/// The symbol of `button` at the bars' size, once read.
-pub(super) fn symbol<'a>(button: &BarButton, app: &'a App) -> Option<Element<'a, Message>> {
-    let size = f32::from(app.button_bar.settings.icon_size);
-    // An internal command's glyph, in the button's text colour of either theme.
+/// What stands for a button.
+pub(super) enum Symbol {
+    /// A glyph of the app's icon font or of the collection.
+    Glyph(Glyph),
+    /// The picture of this number (`symbols.rs`).
+    Picture(u64),
+}
+
+/// The symbol of `button`, once read: an internal command's glyph, a symbol of the collection
+/// (RC-110-10), else its picture. `None` for a button that shows its words.
+pub(super) fn symbol(button: &BarButton, app: &App) -> Option<Symbol> {
+    let glyph = |code, font| Symbol::Glyph(Glyph { code, font });
     if let Some(icon) = glyphs::of(button) {
-        return Some(glyph(icon.glyph(), theme::icon::FONT, size));
+        return Some(glyph(icon.glyph(), theme::icon::FONT));
     }
-    // A symbol of the collection, drawn alike (RC-110-10).
     if let Some(symbol) = glyphs::collection(button) {
-        return Some(glyph(symbol, theme::symbols::FONT, size));
+        return Some(glyph(symbol, theme::symbols::FONT));
     }
     let key = symbols::key_of(button, app.button_bar.settings.icon_size)?;
-    let handle: Handle = app.button_bar.symbols.get(&key)?.clone();
-    Some(Image::<Handle>::new(handle).width(size).height(size).into())
+    app.button_bar.symbols.number(&key).map(Symbol::Picture)
 }
 
-/// `symbol` of `font` at `size`, in the text colour of the button it sits in: a square of `size`
-/// whose advance is the font's em, so the outline sits where its designer put it in the em
-/// square - the fonts carry each glyph's left bearing for that (RC-110-39, `layout_tests.rs`).
-fn glyph<'a>(symbol: char, font: iced::Font, size: f32) -> Element<'a, Message> {
-    text(symbol)
-        .font(font)
-        .size(size)
-        .line_height(text::LineHeight::Relative(1.0))
-        .center()
-        .width(size)
-        .height(size)
-        .into()
+/// The pictures of the bars and their menus, by their numbers.
+pub(super) fn pictures(app: &App) -> Pictures<'_> {
+    Pictures::new(
+        |number, size| match app.button_bar.symbols.picture(number) {
+            Some(handle) => Image::new(handle.clone()).width(size).height(size).into(),
+            None => Space::new().into(),
+        },
+    )
 }
 
-/// Whether `button` shows an icon: its symbol read, an internal command's glyph or a symbol of
-/// the collection.
-fn has_icon(button: &BarButton, app: &App) -> bool {
-    glyphs::of(button).is_some()
-        || glyphs::collection(button).is_some()
-        || symbols::key_of(button, app.button_bar.settings.icon_size)
-            .is_some_and(|key| app.button_bar.symbols.get(&key).is_some())
-}
-
-/// The face of `button`: its icon, or - only without one - its words cut to `room`; a sub-bar's
-/// with its arrow.
-fn face<'a>(button: &BarButton, app: &'a App, room: f32) -> Element<'a, Message> {
-    let symbol = symbol(button, app);
-    let mut parts = Row::new().spacing(2).align_y(Alignment::Center);
-    parts = match symbol {
-        Some(symbol) => parts.push(symbol),
-        None => {
-            let words = label_of(button, app);
-            let cut = ellipsis::middle_ellipsis(&words, room, SMALL).into_owned();
-            parts.push(small(cut))
+/// The button `item` that sends `press`: its icon, or - only without one - its words cut to `room`;
+/// a sub-bar's with its arrow, which the vertical bar (`place`) leaves out where it has no room.
+fn shown<'a>(
+    item: &BarButton,
+    app: &'a App,
+    (place, room): (BarPlace, f32),
+    look: look::Button,
+    press: Message,
+) -> Element<'a, Message> {
+    let name = label_of(item, app);
+    let opens = matches!(item.action, ButtonAction::SubBar(_));
+    let symbol = symbol(item, app);
+    let button = if symbol.is_some() && !opens {
+        icon_button(rcubes::icon::Icon::More, name, Some(press))
+    } else {
+        let mut words = match symbol {
+            Some(_) => String::new(),
+            None => ellipsis::middle_ellipsis(&name, room, SMALL).into_owned(),
+        };
+        let face = match symbol {
+            Some(_) => f32::from(app.button_bar.settings.icon_size),
+            None => ellipsis::estimate_width(&words, SMALL),
+        };
+        let arrow = ellipsis::estimate_width(SUB_ARROW, SMALL) + 2.0;
+        if opens && (place == BarPlace::Horizontal || face + arrow <= room) {
+            // A thin space: the arrow stands 2 pixels behind the words.
+            words.extend(["\u{2009}", SUB_ARROW]);
         }
+        button(words, Some(press)).name(name)
     };
-    if matches!(button.action, ButtonAction::SubBar(_)) {
-        parts = parts.push(small(SUB_ARROW));
-    }
-    parts.into()
+    let button = match symbol {
+        Some(Symbol::Glyph(glyph)) => button.icon(glyph),
+        Some(Symbol::Picture(number)) => button.picture(number),
+        None => button,
+    };
+    button.look(look).pictured(&pictures(app)).into()
 }
 
 /// The estimated width of the item at `index` of `bar` in a horizontal bar.
@@ -177,7 +187,7 @@ fn item_width(item: &BarItem, app: &App) -> f32 {
         BarItem::Separator => GAP,
         BarItem::Button(button) => {
             let size = app.button_bar.settings.icon_size;
-            let inner = if has_icon(button, app) {
+            let inner = if symbol(button, app).is_some() {
                 f32::from(size)
             } else {
                 ellipsis::estimate_width(&label_of(button, app), SMALL).min(MAX_TEXT)
@@ -200,20 +210,6 @@ fn item_height(item: &BarItem, app: &App) -> f32 {
     }
 }
 
-/// How many of the items `sizes` long fit in `room`, [`SPACING`] apart: all, or as many as
-/// leave room for `»` (`more` long) after them.
-pub fn visible_count(sizes: &[f32], room: f32, more: f32) -> usize {
-    let line =
-        |items: &[f32]| items.iter().sum::<f32>() + SPACING * items.len().saturating_sub(1) as f32;
-    if line(sizes) <= room {
-        return sizes.len();
-    }
-    let room = room - more - SPACING;
-    (0..sizes.len())
-        .take_while(|&count| line(&sizes[..=count]) <= room)
-        .count()
-}
-
 /// The item at `index` of `bar` at `place`: a button with its tooltip, a separator's gap.
 fn item<'a>(
     app: &'a App,
@@ -232,7 +228,6 @@ fn item<'a>(
         focus.is_some_and(|focus| focus.place == place && focus.index == index)
     };
     let focused = at(app.button_bar.focus);
-    let hovered = at(app.button_bar.hover);
     let settings = &app.button_bar.settings;
     let measures = Measures::of(settings);
     let room = match place {
@@ -240,31 +235,26 @@ fn item<'a>(
         BarPlace::Vertical => measures.icon.max(layout::MIN_VERTICAL_FACE),
     };
     let flat = settings.flat;
-    let boxed = container(face(button, app, room))
-        .id(item_id(place, index))
-        .padding(measures.padding)
-        .style(move |_| layout::button_style(tokens, flat, focused, hovered));
+    let look = bars::button(measures.icon, measures.padding, move |hovered| {
+        layout::button_style(tokens, flat, focused, hovered)
+    });
+    let press = wrap(BbMsg::Press(place, index));
+    let boxed = container(shown(button, app, (place, room), look, press)).id(item_id(place, index));
     // focus-ring: pointer only (the bar is no dialog: Alt+Shift+F11 and F12 give it the keys)
-    let pressed = mouse_area(boxed)
-        .on_press(wrap(BbMsg::Press(place, index)))
-        .on_right_press(wrap(BbMsg::Context(place, Some(index))))
-        .on_enter(wrap(BbMsg::Hover(place, index, true)))
-        .on_exit(wrap(BbMsg::Hover(place, index, false)))
-        .interaction(Interaction::Pointer);
+    let pressed = mouse_area(boxed).on_right_press(wrap(BbMsg::Context(place, Some(index))));
     with_tooltip(pressed.into(), label_of(button, app), tokens)
 }
 
 /// The `»` of the bar at `place`: the items from `from` on as a menu.
 fn more<'a>(place: BarPlace, from: usize, tokens: &'static Tokens) -> Element<'a, Message> {
-    let boxed = container(small(MORE))
-        .id(more_id(place))
-        .padding([2, 7])
-        .style(move |_| button_style(tokens, false));
-    // focus-ring: pointer only (the bar is no dialog: its keys reach the items behind it too)
-    let pressed = mouse_area(boxed)
-        .on_press(wrap(BbMsg::More(place, from)))
-        .interaction(Interaction::Pointer);
-    with_tooltip(pressed.into(), t!("button_bar.more").to_owned(), tokens)
+    let button = button(MORE, Some(wrap(BbMsg::More(place, from))))
+        .name(t!("button_bar.more"))
+        .look(bars::more(move || {
+            layout::button_style(tokens, false, false, false)
+        }))
+        .stop();
+    let boxed = container(button).id(more_id(place));
+    with_tooltip(boxed.into(), t!("button_bar.more").to_owned(), tokens)
 }
 
 /// The button bar under the menu bar; `None` while it is off or has no bar to show.
@@ -278,7 +268,7 @@ pub fn horizontal<'a>(app: &'a App, tokens: &'static Tokens) -> Option<Element<'
             .map(|item| item_width(item, app))
             .collect();
         let more_width = ellipsis::estimate_width(MORE, SMALL) + 16.0;
-        let shown = visible_count(&widths, size.width, more_width);
+        let shown = room_for(&widths, more_width, SPACING, size.width);
         let mut line = Row::with_children(
             (0..shown).map(|index| item(app, bar, BarPlace::Horizontal, index, tokens)),
         )
@@ -305,8 +295,8 @@ fn beside_buttons(bar: Element<'_, Message>, place: BarPlace) -> Element<'_, Mes
         .into()
 }
 
-/// The vertical button bar between the panels; `None` while it is off or has no bar to show.
-pub fn vertical<'a>(app: &'a App, tokens: &'static Tokens) -> Option<Element<'a, Message>> {
+/// The vertical button bar between the panels and its width; `None` while it is off or has no bar to show.
+pub fn vertical<'a>(app: &'a App, tokens: &'static Tokens) -> Option<(Element<'a, Message>, f32)> {
     let bar = app.button_bar.shown(BarPlace::Vertical)?;
     let width = Measures::of(&app.button_bar.settings).vertical_width();
     let line = responsive(move |size| {
@@ -316,7 +306,7 @@ pub fn vertical<'a>(app: &'a App, tokens: &'static Tokens) -> Option<Element<'a,
             .iter()
             .map(|item| item_height(item, app))
             .collect();
-        let shown = visible_count(&heights, size.height, SMALL + 8.0);
+        let shown = room_for(&heights, SMALL + 8.0, SPACING, size.height);
         let mut line = Column::with_children(
             (0..shown).map(|index| item(app, bar, BarPlace::Vertical, index, tokens)),
         )
@@ -337,7 +327,7 @@ pub fn vertical<'a>(app: &'a App, tokens: &'static Tokens) -> Option<Element<'a,
         .id(bar_id(BarPlace::Vertical))
         .width(width)
         .height(Length::Fill);
-    Some(beside_buttons(bar.into(), BarPlace::Vertical))
+    Some((beside_buttons(bar.into(), BarPlace::Vertical), width))
 }
 
 #[cfg(test)]

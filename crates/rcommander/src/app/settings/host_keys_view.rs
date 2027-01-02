@@ -4,8 +4,9 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, column, container, mouse_area, row, scrollable, text_input},
+    widget::{Column, column, container, mouse_area, row, scrollable},
 };
+use rcubes::{focus::Marked, input};
 
 use super::{
     host_keys::{HostKeysMsg, HostKeysPage, Stored, page_message},
@@ -23,12 +24,10 @@ const PORTIONS: [u16; 5] = [4, 1, 3, 7, 3];
 pub fn view<'a>(page: &'a HostKeysPage, tokens: &'static Tokens) -> Element<'a, Message> {
     let search = layout::captioned_beside(
         t!("field.search"),
-        text_input(t!("settings.host_keys.search"), &page.filter)
-            .style(theme::text_field)
+        input::field(Marked::parse(t!("field.search")), &page.filter)
+            .placeholder(t!("settings.host_keys.search"))
+            .look(theme::cubes::field())
             .on_input(|filter| page_message(HostKeysMsg::Filter(filter)))
-            .padding([5, 8])
-            .size(theme::TEXT_SIZE)
-            .font(theme::UI_FONT)
             .width(240),
     );
     let count = page.entries.as_ref().map(|entries| {

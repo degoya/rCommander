@@ -4,8 +4,9 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{column, container, mouse_area, row, text_input},
+    widget::{column, container, mouse_area, row},
 };
+use rcubes::{focus::Marked, input};
 
 use super::{DatabaseDialog, DatabaseMsg, DialogMode, ExchangeMsg, Phase, exchange_view, portable};
 use crate::{
@@ -114,12 +115,10 @@ pub fn body<'a>(dialog: &'a DatabaseDialog, tokens: &'static Tokens) -> Element<
             |mode| Message::Database(DatabaseMsg::Mode(mode)),
         )
     };
-    let mut field = text_input(t!("db.placeholder"), &dialog.path)
-        .style(theme::text_field)
-        .id(PATH_FIELD)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([6, 8]);
+    let mut field = input::field(Marked::parse(label), &dialog.path)
+        .placeholder(t!("db.placeholder"))
+        .look(theme::cubes::field().padding([6, 8]))
+        .id(PATH_FIELD);
     if !running {
         field = field.on_input(|path| Message::Database(DatabaseMsg::Path(path)));
     }

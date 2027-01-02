@@ -4,6 +4,10 @@
 //! ("FileGroupDescriptorW", "FileContents"): out of a ZIP the Explorer shows, a mail's attachments.
 //! winit's window procedure revokes whatever target is registered when the window goes.
 //!
+//! Over the window the shell's helper draws the picture of the files at the pointer, and a sign of our
+//! own beside it names what letting go does and the folder (RC-130-110, `drop_target/label.rs`). What
+//! it says, `app/drag/places.rs` knows.
+//!
 //! `Drop` only takes a reference and returns, so neither window waits for the bytes: they are read
 //! on a thread of their own (`app/drag/receive.rs`) through an agile reference, and a source that
 //! knows `IDataObjectAsyncCapability` is told when that starts and ends (`drop_target/source.rs`). A
@@ -16,18 +20,13 @@
     reason = "a drop target and a data object's formats exist only as COM interfaces and calls on \
               global memory, unsafe fns of the windows crates; every block says why it holds \
               (owner, 2026-12-27: a drop target and these formats; for RC-130-99 also the zone a \
-              source states and a mail's storage; nothing more)"
+              source states and a mail's storage; owner, 2027-01-01, RC-130-110: the sign at the \
+              pointer over the window; nothing more)"
 )]
 
 use std::{
-    ffi::OsString,
-    os::windows::ffi::OsStringExt,
-    path::PathBuf,
-    ptr,
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-    },
+    cell::RefCell, ffi::OsString, num::NonZeroIsize, os::windows::ffi::OsStringExt, path::PathBuf,
+    ptr, sync::Arc,
 };
 
 use iced::{
@@ -37,35 +36,44 @@ use iced::{
 };
 use windows::{
     Win32::{
-        Foundation::{HWND, POINTL, S_OK},
+        Foundation::{HWND, POINT, POINTL, S_OK},
         System::{
-            Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL},
-            Ole::{
-                DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl,
-                RegisterDragDrop, RevokeDragDrop,
+            Com::{
+                CLSCTX_INPROC_SERVER, CoCreateInstance, DVASPECT_CONTENT, FORMATETC, IDataObject,
+                TYMED_HGLOBAL,
             },
-            SystemServices::MODIFIERKEYS_FLAGS,
+            Ole::{
+                DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE, IDropTarget,
+                IDropTarget_Impl, RegisterDragDrop, RevokeDragDrop,
+            },
+            SystemServices::{MK_SHIFT, MODIFIERKEYS_FLAGS},
         },
+        UI::Shell::{CLSID_DragDropHelper, IDropTargetHelper},
     },
     core::{Ref, Result as ComResult, implement},
 };
 use windows_sys::Win32::{
+    Foundation::{POINT as Point, RECT},
+    Graphics::Gdi::ScreenToClient,
     System::{
         DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW},
         Ole::CF_HDROP,
     },
-    UI::Shell::DragQueryFileW,
+    UI::{Shell::DragQueryFileW, WindowsAndMessaging::GetClientRect},
 };
 
 use super::context_menu::wide;
 use crate::{
+    app::drag::places::{self, Sign},
     native_window,
     platform::virtual_files::{Dropped, Offered},
 };
 
+mod label;
 mod mail;
 mod source;
 
+use label::Label;
 use source::{Handed, Medium, OnClipboard};
 
 /// `CFSTR_FILEDESCRIPTORW`, `CFSTR_FILECONTENTS` and `CFSTR_ZONEIDENTIFIER`.
@@ -88,9 +96,10 @@ pub fn on_clipboard() -> Option<Offered> {
 }
 
 fn register(window: &dyn window::Window) -> Option<UnboundedReceiver<Dropped>> {
-    let hwnd = HWND(native_window::raw_hwnd(native_window::hwnd_of(window)?));
+    let handle = native_window::hwnd_of(window)?;
+    let hwnd = HWND(native_window::raw_hwnd(handle));
     let (out, drops) = mpsc::unbounded();
-    let target: IDropTarget = DropTarget::new(out).into();
+    let target: IDropTarget = DropTarget::new(out, Some(handle)).into();
     // SAFETY: the live window of this thread, on which winit started OLE and registered its own
     // target; OLE lets go of that one, winit keeps its own reference to it.
     let _ = unsafe { RevokeDragDrop(hwnd) };
@@ -125,17 +134,97 @@ fn request(format: u16, index: i32, tymed: i32) -> FORMATETC {
 #[implement(IDropTarget)]
 struct DropTarget {
     out: UnboundedSender<Dropped>,
-    /// What the pointer shows for the drag over the window (`DROPEFFECT`).
-    effect: AtomicU32,
+    /// The window; none in a test.
+    hwnd: Option<NonZeroIsize>,
+}
+
+thread_local! {
+    /// The drag over the window. OLE calls a drop target on the thread that registered it, the
+    /// window's, and there is one drag at a time; COM objects may not lie in the target itself,
+    /// which has to be shareable between threads.
+    static OVER: RefCell<Over> = RefCell::default();
+}
+
+/// The drag over the window.
+#[derive(Default)]
+struct Over {
+    /// The shell's drawer of the files' picture; without it the system shows its plain pointer.
+    helper: Option<IDropTargetHelper>,
+    /// What it may come to: nothing, a copy, or a copy and a move.
+    taken: DROPEFFECT,
+    /// Whether it has files with paths; virtual ones are only copied.
+    paths: bool,
+    /// The sign beside the pointer, from the first place it has words for.
+    label: Option<Label>,
 }
 
 impl DropTarget {
-    fn new(out: UnboundedSender<Dropped>) -> Self {
-        Self {
-            out,
-            effect: AtomicU32::new(DROPEFFECT_NONE.0),
-        }
+    fn new(out: UnboundedSender<Dropped>, hwnd: Option<NonZeroIsize>) -> Self {
+        Self { out, hwnd }
     }
+
+    fn window(&self) -> Option<HWND> {
+        self.hwnd.map(|hwnd| HWND(native_window::raw_hwnd(hwnd)))
+    }
+
+    /// The effect for the pointer `at` while `keys` are held, and the sign for it.
+    fn aim(&self, keys: MODIFIERKEYS_FLAGS, at: &POINTL) -> (DROPEFFECT, Option<Sign>) {
+        let (taken, paths) = OVER.with_borrow(|over| (over.taken, over.paths));
+        let shown = shown(taken, keys);
+        if shown == DROPEFFECT_NONE {
+            return (shown, None);
+        }
+        // The words say what the drop does here (`App::copy_in`), also for a source that allows its
+        // pointer no move.
+        let moves = paths && keys.0 & MK_SHIFT.0 != 0;
+        let sign = self
+            .place(at)
+            .and_then(|(across, down)| places::places()?.sign(across, down, moves));
+        let nothing = sign.as_ref().is_some_and(|sign| !sign.goes);
+        (if nothing { DROPEFFECT_NONE } else { shown }, sign)
+    }
+
+    /// Puts `sign` beside the pointer `at`, or takes the one there away.
+    fn say(&self, sign: Option<&Sign>, at: &POINTL) {
+        // No borrow is held over calls that send messages to windows of this thread.
+        let label = OVER.with_borrow_mut(|over| over.label.take());
+        let label = match (sign, self.window()) {
+            (Some(sign), Some(over)) => label.or_else(Label::new).map(|mut label| {
+                let at = Point { x: at.x, y: at.y };
+                label.show(&sign.text, &sign.look, at, over.0);
+                label
+            }),
+            _ => label.map(|mut label| {
+                label.hide();
+                label
+            }),
+        };
+        OVER.with_borrow_mut(|over| over.label = label);
+    }
+
+    /// How far across and down the window the screen's point `at` lies, 0 to 1.
+    fn place(&self, at: &POINTL) -> Option<(f32, f32)> {
+        let hwnd = self.window()?.0;
+        let mut point = Point { x: at.x, y: at.y };
+        let mut client = RECT::default();
+        // SAFETY: the live window this target is registered on; `point` and `client` are ours.
+        let read = unsafe {
+            ScreenToClient(hwnd, &raw mut point) != 0 && GetClientRect(hwnd, &raw mut client) != 0
+        };
+        let (width, height) = (client.right as f32, client.bottom as f32);
+        (read && width > 0.0 && height > 0.0)
+            .then(|| (point.x as f32 / width, point.y as f32 / height))
+    }
+}
+
+/// The shell's drawer of the files' picture, for the drag under way.
+fn drawer() -> Option<IDropTargetHelper> {
+    OVER.with_borrow(|over| over.helper.clone())
+}
+
+/// The drag is over or has left, and the sign goes. The drawer, to be told too.
+fn leave() -> Option<IDropTargetHelper> {
+    OVER.take().helper
 }
 
 #[allow(
@@ -146,43 +235,85 @@ impl IDropTarget_Impl for DropTarget_Impl {
     fn DragEnter(
         &self,
         data: Ref<IDataObject>,
-        _keys: MODIFIERKEYS_FLAGS,
-        _at: &POINTL,
+        keys: MODIFIERKEYS_FLAGS,
+        at: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> ComResult<()> {
         let allowed = get(effect);
-        let taken = data.ok().is_ok_and(|data| {
-            // Files with paths are always taken, as winit does; virtual ones only as a copy.
-            files(data).is_some() || (allowed.0 & DROPEFFECT_COPY.0 != 0 && has_list(data))
+        let data = data.ok().ok();
+        // Files with paths are always taken, as winit does; virtual ones only as a copy.
+        let paths = data.is_some_and(|data| files(data).is_some());
+        let taken = data.map_or(DROPEFFECT_NONE, |data| {
+            if paths {
+                DROPEFFECT(DROPEFFECT_COPY.0 | (allowed.0 & DROPEFFECT_MOVE.0))
+            } else if allowed.0 & DROPEFFECT_COPY.0 != 0 && has_list(data) {
+                DROPEFFECT_COPY
+            } else {
+                DROPEFFECT_NONE
+            }
         });
-        let shown = DROPEFFECT(if taken { DROPEFFECT_COPY.0 } else { 0 });
-        self.effect.store(shown.0, Ordering::Relaxed);
+        let window = self.window();
+        let helper = window.and_then(|_| {
+            // SAFETY: no outer object; on the window's thread, where winit started OLE.
+            unsafe { CoCreateInstance(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER) }.ok()
+        });
+        OVER.set(Over {
+            helper: helper.clone(),
+            taken,
+            paths,
+            label: None,
+        });
+        let (shown, sign) = self.aim(keys, at);
         set(effect, shown);
+        if let (Some(helper), Some(hwnd), Some(data)) = (helper, window, data) {
+            let at = point(at);
+            // SAFETY: the live window, the drag's live data object and a point of ours.
+            let _ = unsafe { helper.DragEnter(hwnd, data, &raw const at, shown) };
+        }
+        self.say(sign.as_ref(), at);
         Ok(())
     }
 
     fn DragOver(
         &self,
-        _keys: MODIFIERKEYS_FLAGS,
-        _at: &POINTL,
+        keys: MODIFIERKEYS_FLAGS,
+        at: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> ComResult<()> {
-        set(effect, DROPEFFECT(self.effect.load(Ordering::Relaxed)));
+        let (shown, sign) = self.aim(keys, at);
+        set(effect, shown);
+        if let Some(helper) = drawer() {
+            let at = point(at);
+            // SAFETY: a point of ours, read for the call.
+            let _ = unsafe { helper.DragOver(&raw const at, shown) };
+        }
+        self.say(sign.as_ref(), at);
         Ok(())
     }
 
     fn DragLeave(&self) -> ComResult<()> {
+        if let Some(helper) = leave() {
+            // SAFETY: no pointers; ends the drag `DragEnter` began.
+            let _ = unsafe { helper.DragLeave() };
+        }
         Ok(())
     }
 
     fn Drop(
         &self,
         data: Ref<IDataObject>,
-        _keys: MODIFIERKEYS_FLAGS,
-        _at: &POINTL,
+        keys: MODIFIERKEYS_FLAGS,
+        at: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> ComResult<()> {
+        let (shown, _) = self.aim(keys, at);
+        let helper = leave();
         let data = data.ok()?;
+        let at = point(at);
+        if let Some(helper) = helper {
+            // SAFETY: the drag's live data object and a point of ours; takes the picture away.
+            let _ = unsafe { helper.Drop(data, &raw const at, shown) };
+        }
         let dropped = if let Some(paths) = files(data) {
             // The effect stays as the source gave it, as winit leaves it.
             Dropped::Files(paths)
@@ -196,6 +327,21 @@ impl IDropTarget_Impl for DropTarget_Impl {
         // The window is closing when nobody listens any more.
         let _ = self.out.unbounded_send(dropped);
         Ok(())
+    }
+}
+
+fn point(at: &POINTL) -> POINT {
+    POINT { x: at.x, y: at.y }
+}
+
+/// What the pointer shows for a drag that may come to `taken` while `keys` are held: with Shift a
+/// move, where there may be one, else a copy (RC-130-110). Only what it shows: the drop itself never
+/// answers a move, or the source would delete the files the operations queue has yet to move.
+fn shown(taken: DROPEFFECT, keys: MODIFIERKEYS_FLAGS) -> DROPEFFECT {
+    if keys.0 & MK_SHIFT.0 != 0 && taken.0 & DROPEFFECT_MOVE.0 != 0 {
+        DROPEFFECT_MOVE
+    } else {
+        DROPEFFECT(taken.0 & DROPEFFECT_COPY.0)
     }
 }
 

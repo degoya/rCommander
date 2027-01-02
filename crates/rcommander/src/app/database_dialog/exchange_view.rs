@@ -5,10 +5,11 @@
 
 use iced::{
     Element, Length,
-    widget::{Column, checkbox, scrollable, text_input},
+    widget::{Column, scrollable},
 };
 use rc_engine::exchange::{ExchangePart, ExchangeReport, ExchangeRow, RowStatus};
 use rc_vault::{ExposeSecret as _, SecretString};
+use rcubes::{focus::Marked, input};
 
 use super::{DatabaseDialog, DatabaseMsg, ExchangeMsg, Part, Phase};
 use crate::{
@@ -45,11 +46,9 @@ fn secret<'a>(
     live: bool,
     typed: fn(SecretString) -> ExchangeMsg,
 ) -> Element<'a, Message> {
-    let mut field = text_input("", value)
-        .secure(true)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([6, 8]);
+    let mut field = input::field(Marked::parse(label), value)
+        .look(theme::cubes::field().padding([6, 8]))
+        .secret();
     if live {
         field = field.on_input(move |text| msg(typed(SecretString::from(text))));
     }
@@ -211,12 +210,10 @@ fn part_title(part: ExchangePart) -> &'static str {
 fn pick<'a>(dialog: &DatabaseDialog, row: &ExchangeRow, live: bool) -> Element<'a, Message> {
     let chosen = dialog.exchange.chosen.contains(&row.key);
     let live = live && row.status.choosable(row.secrets);
-    let mut pick = checkbox(chosen).size(14);
-    if live {
-        let key = row.key.clone();
-        pick = pick.on_toggle(move |on| msg(ExchangeMsg::Choose(key.clone(), on)));
-    }
     let toggled = live.then(|| msg(ExchangeMsg::Choose(row.key.clone(), !chosen)));
+    let pick = input::checkbox("", chosen, toggled.clone())
+        .name(row.name.as_str())
+        .look(theme::cubes::check());
     focus::toggle(pick, &row.key, toggled)
 }
 

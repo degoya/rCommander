@@ -43,11 +43,15 @@ pub(super) fn fields<'a>(
         hint(help, tokens),
         layout::captioned(
             t!("connections.field.script_password"),
-            field("", asked.password.expose_secret())
-                .id(VAULT_FIELD)
-                .secure(true)
-                .on_input(|value| say(LoginPasswordMsg::Input(SecretString::from(value))))
-                .on_submit(say(LoginPasswordMsg::Submit)),
+            field(
+                t!("connections.field.script_password"),
+                "",
+                asked.password.expose_secret()
+            )
+            .id(VAULT_FIELD)
+            .secret()
+            .on_input(|value| say(LoginPasswordMsg::Input(SecretString::from(value))))
+            .on_submit(say(LoginPasswordMsg::Submit)),
         ),
         layout::check(
             t!("connections.login_password.store"),

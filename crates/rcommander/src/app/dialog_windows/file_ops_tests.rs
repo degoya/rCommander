@@ -475,4 +475,8 @@ async fn a_small_dialog_window_takes_its_content_s_height() {
             .on_dialog_window(fit(DialogWindow::Delete))
             .is_empty()
     );
+    // On Wayland iced never hears of a size the app gives a window (#68).
+    harness.app.dialog_windows.keeps_size = true;
+    let sized = harness.app.on_dialog_window(fit(DialogWindow::NewItem));
+    assert!(sized.is_empty(), "keeps its size");
 }

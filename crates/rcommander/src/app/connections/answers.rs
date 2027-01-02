@@ -50,6 +50,7 @@ impl ConnectionManager {
                 self.tree.cursor = Some(TreeItem::Folder(folder.id));
                 self.refresh_form();
             }
+            (Then::Named(number), result) => return self.named(number, result),
             (Then::ProxySaved, result) => return self.proxy_saved(result),
             (Then::Select, Ok(Outcome::Proxy { proxy })) => {
                 self.tree.cursor = Some(TreeItem::Proxy(proxy.id));

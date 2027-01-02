@@ -93,7 +93,9 @@ pub(super) fn pane<'a>(pane: &'a StructurePane, tokens: &'static Tokens) -> Elem
     parts = parts.push(
         Row::with_children(filters)
             .spacing(12)
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            .wrap()
+            .vertical_spacing(6),
     );
     parts.push(table(pane, tokens)).into()
 }

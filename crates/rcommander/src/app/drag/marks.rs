@@ -7,17 +7,18 @@
 //!
 //! A plain click moves the cursor only, as in Total Commander; with `mouse.click_clears_marks`
 //! on it clears the marks too, as Explorer does - after a press on a marked row only once the
-//! press ends without a drag, so the marked rows can still be dragged. A click with Ctrl or
-//! Shift starts no drag (`drag.rs`). The marks stay the engine's: the clicks send
+//! press ends without a drag, so the marked rows can still be dragged. A press with Ctrl or Shift
+//! marks at once; when it turns out to be a drag (owner, 2027-01-01, as Total Commander: Shift held
+//! from the start moves), the marks go back to what they were ([`App::unmark_for_drag`]). The marks stay the engine's: the clicks send
 //! `panel.toggle_selection` and `panel.deselect_all`, so MCP sees what the mouse marked.
 
 use iced::Task;
 use rc_engine::{
-    Command, EngineEvent, PanelId, VfsPath,
+    Command, EngineEvent, PanelId, Selection, VfsPath,
     settings::{CLICK_CLEARS_MARKS_KEY, stored_bool},
 };
 
-use super::{DragMsg, gesture::Gesture, wrap};
+use super::{DragMsg, gesture::dragged_names, wrap};
 use crate::app::{App, Effect, Message, panel::Pane};
 
 /// What the clicks remember: the setting, and per panel where a range starts.
@@ -30,6 +31,16 @@ pub struct ClickMarks {
     /// A plain press on a marked row with `clears` on: the panel whose marks go when the press
     /// ends without a drag.
     clear_on_release: Option<PanelId>,
+    /// The marks before the press with Ctrl or Shift that is still held.
+    before: Option<Before>,
+}
+
+/// A panel's marks before a press changed them.
+#[derive(Debug)]
+struct Before {
+    panel: PanelId,
+    folder: VfsPath,
+    selection: Selection,
 }
 
 /// The row a range starts from, by name, so a reread or another order keeps it.
@@ -71,15 +82,31 @@ pub fn concerns(event: &EngineEvent) -> bool {
 }
 
 impl App {
-    /// The gesture a press on `row` starts: a drag may follow a plain press, a press with Ctrl or
-    /// Shift only marks.
-    pub(super) fn pressed_on(&self, panel: PanelId, row: usize) -> Gesture {
-        let held = self.modifiers_held();
-        if held.ctrl || held.shift {
-            Gesture::Idle
-        } else {
-            Gesture::press(panel, row)
+    /// The press on `row` of `panel` became a drag: the entries it takes, by the marks as they
+    /// were before the press - all of them when the row's entry was marked, else that entry alone -,
+    /// and the commands that bring those marks back when Ctrl or Shift changed them.
+    pub(super) fn unmark_for_drag(
+        &mut self,
+        panel: PanelId,
+        row: usize,
+    ) -> (Vec<String>, Vec<Command>) {
+        let before = self.drag.marks.before.take();
+        let pane = self.pane(panel);
+        let before = before
+            .filter(|before| before.panel == panel && before.folder == pane.state.path)
+            .map(|before| before.selection);
+        let marked = before.as_ref().unwrap_or(&pane.state.selection);
+        let names = dragged_names(pane, row, marked);
+        let Some(before) = before.filter(|_| !names.is_empty()) else {
+            return (names, Vec::new());
+        };
+        let id = Some(panel);
+        let mut commands = vec![Command::DeselectAll { panel: id }];
+        if !before.is_empty() {
+            let names = before.iter().cloned().collect();
+            commands.push(Command::ToggleSelection { panel: id, names });
         }
+        (names, commands)
     }
 
     /// A click on `row` of `panel`: the cursor goes there ([`App::pointing`]), and the marks
@@ -100,6 +127,11 @@ impl App {
         let pane = &self.panes[panel.index()];
         let marks = &mut self.drag.marks;
         marks.clear_on_release = None;
+        marks.before = (held.ctrl || held.shift).then(|| Before {
+            panel,
+            folder: pane.state.path.clone(),
+            selection: pane.state.selection.clone(),
+        });
         let anchor = &mut marks.anchors[panel.index()];
         let id = Some(panel);
         if held.shift {

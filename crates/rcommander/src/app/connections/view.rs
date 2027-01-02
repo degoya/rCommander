@@ -28,8 +28,9 @@ mod vault_prompt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Row, Space, column, container, row, text, text_input},
+    widget::{Row, Space, column, container, row, text},
 };
+use rcubes::input;
 
 use super::{
     ConnMsg, ConnectionManager,
@@ -43,8 +44,6 @@ use crate::{
 
 pub(super) use crate::theme::fit::{cell, cut, hint, label, path_cell, table_row};
 
-/// The name field of a new or renamed node in the tree.
-pub const NAME_FIELD: &str = "rcommander.connections.tree_name";
 /// The tree's filter.
 pub const FILTER_FIELD: &str = "rcommander.connections.filter";
 /// The tree's scrolled list, kept on the cursor by the keyboard.
@@ -180,12 +179,13 @@ pub fn body<'a>(manager: &'a ConnectionManager, tokens: &'static Tokens) -> Elem
             } else {
                 tokens.text_secondary
             };
-            let note = label(note.as_str())
+            let said = note.as_str();
+            let note = label(said)
                 .color(color)
                 .wrapping(text::Wrapping::WordOrGlyph);
             // A running test turns a circle beside its note (RC-120-20).
             if manager.testing {
-                row![theme::spinner::spinner(tokens.accent), note]
+                row![theme::cubes::spinner(said, tokens.accent), note]
                     .spacing(8)
                     .align_y(Alignment::Center)
                     .into()
@@ -227,13 +227,15 @@ pub(super) fn prompt_words(prompt: &VaultPrompt) -> (&'static str, &'static str)
     }
 }
 
-/// A one-line text field of the dialog's look; `placeholder` is an example or a hint, its label
-/// stands beside or over it (RC-110-78).
-pub(super) fn field<'a>(placeholder: &str, value: &str) -> text_input::TextInput<'a, Message> {
+/// A one-line text field of the dialog's look, named `label` as the text beside or over it
+/// (RC-110-78); `placeholder` is an example or a hint.
+pub(super) fn field<'a>(
+    label: &str,
+    placeholder: &'a str,
+    value: &'a str,
+) -> input::Field<'a, Message> {
     // field-label: each call names its field
-    text_input(placeholder, value)
-        .style(theme::text_field)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8])
+    input::field(label, value)
+        .placeholder(placeholder)
+        .look(theme::cubes::field())
 }

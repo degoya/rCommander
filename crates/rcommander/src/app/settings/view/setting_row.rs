@@ -12,8 +12,8 @@
 //! (`mnemonic::Label::parse`: the locked row, the note of an invalid value).
 
 use iced::{
-    Alignment, Element, Length,
-    widget::{Column, pick_list, radio, row, text_input},
+    Alignment, Element,
+    widget::{Column, row},
 };
 use rc_engine::{
     compare::preset::{Platform, Preset},
@@ -23,6 +23,7 @@ use rc_engine::{
     },
     workspaces::ON_START_KEY,
 };
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{hint, label};
 use crate::{
@@ -78,6 +79,11 @@ pub(super) fn setting_row<'a>(
     let text = text_of(draft, key);
     let edit = move |text: String| wrap(SettingsMessage::Edit(key, text));
     let enabled = applies(key, text_of(draft, COMPARE_PRESET_KEY));
+    let field = || {
+        // field-label: the caption the row puts over its control, below
+        let field = input::field(Marked::parse(name), text).look(theme::cubes::window_field());
+        if enabled { field.on_input(edit) } else { field }
+    };
     let control: Element<'a, Message> = match spec.kind {
         SettingKind::Bool { .. } => {
             let on = matches!(draft.field(key), Some(Field::Bool(true)));
@@ -91,18 +97,18 @@ pub(super) fn setting_row<'a>(
                 .find(|choice| choice.value == text)
                 .map(|choice| choice.value);
             let choices = offered(key, choices, Platform::HERE);
-            let radios = choices.iter().map(|choice| {
-                radio(lookup(choice.label), choice.value, current, move |value| {
-                    wrap(SettingsMessage::Edit(key, value.to_owned()))
-                })
-                .into()
-            });
             // The group is one stop; the arrows choose, as in Windows.
             let values: Vec<&'static str> = choices.iter().map(|choice| choice.value).collect();
             let choose =
                 move |value: &'static str| wrap(SettingsMessage::Edit(key, value.to_owned()));
             let moves = focus::moves(&values, current.as_ref(), &choose);
-            let group = Column::with_children(radios).spacing(6);
+            let options = choices
+                .iter()
+                .map(|choice| (choice.value, lookup(choice.label)));
+            let group = input::radio(Marked::parse(name), options, current)
+                .on_choose(choose)
+                .look(theme::cubes::setting_options().spacing(6.0).snug())
+                .bare();
             layout::keyed(focus::Stop::pick(group, key, moves), name)
         }
         SettingKind::Id { .. } => {
@@ -114,23 +120,19 @@ pub(super) fn setting_row<'a>(
             let chosen = options.iter().find(|option| option.0 == text).cloned();
             let choose = move |choice: Labeled<String>| wrap(SettingsMessage::Edit(key, choice.0));
             let moves = focus::moves(&options, chosen.as_ref(), &choose);
-            let list = pick_list(options, chosen, choose).width(width);
+            let list = Select::new(Marked::parse(name), options, chosen, choose)
+                .look(theme::cubes::window_choice())
+                .width(width);
             layout::keyed(focus::Stop::pick(list, key, moves), name)
         }
         SettingKind::Int { .. } => layout::keyed(
-            focus::Stop::field(text_input("", text).on_input(edit).width(120), name),
+            focus::Stop::field(field().on_input(edit).width(120), name),
             name,
         ),
         SettingKind::Path { .. } => row![
+            // The placeholder is a hint; the caption above names the field.
             layout::keyed(
-                focus::Stop::field(
-                    // The placeholder is a hint; the caption above names the field.
-                    text_input(path_placeholder(spec.page), text)
-                        .style(theme::text_field)
-                        .on_input_maybe(enabled.then_some(edit))
-                        .width(Length::Fill),
-                    name,
-                ),
+                focus::Stop::field(field().placeholder(path_placeholder(spec.page)), name),
                 name,
             ),
             browse::button(PathField::Setting(spec), text, enabled),
@@ -147,7 +149,7 @@ pub(super) fn setting_row<'a>(
             Some(Message::Associations(AssocMsg::Open)),
         ),
         // The ignore list, a field per line (RC-100-92).
-        SettingKind::MaskLines { .. } => crate::app::settings::lines_field::lines(key, text),
+        SettingKind::MaskLines { .. } => crate::app::settings::lines_field::lines(key, name, text),
         // The keymap's deviations are the Shortcuts tab's table (`tabs::shows`), never drawn here;
         // the themes and RC-100-43's colours are the Themes tab's (`themes_page.rs`).
         SettingKind::Colour { .. }
@@ -160,15 +162,9 @@ pub(super) fn setting_row<'a>(
         | SettingKind::Arguments { .. }
         | SettingKind::Drives { .. }
         | SettingKind::ScannerAddress { .. }
-        | SettingKind::Keymap { .. } => layout::keyed(
-            focus::Stop::field(
-                text_input("", text)
-                    .on_input_maybe(enabled.then_some(edit))
-                    .width(240),
-                name,
-            ),
-            name,
-        ),
+        | SettingKind::Keymap { .. } => {
+            layout::keyed(focus::Stop::field(field().width(240), name), name)
+        }
     };
     let mut rows = Column::new().spacing(4);
     if !matches!(spec.kind, SettingKind::Bool { .. }) {

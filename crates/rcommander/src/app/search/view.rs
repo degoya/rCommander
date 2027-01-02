@@ -5,9 +5,10 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{column, container, mouse_area, pick_list, radio, row, text_input},
+    widget::{column, container, mouse_area, row},
 };
 use rc_engine::{FlatSource, FlatView, MAX_FLAT_ENTRIES, search::KindFilter};
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{Attribute, Field, Flag, Run, SearchDialog, SearchMsg, Tab, Tri};
 use crate::{
@@ -124,9 +125,10 @@ pub fn flat_badge<'a>(flat: &FlatView, tokens: &'static Tokens) -> Element<'a, M
 fn general<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a, Message> {
     let form = &dialog.form;
     let recall = |mask: String| wrap(SearchMsg::Recall(mask));
-    let recent = pick_list(dialog.history.as_slice(), None::<String>, recall)
+    let label = Marked::parse(t!("search.recent"));
+    let recent = Select::new(label, dialog.history.as_slice(), None::<String>, recall)
         .placeholder(t!("search.recent"))
-        .text_size(theme::TEXT_SIZE)
+        .look(theme::cubes::choice())
         .width(150);
     let recent = focus::pick(recent, t!("search.recent"), &dialog.history, None, recall);
     column![
@@ -144,6 +146,8 @@ fn general<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a,
                 flag(t!("search.case"), form.name_case, Flag::NameCase),
             ]
             .spacing(16)
+            .wrap()
+            .vertical_spacing(6)
         ),
         labelled(
             t!("search.start"),
@@ -180,6 +184,8 @@ fn general<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a,
                 flag(t!("search.skip_binary"), form.skip_binary, Flag::SkipBinary),
             ]
             .spacing(16)
+            .wrap()
+            .vertical_spacing(6)
         ),
         indented(
             row![
@@ -194,6 +200,8 @@ fn general<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a,
                 line(t!("search.encoding_auto")),
             ]
             .spacing(16)
+            .wrap()
+            .vertical_spacing(6)
         ),
         indented(sources(dialog, tokens)),
     ]
@@ -203,18 +211,23 @@ fn general<'a>(dialog: &'a SearchDialog, tokens: &'static Tokens) -> Element<'a,
 
 fn advanced(dialog: &SearchDialog) -> Element<'_, Message> {
     let form = &dialog.form;
-    let kind = |label: &'static str, value: KindFilter| {
-        radio(label, value, Some(form.kind), |kind| {
-            wrap(SearchMsg::Kind(kind))
-        })
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT)
-    };
+    let kinds = [KindFilter::Any, KindFilter::Files, KindFilter::Dirs];
+    let words = [
+        t!("search.kind_any"),
+        t!("search.kind_files"),
+        t!("search.kind_dirs"),
+    ];
+    let kind = |kind| wrap(SearchMsg::Kind(kind));
+    let options = kinds.into_iter().zip(words);
+    let options = input::radio(Marked::parse(t!("search.kind")), options, Some(form.kind))
+        .on_choose(kind)
+        .look(theme::cubes::options())
+        .beside(16.0)
+        .bare();
     let attribute = |label: &'static str, value: Tri, attribute: Attribute| {
         let choose = move |tri| wrap(SearchMsg::Attribute(attribute, tri));
-        let list = pick_list(Tri::ALL, Some(value), choose)
-            .text_size(theme::TEXT_SIZE)
+        let list = Select::new(Marked::parse(label), Tri::ALL, Some(value), choose)
+            .look(theme::cubes::choice())
             .width(110);
         row![
             layout::caption(label, None),
@@ -271,18 +284,11 @@ fn advanced(dialog: &SearchDialog) -> Element<'_, Message> {
             t!("search.kind"),
             layout::keyed(
                 focus::Stop::pick(
-                    row![
-                        kind(t!("search.kind_any"), KindFilter::Any),
-                        kind(t!("search.kind_files"), KindFilter::Files),
-                        kind(t!("search.kind_dirs"), KindFilter::Dirs),
-                    ]
-                    .spacing(16),
+                    options,
                     t!("search.kind"),
-                    focus::moves(
-                        &[KindFilter::Any, KindFilter::Files, KindFilter::Dirs],
-                        Some(&form.kind),
-                        &|kind| wrap(SearchMsg::Kind(kind))
-                    )
+                    focus::moves(&kinds, Some(&form.kind), &|kind| wrap(SearchMsg::Kind(
+                        kind
+                    )))
                 ),
                 t!("search.kind")
             )
@@ -312,6 +318,8 @@ fn advanced(dialog: &SearchDialog) -> Element<'_, Message> {
                 flag(t!("search.skip_hidden"), form.skip_hidden, Flag::SkipHidden),
             ]
             .spacing(16)
+            .wrap()
+            .vertical_spacing(6)
         ),
         labelled(t!("search.plugin_field"), plugin::condition(dialog)),
         indented(duplicates(form)),
@@ -455,12 +463,10 @@ fn field<'a>(
     placeholder: &'a str,
     label: &'static str,
 ) -> Element<'a, Message> {
-    let input = text_input(placeholder, value)
-        .style(theme::text_field)
-        .on_input(move |text| wrap(SearchMsg::Text(field, text)))
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8]);
+    let input = input::field(Marked::parse(label), value)
+        .placeholder(placeholder)
+        .look(theme::cubes::field())
+        .on_input(move |text| wrap(SearchMsg::Text(field, text)));
     layout::keyed(focus::Stop::field(input, label), label)
 }
 

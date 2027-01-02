@@ -11,8 +11,9 @@
 
 use std::{fmt, sync::Arc};
 
-use iced::{Element, widget::pick_list};
+use iced::Element;
 use rc_engine::{Engine, PluginField, columns::ContentCatalogue};
+use rcubes::float::Select;
 
 use super::{Answer, Call, MrMsg, MultiRenameDialog, controls::wrap};
 use crate::{
@@ -89,10 +90,15 @@ pub(super) fn picker(offered: &[FieldPlaceholder]) -> Option<Element<'_, Message
         return None;
     }
     let insert = |field: FieldPlaceholder| wrap(MrMsg::InsertField(field.text));
-    let list = pick_list(offered, None::<FieldPlaceholder>, insert)
-        .placeholder(t!("multi_rename.plugin_fields"))
-        .text_size(theme::TEXT_SIZE)
-        .width(260);
+    let list = Select::new(
+        t!("multi_rename.plugin_fields"),
+        offered,
+        None::<FieldPlaceholder>,
+        insert,
+    )
+    .look(theme::cubes::choice())
+    .placeholder(t!("multi_rename.plugin_fields"))
+    .width(260);
     Some(focus::pick(
         list,
         t!("multi_rename.plugin_fields"),

@@ -1,4 +1,5 @@
 use rc_engine::{Command, Outcome};
+use rcubes::palette::Event;
 
 use super::{
     AboutMsg, AboutTab, copyright, data_fact, facts, link_messages, shown, version_line,
@@ -153,7 +154,9 @@ async fn the_palette_opens_the_about_page() {
                 .is_some_and(|entry| entry.name == "about")
         })
         .expect("an about row");
-    harness.send(Message::Palette(PaletteMsg::Pick(at))).await;
+    harness
+        .send(Message::Palette(PaletteMsg::Find(Event::Pick(at))))
+        .await;
     assert!(harness.app.palette.is_none());
     let dialog = harness.app.settings.as_ref().expect("the settings open");
     assert_eq!(dialog.page, Page::About);

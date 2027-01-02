@@ -1,9 +1,8 @@
-//! The part of a long list on screen, shared by find files' hits, the synchronize-dirs rows,
-//! the diff's lines and the multi-rename table: a cursor, the first row shown and how many rows
-//! fit. Only those rows are ever drawn, so a hundred thousand cost what a dozen do. The wheel
-//! moves the view by the whole rows `theme::wheel::rows` makes of it (RC-080-44), the cursor
-//! stays; a step of the cursor brings the view along. The list itself is its owner's: each call
-//! names its length.
+//! The part of a long list on screen, shared by the synchronize-dirs rows, the diff's lines and the
+//! multi-rename table: a cursor, the first row shown and how many rows fit. Only those rows are ever
+//! drawn, so a hundred thousand cost what a dozen do. The wheel moves the view by the whole rows
+//! `theme::wheel::rows` makes of it (RC-080-44), the cursor stays; a step of the cursor brings the
+//! view along. The list itself is its owner's: each call names its length.
 
 use std::ops::Range;
 

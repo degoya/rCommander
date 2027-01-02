@@ -102,6 +102,7 @@ pub fn run(args: Vec<std::ffi::OsString>) -> Result<(), Box<dyn Error>> {
     // The buttons' icons (RC-080-07) and the symbol collection (RC-110-10), compiled in.
     .font(theme::icon::FONT_BYTES)
     .font(theme::symbols::FONT_BYTES)
+    .font(rcubes::icon::FONT)
     .run();
     tracing::debug!("iced ended");
     // A window that never opened (a second start among them, RC-100-67) ends without a word on
@@ -305,7 +306,7 @@ async fn prepare() -> Result<Setup, EngineError> {
         Some(db) => saved_theme(db).await,
         None => ThemeChoice::default(),
     };
-    let keymap = engine.keymap().await;
+    let (keymap, notice) = super::unheard::keymap(&engine, notice).await;
     Ok(Setup {
         keymap,
         engine,

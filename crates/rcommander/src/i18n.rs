@@ -64,6 +64,13 @@ pub fn lookup(key: &'static str) -> &'static str {
     find(key).unwrap_or(key)
 }
 
+/// Whether `text` is one of the catalogue's as it stands there, the mark of an access key included.
+#[cfg(test)]
+pub fn is_as_written(text: &str) -> bool {
+    let mut texts = catalogue(locale::current()).values();
+    texts.any(|own| own == text)
+}
+
 /// The placeholder whose value chooses a pair's plural form.
 const COUNT: &str = "count";
 

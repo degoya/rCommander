@@ -1,128 +1,101 @@
-//! The column header of the full view: each title's whole cell sorts (a click by the column,
+//! The head of the full view: each title's whole cell sorts (a click by the column,
 //! again the other way round, as in Total Commander), filled while the pointer is on it; the
-//! sorted column carries an arrow. Inside an archive the packed size, on a server the rights,
-//! where switched on the owner, which sort by nothing. The cells have the rows' widths
-//! (`columns.rs`) and font. The gap left of each fixed column's title is its grip (RC-010-20):
-//! dragged, it sets the column's width - a column set's in the set (RC-100-90); double-clicked,
-//! the default (`app/resize.rs`). A column set's titles are its own; a plugin's column counts the
-//! files a sort by it still asks, and says in a tooltip why it is empty. A right click on the header
-//! opens the menu of the column sets (Total Commander's `cm_SrcCustomViewMenu`).
+//! sorted column's title carries an arrow. Inside an archive the packed size, on a server the rights,
+//! where switched on the owner, which sort by nothing. The gap left of each fixed column's title is
+//! its grip (RC-010-20): dragged, it sets the column's width - a column set's in the set
+//! (RC-100-90); double-clicked, the default (`app/resize.rs`). A column set's titles are its own; a
+//! plugin's column counts the files a sort by it still asks, and says in a tooltip why it is empty. A
+//! right click on the head opens the menu of the column sets (Total Commander's
+//! `cm_SrcCustomViewMenu`).
 
-use iced::{
-    Element, Length, Padding,
-    alignment::Horizontal,
-    widget::{Space, button, column, container, mouse_area, row},
-};
 use rc_engine::{PanelId, SortKey};
+use rcubes::table::{self, Event, Width};
 
-use super::{
-    columns::{Column, SCROLLBAR_WIDTH, SPACING, split_shown},
-    divider,
-    rows::sized,
-    shown::Shown,
-};
+use super::{columns::Column, shown::Shown};
 use crate::{
-    app::{
-        Message,
-        panel::Pane,
-        resize::{self, ResizeMsg},
-    },
+    app::{Message, panel::Pane, resize::ResizeMsg},
     format::percent,
     i18n::t,
-    theme::{self, Tokens, fit, fonts},
+    theme::ellipsis,
 };
 
-/// The space above and below a title.
-const TITLE_PAD: f32 = 3.0;
-
-pub(super) fn column_header<'a>(
-    pane: &'a Pane,
-    side: PanelId,
-    columns: &[Shown],
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let sort = pane.state.sort;
-    let font = fonts::list();
-    let sizes = split_shown(pane.width(), columns, font.column_scale());
-    // A title's height: its line (iced's default 1.3 of the size) and the space around it.
-    let height = font.size * 1.3 + 2.0 * TITLE_PAD;
-    // The pill's place and the gap after it, as in the rows.
-    let mut titles: Vec<Element<'a, Message>> = vec![Space::new().width(3.0 + SPACING).into()];
-    for (shown, size) in columns.iter().zip(sizes) {
-        if let Some(target) = shown.grip {
-            titles.push(resize::column_grip(target, SPACING, height));
-        } else if shown.column != Column::Name {
-            titles.push(Space::new().width(SPACING).height(height).into());
-        }
-        let name = shown.title.as_deref().unwrap_or(title(shown.column));
-        // A plugin's column without its plugin has nothing to sort by.
-        let key = shown.column.sort_key().filter(|_| shown.notice.is_none());
-        let progress = pane.state.columns.content_progress;
-        let name = match key {
-            // Sorted by a plugin's field once every file has answered (RC-120-42).
-            Some(SortKey::Plugin(field))
-                if sort.key == SortKey::Plugin(field) && progress.is_some() =>
-            {
-                let share = progress.map_or(0.0, |at| at.done as f32 / at.total.max(1) as f32);
-                t!("column.sorting", percent = percent(share), column = name)
-            }
-            Some(key) if key == sort.key && sort.descending => {
-                t!("column.sorted_down", column = name)
-            }
-            Some(key) if key == sort.key => t!("column.sorted_up", column = name),
-            _ => name.to_owned(),
-        };
-        let label = container(sized(name, font.font, font.size).color(tokens.text_secondary))
-            .width(Length::Fill)
-            .align_x(if shown.right {
-                Horizontal::Right
-            } else {
-                Horizontal::Left
-            })
-            .clip(true);
-        let width = if shown.width.is_none() {
-            Length::Fill
-        } else {
-            Length::Fixed(size)
-        };
-        let cell = header_cell(label, width, key, side, tokens);
-        titles.push(match shown.notice {
-            Some(notice) => fit::tip(cell, notice.to_owned(), tokens),
-            None => cell,
+/// The columns of `shown` for the table, which knows each by its place; their widths, held at the
+/// default list font size, at `scale`.
+pub(super) fn columns(pane: &Pane, shown: &[Shown], scale: f32) -> Vec<table::Column<usize>> {
+    let column = |(at, shown): (usize, &Shown)| {
+        let width = shown.width.map_or(Width::REST, |now| Width::Fixed {
+            now: now * scale,
+            least: shown.least * scale,
+            most: shown.most * scale,
         });
-    }
-    let titles = mouse_area(
-        container(
-            row(titles)
-                // The rows' own padding on the left; theirs plus the scrollbar on the right.
-                .padding(Padding {
-                    top: 2.0,
-                    right: 10.0 + SCROLLBAR_WIDTH,
-                    bottom: 2.0,
-                    left: 10.0,
-                }),
-        )
-        .width(Length::Fill),
-    )
-    .on_right_press(Message::Resize(ResizeMsg::Menu(side)));
-    column![titles, divider(tokens)].into()
+        let words = words(pane, shown);
+        let words = ellipsis::visible_text(words.into(), false).into_owned();
+        let mut column = table::Column::new(at, words, width).leaves(None);
+        if shown.right {
+            column = column.right();
+        }
+        if sort_key(shown).is_none() {
+            column = column.unsorted();
+        }
+        if shown.grip.is_none() {
+            column = column.fixed_width();
+        }
+        match shown.notice {
+            Some(notice) => column.tip(notice),
+            None => column,
+        }
+    };
+    shown.iter().enumerate().map(column).collect()
 }
 
-/// A title's cell `width` wide: all of it sorts by `key`; without a key it is a plain cell.
-fn header_cell<'a>(
-    label: impl Into<Element<'a, Message>>,
-    width: Length,
-    key: Option<SortKey>,
+/// What the head of `side` over `shown` sends.
+pub(super) fn on_columns(
     side: PanelId,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    button(label)
-        .width(width)
-        // No room at the sides: the title stands where the rows' values do.
-        .padding([TITLE_PAD, 0.0])
-        .style(move |_, status| theme::header_cell(tokens, status))
-        .on_press_maybe(key.map(|key| Message::SortBy(side, key)))
-        .into()
+    shown: &[Shown],
+    scale: f32,
+) -> impl Fn(Event<usize>) -> Message + use<> {
+    let sorts: Vec<_> = shown.iter().map(sort_key).collect();
+    let grips: Vec<_> = shown.iter().map(|shown| shown.grip).collect();
+    move |event| {
+        let resize = match event {
+            Event::Sort(at) => {
+                return sorts[at].map_or(Message::Press, |key| Message::SortBy(side, key));
+            }
+            Event::Width(at, Some(width)) => {
+                grips[at].map(|target| ResizeMsg::Width(target, width / scale))
+            }
+            Event::Width(at, None) => grips[at].map(ResizeMsg::Reset),
+            Event::Held(at) => grips[at].map(ResizeMsg::Held),
+            Event::Menu { .. } | Event::Beside { .. } => Some(ResizeMsg::Menu(side)),
+            // The columns keep their order. Every button that goes down sends this one already.
+            _ => None,
+        };
+        resize.map_or(Message::Press, Message::Resize)
+    }
+}
+
+/// The key a click on the title of `shown` sorts by. A plugin's column without its plugin has none.
+fn sort_key(shown: &Shown) -> Option<SortKey> {
+    shown.column.sort_key().filter(|_| shown.notice.is_none())
+}
+
+/// The title of `shown`, with the arrow of the sorted column.
+fn words(pane: &Pane, shown: &Shown) -> String {
+    let sort = pane.state.sort;
+    let name = shown.title.as_deref().unwrap_or(title(shown.column));
+    let progress = pane.state.columns.content_progress;
+    match sort_key(shown) {
+        // Sorted by a plugin's field once every file has answered (RC-120-42).
+        Some(SortKey::Plugin(field))
+            if sort.key == SortKey::Plugin(field) && progress.is_some() =>
+        {
+            let share = progress.map_or(0.0, |at| at.done as f32 / at.total.max(1) as f32);
+            t!("column.sorting", percent = percent(share), column = name)
+        }
+        Some(key) if key == sort.key && sort.descending => t!("column.sorted_down", column = name),
+        Some(key) if key == sort.key => t!("column.sorted_up", column = name),
+        _ => name.to_owned(),
+    }
 }
 
 fn title(shown: Column) -> &'static str {

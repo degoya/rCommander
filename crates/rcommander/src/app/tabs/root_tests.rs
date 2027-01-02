@@ -24,8 +24,9 @@ fn tab(root: bool) -> TabView {
 fn only_roots_files_have_the_shield_and_its_words() {
     let font = theme::fonts::list();
     assert!(symbols::of_path(SHIELD).is_some(), "in the collection");
-    assert!(shield_width(&tab(true), font) > 0.0);
-    assert!(shield_width(&tab(false), font).abs() < f32::EPSILON);
+    let tokens = theme::tokens(true);
+    assert!(shield(&tab(true), font, tokens).is_some());
+    assert!(shield(&tab(false), font, tokens).is_none());
     assert_eq!(tip(&tab(false), None), None);
     assert_eq!(tip(&tab(true), None).as_deref(), Some("Files as root"));
     let long = tip(&tab(true), Some("/etc/long".to_owned()));

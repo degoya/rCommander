@@ -2,7 +2,7 @@
 //! `light.rs`, `dark.rs`), Mac (macOS only, `mac.rs`, RC-100-49), Classic (Total Commander's white
 //! list with a blue cursor, and Norton Commander's blue panels for the dark mode), High contrast,
 //! Solarized, Nord, Gruvbox, Dracula, Catppuccin, Tokyo Night, Everforest, Rose Pine, Kanagawa,
-//! Ayu and Slate - each light and dark, each with its terminal colours. The engine names them
+//! Ayu, Slate, Midnight, OLED black and Sand - each light and dark, each with its terminal colours. The engine names them
 //! (`rc_engine::settings::themes::BUILTIN_THEMES`); `builtin_tests.rs` holds the two lists and
 //! every look to WCAG AA's 4.5:1 for its text.
 //!
@@ -15,7 +15,8 @@
 //! Everforest, Rose Pine, Kanagawa and Ayu. Their terminal colours are the palettes' own where
 //! they ship them, their syntax colours lightened (on dark) or darkened (on light) where the
 //! original falls below 4.5:1 on the theme's surface. Slate (RC-120-67) is rCommander's own palette
-//! and needs no credit.
+//! and needs no credit; Midnight, OLED black and Sand are designs of rCubes (RC-130-109), by the
+//! same author.
 
 mod ayu;
 mod catppuccin;
@@ -25,8 +26,11 @@ mod everforest;
 mod gruvbox;
 mod high_contrast;
 mod kanagawa;
+mod midnight;
 mod nord;
+mod oled;
 mod rose_pine;
+mod sand;
 mod slate;
 mod solarized;
 mod tokyo_night;
@@ -141,6 +145,12 @@ pub fn look(id: &str, accent: Color) -> Option<Tokens> {
         "ayu-dark" => ayu::DARK.tokens(),
         "slate-light" => slate::LIGHT.tokens(),
         "slate-dark" => slate::DARK.tokens(),
+        "midnight-light" => midnight::LIGHT.tokens(),
+        "midnight-dark" => midnight::DARK.tokens(),
+        "oled-light" => oled::LIGHT.tokens(),
+        "oled-dark" => oled::DARK.tokens(),
+        "sand-light" => sand::LIGHT.tokens(),
+        "sand-dark" => sand::DARK.tokens(),
         _ => return None,
     })
 }
@@ -178,6 +188,9 @@ pub fn name(id: &str) -> Option<&'static str> {
         "kanagawa-light" | "kanagawa-dark" => t!("theme.builtin.kanagawa"),
         "ayu-light" | "ayu-dark" => t!("theme.builtin.ayu"),
         "slate-light" | "slate-dark" => t!("theme.builtin.slate"),
+        "midnight-light" | "midnight-dark" => t!("theme.builtin.midnight"),
+        "oled-light" | "oled-dark" => t!("theme.builtin.oled"),
+        "sand-light" | "sand-dark" => t!("theme.builtin.sand"),
         _ => return None,
     })
 }

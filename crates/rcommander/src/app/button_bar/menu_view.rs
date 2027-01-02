@@ -1,21 +1,22 @@
 //! Drawing the bars' menus over the window (RC-100-87): a sub-bar's or `»`'s items with their
-//! symbols and words under the button they opened from (`menu.rs`), and the bar's context menu
-//! (`context_view.rs`, RC-110-15). A click beside a menu closes it. Split from `view.rs`.
+//! symbols and words under the button they opened from (`menu.rs`), a sub-bar among them as a menu
+//! beside it, and the bar's context menu (`context_view.rs`, RC-110-15). The block has the keys and
+//! the pointer while the menu is open.
 
 use iced::{
-    Alignment, Element, Length, Point,
-    mouse::Interaction,
-    widget::{Column, Row, Space, column, container, mouse_area, rule, stack},
+    Element, Point,
+    widget::{Space, responsive, stack},
 };
+use rc_engine::{BarItem, ButtonAction, ButtonBar, button_bars::MAX_SUB_BAR_DEPTH};
+use rcubes::float::{Entry, Item, Menu};
 
-use super::{BbMsg, MenuKind, MenuMsg, OpenMenu, context_view, view, wrap};
+use super::{BbMsg, MenuMsg, context_view, view, view::Symbol, wrap};
 use crate::{
     app::{
         App, Message,
-        drive_bar::button_style,
         popup::{self, WIDTH as MENU_WIDTH},
     },
-    theme::{self, Tokens, ellipsis},
+    theme::{Tokens, cubes::bars},
 };
 
 /// `base` with the open menus over it: a sub-bar's once its button is measured, the context
@@ -26,73 +27,64 @@ pub fn with_menu<'a>(
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let base = context_view::with_context(app, base, tokens);
-    let Some(menu) = app.button_bar.menu.as_ref() else {
+    let ui = &app.button_bar;
+    let Some((menu, under)) = ui.menu.and_then(|menu| Some((menu, menu.under?))) else {
         return base;
     };
-    let Some(under) = menu.under else {
+    let Some(bar) = ui.bar(menu.bar) else {
         return base;
     };
-    // `\u{bb}` stands at the window's right edge: the card moves left to stay inside.
-    let at = Point::new(under.x, under.y + under.height + 2.0);
-    let placed = popup::pinned(at, MENU_WIDTH, move |width| {
-        popup::card(menu_rows(app, menu, width, tokens), width, tokens).into()
+    let items = items(app, bar, menu.from, 0);
+    let icon = f32::from(ui.settings.icon_size);
+    // `\u{bb}` stands at the window's right edge: the menu moves left to stay inside.
+    let layer = responsive(move |area| {
+        let at = Point::new(
+            under.x.min(area.width - MENU_WIDTH).max(0.0),
+            under.y + under.height + 2.0,
+        );
+        let look = bars::bar_menu(tokens, icon).width(MENU_WIDTH, MENU_WIDTH);
+        let close = wrap(BbMsg::Menu(MenuMsg::Close));
+        let menu = Menu::new(Space::new(), bar.name.as_str(), Some(items.clone()), close)
+            .pictures(view::pictures(app))
+            .look(look);
+        popup::at(at, menu)
     });
-    let layer = popup::layer(placed, wrap(BbMsg::Menu(MenuMsg::Close)));
     stack![base, layer].into()
 }
 
-/// The rows of `menu` in a card `width` wide: a bar's items with their faces and words.
-fn menu_rows<'a>(
-    app: &'a App,
-    menu: &OpenMenu,
-    width: f32,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let mut rows = Column::new().spacing(1);
-    let MenuKind::Items { bar, from } = menu.kind;
-    let Some(bar) = app.button_bar.bar(bar) else {
-        return rows.into();
-    };
-    for (index, item) in bar.spec.items.iter().enumerate().skip(from) {
+/// The items of `bar` from `from` on as the block has them, `depth` menus deep.
+fn items(app: &App, bar: &ButtonBar, from: usize, depth: usize) -> Vec<Item<Message>> {
+    let one = |(index, item): (usize, &BarItem)| {
         let Some(button) = item.button() else {
-            rows = rows.push(rule::horizontal(1));
-            continue;
+            return Item::Line;
         };
         let words = view::label_of(button, app);
-        let cut = ellipsis::middle_ellipsis(&words, width - 60.0, theme::TEXT_SIZE).into_owned();
-        let line = Row::new()
-            .push(
-                container(view::symbol(button, app).unwrap_or_else(|| Space::new().into()))
-                    .width(32),
-            )
-            .push(view::small(cut))
-            .spacing(6)
-            .align_y(Alignment::Center);
-        rows = rows.push(menu_row(line.into(), index, menu.cursor == index, tokens));
-    }
-    column![rows].into()
-}
-
-/// One row of a menu, filled at the cursor, `row` picked by a click.
-fn menu_row<'a>(
-    content: Element<'a, Message>,
-    row: usize,
-    current: bool,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let boxed = container(content)
-        .padding([3, 8])
-        .width(Length::Fill)
-        .style(move |_| {
-            if current {
-                button_style(tokens, true)
-            } else {
-                container::Style::default()
+        let inner = match button.action {
+            ButtonAction::SubBar(sub) if depth <= MAX_SUB_BAR_DEPTH => app.button_bar.bar(sub),
+            _ => None,
+        };
+        let entry = match (inner, &button.action) {
+            (Some(inner), _) => {
+                Entry::submenu(words.replace('&', "&&"), items(app, inner, 0, depth + 1))
             }
-        });
-    // focus-ring: pointer only (a row of the menu, which the arrows run)
-    mouse_area(boxed)
-        .on_press(wrap(BbMsg::Menu(MenuMsg::Pick(row))))
-        .interaction(Interaction::Pointer)
+            (None, ButtonAction::SubBar(_)) => popup::entry(&words, None),
+            (None, ButtonAction::Command(_)) => {
+                let run = MenuMsg::Run(bar.id, index);
+                popup::entry(&words, Some(wrap(BbMsg::Menu(run))))
+            }
+        };
+        match view::symbol(button, app) {
+            Some(Symbol::Glyph(glyph)) => entry.icon(glyph),
+            Some(Symbol::Picture(number)) => entry.picture(number),
+            None => entry,
+        }
         .into()
+    };
+    bar.spec
+        .items
+        .iter()
+        .enumerate()
+        .skip(from)
+        .map(one)
+        .collect()
 }

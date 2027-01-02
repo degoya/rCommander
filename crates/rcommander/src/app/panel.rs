@@ -17,12 +17,14 @@
 //!
 //! Pure data and arithmetic, no iced types, so all of it is tested without a window.
 
+mod drawn;
 mod grid;
 mod summary;
 
 use std::{collections::HashSet, ops::Range, sync::Arc};
 
 use rc_engine::{Command, CursorStep, Entry, ListMode, PanelId, PanelState, extension};
+use rcubes::list::Chosen;
 
 pub use summary::Summary;
 
@@ -43,6 +45,8 @@ pub struct Pane {
     width: f32,
     /// Whether the cursor stands on the `..` row (when there is one).
     on_parent: bool,
+    /// The cursor's row as the list takes it ([`Pane::draw_cursor`]).
+    drawn: Chosen<usize>,
     /// The window put its cursor on `..` itself (Home, a click on `..`, ...) and the engine's
     /// answer, its cursor on the first entry, is still to come: that answer keeps `..`.
     parent_asked: bool,
@@ -68,6 +72,7 @@ impl Pane {
         let mut pane = Self {
             on_parent: state.cursor == 0,
             parent_asked: false,
+            drawn: Chosen::default(),
             summary: Summary::of(&state),
             folders: None,
             state,
@@ -81,6 +86,7 @@ impl Pane {
             transfer_hint: None,
         };
         pane.ensure_visible();
+        pane.draw_cursor();
         pane
     }
 

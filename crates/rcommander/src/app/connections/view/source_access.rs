@@ -69,8 +69,12 @@ fn form<'a>(page: &'a SourceAccessPage, tokens: &'static Tokens) -> Element<'a, 
             .push(label(access.name.as_str()).font(theme::UI_FONT_STRONG))
             .push(line(
                 t!("source_access.address"),
-                field(t!("source_access.address_hint"), &page.address)
-                    .on_input(|address| msg(SourceAccessMsg::Address(address))),
+                field(
+                    t!("source_access.address"),
+                    t!("source_access.address_hint"),
+                    &page.address,
+                )
+                .on_input(|address| msg(SourceAccessMsg::Address(address))),
             ))
             .push(layout::check(
                 t!("source_access.approve"),
@@ -87,8 +91,8 @@ fn form<'a>(page: &'a SourceAccessPage, tokens: &'static Tokens) -> Element<'a, 
             let name = slot.clone();
             lines = lines.push(line(
                 slot.as_str(),
-                field(placeholder, page.typed(slot))
-                    .secure(true)
+                field(slot, placeholder, page.typed(slot))
+                    .secret()
                     .on_input(move |typed| {
                         msg(SourceAccessMsg::Typed(
                             name.clone(),

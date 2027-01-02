@@ -49,8 +49,9 @@ mod tree;
 mod tree_actions;
 mod tree_edit;
 #[cfg(test)]
-mod tree_fixture;
+pub(super) mod tree_fixture;
 mod tree_menu;
+mod tree_name;
 mod vault;
 mod view;
 
@@ -120,11 +121,11 @@ pub struct ConnectionManager {
     pub plugin_kinds: plugin_connection::PluginKinds,
     pub focus: Focus,
     pub pending: Option<Pending>,
+    /// The last name typed in the tree, until the engine answers.
+    sent_name: Option<tree_name::SentName>,
     /// Cut with Ctrl+X, moved with Ctrl+V.
     pub clipboard: Option<TreeItem>,
-    /// Pressed in the tree and not yet released.
-    pub drag: Option<TreeItem>,
-    /// Where a drag would drop, and the tree's context menu (RC-100-63).
+    /// The tree's context menu (RC-100-63).
     pub edit: tree_edit::TreeEdit,
     /// The connections the drive bar lists.
     pub favourites: Vec<ConnectionId>,
@@ -196,12 +197,10 @@ pub enum ConnMsg {
     /// Keys taken into the vault after an import, by host alias.
     KeysTaken(Vec<(String, Result<(), &'static str>)>),
     Filter(String),
-    /// A row was pressed, released or double-clicked.
-    Press(TreeItem),
-    Release(TreeItem),
-    Activate(TreeItem),
-    NameInput(String),
-    NameSubmit,
+    /// What the mouse did in the tree.
+    List(rcubes::list::Event<TreeItem>),
+    /// What the field for a node's name says.
+    Naming(rcubes::list::Naming),
     /// The answer to the delete question.
     Confirm(bool),
     NewConnection,
@@ -271,7 +270,7 @@ pub enum ConnMsg {
     Source(SourceMsg),
     /// After Tab: the id of the stop of the focus ring that has the keyboard (RC-080-16).
     Focused(Option<iced::widget::Id>),
-    /// The tree's toolbar, its context menu and the dragging (RC-100-63).
+    /// The tree's toolbar and its context menu (RC-100-63).
     Tree(tree_edit::TreeMsg),
 }
 
@@ -283,6 +282,7 @@ fn run(then: Then, command: Command) -> Effect {
 impl App {
     /// A message of the dialog.
     pub(super) fn on_connections(&mut self, message: ConnMsg) -> Vec<Effect> {
+        self.menu_shut |= matches!(message, ConnMsg::Tree(tree_edit::TreeMsg::MenuClose));
         match message {
             ConnMsg::Open => self.open_connections(),
             ConnMsg::OpenNew => {
@@ -434,16 +434,8 @@ impl ConnectionManager {
                 Vec::new()
             }
             ConnMsg::Tree(message) => self.on_tree(message),
-            ConnMsg::Press(item) => self.press(item),
-            ConnMsg::Release(item) => self.release(item),
-            ConnMsg::Activate(item) => self.activate(item),
-            ConnMsg::NameInput(text) => {
-                if let Some(Pending::Name { text: typed, .. }) = &mut self.pending {
-                    *typed = text;
-                }
-                Vec::new()
-            }
-            ConnMsg::NameSubmit => self.submit_name(),
+            ConnMsg::List(event) => self.on_list(event),
+            ConnMsg::Naming(naming) => self.on_naming(naming),
             ConnMsg::Confirm(true) => self.confirm_delete(),
             ConnMsg::Confirm(false) => {
                 self.pending = None;

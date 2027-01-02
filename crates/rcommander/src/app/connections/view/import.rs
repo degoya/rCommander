@@ -8,10 +8,11 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, button, checkbox, column, container, pick_list, row, scrollable},
+    widget::{Column, Space, button, column, container, row, scrollable},
 };
 use rc_engine::{FolderId, FolderNode, ImportStatus, SshConfigReport};
 use rc_vault::{ExposeSecret as _, SecretString};
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{Actions, cell, field, hint, label, path_cell, table_row, wrap};
 use crate::{
@@ -39,9 +40,13 @@ pub(super) fn page<'a>(
     let mut source = row![
         layout::captioned_beside(
             t!("field.file"),
-            field(t!("connections.import.own_config"), &dialog.path)
-                .on_input(|path| msg(ImportMsg::Path(path)))
-                .on_submit(msg(ImportMsg::Read)),
+            field(
+                t!("field.file"),
+                t!("connections.import.own_config"),
+                &dialog.path
+            )
+            .on_input(|path| msg(ImportMsg::Path(path)))
+            .on_submit(msg(ImportMsg::Read)),
         ),
         browse::button(PathField::SshConfig, &dialog.path, true),
         layout::secondary_icon_button(
@@ -66,10 +71,10 @@ pub(super) fn page<'a>(
         .cloned();
     let choose = |choice: FolderChoice| msg(ImportMsg::Folder(choice.0));
     let moves = focus::moves(&folders, selected.as_ref(), &choose);
-    let list = pick_list(folders, selected, choose)
-        .text_size(theme::TEXT_SIZE)
-        .width(320);
     let target_label = t!("connections.import.target");
+    let list = Select::new(Marked::parse(target_label), folders, selected, choose)
+        .look(theme::cubes::choice())
+        .width(320);
     let target = row![
         container(layout::caption(target_label, None)).width(150),
         layout::keyed(focus::Stop::pick(list, target_label, moves), target_label),
@@ -129,33 +134,21 @@ fn report_view<'a>(
     }
     for (at, host) in report.hosts.iter().enumerate() {
         let chosen = dialog.chosen.get(at).copied().unwrap_or(false);
-        let mut pick = checkbox(chosen).size(14);
         let can_choose = editable && importable(&host.status);
-        if can_choose {
-            pick = pick.on_toggle(move |on| msg(ImportMsg::Choose(at, on)));
-        }
-        let pick = focus::toggle(
-            pick,
-            &host.alias,
-            can_choose.then(|| msg(ImportMsg::Choose(at, !chosen))),
-        );
+        let toggled = can_choose.then(|| msg(ImportMsg::Choose(at, !chosen)));
+        let pick = input::checkbox("", chosen, toggled.clone())
+            .name(host.alias.as_str())
+            .look(theme::cubes::check());
+        let pick = focus::toggle(pick, &host.alias, toggled);
         let key = host.identity_files.first().cloned().unwrap_or_default();
         let taken = dialog.take_key.get(at).copied().unwrap_or(false);
-        let mut take = checkbox(taken)
-            .label(t!("connections.import.take_key"))
-            .size(14)
-            .text_size(12)
-            .text_wrapping(iced::widget::text::Wrapping::None);
         // Only a host with a connection, or one about to get it, has a key to take.
         let can_take = editable && !key.is_empty() && (chosen || dialog.has_connection(at));
-        if can_take {
-            take = take.on_toggle(move |on| msg(ImportMsg::TakeKey(at, on)));
-        }
-        let take = focus::toggle(
-            take,
-            t!("connections.import.take_key"),
-            can_take.then(|| msg(ImportMsg::TakeKey(at, !taken))),
-        );
+        let toggled = can_take.then(|| msg(ImportMsg::TakeKey(at, !taken)));
+        let take = t!("connections.import.take_key");
+        let check = input::checkbox(Marked::parse(take), taken, toggled.clone())
+            .look(theme::cubes::check().text(12).one_line());
+        let take = focus::toggle(check, take, toggled);
         let status = match &host.status {
             ImportStatus::Refused { code } => format!(
                 "{}: {}",
@@ -237,22 +230,17 @@ fn key_line<'a>(at: usize, row: &'a KeyRow, tokens: &'static Tokens) -> Element<
     if row.wants_passphrase() {
         let typed = row.passphrase.expose_secret();
         let again = (!typed.is_empty()).then(|| msg(ImportMsg::TakeAgain(at)));
-        line = line
-            .push(layout::captioned_beside(
-                t!("connections.import.passphrase"),
-                field("", typed)
-                    .secure(true)
-                    .width(220)
-                    .on_input(move |value| {
-                        msg(ImportMsg::Passphrase(at, SecretString::from(value)))
-                    })
-                    .on_submit_maybe(again.clone()),
-            ))
-            .push(layout::secondary_icon_button(
-                Icon::Key,
-                t!("connections.import.take_again"),
-                again,
-            ));
+        let title = t!("connections.import.passphrase");
+        let mut passphrase = field(title, "", typed)
+            .secret()
+            .width(220)
+            .on_input(move |value| msg(ImportMsg::Passphrase(at, SecretString::from(value))));
+        if let Some(again) = again.clone() {
+            passphrase = passphrase.on_submit(again);
+        }
+        line = line.push(layout::captioned_beside(title, passphrase)).push(
+            layout::secondary_icon_button(Icon::Key, t!("connections.import.take_again"), again),
+        );
     }
     container(line).padding([2, 28]).into()
 }

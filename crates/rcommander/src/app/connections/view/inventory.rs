@@ -8,10 +8,11 @@ use std::fmt;
 
 use iced::{
     Element, Length,
-    widget::{Column, column, container, pick_list, row, scrollable},
+    widget::{Column, column, container, row, scrollable},
 };
 use rc_engine::inventory::InventoryReport;
 use rc_vault::SecretString;
+use rcubes::float::Select;
 
 use super::{Actions, field, held, hint, label};
 use crate::{
@@ -98,7 +99,8 @@ fn form<'a>(
     }
     lines = lines.push(line(
         t!("inventory.name"),
-        field(t!("inventory.name"), &page.name).on_input(|name| msg(InventoryMsg::Name(name))),
+        field(t!("inventory.name"), t!("inventory.name"), &page.name)
+            .on_input(|name| msg(InventoryMsg::Name(name))),
     ));
     let options: Vec<Plugin> = page
         .plugins
@@ -116,8 +118,8 @@ fn form<'a>(
         .cloned();
     let pick = |picked: Plugin| msg(InventoryMsg::Plugin(picked.0));
     let moves = focus::moves(&options, selected.as_ref(), &pick);
-    let list = pick_list(options, selected, pick)
-        .text_size(theme::TEXT_SIZE)
+    let list = Select::new(t!("inventory.plugin"), options, selected, pick)
+        .look(theme::cubes::choice())
         .width(260);
     let choice: Element<'a, Message> = focus::Stop::pick(list, PLUGIN_STOP_ID, moves)
         .id(PLUGIN_STOP_ID)
@@ -125,8 +127,12 @@ fn form<'a>(
     lines = lines.push(line(t!("inventory.plugin"), choice));
     lines = lines.push(line(
         t!("inventory.address"),
-        field(t!("inventory.address_hint"), &page.address)
-            .on_input(|address| msg(InventoryMsg::Address(address))),
+        field(
+            t!("inventory.address"),
+            t!("inventory.address_hint"),
+            &page.address,
+        )
+        .on_input(|address| msg(InventoryMsg::Address(address))),
     ));
     let stored = page
         .current()
@@ -141,8 +147,8 @@ fn form<'a>(
         let name = slot.clone();
         lines = lines.push(line(
             slot.as_str(),
-            field(placeholder, page.typed(slot))
-                .secure(true)
+            field(slot, placeholder, page.typed(slot))
+                .secret()
                 .on_input(move |typed| {
                     msg(InventoryMsg::Typed(name.clone(), SecretString::from(typed)))
                 }),

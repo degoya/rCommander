@@ -7,14 +7,23 @@ use rc_engine::{
     MoveFolderRequest, Outcome,
 };
 
+use iced::Point;
+use rcubes::{list::Event, tree::Spot};
+
 use crate::app::connections::TreeItem;
 
 use super::{TreeAction, TreeMsg};
 use crate::app::{
     Effect,
-    connections::{ConnJob, ConnectionManager, Pending, jobs::Then, tree_fixture::state},
-    harness::Harness,
+    connections::{
+        ConnJob, ConnectionManager,
+        jobs::Then,
+        tree_fixture::{click, state},
+    },
+    harness::{Harness, Window},
 };
+
+use crate::{app::connections::view::TREE_SCROLL_ID, theme::cubes::lists::TREE_ROW};
 
 const WORK: TreeItem = TreeItem::Folder(FolderId(1));
 const HOME: TreeItem = TreeItem::Folder(FolderId(2));
@@ -121,73 +130,29 @@ fn key(manager: &mut ConnectionManager, keys: &str) -> Vec<Effect> {
     manager.key(&chord, false)
 }
 
-/// The menu opens on its first entry that can run; the arrows pass the greyed-out ones, Enter
-/// runs the entry, Escape closes it, and another key closes it and works the tree.
+/// Shift+F10, the menu key and a right click open the menu, whose keys are its own; Escape as F10
+/// sends it closes the menu, not the manager.
 #[test]
-fn the_context_menu_walks_its_entries_that_can_run() {
-    let mut manager = manager(WORK);
-    key(&mut manager, "Shift+F10");
-    let cursor = |manager: &ConnectionManager| manager.edit.menu.as_ref().map(|menu| menu.cursor);
-    assert_eq!(cursor(&manager), Some(0), "Rename");
-    key(&mut manager, "ArrowDown");
-    // Up cannot run on the first folder: Down is next.
-    assert_eq!(
-        TreeAction::MENU[cursor(&manager).expect("open")],
-        TreeAction::Down
-    );
-    key(&mut manager, "End");
-    assert_eq!(
-        TreeAction::MENU[cursor(&manager).expect("open")],
-        TreeAction::NewFolder,
-        "Duplicate cannot run on a folder"
-    );
-    key(&mut manager, "Escape");
+fn the_context_menu_opens_and_closes() {
+    let mut manager = manager(HOME);
+    for keys in ["Shift+F10", "ContextMenu"] {
+        key(&mut manager, keys);
+        assert!(manager.edit.menu.is_some(), "{keys}");
+        assert!(key(&mut manager, "F2").is_empty(), "the menu has the keys");
+        key(&mut manager, "Escape");
+        assert_eq!(manager.edit.menu, None);
+        assert!(!manager.close, "Escape closed the menu, not the manager");
+    }
+    manager.on_list(Event::Menu {
+        key: HOME,
+        at: iced::Point::ORIGIN,
+    });
+    let at = Some(iced::Point::new(10.0, 20.0));
+    manager.on_tree(TreeMsg::Placed(at));
+    assert_eq!(manager.edit.menu.as_ref().map(|menu| menu.at), Some(at));
+    let effects = manager.on_tree(TreeMsg::Action(TreeAction::Rename));
     assert_eq!(manager.edit.menu, None);
-    assert!(!manager.close, "Escape closed the menu, not the manager");
-
-    key(&mut manager, "ContextMenu");
-    key(&mut manager, "Enter");
-    assert_eq!(manager.edit.menu, None);
-    assert!(
-        matches!(manager.pending, Some(Pending::Name { .. })),
-        "Rename asks for the name"
-    );
-
-    let mut other = self::manager(HOME);
-    other.on_tree(TreeMsg::Context(HOME));
-    assert!(other.edit.menu.is_some(), "a right click opens it");
-    other.on_tree(TreeMsg::MenuHover(1));
-    other.on_tree(TreeMsg::Placed(Some(iced::Point::new(10.0, 20.0))));
-    let menu = other.edit.menu.clone().expect("open");
-    assert_eq!(
-        (menu.cursor, menu.at),
-        (1, Some(iced::Point::new(10.0, 20.0)))
-    );
-    let effects = key(&mut other, "F2");
-    assert_eq!(other.edit.menu, None, "another key closes it");
-    assert_eq!(effects.len(), 2, "F2 renames: focus and select the name");
-}
-
-/// The arrows wrap at the menu's end, past the entries that cannot run (RC-120-30).
-#[test]
-fn the_context_menu_wraps_at_its_end() {
-    let mut manager = manager(WORK);
-    key(&mut manager, "Shift+F10");
-    let action = |manager: &ConnectionManager| {
-        let menu = manager.edit.menu.as_ref().expect("open");
-        TreeAction::MENU[menu.cursor]
-    };
-    assert_eq!(action(&manager), TreeAction::Rename);
-    key(&mut manager, "ArrowUp");
-    assert_eq!(
-        action(&manager),
-        TreeAction::NewFolder,
-        "Up on the first goes to the last that can run, past Duplicate"
-    );
-    key(&mut manager, "ArrowDown");
-    assert_eq!(action(&manager), TreeAction::Rename, "Down on the last");
-    key(&mut manager, "ArrowDown");
-    assert_eq!(action(&manager), TreeAction::Down, "past Up");
+    assert_eq!(effects.len(), 1, "Rename: the name has the keys");
 }
 
 /// The keys of the toolbar's actions in the tree.
@@ -206,42 +171,92 @@ fn ctrl_and_the_arrows_arrange_the_tree() {
     );
 }
 
-/// A drag: pressed on a row, moved over another, released there - the zone it last stood in
-/// decides; leaving the list ends it without a drop.
+/// A drag moves the node to the spot the tree names, and the cursor goes along.
 #[test]
-fn a_drag_drops_where_the_pointer_last_stood() {
+fn a_drag_moves_the_node_to_its_spot() {
     let nas = TreeItem::Connection(ConnectionId(3));
-    let jump = TreeItem::Connection(ConnectionId(5));
     let mut manager = manager(WORK);
-    manager.press(nas);
-    // Moves while no drag runs are ignored; this one runs: the lower third of `jump`.
-    manager.on_tree(TreeMsg::Hover(jump, 20.0));
-    assert_eq!(
-        manager.edit.hover,
-        Some(super::DropAt::Row(jump, super::super::drop::Zone::After))
-    );
-    let (then, moved) = command(&manager.release(jump));
+    let mut drag = |parent, before| {
+        let keys = vec![nas];
+        let spot = Spot { parent, before };
+        let effects = manager.on_list(Event::Nest { keys, spot });
+        (effects, manager.tree.cursor)
+    };
+    let (effects, cursor) = drag(Some(WORK), Some(WEB));
+    let (then, moved) = command(&effects);
     assert_eq!(then, Then::Select);
     assert!(matches!(
         moved,
         Command::MoveConnection(ref request)
-            if request.id == ConnectionId(3) && request.sort_order == Some(1)
+            if request.folder_id == Some(FolderId(1)) && request.sort_order == Some(0)
     ));
-    assert_eq!((manager.drag, manager.edit.hover), (None, None));
+    assert_eq!(cursor, Some(nas));
 
-    // Dropped on a folder without a move seen: into it.
-    manager.press(nas);
-    let (_, into) = command(&manager.release(HOME));
+    let (effects, _) = drag(Some(HOME), None);
     assert!(matches!(
-        into,
+        command(&effects).1,
         Command::MoveConnection(ref request) if request.folder_id == Some(FolderId(2))
     ));
+    assert!(drag(Some(WEB), None).0.is_empty(), "a server holds nothing");
+}
 
-    manager.press(nas);
-    manager.on_tree(TreeMsg::HoverEnd);
-    manager.on_tree(TreeMsg::Leave);
-    assert_eq!((manager.drag, manager.edit.hover), (None, None));
-    assert!(manager.on_tree(TreeMsg::DropEnd).is_empty(), "no drag left");
+/// A click on a folder's sign folds it and leaves the cursor; a click on a row takes it there.
+#[test]
+fn a_sign_folds_and_a_row_takes_the_cursor() {
+    let mut manager = manager(HOME);
+    manager.on_list(Event::Turn {
+        key: WORK,
+        open: false,
+    });
+    assert!(!manager.tree.is_open(FolderId(1)));
+    assert_eq!(manager.tree.cursor, Some(HOME));
+    drop(manager.message(click(WORK)));
+    assert_eq!(manager.tree.cursor, Some(WORK));
+    manager.on_list(Event::Open(WORK));
+    assert!(manager.tree.is_open(FolderId(1)), "a double click opens");
+}
+
+/// The mouse through the real widgets: a server dragged onto a folder goes into it, one dragged
+/// below the rows back to the root; a press on the folder's sign folds it.
+#[tokio::test]
+async fn the_mouse_drags_and_folds() {
+    let (_root, mut harness) = Harness::temp_with_db().await;
+    for command in [
+        Command::CreateFolder {
+            parent_id: None,
+            name: "a".into(),
+        },
+        Command::CreateConnection {
+            folder_id: None,
+            connection: ConnectionDraft::new("x", "example.org"),
+        },
+    ] {
+        let made = harness.app.engine().dispatch(command).await;
+        made.expect("made");
+    }
+    harness.press("Ctrl+F").await;
+    harness.settle().await;
+    let mut window = Window::new().await;
+    let list = window.bounds(&harness, TREE_SCROLL_ID.into());
+    let list = list.expect("the tree's list");
+    // The middle of a row, right of its name.
+    let row = |at: f32| Point::new(list.x + 100.0, list.y + (at + 0.5) * TREE_ROW);
+    for (from, to, inside) in [(1.0, 0.0, 1), (1.0, 3.0, 0)] {
+        window.button(&mut harness, row(from), true).await;
+        window.point(&mut harness, row((from + to) / 2.0)).await;
+        window.button(&mut harness, row(to), false).await;
+        harness.settle().await;
+        let stored = tree(&harness).await;
+        assert_eq!(stored.folders[0].connections.len(), inside);
+    }
+    let sign = Point::new(list.x + 18.0, row(0.0).y);
+    window.button(&mut harness, sign, true).await;
+    window.button(&mut harness, sign, false).await;
+    let manager = harness.app.connections.as_ref().expect("open");
+    let TreeItem::Folder(a) = manager.tree.rows()[0].item else {
+        panic!("the folder comes first");
+    };
+    assert!(!manager.tree.is_open(a));
 }
 
 async fn tree(harness: &Harness) -> ConnectionTree {

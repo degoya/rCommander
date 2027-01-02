@@ -9,11 +9,11 @@ use rc_engine::{Chord, Command, JobId};
 use super::{
     QueueMsg,
     lists::{ListMsg, NameAction},
-    menu::{self, MenuAction, MenuKey, MenuMsg},
+    menu::{self, MenuAction, MenuMsg},
     selection::started,
 };
 use crate::{
-    app::{App, Effect},
+    app::{App, Effect, escape::escape},
     i18n::t,
 };
 
@@ -149,48 +149,37 @@ impl App {
         Vec::new()
     }
 
-    /// A click on the menu or the pointer on it.
+    /// The menu closed, then what its entry does.
     pub(super) fn on_queue_menu(&mut self, message: MenuMsg) -> Vec<Effect> {
-        let Some(menu) = self.queue_window.as_mut().and_then(|w| w.menu.as_mut()) else {
-            return Vec::new();
-        };
-        let taken = match message {
-            MenuMsg::Pick(index) => menu::take(menu, index),
-            MenuMsg::Hover(index) => {
-                menu.hover(index);
-                MenuKey::Stay
+        let action = match message {
+            MenuMsg::Pick(action) => action,
+            MenuMsg::Close => {
+                self.menu_shut = true;
+                self.shut_queue_menu();
+                return Vec::new();
             }
-            MenuMsg::Close => MenuKey::Close,
         };
-        self.after_menu(taken)
+        match action {
+            MenuAction::Move(step) => self.on_queue(QueueMsg::Move(step)),
+            MenuAction::Assign(list) => self.on_list(ListMsg::Assign(list)),
+            MenuAction::Gather => self.on_list(ListMsg::Name(NameAction::Gather)),
+            MenuAction::Remove => self.queue_remove(),
+            MenuAction::SelectAll => self.on_queue(QueueMsg::SelectAll),
+            MenuAction::Clear { all_lists } => self.queue_clear(all_lists),
+        }
     }
 
-    /// A key while the menu is open.
+    /// A key that the open menu did not take itself: before it is drawn, or F10 as Escape.
     pub(super) fn queue_menu_key(&mut self, chord: &Chord) -> Vec<Effect> {
-        let Some(menu) = self.queue_window.as_mut().and_then(|w| w.menu.as_mut()) else {
-            return Vec::new();
-        };
-        let taken = menu::key(menu, chord);
-        self.after_menu(taken)
+        if *chord == escape() {
+            self.shut_queue_menu();
+        }
+        Vec::new()
     }
 
-    fn after_menu(&mut self, taken: MenuKey) -> Vec<Effect> {
-        let action = match taken {
-            MenuKey::Stay => return Vec::new(),
-            MenuKey::Close => None,
-            MenuKey::Take(action) => Some(action),
-        };
+    fn shut_queue_menu(&mut self) {
         if let Some(window) = self.queue_window.as_mut() {
             window.menu = None;
-        }
-        match action {
-            Some(MenuAction::Move(step)) => self.on_queue(QueueMsg::Move(step)),
-            Some(MenuAction::Assign(list)) => self.on_list(ListMsg::Assign(list)),
-            Some(MenuAction::Gather) => self.on_list(ListMsg::Name(NameAction::Gather)),
-            Some(MenuAction::Remove) => self.queue_remove(),
-            Some(MenuAction::SelectAll) => self.on_queue(QueueMsg::SelectAll),
-            Some(MenuAction::Clear { all_lists }) => self.queue_clear(all_lists),
-            None => Vec::new(),
         }
     }
 }

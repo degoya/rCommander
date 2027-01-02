@@ -2,16 +2,13 @@
 //! system's light or dark mode and on Windows its high contrast and text size, the menu bar's
 //! choices and the screens of the terminals the panels show.
 //!
-//! The job queue is one stream: it runs every job to its end before it takes the next, so
+//! The job queue is one stream: it runs a job to its end before it takes the next, so
 //! commands reach the engine in the order the keys were pressed (Tab, then ArrowDown, moves the
 //! cursor in the panel Tab made active); cursor steps that piled up meanwhile are one step
-//! (`coalesce.rs`). The engine's events come on a stream of their own, so
-//! the changes an MCP client makes arrive the same way as the window's own.
+//! (`coalesce.rs`), and one that hangs or breaks leaves the others running (`job_watch.rs`). The
+//! engine's events come on a stream of their own, so the changes an MCP client makes arrive the same way as the window's own.
 
-use std::{
-    collections::VecDeque,
-    hash::{Hash, Hasher},
-};
+use std::hash::{Hash, Hasher};
 
 use iced::{
     Subscription,
@@ -23,7 +20,7 @@ use rc_engine::Engine;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::{
-    App, JobQueue, Message, coalesce, queue_window::QueueMsg, run_job,
+    App, JobQueue, Message, job_watch::Watch, queue_window::QueueMsg,
     terminal_pane::widget_message, window_state::WindowChange,
 };
 use crate::keymap;
@@ -105,14 +102,6 @@ impl App {
         }
         // The count of virtual files while they are read (RC-130-97).
         all.extend(self.receive_tick());
-        // And while a tab is pressed, which may become a drag (RC-010-24).
-        if self.tab_pressed() {
-            all.push(event::listen_with(super::tabs::pointer_events));
-        }
-        // And while a column's or the divider's grip is held (RC-010-20).
-        if self.resize.grabbing() {
-            all.push(event::listen_with(super::resize::pointer_events));
-        }
         // And while Ctrl is held and a viewer shows a file: the wheel sizes its text (RC-020-12).
         if self.wheel_sizes_text() {
             all.push(event::listen_with(super::viewer::wheel_events));
@@ -166,16 +155,10 @@ impl Hash for Jobs {
 }
 
 fn job_results(jobs: &Jobs) -> impl Stream<Item = Message> + use<> {
-    let engine = jobs.engine.clone();
     let receiver = jobs.queue.lock_or_recover("subscription.queue").take();
-    let waiting = VecDeque::new();
-    stream::unfold(
-        (engine, receiver, waiting),
-        |(engine, mut receiver, mut waiting)| async move {
-            // The cursor steps that piled up behind a slow job are one step (RC-110-67).
-            let job = coalesce::next(receiver.as_mut()?, &mut waiting).await?;
-            let message = run_job(&engine, job).await;
-            Some((message, (engine, receiver, waiting)))
-        },
-    )
+    let watch = receiver.map(|receiver| Watch::new(jobs.engine.clone(), receiver));
+    stream::unfold(watch, |watch| async move {
+        let (message, watch) = watch?.next().await?;
+        Some((message, Some(watch)))
+    })
 }

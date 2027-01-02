@@ -33,7 +33,9 @@ impl App {
             Message::Key(chord) if self.quick.is_some() => self.quick_connect_key(chord),
             Message::Key(chord) if self.drive_bar.menu.is_some() => self.drive_menu_key(chord),
             Message::Key(chord) if self.context_menu.is_some() => self.context_menu_key(chord),
-            Message::Key(chord) if self.drawn_bar_has_key(chord) => self.drawn_bar_key(chord),
+            Message::Key(chord) if self.dialog_windows.menu_bar.open.is_open() => {
+                self.drawn_bar_key(chord)
+            }
             Message::Key(chord) if self.tabs_have_keys() => self.tabs_key(chord),
             Message::Key(chord) if self.keyed_tree().is_some() => self.keyed_tree_key(chord),
             Message::CmdLine(CmdLineMsg::Typed(_, text)) if self.keyed_tree().is_some() => {

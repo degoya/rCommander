@@ -4,15 +4,10 @@ use rc_engine::{
     VfsPath,
 };
 
-use super::{
-    Choice, ContextMenu, MenuAction, Target, at_cursor, clicked, items, place, rename_chord,
-};
+use super::{Choice, Target, at_cursor, clicked, items, place, rename_chord};
 use crate::app::harness::{self, Harness, chord};
 use crate::{
-    app::{
-        panel::Pane,
-        popup::{Menu, WIDTH as MENU_WIDTH},
-    },
+    app::{panel::Pane, popup::WIDTH as MENU_WIDTH},
     i18n::t,
     theme::ROW_HEIGHT,
 };
@@ -206,59 +201,6 @@ fn the_explorer_s_rename_is_shift_f6() {
     assert_eq!(rename_chord(), chord("Shift+F6"));
 }
 
-fn open(entries: usize) -> ContextMenu {
-    let bound: Vec<Chord> = ALL_KEYS.map(chord).to_vec();
-    let items: Vec<_> = items(&names(&["a.txt"]), false, false, false, |chord| {
-        bound.contains(chord).then(|| chord.clone())
-    })
-    .into_iter()
-    .take(entries)
-    .collect();
-    ContextMenu {
-        panel: PanelId::Left,
-        target: names(&["a.txt"]),
-        row: 1,
-        by_key: true,
-        items: Menu::new(items),
-        list: None,
-        shell: false,
-    }
-}
-
-#[test]
-fn the_arrows_walk_around_and_enter_presses_the_entry_s_key() {
-    let mut menu = open(3);
-    assert_eq!(menu.key(&chord("ArrowUp")), MenuAction::Stay);
-    assert_eq!(menu.items.cursor, 2, "up from the first wraps to the last");
-    assert_eq!(menu.key(&chord("ArrowDown")), MenuAction::Stay);
-    assert_eq!(
-        menu.items.cursor, 0,
-        "down from the last wraps to the first"
-    );
-    menu.key(&chord("End"));
-    assert_eq!(
-        menu.key(&chord("Enter")),
-        MenuAction::Run(Choice::Key(chord("F4")))
-    );
-    menu.key(&chord("Home"));
-    assert_eq!(
-        menu.key(&chord("Space")),
-        MenuAction::Run(Choice::Key(chord("Enter")))
-    );
-}
-
-#[test]
-fn escape_and_the_menu_keys_close_and_other_keys_are_swallowed() {
-    let mut menu = open(3);
-    for keys in ["Escape", "Shift+F10", "ContextMenu"] {
-        assert_eq!(menu.key(&chord(keys)), MenuAction::Close, "{keys}");
-    }
-    for keys in ["F5", "a", "Ctrl+ArrowDown", "Tab"] {
-        assert_eq!(menu.key(&chord(keys)), MenuAction::Stay, "{keys}");
-    }
-    assert_eq!(menu.items.cursor, 0);
-}
-
 fn list(width: f32, height: f32) -> Rectangle {
     Rectangle {
         x: 100.0,
@@ -361,28 +303,6 @@ fn entries_also_copy_their_names_and_full_paths_the_folder_does_not() {
         .map(|item| item.choice.clone())
         .collect();
     assert_eq!(last, both);
-}
-
-/// RC-080-16: a letter takes the one entry starting with it, as a Win32 menu does, and walks
-/// several that start with it.
-#[test]
-fn a_letter_takes_its_entry_or_walks_those_starting_with_it() {
-    let mut menu = open(10);
-    assert_eq!(
-        menu.key(&chord("v")),
-        MenuAction::Run(Choice::Key(chord("F3")))
-    );
-    assert_eq!(
-        menu.key(&chord("Shift+r")),
-        MenuAction::Run(Choice::Key(chord("Shift+F6")))
-    );
-    // "Copy to...", "Copy name", "Copy full path".
-    assert_eq!(menu.key(&chord("c")), MenuAction::Stay);
-    assert_eq!(menu.items.cursor, 3);
-    assert_eq!(menu.key(&chord("c")), MenuAction::Stay);
-    assert_eq!(menu.items.cursor, 8);
-    assert_eq!(menu.key(&chord("Ctrl+c")), MenuAction::Stay);
-    assert_eq!(menu.items.cursor, 8, "Ctrl with a letter is no letter");
 }
 
 /// RC-100-21: an entry runs its command through the key the person moved it to and shows that

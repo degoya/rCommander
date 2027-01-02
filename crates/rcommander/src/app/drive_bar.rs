@@ -62,22 +62,20 @@ pub(super) use self::menu_view::dock;
 pub(super) use self::network_view::{body as network_body, title as network_title};
 pub(super) use self::view::{above_panel, above_panels, with_menu};
 // The button bars draw their buttons and tooltips alike (RC-100-87).
-pub(in crate::app) use self::view::{SMALL, button_style, free_bytes, small, with_tooltip};
+pub(in crate::app) use self::view::{SMALL, button_style, free_bytes, with_tooltip};
 use self::{
     actions::{DriveAction, DriveContext, context_actions, menu_actions},
     favorites::{Favorites, FavoritesMessage},
     line::{LineSettings, LineStep},
-    menu::{DriveMenu, MenuAction, Scope},
+    menu::{DriveMenu, Scope},
     network::{NetworkDialog, NetworkMsg},
     place::{Anchor, Button},
 };
-use super::{App, Effect, Message, popup::Menu, scroll};
+use super::{App, Effect, Message, escape::escape};
 
 /// The settings key of the layout.
 pub const LAYOUT_KEY: &str = "drive_bar.layout";
 
-/// The id of the drive menu's scrollable, which keeps the menu's cursor in view.
-const MENU_SCROLL_ID: &str = "drive-bar.menu";
 /// The docked favorites list scrolls on its own, apart from the popup menu.
 const DOCK_SCROLL_ID: &str = "drive-bar.dock";
 
@@ -140,6 +138,8 @@ pub enum DriveMessage {
     Pick(PanelId, String),
     /// The drive line was clicked: the panel's drive menu opens.
     OpenMenu(PanelId),
+    /// Alt+F1 or Alt+F2 in the other panel's drive menu: this panel's opens in its place.
+    Switch(PanelId),
     /// A folder of the connection tree was clicked, by its path from the root: its servers open
     /// in the menu.
     OpenFolder(PanelId, Vec<String>),
@@ -263,6 +263,9 @@ impl App {
                 self.drive_bar.menu = None;
                 return self.pick_drive(panel, &id);
             }
+            DriveMessage::Switch(panel) => {
+                return self.open_drive_menu(panel, Scope::All, None);
+            }
             DriveMessage::OpenMenu(panel) => {
                 let button = place::id(panel, Button::Line);
                 return self.open_drive_menu(panel, Scope::All, Some(button));
@@ -282,8 +285,8 @@ impl App {
                 }
             }
             DriveMessage::CloseMenu => {
-                self.drive_bar.menu = None;
-                self.drive_bar.context = None;
+                self.menu_shut |= self.drive_bar.menu.take().is_some();
+                self.menu_shut |= self.drive_bar.context.take().is_some();
             }
             DriveMessage::Context(panel, id) => return self.open_drive_context(panel, &id),
             DriveMessage::Run(panel, action, drive) => {
@@ -320,28 +323,13 @@ impl App {
         }
     }
 
-    /// A key while the drive menu is open: the menu has the keyboard.
+    /// A key while the drive menu is open. The menu takes its keys itself; this one came before it
+    /// was drawn.
     pub(super) fn drive_menu_key(&mut self, chord: &Chord) -> Vec<Effect> {
-        let Some(menu) = self.drive_bar.menu.as_mut() else {
-            return Vec::new();
-        };
-        let panel = menu.panel;
-        match menu.key(chord, &self.drive_bar.drives) {
-            MenuAction::Stay => self.menu_in_view(),
-            MenuAction::Close => {
-                self.drive_bar.menu = None;
-                Vec::new()
-            }
-            MenuAction::Pick(id) => {
-                self.drive_bar.menu = None;
-                self.pick_drive(panel, &id)
-            }
-            MenuAction::Place(path) => self.pick_place(panel, &path),
-            MenuAction::Run(action) => self.run_drive_action(panel, action, None),
-            MenuAction::Switch(other) => self.open_drive_menu(other, Scope::All, None),
-            MenuAction::Context(id) => self.open_drive_context(panel, &id),
-            MenuAction::Disconnect(id) => self.disconnect_drive(panel, &id),
+        if *chord == escape() {
+            self.drive_bar.menu = None;
         }
+        Vec::new()
     }
 
     /// The drive under `panel`, as the bar's entries know it.
@@ -353,20 +341,17 @@ impl App {
     /// where it always stood when opened by the keyboard (no button).
     fn open_drive_menu(&mut self, panel: PanelId, scope: Scope, button: Option<Id>) -> Vec<Effect> {
         let current = self.current_drive(panel).map(|drive| drive.id.clone());
-        let mut menu = DriveMenu::scoped(panel, scope, &self.drive_bar.drives, current.as_deref());
+        let mut menu = DriveMenu::scoped(panel, scope, current.as_deref());
         let places = self.drive_bar.favorites.places().to_vec();
         // The network drive actions are the full menu's, as in Total Commander's.
         if menu.scope == Scope::All {
-            menu = menu
-                .with_actions(menu_actions(&self.drive_bar.drives, self.drive_bar.network))
-                .with_places(places, &self.drive_bar.drives, current.as_deref());
+            menu.actions = menu_actions(&self.drive_bar.drives, self.drive_bar.network);
+            menu.places = places;
         }
         // One menu at a time: a drive's context menu still open closes (Alt+F1 over it).
         self.drive_bar.context = None;
         self.drive_bar.menu = Some(menu);
-        let mut effects = self.menu_in_view();
-        effects.extend(self.anchor_at(button));
-        effects
+        self.anchor_at(button).into_iter().collect()
     }
 
     /// The open menus stand under the button `button`, measured now, or without one where they
@@ -403,23 +388,13 @@ impl App {
         self.drive_bar.context = Some(DriveContext {
             panel,
             drive: id.to_owned(),
-            actions: Menu::new(actions),
+            actions,
         });
         if from_menu {
             return Vec::new();
         }
         let button = place::id(panel, Button::Drive(id));
         self.anchor_at(Some(button)).into_iter().collect()
-    }
-
-    /// The open menu scrolled so its cursor is in view (a long list of servers after an
-    /// import); nothing when it is closed.
-    fn menu_in_view(&self) -> Vec<Effect> {
-        let Some(menu) = &self.drive_bar.menu else {
-            return Vec::new();
-        };
-        let (line, lines) = menu::cursor_line(&self.drive_bar.drives, menu);
-        vec![scroll::keep_in_view(MENU_SCROLL_ID, line, lines)]
     }
 
     /// Reads the entries off the job queue; one list at a time.

@@ -44,9 +44,13 @@ pub(super) fn list_side<'a>(
 ) -> Element<'a, Message> {
     let filter = layout::captioned_beside(
         t!("field.filter"),
-        field(t!("user_commands.filter"), &window.filter)
-            .id(FILTER_FIELD)
-            .on_input(|text| wrap(UcMsg::Filter(text))),
+        field(
+            t!("field.filter"),
+            t!("user_commands.filter"),
+            &window.filter,
+        )
+        .id(FILTER_FIELD)
+        .on_input(|text| wrap(UcMsg::Filter(text))),
     );
     let active = matches!(window.focus, Focus::List | Focus::Filter);
     let shown = list::shown_commands(commands, &window.filter);
@@ -172,12 +176,16 @@ pub(super) fn form_side<'a>(
 }
 
 fn form_rows<'a>(form: &'a OwnForm, shown: &Shown, tokens: &'static Tokens) -> Column<'a, Message> {
-    let name = field("", &form.name)
+    let name = field(t!("user_commands.field.name"), "", &form.name)
         .id(NAME_FIELD)
         .on_input(|typed| own(OwnMsg::Name(typed)))
         .on_submit(wrap(UcMsg::Save));
-    let tooltip = field(t!("user_commands.tooltip_placeholder"), &form.tooltip)
-        .on_input(|typed| own(OwnMsg::Tooltip(typed)));
+    let tooltip = field(
+        t!("user_commands.field.tooltip"),
+        t!("user_commands.tooltip_placeholder"),
+        &form.tooltip,
+    )
+    .on_input(|typed| own(OwnMsg::Tooltip(typed)));
     let mut rows = Column::new()
         .spacing(8)
         .push(labeled(t!("user_commands.field.name"), name))
@@ -223,14 +231,22 @@ fn symbol_row<'a>(form: &'a OwnForm, shown: &Shown) -> Row<'a, Message> {
         .push(preview)
         .push(
             // field-label: the row's label Symbol (`form_rows`); the placeholder is a hint
-            field(t!("user_commands.icon_placeholder"), &form.icon_path)
-                .on_input(|typed| own(OwnMsg::IconPath(typed))),
+            field(
+                t!("user_commands.field.icon"),
+                t!("user_commands.icon_placeholder"),
+                &form.icon_path,
+            )
+            .on_input(|typed| own(OwnMsg::IconPath(typed))),
         )
         .push(
             // field-label: the row's label Symbol (`form_rows`): the icon's index in its file
-            field("0", &form.icon_index.to_string())
-                .width(56)
-                .on_input(|typed| own(OwnMsg::IconIndex(typed))),
+            field(
+                t!("user_commands.field.icon"),
+                "0",
+                form.icon_index.to_string(),
+            )
+            .width(56)
+            .on_input(|typed| own(OwnMsg::IconIndex(typed))),
         )
         .spacing(6)
         .align_y(Alignment::Center);

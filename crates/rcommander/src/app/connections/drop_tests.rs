@@ -4,13 +4,16 @@ use rc_engine::{
 
 use crate::app::connections::TreeItem;
 
-use super::{DropAt, Zone, plan, zone};
+use rcubes::tree::Spot;
+
+use super::plan;
 use crate::app::connections::{arrange::Move, tree_fixture::state};
 
 const WORK: TreeItem = TreeItem::Folder(FolderId(1));
 const HOME: TreeItem = TreeItem::Folder(FolderId(2));
 const DB: TreeItem = TreeItem::Folder(FolderId(3));
 const WEB: TreeItem = TreeItem::Connection(ConnectionId(1));
+const API: TreeItem = TreeItem::Connection(ConnectionId(4));
 const PG: TreeItem = TreeItem::Connection(ConnectionId(2));
 const NAS: TreeItem = TreeItem::Connection(ConnectionId(3));
 const JUMP: TreeItem = TreeItem::Connection(ConnectionId(5));
@@ -38,53 +41,43 @@ fn connection(id: i64, parent: Option<i64>, to: Option<i64>) -> Option<Move> {
     })
 }
 
-/// The upper third before, the lower third after, the middle of a folder into it; another row
-/// has no middle and splits in halves.
-#[test]
-fn the_thirds_of_a_row_decide() {
-    let height = 24.0;
-    assert_eq!(zone(0.0, height, true), Zone::Before);
-    assert_eq!(zone(7.9, height, true), Zone::Before);
-    assert_eq!(zone(8.0, height, true), Zone::Into);
-    assert_eq!(zone(15.9, height, true), Zone::Into);
-    assert_eq!(zone(16.0, height, true), Zone::After);
-    assert_eq!(zone(23.9, height, true), Zone::After);
-    assert_eq!(zone(10.0, height, false), Zone::Before);
-    assert_eq!(zone(12.0, height, false), Zone::After);
+/// Into `parent`, before `before`.
+fn spot(parent: Option<TreeItem>, before: Option<TreeItem>) -> Spot<TreeItem> {
+    Spot { parent, before }
 }
 
 #[test]
 fn before_and_after_a_row_of_the_same_kind() {
     let tree = state();
     assert_eq!(
-        plan(&tree, JUMP, DropAt::Row(NAS, Zone::Before)),
+        plan(&tree, JUMP, &spot(None, Some(NAS))),
         connection(5, None, Some(0))
     );
-    // Counted without itself: `nas` after `jump` is the second place.
+    // Behind `jump` comes the credential: the end of the connections.
     assert_eq!(
-        plan(&tree, NAS, DropAt::Row(JUMP, Zone::After)),
-        connection(3, None, Some(1))
+        plan(&tree, NAS, &spot(None, Some(KEY))),
+        connection(3, None, None)
     );
     // Into another level, between its rows.
     assert_eq!(
-        plan(&tree, PG, DropAt::Row(WEB, Zone::After)),
+        plan(&tree, PG, &spot(Some(WORK), Some(API))),
         connection(2, Some(1), Some(1))
     );
     assert_eq!(
-        plan(&tree, HOME, DropAt::Row(WORK, Zone::Before)),
+        plan(&tree, HOME, &spot(None, Some(WORK))),
         folder(2, None, Some(0))
     );
 }
 
 #[test]
-fn the_middle_of_a_folder_drops_into_it_at_the_end() {
+fn into_a_folder_is_its_end() {
     let tree = state();
     assert_eq!(
-        plan(&tree, WEB, DropAt::Row(HOME, Zone::Into)),
+        plan(&tree, WEB, &spot(Some(HOME), None)),
         connection(1, Some(2), None)
     );
     assert_eq!(
-        plan(&tree, HOME, DropAt::Row(DB, Zone::Into)),
+        plan(&tree, HOME, &spot(Some(DB), None)),
         folder(2, Some(3), None)
     );
 }
@@ -93,23 +86,23 @@ fn the_middle_of_a_folder_drops_into_it_at_the_end() {
 #[test]
 fn a_wrong_kind_goes_to_its_group_s_edge() {
     let tree = state();
-    // A connection before or after a folder: the first of the connections.
+    // A connection before a folder: the first of the connections.
     assert_eq!(
-        plan(&tree, JUMP, DropAt::Row(WORK, Zone::Before)),
+        plan(&tree, JUMP, &spot(None, Some(WORK))),
         connection(5, None, Some(0))
     );
     assert_eq!(
-        plan(&tree, PG, DropAt::Row(HOME, Zone::After)),
+        plan(&tree, PG, &spot(None, Some(HOME))),
         connection(2, None, Some(0))
     );
-    // A folder beside a connection: the end of the folders.
+    // A folder before a connection: the end of the folders.
     assert_eq!(
-        plan(&tree, DB, DropAt::Row(NAS, Zone::After)),
+        plan(&tree, DB, &spot(None, Some(JUMP))),
         folder(3, None, None)
     );
-    // A connection beside a credential: the end of the connections.
+    // A connection before a credential: the end of the connections.
     assert_eq!(
-        plan(&tree, WEB, DropAt::Row(KEY, Zone::Before)),
+        plan(&tree, WEB, &spot(None, Some(KEY))),
         connection(1, None, None)
     );
 }
@@ -117,10 +110,13 @@ fn a_wrong_kind_goes_to_its_group_s_edge() {
 #[test]
 fn below_the_last_row_is_the_end_of_the_root() {
     let tree = state();
-    assert_eq!(plan(&tree, PG, DropAt::End), connection(2, None, None));
-    assert_eq!(plan(&tree, DB, DropAt::End), folder(3, None, None));
     assert_eq!(
-        plan(&tree, KEY, DropAt::Row(HOME, Zone::Into)),
+        plan(&tree, PG, &spot(None, None)),
+        connection(2, None, None)
+    );
+    assert_eq!(plan(&tree, DB, &spot(None, None)), folder(3, None, None));
+    assert_eq!(
+        plan(&tree, KEY, &spot(Some(HOME), None)),
         Some(Move {
             command: Command::MoveCredential {
                 id: CredentialId(7),
@@ -131,22 +127,24 @@ fn below_the_last_row_is_the_end_of_the_root() {
     );
 }
 
-/// A drop that changes nothing, or would put a folder into itself, is no move.
+/// A drop that changes nothing, would put a folder into itself, or goes into what is no folder,
+/// is no move.
 #[test]
-fn no_move_onto_itself_into_itself_or_to_where_it_is() {
+fn no_move_into_itself_to_where_it_is_or_into_a_server() {
     let tree = state();
-    assert_eq!(plan(&tree, WORK, DropAt::Row(WORK, Zone::Into)), None);
-    assert_eq!(plan(&tree, WORK, DropAt::Row(DB, Zone::Into)), None);
-    assert_eq!(plan(&tree, WORK, DropAt::Row(DB, Zone::Before)), None);
-    assert_eq!(plan(&tree, NAS, DropAt::Row(JUMP, Zone::Before)), None);
+    assert_eq!(plan(&tree, WORK, &spot(Some(WORK), None)), None);
+    assert_eq!(plan(&tree, WORK, &spot(Some(DB), None)), None);
+    assert_eq!(plan(&tree, WORK, &spot(Some(WORK), Some(DB))), None);
+    assert_eq!(plan(&tree, NAS, &spot(None, Some(JUMP))), None);
+    assert_eq!(plan(&tree, NAS, &spot(Some(JUMP), None)), None);
     assert_eq!(
-        plan(&tree, JUMP, DropAt::End),
+        plan(&tree, JUMP, &spot(None, None)),
         None,
         "the root's last already"
     );
-    assert_eq!(plan(&tree, HOME, DropAt::Row(NAS, Zone::After)), None);
+    assert_eq!(plan(&tree, HOME, &spot(None, Some(NAS))), None);
     assert_eq!(
-        plan(&tree, KEY, DropAt::End),
+        plan(&tree, KEY, &spot(None, None)),
         None,
         "a credential at the root"
     );

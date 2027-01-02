@@ -6,12 +6,13 @@ use std::{sync::Arc, time::Duration};
 use rc_db::{Db, SECRET_COLUMNS};
 use rc_engine::{Command, Outcome, ProxyId, ProxyKind, SecretKind, SecretParam};
 use rc_vault::{KdfParams, ManualClock, SecretString, Vault, VaultOptions};
+use rcubes::list::Naming;
 use tempfile::TempDir;
 
 use super::*;
 use crate::app::{
     Message,
-    connections::{ConnMsg, NameFor, Pending, form::Edit},
+    connections::{ConnMsg, NameFor, Pending, form::Edit, tree_fixture::click},
     harness::Harness,
 };
 
@@ -127,7 +128,7 @@ async fn a_used_proxy_is_not_deleted_and_an_unused_one_after_a_question() {
     let proxy = manager(&harness).tree.proxy(id).expect("in the tree");
     assert_eq!(proxy.connections, 1);
 
-    send(&mut harness, ConnMsg::Press(TreeItem::Proxy(id))).await;
+    send(&mut harness, click(TreeItem::Proxy(id))).await;
     harness.press("F8").await;
     let shown = manager(&harness);
     assert_eq!(shown.pending, None, "no question");
@@ -137,7 +138,7 @@ async fn a_used_proxy_is_not_deleted_and_an_unused_one_after_a_question() {
     let delete = Command::DeleteConnection { id: web };
     harness.app.engine().dispatch(delete).await.expect("gone");
     harness.settle().await;
-    send(&mut harness, ConnMsg::Press(TreeItem::Proxy(id))).await;
+    send(&mut harness, click(TreeItem::Proxy(id))).await;
     harness.press("F8").await;
     assert!(matches!(
         manager(&harness).pending,
@@ -160,7 +161,7 @@ async fn a_used_proxy_is_not_deleted_and_an_unused_one_after_a_question() {
 async fn f2_renames_a_proxy_and_it_cannot_be_cut() {
     let (_root, mut harness) = harness().await;
     let id = saved_proxy(&mut harness).await;
-    send(&mut harness, ConnMsg::Press(TreeItem::Proxy(id))).await;
+    send(&mut harness, click(TreeItem::Proxy(id))).await;
     harness.press("Ctrl+X").await;
     assert_eq!(manager(&harness).clipboard, None);
     harness.press("F2").await;
@@ -168,8 +169,12 @@ async fn f2_renames_a_proxy_and_it_cannot_be_cut() {
         &manager(&harness).pending,
         Some(Pending::Name { target: NameFor::Rename(TreeItem::Proxy(_)), text }) if text == "office"
     ));
-    send(&mut harness, ConnMsg::NameInput("branch".into())).await;
-    send(&mut harness, ConnMsg::NameSubmit).await;
+    send(
+        &mut harness,
+        ConnMsg::Naming(Naming::Typed("branch".into())),
+    )
+    .await;
+    send(&mut harness, ConnMsg::Naming(Naming::Take)).await;
     harness.settle().await;
     let proxy = manager(&harness).tree.proxy(id).expect("in the tree");
     assert_eq!(proxy.name, "branch");

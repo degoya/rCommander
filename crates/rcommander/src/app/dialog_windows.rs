@@ -336,12 +336,7 @@ impl App {
                     .chain(Task::done(Message::DialogWindow(shown)));
                 vec![Effect::Task(show)]
             }
-            DialogWindowMsg::Fit { kind, height } => {
-                let Some(id) = self.dialog_windows.id_of(kind) else {
-                    return Vec::new();
-                };
-                vec![Effect::Task(fitting::fit_height(id, height))]
-            }
+            DialogWindowMsg::Fit { kind, height } => self.content_reported(kind, height),
             DialogWindowMsg::Form { kind, part, height } => self.form_reported(kind, part, height),
             DialogWindowMsg::Shown { id, since, reused } => {
                 self.dialog_windows.advance(id, false);

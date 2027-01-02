@@ -13,20 +13,11 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::Job;
 
-/// The next job to run: the jobs `receiver` holds are taken into `waiting` first, merged as they
-/// come; `None` once the queue is closed and nothing waits.
-pub async fn next(
-    receiver: &mut UnboundedReceiver<Job>,
-    waiting: &mut VecDeque<Job>,
-) -> Option<Job> {
-    if waiting.is_empty() {
-        let job = receiver.recv().await?;
-        waiting.push_back(job);
-    }
+/// Takes the jobs `receiver` holds into `waiting`, merged as they come.
+pub fn take(receiver: &mut UnboundedReceiver<Job>, waiting: &mut VecDeque<Job>) {
     while let Ok(job) = receiver.try_recv() {
         push(waiting, job);
     }
-    waiting.pop_front()
 }
 
 /// `job` queued behind `waiting`: dropped when it is the same cursor step for the same panel as

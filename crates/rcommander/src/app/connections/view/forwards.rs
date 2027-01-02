@@ -3,8 +3,9 @@
 
 use iced::{
     Alignment, Element,
-    widget::{Column, checkbox, pick_list, row},
+    widget::{Column, row},
 };
+use rcubes::{float::Select, input};
 
 use super::{field, hint, label, wrap};
 use crate::{
@@ -110,18 +111,18 @@ fn editor<'a>(
     let selected = binds.iter().find(|bind| **bind == edit.bind).cloned();
     let pick = |bind: String| forward(ForwardMsg::Bind(bind));
     let moves = focus::moves(&binds, selected.as_ref(), &pick);
-    let list = pick_list(binds, selected, pick)
-        .text_size(theme::TEXT_SIZE)
+    let list = Select::new(t!("connections.forwards.local"), binds, selected, pick)
+        .look(theme::cubes::choice())
         .width(150);
     let bind = focus::Stop::pick(list, BIND_STOP, moves).id(BIND_STOP);
-    let auto_start = checkbox(edit.auto_start)
-        .label(t!("connections.forwards.auto_start"))
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .on_toggle(|on| forward(ForwardMsg::AutoStart(on)));
-    let toggle = forward(ForwardMsg::AutoStart(!edit.auto_start));
-    let auto_start =
-        focus::Stop::toggle(auto_start, AUTO_START_STOP, Some(toggle)).id(AUTO_START_STOP);
+    let toggle = Some(forward(ForwardMsg::AutoStart(!edit.auto_start)));
+    let auto_start = input::checkbox(
+        t!("connections.forwards.auto_start"),
+        edit.auto_start,
+        toggle.clone(),
+    )
+    .look(theme::cubes::check());
+    let auto_start = focus::Stop::toggle(auto_start, AUTO_START_STOP, toggle).id(AUTO_START_STOP);
     let save = forward(ForwardMsg::Save);
     let mut block = Column::new()
         .spacing(6)
@@ -131,7 +132,7 @@ fn editor<'a>(
                 bind,
                 layout::captioned_beside(
                     t!("connections.forwards.port"),
-                    field("", &edit.port)
+                    field(t!("connections.forwards.port"), "", &edit.port)
                         .id(FORWARD_PORT_FIELD)
                         .width(90)
                         .on_input(|text| forward(ForwardMsg::Port(text)))
@@ -146,13 +147,17 @@ fn editor<'a>(
                 // The host's placeholder is a hint: the target as the server sees it.
                 layout::captioned_beside(
                     t!("connections.forwards.target"),
-                    field(t!("connections.forwards.host"), &edit.host)
-                        .on_input(|text| forward(ForwardMsg::Host(text)))
-                        .on_submit(save.clone()),
+                    field(
+                        t!("connections.forwards.target"),
+                        t!("connections.forwards.host"),
+                        &edit.host
+                    )
+                    .on_input(|text| forward(ForwardMsg::Host(text)))
+                    .on_submit(save.clone()),
                 ),
                 layout::captioned_beside(
                     t!("connections.forwards.port"),
-                    field("", &edit.target_port)
+                    field(t!("connections.forwards.port"), "", &edit.target_port)
                         .width(90)
                         .on_input(|text| forward(ForwardMsg::TargetPort(text)))
                         .on_submit(save.clone()),
@@ -163,7 +168,7 @@ fn editor<'a>(
         )
         .push(layout::captioned_beside(
             t!("connections.forwards.name"),
-            field("", &edit.name)
+            field(t!("connections.forwards.name"), "", &edit.name)
                 .on_input(|text| forward(ForwardMsg::Name(text)))
                 .on_submit(save.clone()),
         ))

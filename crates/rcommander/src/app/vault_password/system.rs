@@ -120,7 +120,11 @@ pub(super) fn fields<'a>(
         .push(fit::prose(t!("system_unlock.warning")).color(tokens.text))
         .push(layout::captioned(
             t!("connections.vault.password"),
-            password_field(Which::Current, &dialog.current),
+            password_field(
+                t!("connections.vault.password"),
+                Which::Current,
+                &dialog.current,
+            ),
         ))
 }
 

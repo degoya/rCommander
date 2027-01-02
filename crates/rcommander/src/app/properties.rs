@@ -230,8 +230,15 @@ impl App {
         } else {
             LinkKind::Symlink
         };
+        // Into the other panel's folder, as F5 does; the engine reads the link's place where its
+        // target is, so a folder on another file system is none it could mean (RC-130-106).
         let other = &self.pane(panel.other()).state.path;
-        let link = link_name(&other.join(&entry.name), kind);
+        let folder = if other.backend == target.backend {
+            other
+        } else {
+            &state.path
+        };
+        let link = link_name(&folder.join(&entry.name), kind);
         let mut dialog = PropsDialog::new(DialogKind::Link, panel, Phase::Ready);
         dialog.link = Some(LinkForm {
             target,

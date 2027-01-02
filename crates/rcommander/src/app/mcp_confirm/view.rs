@@ -131,10 +131,8 @@ pub fn body<'a>(
     // prompt is its default focus (RC-080-16); its Enter and Space wait for `armed` too, so a key
     // typed as the question appears does not deny it either.
     let (click, key) = answers(McpAnswer::Deny);
-    let face = button(layout::icon_button(Icon::Close, t!("mcp_confirm.deny")))
-        .padding(layout::BUTTON_PADDING)
-        .style(button::secondary)
-        .on_press_maybe(click);
+    let look = theme::cubes::button(button::secondary);
+    let face = layout::icon_button(Icon::Close, t!("mcp_confirm.deny"), look, click);
     secondary.push(
         focus::Stop::button(face, t!("mcp_confirm.deny"), key)
             .id(DENY_ID)
@@ -202,10 +200,7 @@ fn allow_button<'a>(
     (click, key): (Option<Message>, Option<Message>),
     armed: bool,
 ) -> Element<'a, Message> {
-    let face = button(layout::icon_button(icon, label.clone()))
-        .padding(layout::BUTTON_PADDING)
-        .style(style)
-        .on_press_maybe(click);
+    let face = layout::icon_button(icon, label.as_str(), theme::cubes::button(style), click);
     if armed {
         focus::Stop::button(face, &label, key).into()
     } else {

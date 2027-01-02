@@ -6,12 +6,18 @@
 //! window that takes every click (`theme::layout`), or a window of its own (RC-080-23,
 //! `dialog_windows.rs`).
 
+use std::iter;
+
 use iced::{
     Alignment, Element, Length, Size,
     mouse::Interaction,
-    widget::{button, column, container, mouse_area, pick_list, row, stack, text_input},
+    widget::{button, column, container, mouse_area, responsive, row, stack},
 };
-use rc_engine::PanelId;
+use rcubes::{
+    float::{self, Select},
+    focus::Marked,
+    input,
+};
 
 use super::{
     DriveMessage,
@@ -24,7 +30,7 @@ use crate::{
     app::{App, Message, dialog_windows::DialogWindow, popup},
     i18n::t,
     theme::{
-        self, Tokens,
+        self, Tokens, cubes,
         fit::{self, line, prose},
         focus,
         icon::Icon,
@@ -78,92 +84,57 @@ pub fn body<'a>(dialog: &'a NetworkDialog, tokens: &'static Tokens) -> Element<'
     }
 }
 
-/// An action as a row of the drive menu or of a context menu; `drive` is the context menu's.
-pub(super) fn action_row<'a>(
-    action: DriveAction,
-    panel: PanelId,
-    drive: Option<String>,
-    cursor: bool,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let line = row![
-        line(action_symbol(action)).width(22),
-        line(action.label()).width(Length::Fill),
-    ]
-    .spacing(6)
-    .padding([0, 8])
-    .align_y(Alignment::Center);
-    let face = container(line)
-        .height(theme::ROW_HEIGHT)
-        .width(Length::Fill)
-        .align_y(Alignment::Center)
-        .style(move |_| theme::row(tokens, cursor, true, false));
-    // focus-ring: pointer only (a row of the drive menu, which the arrows move through)
-    mouse_area(face)
-        .on_press(Message::Drive(DriveMessage::Run(panel, action, drive)))
-        .interaction(Interaction::Pointer)
-        .into()
-}
-
-fn action_symbol(action: DriveAction) -> &'static str {
+/// The sign of an action in the menus.
+pub(super) fn action_symbol(action: DriveAction) -> char {
     match action {
-        DriveAction::MapNetwork => "\u{2795}",
-        DriveAction::UnmapNetwork => "\u{2716}",
+        DriveAction::MapNetwork => '\u{2795}',
+        DriveAction::UnmapNetwork => '\u{2716}',
     }
 }
 
-/// The context menu where its anchor says; nothing while its button is measured.
+/// The context menu where its anchor says, headed by the drive's name; nothing while its button is
+/// measured.
 fn context_layer<'a>(
     app: &'a App,
     context: &'a DriveContext,
     tokens: &'static Tokens,
 ) -> Option<Element<'a, Message>> {
-    match app.drive_bar.anchor {
-        Anchor::Measuring => None,
-        Anchor::Under(button) => {
-            // The title and the actions, one line each.
-            let height = place::card_height(context.actions.entries.len() + 1, f32::INFINITY);
-            let size = Size::new(CONTEXT_WIDTH, height);
-            Some(place::layer(button, size, move |at| {
-                context_card(app, context, at.width, tokens)
-            }))
-        }
-        Anchor::Fixed => Some(place::fixed(
-            context.panel,
-            context_card(app, context, CONTEXT_WIDTH, tokens),
-        )),
+    let anchor = app.drive_bar.anchor;
+    if anchor == Anchor::Measuring {
+        return None;
     }
-}
-
-/// The context menu's card, `width` wide: the drive's name, then its actions.
-fn context_card<'a>(
-    app: &'a App,
-    context: &'a DriveContext,
-    width: f32,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let title = app
-        .drive_bar
-        .drives
+    let drives = &app.drive_bar.drives;
+    let name = drives
         .iter()
         .find(|drive| drive.id == context.drive)
         .map_or_else(|| context.drive.clone(), display_name);
-    let mut items: Vec<Element<'a, Message>> = vec![
-        container(line(title).color(tokens.text_secondary))
-            .padding([4, 8])
-            .into(),
-    ];
-    let actions = &context.actions;
-    items.extend(actions.entries.iter().enumerate().map(|(index, action)| {
-        action_row(
-            *action,
-            context.panel,
-            Some(context.drive.clone()),
-            index == actions.cursor,
-            tokens,
+    let actions = context.actions.iter().map(|action| {
+        let run = DriveMessage::Run(context.panel, *action, Some(context.drive.clone()));
+        popup::entry(action.label(), Some(Message::Drive(run)))
+            .icon(cubes::sign(action_symbol(*action)))
+            .into()
+    });
+    let items: Vec<_> = iter::once(float::Item::Heading(name))
+        .chain(actions)
+        .collect();
+    let size = Size::new(
+        CONTEXT_WIDTH,
+        place::card_height(items.len(), f32::INFINITY),
+    );
+    let menu = move |area| {
+        let at = match anchor {
+            Anchor::Under(button) => place::place(button, size, area).position(),
+            _ => place::fixed_at(context.panel, area),
+        };
+        popup::placed(
+            t!("keys.panel.context_menu"),
+            at,
+            cubes::drive_menu(tokens).width(CONTEXT_WIDTH, CONTEXT_WIDTH),
+            items.clone(),
+            Message::Drive(DriveMessage::CloseMenu),
         )
-    }));
-    popup::card(column(items), width, tokens).into()
+    };
+    Some(responsive(menu).into())
 }
 
 fn map_card<'a>(form: &'a MapForm, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -173,16 +144,14 @@ fn map_card<'a>(form: &'a MapForm, tokens: &'static Tokens) -> Element<'a, Messa
     } else {
         t!("network.folder_hint")
     };
-    let mut remote = text_input(hint, &form.remote)
-        .style(theme::text_field)
-        .id(REMOTE_FIELD)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([4, 8]);
+    let folder = t!("network.folder");
+    let mut remote = input::field(Marked::parse(folder), &form.remote)
+        .placeholder(hint)
+        .look(theme::cubes::field().padding([4, 8]))
+        .id(REMOTE_FIELD);
     if editing {
         remote = remote.on_input(|typed| network(NetworkMsg::Remote(typed)));
     }
-    let folder = t!("network.folder");
     let remote = layout::keyed(focus::Stop::field(remote, folder), folder);
     if form.mount_points {
         return mount_card(form, remote, editing, tokens);
@@ -193,10 +162,15 @@ fn map_card<'a>(form: &'a MapForm, tokens: &'static Tokens) -> Element<'a, Messa
             .into()
     } else {
         let choose = |letter| network(NetworkMsg::Letter(letter));
-        let list = pick_list(form.letters.as_slice(), form.letter, choose)
-            .text_size(theme::TEXT_SIZE)
-            .width(90);
         let drive = t!("network.letter");
+        let list = Select::new(
+            Marked::parse(drive),
+            form.letters.as_slice(),
+            form.letter,
+            choose,
+        )
+        .look(cubes::choice())
+        .width(90);
         layout::keyed(
             focus::Stop::pick(
                 list,

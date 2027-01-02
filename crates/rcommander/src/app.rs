@@ -27,7 +27,7 @@ mod context_menu;
 mod database_dialog;
 mod dialog_keys;
 mod dialog_windows;
-mod drag;
+pub(crate) mod drag;
 mod drive_bar;
 mod effects;
 mod escape;
@@ -40,12 +40,12 @@ pub(crate) mod harness;
 mod hostkeys;
 mod icons;
 mod intercepts;
+mod job_watch;
 mod keys;
 mod known;
 mod list_window;
 mod login_scripts;
 mod mcp_confirm;
-mod menu_letter;
 mod message;
 mod mru;
 mod multi_rename;
@@ -79,6 +79,7 @@ mod thumbnails;
 mod tools;
 mod tree;
 mod trust;
+mod unheard;
 mod unsaved;
 mod update_ui;
 mod user_commands;
@@ -107,7 +108,6 @@ use self::{
     properties::PropsDialog, terminal_pane::TermPanes, window_state::WindowState,
 };
 use crate::{
-    i18n,
     mcp::{McpServer, McpStatus},
     theme,
 };
@@ -117,6 +117,7 @@ pub struct App {
     keymap: Keymap,
     jobs: mpsc::UnboundedSender<Job>,
     queue: JobQueue,
+    slow: job_watch::SlowJobs,
     /// The panels by [`PanelId::index`].
     pub panes: [Pane; 2],
     pub active: PanelId,
@@ -180,6 +181,7 @@ pub struct App {
     connections_cursor: Option<connections::TreeItem>,
     /// The context menu, from the right click until it closes (RC-080-02).
     context_menu: Option<context_menu::ContextMenu>,
+    menu_shut: bool,
     /// The login-script editor, opened from the connection manager (RC-050-08).
     login_scripts: Option<login_scripts::Editor>,
     /// The quick connection dialog, while it is open.
@@ -242,6 +244,7 @@ impl App {
             keymap,
             jobs,
             queue: Arc::new(Mutex::new(Some(queue))),
+            slow: job_watch::SlowJobs::default(),
             panes,
             dark: false,
             follow_system: false,
@@ -275,6 +278,7 @@ impl App {
             connections: None,
             connections_cursor: None,
             context_menu: None,
+            menu_shut: false,
             login_scripts: None,
             quick: None,
             ssh_exec: None,
@@ -308,11 +312,9 @@ impl App {
         if let Some(effects) = self.shortcut_recording(&message) {
             return effects;
         }
-        // F10 closes a dialog as Escape does, or quits, as `keys.f10` says (RC-080-17).
-        let Some(message) = self.f10_key(message) else {
+        let Some(message) = self.closing_key(message) else {
             return Vec::new();
         };
-        let message = self.escape_to_dialog(message);
         // A press on a name is the row's click, remembered for a slow one (RC-120-03).
         let message = self.name_press(message);
         if let Some(effects) = self.intercept(&message) {
@@ -332,10 +334,8 @@ impl App {
                 }
                 return self.on_key(chord, false);
             }
-            Message::Done(panel, Err(code)) => {
-                self.pane_mut(panel).error = Some(i18n::error_text(code));
-            }
-            Message::Done(_, Ok(())) => {}
+            Message::Done(panel, ended) => self.job_done(panel, ended),
+            Message::JobSlow(panel, slow) => self.job_slow(panel, slow),
             Message::VaultRefused(panel, commands) => return self.vault_refused(panel, commands),
             Message::Engine(event) if connections::concerns(&event) => {
                 let mut effects = self.on_connections_event(&event);

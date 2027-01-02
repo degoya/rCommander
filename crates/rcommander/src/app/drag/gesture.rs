@@ -3,7 +3,7 @@
 //! it. Which entries a drag takes is [`dragged_names`].
 
 use iced::Point;
-use rc_engine::PanelId;
+use rc_engine::{PanelId, Selection};
 
 use super::super::panel::Pane;
 
@@ -82,19 +82,21 @@ impl Gesture {
     }
 }
 
-/// The entries a drag from `row` takes: the selection when the row's entry is selected, else that
-/// entry alone; none on the `..` row.
-pub fn dragged_names(pane: &Pane, row: usize) -> Vec<String> {
-    let Some(entry) = pane
-        .entry_index(row)
-        .and_then(|index| pane.entries().get(index))
-    else {
+/// The entries a drag from `row` takes: those `marked` in the list's order when the row's entry is
+/// one of them, else that entry alone; none on the `..` row.
+pub fn dragged_names(pane: &Pane, row: usize, marked: &Selection) -> Vec<String> {
+    let entries = pane.entries();
+    let Some(entry) = pane.entry_index(row).and_then(|index| entries.get(index)) else {
         return Vec::new();
     };
-    if !pane.state.selection.contains(&entry.name) {
+    if !marked.contains(&entry.name) {
         return vec![entry.name.clone()];
     }
-    pane.chosen_names()
+    let names = entries.iter().map(|entry| &entry.name);
+    names
+        .filter(|name| marked.contains(name.as_str()))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]

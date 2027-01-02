@@ -14,7 +14,8 @@
 //! `drag/temp.rs`); above a size the person is asked first (`drag/view.rs`). Dropped and pasted paths are hostile input (`drag/dropped.rs`); a drop lands
 //! in the panel on its side of the divider, or in the maximized one.
 //! A drag or a drop is a gesture of the window, not a command: MCP copies with `ops_copy`.
-//! A click with Ctrl or Shift marks rows instead and starts no drag (`drag/marks.rs`); a slow
+//! While the drag stays in the window, a sign at the pointer says what letting go does
+//! (`drag/sign.rs`). A click with Ctrl or Shift marks rows (`drag/marks.rs`); a slow
 //! second click on a name renames it (`drag/slow_rename.rs`, RC-120-03).
 
 mod clipboard;
@@ -24,7 +25,9 @@ mod fetch;
 mod gesture;
 mod marks;
 mod own;
+pub mod places;
 mod receive;
+mod sign;
 mod slow_rename;
 mod temp;
 mod view;
@@ -40,7 +43,7 @@ use iced::{
     event::{self, Event},
     mouse, window,
 };
-use rc_engine::{Command, FileDialog, PanelId, PanelView};
+use rc_engine::{Command, FileDialog, PanelId};
 
 pub use self::receive::drops;
 pub(super) use self::slow_rename::name_area;
@@ -66,6 +69,8 @@ const SETTLE: Duration = Duration::from_millis(50);
 #[derive(Debug, Default)]
 pub struct DragUi {
     gesture: Gesture,
+    /// Where the pointer was last, in the window.
+    at: Point,
     /// The entries the drag in progress takes.
     names: Vec<String>,
     /// Files dropped onto the window, gathered until the drop settles.
@@ -188,7 +193,7 @@ impl App {
     pub(super) fn drag_intercept(&mut self, message: &Message) -> Option<Vec<Effect>> {
         match message {
             Message::Click(panel, row) if self.drag.question.is_none() => {
-                self.drag.gesture = self.pressed_on(*panel, *row);
+                self.drag.gesture = Gesture::press(*panel, *row);
                 self.drag.own = None;
             }
             Message::Engine(event) if marks::concerns(event) => {
@@ -218,6 +223,15 @@ impl App {
                     return Some(vec![Effect::Task(removed)]);
                 }
             }
+            // Escape ends a drag inside the window; the release that follows does nothing.
+            Message::Key(chord) | Message::KeyCaptured(chord)
+                if chord.key == "Escape"
+                    && matches!(self.drag.gesture, Gesture::Dragging { .. }) =>
+            {
+                self.drag.gesture = Gesture::Idle;
+                self.drag.names.clear();
+                return Some(Vec::new());
+            }
             // Tab walks the focus ring (RC-080-16).
             Message::Key(chord)
                 if self.drag.question.is_some() && super::field_walk::tab(chord).is_some() =>
@@ -246,16 +260,23 @@ impl App {
     pub(super) fn on_drag(&mut self, message: DragMsg) -> Vec<Effect> {
         match message {
             DragMsg::Moved(at) => {
+                self.drag.at = at;
                 if let Some((panel, row)) = self.drag.gesture.moved(at) {
                     self.drag.slow.cancel();
-                    self.drag.names = gesture::dragged_names(self.pane(panel), row);
-                    if self.drag.names.is_empty() {
-                        self.drag.gesture = Gesture::Idle;
-                    } else if let Some(effects) = self.own_drag(panel, &self.drag.names.clone()) {
-                        self.drag.gesture = Gesture::Idle;
-                        self.drag.names.clear();
-                        return effects;
+                    let (names, unmark) = self.unmark_for_drag(panel, row);
+                    let mut effects = Vec::new();
+                    if !unmark.is_empty() {
+                        effects.push(Effect::Dispatch(panel, unmark));
                     }
+                    if names.is_empty() {
+                        self.drag.gesture = Gesture::Idle;
+                    } else if let Some(own) = self.own_drag(panel, &names) {
+                        self.drag.gesture = Gesture::Idle;
+                        effects.extend(own);
+                    } else {
+                        self.drag.names = names;
+                    }
+                    return effects;
                 }
             }
             DragMsg::Released => {
@@ -375,10 +396,7 @@ impl App {
         names: Vec<String>,
         shift: bool,
     ) -> Vec<Effect> {
-        let Some(to) = to.filter(|panel| *panel != from) else {
-            return Vec::new();
-        };
-        if names.is_empty() || self.pane(to).state.view != PanelView::Files {
+        if names.is_empty() || !self.takes_drop(from, to) {
             return Vec::new();
         }
         let kind = if shift {

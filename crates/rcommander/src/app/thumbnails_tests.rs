@@ -19,7 +19,6 @@ use super::{
 };
 use crate::app::{
     Message,
-    file_list::GRID_CHROME,
     file_ops::FileOpsMsg,
     harness::{Harness, Spacing},
     panel::Pane,
@@ -51,7 +50,7 @@ async fn grid(harness: &mut Harness) {
     harness.press("Ctrl+Shift+F1").await;
     let cell = harness.app.thumbnails.cell();
     let size = Size::new(
-        3.0 * cell.width + GRID_CHROME + 1.0,
+        3.0 * cell.width + crate::theme::cubes::lists::FILES_CHROME + 1.0,
         2.0 * cell.height + 1.0,
     );
     harness.send(Message::Viewport(PanelId::Left, size)).await;

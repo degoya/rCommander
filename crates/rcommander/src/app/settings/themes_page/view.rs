@@ -9,12 +9,13 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, button, column, container, mouse_area, pick_list, row, text_input},
+    widget::{Column, button, column, container, mouse_area, row},
 };
 use rc_engine::settings::{
     THEME_DARK_KEY, THEME_LIGHT_KEY,
     themes::{Theme, ThemesState},
 };
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     ConflictChoice, ThemesMsg, ThemesPage,
@@ -101,7 +102,6 @@ fn mode_pick<'a>(
     let selected = options.iter().find(|option| option.id == chosen).cloned();
     let edit = move |option: Choice| wrap(SettingsMessage::Edit(key, option.id));
     let moves = focus::moves(&options, selected.as_ref(), &edit);
-    let list = pick_list(options, selected, edit).width(240);
     let (title, help) = if dark {
         (
             t!("setting.appearance.theme_dark"),
@@ -113,6 +113,9 @@ fn mode_pick<'a>(
             t!("setting.appearance.theme_light.help"),
         )
     };
+    let list = Select::new(title, options, selected, edit)
+        .look(theme::cubes::window_choice())
+        .width(240);
     column![
         label(title),
         focus::Stop::pick(list, key, moves),
@@ -241,7 +244,8 @@ fn buttons<'a>(page: &'a ThemesPage, tokens: &'static Tokens) -> Element<'a, Mes
         return row![
             layout::captioned_beside(
                 t!("settings.themes.name"),
-                text_input("", name)
+                input::field(Marked::parse(t!("settings.themes.name")), name)
+                    .look(theme::cubes::window_field())
                     .on_input(|text| page_message(ThemesMsg::RenameText(text)))
                     .on_submit(page_message(ThemesMsg::RenameDone))
                     .width(280),
@@ -308,8 +312,9 @@ fn file_row<'a>(page: &'a ThemesPage, tokens: &'static Tokens) -> Element<'a, Me
     column![
         label(t!("settings.themes.file")),
         row![
-            text_input(t!("settings.themes.file_placeholder"), &page.file)
-                .style(theme::text_field)
+            input::field(t!("settings.themes.file"), &page.file)
+                .placeholder(t!("settings.themes.file_placeholder"))
+                .look(theme::cubes::window_field())
                 .on_input(|text| page_message(ThemesMsg::File(text)))
                 .width(Length::Fill),
         ]

@@ -41,11 +41,15 @@ pub(super) fn vault_fields<'a>(
         hint(help, tokens),
         layout::captioned(
             t!("connections.vault.password"),
-            field("", prompt.password.expose_secret())
-                .id(VAULT_FIELD)
-                .secure(true)
-                .on_input(|value| wrap(ConnMsg::VaultInput(false, SecretString::from(value))))
-                .on_submit(wrap(ConnMsg::VaultSubmit)),
+            field(
+                t!("connections.vault.password"),
+                "",
+                prompt.password.expose_secret()
+            )
+            .id(VAULT_FIELD)
+            .secret()
+            .on_input(|value| wrap(ConnMsg::VaultInput(false, SecretString::from(value))))
+            .on_submit(wrap(ConnMsg::VaultSubmit)),
         ),
     ]
     .spacing(10)
@@ -53,10 +57,14 @@ pub(super) fn vault_fields<'a>(
     if prompt.ask == Ask::Create {
         body = body.push(layout::captioned(
             t!("connections.vault.repeat"),
-            field("", prompt.repeat.expose_secret())
-                .secure(true)
-                .on_input(|value| wrap(ConnMsg::VaultInput(true, SecretString::from(value))))
-                .on_submit(wrap(ConnMsg::VaultSubmit)),
+            field(
+                t!("connections.vault.repeat"),
+                "",
+                prompt.repeat.expose_secret(),
+            )
+            .secret()
+            .on_input(|value| wrap(ConnMsg::VaultInput(true, SecretString::from(value))))
+            .on_submit(wrap(ConnMsg::VaultSubmit)),
         ));
     }
     // Busy with nothing typed: the one try through the system's keychain (RC-130-104).

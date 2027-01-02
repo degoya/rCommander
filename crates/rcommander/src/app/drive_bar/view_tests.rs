@@ -200,24 +200,21 @@ fn the_overflow_menu_holds_exactly_what_the_bar_cut_off() {
     let cut = shown(&drives, &items, width);
     assert_eq!(cut, 3);
 
-    let menu = DriveMenu::scoped(PanelId::Left, Scope::Overflow(cut), &drives, None);
+    let menu = DriveMenu::scoped(PanelId::Left, Scope::Overflow(cut), None);
     let listed: Vec<MenuLine<'_>> = lines(&drives, &menu);
     assert_eq!(
         listed,
         [
             MenuLine::Entry {
-                stop: 0,
                 drive: 3,
                 indent: false
             },
             MenuLine::Folder(&work),
             MenuLine::Entry {
-                stop: 1,
                 drive: 4,
                 indent: true
             },
             MenuLine::Entry {
-                stop: 2,
                 drive: 5,
                 indent: true
             },
@@ -227,6 +224,6 @@ fn the_overflow_menu_holds_exactly_what_the_bar_cut_off() {
 
     let all = widths.iter().sum::<f32>() + overflow::SPACING * (widths.len() - 1) as f32;
     assert_eq!(shown(&drives, &items, all), items.len(), "everything fits");
-    let empty = DriveMenu::scoped(PanelId::Left, Scope::Overflow(items.len()), &drives, None);
+    let empty = DriveMenu::scoped(PanelId::Left, Scope::Overflow(items.len()), None);
     assert!(lines(&drives, &empty).is_empty());
 }

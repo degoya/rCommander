@@ -1,7 +1,7 @@
 //! The queue window's speed limit through `apply` (RC-130-83): the button, the field, its keys and
 //! the setting it stores.
 
-use iced::{Element, keyboard::key::Named, widget::Space};
+use iced::{Element, keyboard::key::Named};
 use rc_db::Db;
 use rc_engine::settings::stored_setting;
 use serde_json::json;
@@ -104,7 +104,10 @@ async fn the_field_has_the_keys_and_escape_closes_it_alone() {
 async fn the_limit_is_in_the_focus_ring() {
     let (_root, mut harness, _db) = opened().await;
     {
-        let base: Element<'_, Message> = Space::new().into();
+        let base: Element<'_, Message> = iced::widget::space()
+            .width(iced::Fill)
+            .height(iced::Fill)
+            .into();
         let layer = harness.app.queue_layer(base, theme::tokens(false));
         let mut screen = Screen::new(layer).await;
         walk_round(&mut screen, "queue window");
@@ -115,7 +118,10 @@ async fn the_limit_is_in_the_focus_ring() {
         ));
     }
     harness.send(limit(LimitMsg::Open)).await;
-    let base: Element<'_, Message> = Space::new().into();
+    let base: Element<'_, Message> = iced::widget::space()
+        .width(iced::Fill)
+        .height(iced::Fill)
+        .into();
     let layer = harness.app.queue_layer(base, theme::tokens(false));
     let mut screen = Screen::new(layer).await;
     let stops = walk_round(&mut screen, "queue window with the speed limit");

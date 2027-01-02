@@ -40,6 +40,8 @@ pub enum Message {
     Key(Chord),
     /// A job of commands finished: the error code of its first failure, if any.
     Done(PanelId, Result<(), &'static str>),
+    /// A job of this panel takes long, or no longer (`job_watch.rs`).
+    JobSlow(PanelId, super::job_watch::Slow),
     /// A locked vault refused a job's command: it and the commands after it, run again once
     /// the master password opened the vault.
     VaultRefused(PanelId, Vec<Command>),
@@ -205,7 +207,8 @@ impl Message {
     /// [`Self::dialog_head`] with `title` as most dialogs draw it: one line in the strong font
     /// ([`layout::dialog_title`]).
     pub fn titled_head<'a>(title: impl text::IntoFragment<'a>) -> Head<'a, Self> {
-        Self::dialog_head(layout::dialog_title(title))
+        let title = title.into_fragment();
+        Self::dialog_head(layout::dialog_title(title.clone())).named(title)
     }
 
     /// A small or medium dialog over the window: [`Self::titled_head`] over `content` on a card

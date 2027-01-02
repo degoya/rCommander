@@ -32,7 +32,7 @@ fn a_scrolled_list_is_taken_into_account() {
     assert_eq!(gone.y, 120.0 - 30.0);
 }
 
-/// Near the side's bottom the menu moves up so it fits. (`popup::pinned` keeps it inside the
+/// Near the side's bottom the menu moves up so it fits. (`popup::drawn` keeps it inside the
 /// right edge.)
 #[test]
 fn the_menu_stays_inside_the_side() {

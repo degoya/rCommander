@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-use super::{KEYMAP_KEY, stored_setting};
+use super::{KEYMAP_KEY, setting, stored_setting};
 use crate::{Engine, EngineError, Keymap, Outcome, Override, Overrides};
 
 impl Engine {
@@ -14,6 +14,18 @@ impl Engine {
     /// a database. A deviation that no longer fits is left out with a warning.
     pub async fn keymap(&self) -> Keymap {
         self.keymap_and_stale().await.0
+    }
+
+    /// Whether the stored deviations cannot be read or do not fit as a whole, so that
+    /// [`Engine::keymap`] is the standard alone: the window says so at its start (RC-130-110).
+    pub async fn keymap_unread(&self) -> bool {
+        let (Ok(db), Some(spec)) = (self.db(), setting(KEYMAP_KEY)) else {
+            return false;
+        };
+        match db.get::<Value>(KEYMAP_KEY).await {
+            Ok(stored) => stored.is_some_and(|value| spec.check(&value).is_err()),
+            Err(_) => true,
+        }
     }
 
     async fn keymap_and_stale(&self) -> (Keymap, Vec<Override>) {

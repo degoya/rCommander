@@ -5,11 +5,10 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{
-        Column, column, container, mouse_area, pick_list, responsive, row, scrollable, text_input,
-    },
+    widget::{Column, column, container, mouse_area, responsive, row, scrollable},
 };
 use rc_engine::{KeyContext, KeymapRow};
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     draft::Draft,
@@ -75,12 +74,10 @@ fn tab<'a>(
     // The own commands and the Start menu, for their keys' rows and panel (RC-100-86).
     let lists = (known::commands(), known::start_menu());
     let find = t!("settings.shortcuts.find");
-    let search = text_input(t!("settings.shortcuts.search"), &page.search)
-        .style(theme::text_field)
+    let search = input::field(Marked::parse(find), &page.search)
+        .placeholder(t!("settings.shortcuts.search"))
+        .look(theme::cubes::field())
         .on_input(|search| page_message(ShortcutsMsg::Search(search)))
-        .padding([5, 8])
-        .size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT)
         .width(240);
     let search = layout::keyed(focus::Stop::field(search, find), find);
     let count = hint(t!("settings.shortcuts.count", count = rows.len()), tokens);
@@ -274,8 +271,8 @@ fn theme_panel<'a>(
     let pick = |option: ThemeOption| page_message(ShortcutsMsg::Theme(ThemeKeyMsg::Pick(option)));
     let caption = t!("settings.shortcuts.theme");
     let moves = focus::moves(&options, selected.as_ref(), &pick);
-    let list = pick_list(options, selected, pick)
-        .text_size(theme::TEXT_SIZE)
+    let list = Select::new(Marked::parse(caption), options, selected, pick)
+        .look(theme::cubes::choice())
         .width(Length::Fill);
     let list = layout::keyed(focus::Stop::pick(list, caption, moves), caption);
     let theme_message = |message| Some(page_message(ShortcutsMsg::Theme(message)));
@@ -319,8 +316,8 @@ fn workspace_panel<'a>(
     };
     let caption = t!("settings.shortcuts.workspace");
     let moves = focus::moves(&options, selected.as_ref(), &pick);
-    let list = pick_list(options, selected, pick)
-        .text_size(theme::TEXT_SIZE)
+    let list = Select::new(Marked::parse(caption), options, selected, pick)
+        .look(theme::cubes::choice())
         .width(Length::Fill);
     let list = layout::keyed(focus::Stop::pick(list, caption, moves), caption);
     let message = |message| Some(page_message(ShortcutsMsg::Workspace(message)));

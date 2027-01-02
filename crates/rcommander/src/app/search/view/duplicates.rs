@@ -34,5 +34,7 @@ pub(super) fn duplicates<'a>(form: &Form) -> Element<'a, Message> {
         ),
     ]
     .spacing(16)
+    .wrap()
+    .vertical_spacing(6)
     .into()
 }

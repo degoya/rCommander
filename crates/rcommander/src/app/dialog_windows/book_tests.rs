@@ -135,6 +135,20 @@ fn a_window_with_a_form_opens_at_its_first_height_where_it_was_left() {
     assert_eq!(books.geometry(SETTINGS, main_at(0.0, 0.0)), maximized);
 }
 
+/// Issue #68: a window that keeps its size opens as high as it was left, too.
+#[test]
+fn a_window_that_keeps_its_size_opens_as_high_as_it_was_left() {
+    let stored = Geometry {
+        width: 1200.0,
+        height: 400.0,
+        position: Some((300.0, 80.0)),
+        maximized: false,
+    };
+    let mut books = DialogWindows::new(window::Id::unique(), vec![(SETTINGS, stored)]);
+    books.keeps_size = true;
+    assert_eq!(books.geometry(SETTINGS, main_at(0.0, 0.0)), stored);
+}
+
 /// RC-120-23: the form area of an open window grows it by what the form misses; a window that
 /// is not open, or another kind's, is not touched.
 #[test]

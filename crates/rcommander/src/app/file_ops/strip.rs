@@ -15,7 +15,7 @@
 
 use iced::{
     Alignment, Element, Length, Task,
-    widget::{Column, Space, container, mouse_area, progress_bar, row},
+    widget::{Column, Space, container, mouse_area, row},
 };
 use rc_engine::{
     Command, JobId, JobState, QueueEntry,
@@ -318,10 +318,7 @@ fn background_row<'a>(entry: &'a QueueEntry, tokens: &'static Tokens) -> Element
     row![
         fit::line(kind_title(&job.kind)),
         fit::path_line(what, tokens.text_secondary, tokens),
-        progress_bar(0.0..=1.0, share)
-            .length(160)
-            .girth(6)
-            .style(theme::progress),
+        theme::cubes::progress(kind_title(&job.kind), share, 6.0, 160),
         fit::line(crate::format::percent(share)),
         pause,
         action(t!("ops.cancel"), FileOpsMsg::Abort(id), tokens),

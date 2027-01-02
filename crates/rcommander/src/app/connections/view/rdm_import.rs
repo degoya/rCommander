@@ -5,12 +5,13 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, checkbox, column, row, scrollable},
+    widget::{Column, Space, column, row, scrollable},
 };
 use rc_engine::{
     ImportStatus,
     import::{rdm::RdmPassword, rdm_report::RdmImportReport},
 };
+use rcubes::input;
 
 use super::{Actions, cell, field, form::kind_label, hint, label, path_cell, table_row, wrap};
 use crate::{
@@ -38,7 +39,7 @@ pub(super) fn page<'a>(
     let source = row![
         layout::captioned_beside(
             t!("field.file"),
-            field(t!("rdm_import.path"), &dialog.path)
+            field(t!("field.file"), t!("rdm_import.path"), &dialog.path)
                 .on_input(|path| msg(RdmImportMsg::Path(path)))
                 .on_submit(msg(RdmImportMsg::Read)),
         ),
@@ -103,17 +104,12 @@ fn report_view<'a>(
     }
     for (at, entry) in report.entries.iter().enumerate() {
         let chosen = dialog.chosen.contains(&entry.key);
-        let mut pick = checkbox(chosen).size(14);
         let can_choose = dialog.page.phase == Phase::Ready && row_importable(entry);
-        if can_choose {
-            let key = entry.key.clone();
-            pick = pick.on_toggle(move |on| msg(RdmImportMsg::Choose(key.clone(), on)));
-        }
-        let pick = focus::toggle(
-            pick,
-            &entry.name,
-            can_choose.then(|| msg(RdmImportMsg::Choose(entry.key.clone(), !chosen))),
-        );
+        let toggled = can_choose.then(|| msg(RdmImportMsg::Choose(entry.key.clone(), !chosen)));
+        let pick = input::checkbox("", chosen, toggled.clone())
+            .name(entry.name.as_str())
+            .look(theme::cubes::check());
+        let pick = focus::toggle(pick, &entry.name, toggled);
         let mut status = match &entry.status {
             ImportStatus::Refused { code } => format!(
                 "{}: {}",

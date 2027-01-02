@@ -6,9 +6,10 @@ use std::borrow::Cow;
 
 use iced::{
     Background, Border, Element, Length,
-    widget::{Column, button, column, container, radio, scrollable, text, text_input},
+    widget::{Column, button, column, container, scrollable, text},
 };
 use rc_engine::plugins::{PluginQuestion, PluginQuestionKind};
+use rcubes::input;
 
 use super::{Button, PluginAskMsg, Top};
 use crate::{
@@ -114,21 +115,13 @@ fn choices(id: u64, options: &[Option<String>], chosen: Option<u32>) -> Element<
     let choose = move |index: u32| wrap(PluginAskMsg::Choose(id, index));
     let indexes: Vec<u32> = (0..).take(options.len()).collect();
     let moves = focus::moves(&indexes, chosen.as_ref(), &choose);
-    let rows = indexes.iter().zip(options).map(|(index, option)| {
-        radio(
-            option_label(*index, option.as_deref()),
-            *index,
-            chosen,
-            choose,
-        )
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT)
-        .text_wrapping(text::Wrapping::WordOrGlyph)
-        .width(Length::Fill)
-        .into()
-    });
-    let list = scrollable(Column::with_children(rows).spacing(6).padding([2, 12]))
+    let rows = indexes.iter().zip(options);
+    let rows = rows.map(|(index, option)| (*index, option_label(*index, option.as_deref())));
+    let rows = input::radio(t!("plugin_ask.options"), rows, chosen)
+        .on_choose(choose)
+        .look(theme::cubes::options().spacing(6.0))
+        .bare();
+    let list = scrollable(container(rows).padding([2, 12]))
         .id(OPTIONS_ID)
         .width(Length::Fill);
     let list = container(list).max_height(OPTIONS_HEIGHT);
@@ -147,17 +140,13 @@ pub(super) fn option_label(index: u32, option: Option<&str>) -> String {
 
 /// The text field under its label: an open field, never a password's.
 fn field(id: u64, typed: &str) -> Element<'_, Message> {
-    let field = text_input("", typed)
+    let label = t!("plugin_ask.answer");
+    let field = input::field(label, typed)
+        .look(theme::cubes::field())
         .id(FIRST_ID)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8])
-        .style(theme::text_field)
         .on_input(move |typed| wrap(PluginAskMsg::Input(id, typed)))
         .on_submit(wrap(PluginAskMsg::Key(id, Button::Ok)));
-    column![fit::label(t!("plugin_ask.answer")), field]
-        .spacing(4)
-        .into()
+    column![fit::label(label), field].spacing(4).into()
 }
 
 /// Yes and No, No with the ring; or OK, once there is something to say, and Cancel.
@@ -197,15 +186,12 @@ fn press<'a>(
     label: &'static str,
     ready: bool,
 ) -> focus::Stop<'a, Message> {
-    let style = match which {
+    let style: fn(&iced::Theme, button::Status) -> button::Style = match which {
         Button::Yes | Button::Ok => button::primary,
         Button::No | Button::Cancel => button::secondary,
     };
     let click = ready.then(|| wrap(PluginAskMsg::Press(id, which)));
     let key = ready.then(|| wrap(PluginAskMsg::Key(id, which)));
-    let face = button(layout::icon_button(icon, label))
-        .padding(layout::BUTTON_PADDING)
-        .style(style)
-        .on_press_maybe(click);
+    let face = layout::icon_button(icon, label, theme::cubes::button(style), click);
     focus::Stop::button(face, label, key)
 }

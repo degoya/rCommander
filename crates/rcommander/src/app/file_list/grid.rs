@@ -1,7 +1,7 @@
 //! The thumbnails' grid (RC-100-89): square tiles in lines, the picture's thumbnail - or the
 //! entry's icon, large, while it loads and where there is none - over the name, shortened as the
-//! lists shorten it with the whole name in a tooltip (`docs/design.md`). Only the lines in
-//! [`Pane::visible_range`] are built. Cursor and marks colour the tile as they colour a row;
+//! lists shorten it with the whole name in a tooltip (`docs/design.md`). Only the lines in sight
+//! are built. Cursor and marks colour the tile as they colour a row;
 //! a click, a double click and the right button act as on a row. Ctrl and the wheel zoom
 //! (`thumbnails.rs`).
 
@@ -10,55 +10,46 @@ use iced::{
     widget::{
         Space, column, container,
         image::{FilterMethod, Image},
-        mouse_area, row, sensor,
     },
 };
 use rc_engine::PanelId;
+use rcubes::{list::Keys, look, tiles::Tiles};
 
-use super::{ScrollBar, clickable, columns::SCROLLBAR_WIDTH, rows::sized};
+use super::{name, on_file, rows::sized, seen};
 use crate::{
-    app::{
-        App, Message, context_menu, context_menu::ContextMessage, panel::Pane, thumbnails::TILE_PAD,
-    },
+    app::{App, Message, context_menu, panel::Pane, thumbnails::TILE_PAD},
     i18n::t,
-    theme::{self, Tokens, fit, fonts},
+    theme::{self, Tokens, cubes::lists, fit, fonts},
 };
-
-/// The width the grid's tiles cannot use: the scroll bar and the list's padding.
-pub const GRID_CHROME: f32 = SCROLLBAR_WIDTH + 2.0 * 4.0;
 
 /// The largest an icon is drawn in a tile.
 const MAX_ICON: f32 = 64.0;
 
 impl App {
-    /// The tiles of `side` on screen, in lines.
+    /// The files of `side` as tiles, in lines.
     pub(super) fn grid(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
         let pane = self.pane(side);
-        let visible = pane.visible_range();
-        let per_line = pane.columns().max(1);
-        let lines = (visible.start..visible.end).step_by(per_line).map(|start| {
-            let end = (start + per_line).min(visible.end);
-            row((start..end).map(|at| self.tile(pane, side, at, tokens))).into()
-        });
-        let body = container(column(lines))
-            .padding([2, 4])
+        let cell = self.thumbnails.cell();
+        let keys = Keys::new(pane.rows(), |row| row);
+        let tile = move |at: usize, _| self.tile(pane, side, at, tokens);
+        Tiles::new("panel.files", keys, pane.drawn(), name(pane), tile)
             .id(context_menu::list_id(side))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .clip(true);
-        let body = mouse_area(row![
-            body,
-            ScrollBar::new(pane, side, tokens, Message::ScrollTo)
-        ])
-        .on_scroll(move |delta| Message::Scroll(side, delta))
-        .on_right_press(Message::ContextMenu(ContextMessage::Beside(side)));
-        // Keyed by the tile and the row height: either reports the size again.
-        let key = (self.thumbnails.size(), fonts::list().row_height().to_bits());
-        sensor(body)
-            .on_show(move |size| Message::Viewport(side, size))
-            .on_resize(move |size| Message::Viewport(side, size))
-            .key(key)
+            // Not wider in a wide panel: what is left stays empty.
+            .shape(look::Tiles::new(cell.width, cell.height - cell.width).fixed())
+            .look(lists::files(tokens, cell.height, 0.0))
+            .on_event(on_file(side, true))
+            .top(pane.top(), move |row| Message::ScrollTo(side, row))
+            .on_room(move |room| seen(side, room))
+            .chosen_by(|row| pane.is_selected(row))
+            .keeps_choice()
+            .tile_style(move |row, _, _| self.tile_style(side, row, tokens))
             .into()
+    }
+
+    /// The colours of the tile of `row`, without a stripe; a name being typed changes nothing.
+    fn tile_style(&self, side: PanelId, row: usize, tokens: &'static Tokens) -> look::RowStyle {
+        let state = self.row_state(side, row);
+        lists::file(tokens, (state.cursor, state.active), state.selected, false)
     }
 
     /// The tile of `at`, a row of `pane`: `..` or an entry.
@@ -100,11 +91,13 @@ impl App {
             .height(side_px)
             .align_x(Alignment::Center)
             .align_y(Alignment::Center);
-        let cursor = at == pane.cursor_row();
         let selected = pane.is_selected(at);
         let tile_height = tile_editor_height();
-        let label: Element<'_, Message> = match self.rename_editor(side, at, tile_height, tokens) {
-            Some(editor) => editor,
+        let label: Element<'_, Message> = match self.rename_field(side, at, tile_height) {
+            Some(field) => container(field)
+                .padding([0, 6])
+                .style(move |_| theme::row(tokens, true, true, false))
+                .into(),
             None => {
                 let full = entry.map_or_else(|| t!("panel.parent").to_owned(), |e| e.name.clone());
                 let room = side_px;
@@ -134,14 +127,12 @@ impl App {
                 }
             }
         };
-        let active = side == self.active;
-        let tile = container(column![picture, label].align_x(Alignment::Center))
+        container(column![picture, label].align_x(Alignment::Center))
             .width(cell.width)
             .height(cell.height)
             .padding(TILE_PAD)
             .clip(true)
-            .style(move |_| theme::striped_row(tokens, cursor, active, selected, false));
-        clickable(tile.into(), side, at, true)
+            .into()
     }
 }
 

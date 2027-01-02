@@ -3,7 +3,7 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, button, row},
+    widget::{Column, Space, row},
 };
 use rc_engine::ConnectionId;
 
@@ -14,18 +14,13 @@ use crate::{
         connections::{ConnMsg, ConnectionManager, key_setup::KeySetupMsg},
     },
     i18n::t,
-    theme::{Tokens, focus, icon::Icon, layout},
+    theme::{Tokens, icon::Icon, layout},
 };
 
 /// Open in panel, Terminal and Run command for the SSH connection `id`.
 pub(super) fn ssh_actions<'a>(id: ConnectionId) -> Element<'a, Message> {
     let action = |icon: Option<Icon>, text: &'static str, message: ConnMsg| {
-        let message = wrap(message);
-        let face = button(layout::marked_icon_button(icon, text))
-            .padding([4, 10])
-            .style(button::secondary)
-            .on_press(message.clone());
-        layout::keyed(focus::Stop::button(face, text, Some(message)), text)
+        layout::small_icon_button(icon, text, Some(wrap(message)))
     };
     row![
         Space::new().width(Length::Fill),
@@ -80,14 +75,8 @@ pub(super) fn certificates<'a>(
         lines = lines.push(
             row![
                 hint(text, tokens).width(Length::Fill),
-                focus::button(
-                    button(layout::icon_button(
-                        Icon::Delete,
-                        t!("connections.forget_certificate")
-                    ))
-                    .padding([4, 10])
-                    .style(button::secondary)
-                    .on_press(wrap(ConnMsg::ForgetCertificate(stored.id))),
+                layout::small_icon_button(
+                    Some(Icon::Delete),
                     t!("connections.forget_certificate"),
                     Some(wrap(ConnMsg::ForgetCertificate(stored.id))),
                 ),

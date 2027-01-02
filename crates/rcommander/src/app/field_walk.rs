@@ -333,6 +333,13 @@ mod tests;
 pub(super) mod probe;
 
 #[cfg(test)]
+#[path = "mark_probe.rs"]
+mod mark_probe;
+#[cfg(test)]
+#[path = "scroll_probe.rs"]
+pub(super) mod scroll_probe;
+
+#[cfg(test)]
 #[path = "settle_probe.rs"]
 pub(super) mod settle_probe;
 

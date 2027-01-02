@@ -11,11 +11,12 @@ use std::{borrow::Cow, time::Duration};
 
 use iced::{
     Alignment, Color, Element, Font, Length,
-    widget::{Row, Tooltip, container, responsive, text, tooltip},
+    widget::{Row, container, responsive, text},
 };
+use rcubes::float::Tooltip;
 
 use super::{
-    ROW_HEIGHT, TEXT_SIZE, Tokens, UI_FONT, dialog,
+    ROW_HEIGHT, TEXT_SIZE, Tokens, UI_FONT, cubes,
     ellipsis::{end_ellipsis_by, estimate_width, middle_ellipsis, visible_lines, visible_text},
     striped_row,
 };
@@ -85,11 +86,8 @@ pub fn tip_after<'a, Message: 'a>(
     delay: Duration,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    Tooltip::new(content, line(full), tooltip::Position::Bottom)
-        .gap(4)
-        .padding(6)
-        .delay(delay)
-        .style(move |_| dialog(tokens))
+    Tooltip::new(content, visible_lines(&full).into_owned())
+        .look(cubes::tip(tokens, delay))
         .into()
 }
 
@@ -217,11 +215,11 @@ fn wrapped_tip<'a, Message: 'a>(
     full: String,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let full = container(label_or_glyph(full)).max_width(TIP_WIDTH);
-    Tooltip::new(content, full, tooltip::Position::Top)
-        .gap(4)
-        .padding(6)
-        .style(move |_| dialog(tokens))
+    // The edge and the padding count.
+    let look = cubes::tip(tokens, Duration::ZERO).widest(TIP_WIDTH + 12.0);
+    Tooltip::new(content, visible_lines(&full).into_owned())
+        .look(look)
+        .above()
         .into()
 }
 

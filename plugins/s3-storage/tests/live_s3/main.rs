@@ -2,6 +2,7 @@
 //! Docker. Every test works in a folder of its own in the one bucket.
 
 mod host;
+mod sign;
 
 use host::{Curl, OUT, SRC, Server};
 use rc_plugin_s3_storage::types::{EntryKind, Failure, FailureKind, Host, WriteMode};
@@ -67,7 +68,7 @@ fn bytes(size: usize) -> Vec<u8> {
 #[test]
 #[ignore = "needs the server of scripts/live-servers/s3/run.sh"]
 fn a_tree_with_odd_names() {
-    let Some((mut s3, mut curl)) = start("tree") else {
+    let Some((mut s3, mut curl)) = start("odd") else {
         return;
     };
     let odd = [
@@ -79,11 +80,11 @@ fn a_tree_with_odd_names() {
     ];
     {
         let host: &mut dyn Host = &mut curl;
-        s3.mkdir(host, "/tree").expect("made");
-        s3.mkdir(host, "/tree/sub").expect("made");
+        s3.mkdir(host, "/odd").expect("made");
+        s3.mkdir(host, "/odd/sub").expect("made");
     }
     for name in odd {
-        let path = format!("/tree/{name}");
+        let path = format!("/odd/{name}");
         put(
             &mut s3,
             &mut curl,
@@ -94,7 +95,7 @@ fn a_tree_with_odd_names() {
         .expect(name);
         assert_eq!(get(&mut s3, &mut curl, &path, 0, None), name.as_bytes());
     }
-    let (mut found, _) = names(&mut s3, &mut curl, "/tree");
+    let (mut found, _) = names(&mut s3, &mut curl, "/odd");
     found.sort_by(|a, b| a.0.cmp(&b.0));
     let mut wanted: Vec<_> = odd.map(|name| (name.to_owned(), EntryKind::File)).to_vec();
     wanted.push(("sub".to_owned(), EntryKind::Folder));
@@ -102,26 +103,26 @@ fn a_tree_with_odd_names() {
     assert_eq!(found, wanted);
 
     let host: &mut dyn Host = &mut curl;
-    let entry = s3.stat(host, "/tree/50%.txt").expect("there");
+    let entry = s3.stat(host, "/odd/50%.txt").expect("there");
     assert_eq!((entry.size, entry.kind), (Some(7), EntryKind::File));
     assert!(entry.modified.is_some());
-    let failure = s3.remove_dir(host, "/tree").expect_err("not empty");
+    let failure = s3.remove_dir(host, "/odd").expect_err("not empty");
     assert_eq!(failure.code(), Some(codes::NOT_EMPTY));
-    s3.rename(host, "/tree/a b+c.txt", "/tree/sub/\u{fc} b+c.txt", false)
+    s3.rename(host, "/odd/a b+c.txt", "/odd/sub/\u{fc} b+c.txt", false)
         .expect("renamed");
     // Not asked for by its name: curl signs a `+` in a query wrongly. The host's own signature has a
     // live test of its own (rc-plugin-host, `http/signed_live_tests.rs`).
-    let (left, _) = names(&mut s3, &mut curl, "/tree");
+    let (left, _) = names(&mut s3, &mut curl, "/odd");
     assert!(left.iter().all(|(name, _)| name != "a b+c.txt"), "{left:?}");
     let host: &mut dyn Host = &mut curl;
-    s3.remove_file(host, "/tree/sub/\u{fc} b+c.txt")
+    s3.remove_file(host, "/odd/sub/\u{fc} b+c.txt")
         .expect("removed");
     for name in &odd[1..] {
-        s3.remove_file(host, &format!("/tree/{name}")).expect(name);
+        s3.remove_file(host, &format!("/odd/{name}")).expect(name);
     }
-    s3.remove_dir(host, "/tree/sub").expect("removed");
-    s3.remove_dir(host, "/tree").expect("removed");
-    let failure = s3.stat(host, "/tree").expect_err("gone");
+    s3.remove_dir(host, "/odd/sub").expect("removed");
+    s3.remove_dir(host, "/odd").expect("removed");
+    let failure = s3.stat(host, "/odd").expect_err("gone");
     assert_eq!(failure.kind, FailureKind::NotFound);
 }
 

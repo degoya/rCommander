@@ -5,7 +5,7 @@
 use std::{fs, path::Path, time::Duration};
 
 use iced::{Point, keyboard::Modifiers};
-use rc_engine::{Command, FileDialog, JobId, PanelId};
+use rc_engine::{Command, FileDialog, JobId, PanelId, PanelView};
 use tempfile::TempDir;
 
 use super::*;
@@ -103,6 +103,19 @@ async fn finish_last(harness: &mut Harness) -> JobId {
         .expect("known");
     harness.settle().await;
     id
+}
+
+#[tokio::test]
+async fn shift_held_from_the_press_on_opens_the_move_dialog() {
+    let (_root, mut harness) = setup().await;
+    let row = row_of(&harness, PanelId::Left, "b.txt");
+    let shift = FileOpsMsg::Modifiers(Modifiers::SHIFT);
+    harness.send(Message::FileOps(shift)).await;
+    drag_from(&mut harness, row).await;
+    release_over_right(&mut harness).await;
+    let dialog = harness.app.file_ops.dialog.clone().expect("the dialog");
+    assert_eq!(dialog.kind, FileDialog::Move);
+    assert_eq!(dialog.single.as_deref(), Some("b.txt"));
 }
 
 #[tokio::test]

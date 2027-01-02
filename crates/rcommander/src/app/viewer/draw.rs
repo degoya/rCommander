@@ -13,19 +13,20 @@ use iced::{
     alignment::Horizontal,
     keyboard::Key,
     widget::{
-        center, checkbox, column, container, image, opaque, row, scrollable,
+        center, column, container, image, opaque, row, scrollable,
         scrollable::{Direction, Scrollbar},
         sensor, stack,
         text::{LineHeight, Wrapping},
         text_editor,
         text_editor::{Binding, KeyPress, Status},
-        text_input, vertical_slider,
+        vertical_slider,
     },
 };
 use rc_engine::{
     PanelId, VfsPath,
     viewer::{LineEnding, ViewMode},
 };
+use rcubes::input;
 
 use super::{
     ViewerMessage, copy,
@@ -300,17 +301,16 @@ fn bar(lister: &Lister, kind: BarKind) -> Element<'_, Message> {
         BarKind::Search => (t!("viewer.search_placeholder"), &lister.find.text),
         BarKind::GoTo => (t!("viewer.goto_placeholder"), &lister.find.offset),
     };
-    let field = text_input(placeholder, value)
-        .style(theme::text_field)
+    let field = input::field(placeholder, value)
+        .placeholder(placeholder)
+        .look(theme::cubes::field().padding([4, 8]))
         .id(BAR_ID)
         .on_input(move |text| wrap(ViewerMessage::BarInput(id, text)))
-        .on_submit(wrap(ViewerMessage::BarSubmit(id)))
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([4, 8]);
+        .on_submit(wrap(ViewerMessage::BarSubmit(id)));
     let mut parts = row![field].spacing(12).align_y(Alignment::Center);
     if kind == BarKind::Search {
         let find = &lister.find;
+        let mut options = row![].spacing(12).align_y(Alignment::Center);
         for (option, on, label) in [
             (FindOption::Case, find.case, t!("viewer.search_case")),
             (FindOption::Hex, find.hex, t!("viewer.search_hex")),
@@ -320,13 +320,13 @@ fn bar(lister: &Lister, kind: BarKind) -> Element<'_, Message> {
                 t!("viewer.search_backward"),
             ),
         ] {
-            parts = parts.push(
-                checkbox(on)
-                    .label(label)
-                    .text_size(theme::TEXT_SIZE)
-                    .on_toggle(move |_| wrap(ViewerMessage::Toggle(id, option))),
+            let toggled = Some(wrap(ViewerMessage::Toggle(id, option)));
+            options = options.push(
+                input::checkbox(label, on, toggled)
+                    .look(theme::cubes::window_check().text(theme::TEXT_SIZE)),
             );
         }
+        parts = parts.push(options.wrap().vertical_spacing(6));
     }
     container(parts).padding([2, 0]).into()
 }

@@ -131,7 +131,11 @@ async fn every_tab_holds_its_texts(language: &str) {
     locale::choose_setting(language);
     let pictures = std::env::var_os("RC_SETTINGS_PICTURES");
     if pictures.is_some() {
-        for font in [theme::icon::FONT_BYTES, theme::symbols::FONT_BYTES] {
+        for font in [
+            theme::icon::FONT_BYTES,
+            theme::symbols::FONT_BYTES,
+            rcubes::icon::FONT,
+        ] {
             iced_graphics::text::font_system()
                 .write()
                 .expect("the fonts")

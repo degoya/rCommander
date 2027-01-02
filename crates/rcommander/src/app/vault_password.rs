@@ -18,13 +18,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use iced::{
     Element,
-    widget::{Column, Id, column, operation, text_input},
+    widget::{Column, Id, column, operation},
 };
 use rc_engine::{
     Command, Engine, MIN_MASTER_PASSWORD_LEN, SecretParam, SystemAttempt, SystemOpening,
     SystemUnlockOff, SystemUnlockState, VaultStateKind,
 };
 use rc_vault::{ExposeSecret as _, SecretString};
+use rcubes::{focus::Marked, input};
 
 use super::{
     App, Effect, Message,
@@ -422,28 +423,33 @@ fn change_fields<'a>(dialog: &'a VaultPassword, tokens: &'static Tokens) -> Colu
         .push(fit::help_line(t!("vault_password.text"), tokens))
         .push(layout::captioned(
             t!("vault_password.current"),
-            password_field(Which::Current, &dialog.current),
+            password_field(
+                t!("vault_password.current"),
+                Which::Current,
+                &dialog.current,
+            ),
         ))
         .push(layout::captioned(
             t!("vault_password.new"),
-            password_field(Which::New, &dialog.new),
+            password_field(t!("vault_password.new"), Which::New, &dialog.new),
         ))
         .push(layout::captioned(
             t!("vault_password.repeat"),
-            password_field(Which::Repeat, &dialog.repeat),
+            password_field(t!("vault_password.repeat"), Which::Repeat, &dialog.repeat),
         ))
 }
 
-/// A masked field for one of the three passwords.
-fn password_field(which: Which, value: &SecretString) -> text_input::TextInput<'_, Message> {
+/// A masked field for one of the three passwords, under its caption `label`.
+fn password_field<'a>(
+    label: &str,
+    which: Which,
+    value: &'a SecretString,
+) -> input::Field<'a, Message> {
     // field-label: each call stands in `layout::captioned` under its caption
-    text_input("", value.expose_secret())
+    input::field(Marked::parse(label), value.expose_secret())
+        .look(theme::cubes::field())
         .id(which.id())
-        .secure(true)
-        .style(theme::text_field)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8])
+        .secret()
         .on_input(move |typed| wrap(VaultPasswordMsg::Input(which, SecretString::from(typed))))
         .on_submit(wrap(VaultPasswordMsg::Submit))
 }

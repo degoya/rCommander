@@ -7,10 +7,13 @@
 mod form;
 mod panel;
 
+use std::borrow::Cow;
+
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Row, Space, column, container, mouse_area, row, scrollable, text_input},
+    widget::{Column, Row, Space, column, container, mouse_area, row, scrollable},
 };
+use rcubes::input;
 
 use super::{NameFor, Pending, Shown, WorkspaceWindow, WsMsg, keys::Focus, list};
 use crate::{
@@ -36,15 +39,17 @@ fn wrap(message: WsMsg) -> Message {
     Message::Workspaces(message)
 }
 
-/// A one-line text field of the dialog's look; `placeholder` is an example or a hint, its label
-/// stands beside or over it (RC-110-78).
-fn field<'a>(placeholder: &str, value: &str) -> text_input::TextInput<'a, Message> {
+/// A one-line text field of the dialog's look, named `label` as the text beside or over it
+/// (RC-110-78); `placeholder` is an example or a hint.
+fn field<'a>(
+    label: &str,
+    placeholder: &'a str,
+    value: impl Into<Cow<'a, str>>,
+) -> input::Field<'a, Message> {
     // field-label: each call names its field
-    text_input(placeholder, value)
-        .style(theme::text_field)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8])
+    input::field(label, value)
+        .placeholder(placeholder)
+        .look(theme::cubes::field())
 }
 
 /// The window over the main window, as a card.
@@ -120,7 +125,7 @@ fn list_side<'a>(
 ) -> Element<'a, Message> {
     let filter = layout::captioned_beside(
         t!("field.filter"),
-        field(t!("workspaces.filter"), &window.filter)
+        field(t!("field.filter"), t!("workspaces.filter"), &window.filter)
             .id(FILTER_FIELD)
             .on_input(|text| wrap(WsMsg::Filter(text))),
     );
@@ -253,7 +258,7 @@ fn name_field(window: &WorkspaceWindow) -> Element<'_, Message> {
     };
     layout::captioned_beside(
         t!("workspaces.field.name"),
-        field("", text)
+        field(t!("workspaces.field.name"), "", text)
             .id(NAME_FIELD)
             .on_input(|typed| wrap(WsMsg::NameInput(typed)))
             .on_submit(wrap(WsMsg::NameSubmit)),

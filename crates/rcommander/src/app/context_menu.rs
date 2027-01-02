@@ -24,15 +24,10 @@ use std::collections::HashSet;
 use iced::{Rectangle, Task, advanced::widget::Id};
 use rc_engine::{Algorithm, Chord, Command, CursorTarget, PanelId, PanelView, VfsPath};
 
+use self::menu::Target;
 pub use self::menu::{Choice, ContextMenu};
-use self::menu::{MenuAction, Target};
 pub(super) use self::view::with_menu;
-use super::{
-    App, Effect, Message,
-    checksum::is_checksum_file,
-    panel::Pane,
-    popup::{self, Menu},
-};
+use super::{App, Effect, Message, checksum::is_checksum_file, escape::escape, panel::Pane, popup};
 use crate::{
     platform::shell_menu::{self, Anchor, ShellOutcome, ShellRequest},
     theme,
@@ -46,11 +41,10 @@ pub enum ContextMessage {
     Beside(PanelId),
     /// Where the open menu's panel list is in the window; `None` when it is not shown.
     Measured(Option<Rectangle>),
-    /// The pointer is over an entry of rCommander's menu.
-    Hover(usize),
-    /// A click on an entry of rCommander's menu: what it runs.
-    Pick(Choice),
-    /// A click beside rCommander's menu.
+    /// An entry of rCommander's menu for this panel was taken: what it runs. The menu has
+    /// closed before it.
+    Pick(PanelId, Choice),
+    /// rCommander's menu closed itself.
     Close,
     /// The Explorer's menu closed: the menu it was opened for, and how it ended.
     Shell(Box<ContextMenu>, ShellOutcome),
@@ -62,17 +56,9 @@ impl App {
             ContextMessage::Row(panel, row) => self.right_click(panel, Some(row)),
             ContextMessage::Beside(panel) => self.right_click(panel, None),
             ContextMessage::Measured(list) => self.measured(list),
-            ContextMessage::Hover(index) => {
-                if let Some(menu) = &mut self.context_menu {
-                    menu.items.hover(index);
-                }
-                Vec::new()
-            }
-            ContextMessage::Pick(choice) => {
-                let open = self.context_menu.as_ref().map(|open| open.panel);
-                open.map_or_else(Vec::new, |panel| self.run_entry(panel, choice))
-            }
+            ContextMessage::Pick(panel, choice) => self.run_entry(panel, choice),
             ContextMessage::Close => {
+                self.menu_shut = true;
                 self.context_menu = None;
                 Vec::new()
             }
@@ -92,20 +78,12 @@ impl App {
         self.open_menu(panel, target, row, true, Vec::new())
     }
 
-    /// A key while rCommander's menu is open: the menu has the keyboard.
+    /// A key that the open menu did not take itself: before it is drawn, or F10 as Escape.
     pub(super) fn context_menu_key(&mut self, chord: &Chord) -> Vec<Effect> {
-        let Some(open) = &mut self.context_menu else {
-            return Vec::new();
-        };
-        let panel = open.panel;
-        match open.key(chord) {
-            MenuAction::Stay => Vec::new(),
-            MenuAction::Close => {
-                self.context_menu = None;
-                Vec::new()
-            }
-            MenuAction::Run(choice) => self.run_entry(panel, choice),
+        if *chord == escape() {
+            self.context_menu = None;
         }
+        Vec::new()
     }
 
     /// A right click on `row`, or beside the rows: the panel becomes active and the cursor goes
@@ -160,7 +138,7 @@ impl App {
             target,
             row,
             by_key,
-            items: Menu::new(items),
+            items,
             list: None,
             shell,
         });
@@ -262,7 +240,6 @@ impl App {
         };
         let own = open
             .items
-            .entries
             .iter()
             .map(|item| match item.key().and_then(keys::of_chord) {
                 Some(key) => format!("{}\t{key}", item.label),
@@ -281,7 +258,7 @@ impl App {
     fn shell_closed(&mut self, open: ContextMenu, outcome: ShellOutcome) -> Vec<Effect> {
         match outcome {
             ShellOutcome::Dismissed => Vec::new(),
-            ShellOutcome::Run(index) => match open.items.entries.get(index) {
+            ShellOutcome::Run(index) => match open.items.get(index) {
                 Some(item) => self.run_entry(open.panel, item.choice.clone()),
                 None => Vec::new(),
             },
@@ -304,9 +281,9 @@ impl App {
 
     /// rCommander's own menu in place of the Explorer's, which could not be made.
     fn fall_back(&mut self, mut open: ContextMenu) {
-        open.items = Menu::new(self.items(open.panel, &open.target, false));
+        open.items = self.items(open.panel, &open.target, false);
         open.shell = false;
-        self.context_menu = (!open.items.entries.is_empty()).then_some(open);
+        self.context_menu = (!open.items.is_empty()).then_some(open);
     }
 
     /// An entry of rCommander's for `panel`: the menu closes and its key runs, as if pressed, or
@@ -359,7 +336,7 @@ fn is_local(path: &VfsPath) -> bool {
     *path == VfsPath::local(path.path.clone())
 }
 
-/// The id of a panel's list area, which is measured to place the menu.
+/// The id of a panel's list, whose rows are measured to place the menu.
 pub(super) fn list_id(panel: PanelId) -> Id {
     Id::new(match panel {
         PanelId::Left => "rcommander.list.left",
@@ -369,8 +346,10 @@ pub(super) fn list_id(panel: PanelId) -> Id {
 
 /// Finds where the list of `panel` is in the window.
 fn measure(panel: PanelId) -> Task<Message> {
-    theme::bounds::of(list_id(panel))
-        .map(|list| Message::ContextMenu(ContextMessage::Measured(list)))
+    theme::bounds::of(list_id(panel)).map(|rows| {
+        let list = rows.map(super::file_list::area);
+        Message::ContextMenu(ContextMessage::Measured(list))
+    })
 }
 
 #[cfg(test)]

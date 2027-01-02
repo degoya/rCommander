@@ -1,11 +1,12 @@
-//! Dropping a dragged node (RC-100-63): where the pointer stands on a row decides - its upper
-//! third before the row, its lower third after it, the middle of a folder into the folder (of
-//! any other row the nearer half); below the last row is the end of the root. A node dropped
-//! beside one of another kind goes to its own kind's edge of that level (folders come first,
-//! then connections, then shared credentials), as the tree cannot show it elsewhere. The view
-//! draws the insertion line or the target folder's highlight from the same [`DropAt`].
+//! Dropping a dragged node (RC-100-63). The tree (`rcubes::tree`) says where the pointer stands:
+//! in the upper third of a row before it, in the lower third behind it, in the middle of a folder
+//! into the folder (of any other row the nearer half decides); below the last row is the end of the
+//! root. A node dropped beside one of another kind goes to its own kind's edge of that level
+//! (folders come first, then connections, then shared credentials), as the tree cannot show it
+//! elsewhere. A place [`plan`] has no move for is not offered.
 
 use rc_engine::FolderId;
+use rcubes::tree::Spot;
 
 use super::{
     TreeItem,
@@ -13,54 +14,18 @@ use super::{
     tree::TreeState,
 };
 
-/// Where on a row the pointer stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Zone {
-    Before,
-    Into,
-    After,
-}
-
-/// Where a drag would drop now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DropAt {
-    /// On this row, in this zone.
-    Row(TreeItem, Zone),
-    /// Below the last row: the end of the root.
-    End,
-}
-
-/// The zone of a row `height` high the pointer stands in at `y` from its top; only a `folder`
-/// has a middle.
-pub fn zone(y: f32, height: f32, folder: bool) -> Zone {
-    let third = height / 3.0;
-    if y < third {
-        Zone::Before
-    } else if y >= height - third {
-        Zone::After
-    } else if folder {
-        Zone::Into
-    } else if y < height / 2.0 {
-        Zone::Before
-    } else {
-        Zone::After
-    }
-}
-
-/// The move that drops `item` at `at`; `None` when nothing would change or it cannot go there
-/// (onto itself, into itself or a folder inside it).
-pub fn plan(tree: &TreeState, item: TreeItem, at: DropAt) -> Option<Move> {
-    let (parent, to) = match at {
-        DropAt::End => (None, None),
-        DropAt::Row(target, _) if target == item => return None,
-        DropAt::Row(TreeItem::Folder(folder), Zone::Into) => (Some(folder), None),
-        DropAt::Row(target, zone) => {
-            let parent = tree.parent_of(target);
-            (
-                parent,
-                beside(tree, item, target, parent, zone == Zone::After),
-            )
-        }
+/// The move that drops `item` at `spot`; `None` when nothing would change or it cannot go there
+/// (into itself, a folder inside it, or anything that is no folder).
+pub fn plan(tree: &TreeState, item: TreeItem, spot: &Spot<TreeItem>) -> Option<Move> {
+    let parent = match spot.parent {
+        None => None,
+        Some(TreeItem::Folder(folder)) => Some(folder),
+        Some(_) => return None,
+    };
+    let to = match spot.before {
+        Some(target) if target == item => return None,
+        Some(target) => before(tree, item, target, parent),
+        None => None,
     };
     if let TreeItem::Folder(id) = item
         && inside(tree, parent, id)
@@ -82,14 +47,13 @@ pub fn plan(tree: &TreeState, item: TreeItem, at: DropAt) -> Option<Move> {
     })
 }
 
-/// The position for `item` next to `target` in `parent`, `after` it or before: among its own
-/// kind's siblings without itself; at its kind's edge when `target` is of another kind.
-fn beside(
+/// The position for `item` before `target` in `parent`: among its own kind's siblings without
+/// itself; at its kind's edge when `target` is of another kind.
+fn before(
     tree: &TreeState,
     item: TreeItem,
     target: TreeItem,
     parent: Option<FolderId>,
-    after: bool,
 ) -> Option<usize> {
     let same = matches!(
         (item, target),
@@ -108,8 +72,7 @@ fn beside(
     // Counted without the dragged node when it stands before the target on this level.
     let before_target = tree.parent_of(item) == parent
         && place(tree, item, parent).is_some_and(|(own, _)| own < at);
-    let at = if before_target { at - 1 } else { at };
-    Some(if after { at + 1 } else { at })
+    Some(if before_target { at - 1 } else { at })
 }
 
 /// Whether the folder `parent` is the folder `id` or inside it.

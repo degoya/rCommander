@@ -7,11 +7,9 @@
 //! the window, or a window of its own while the small questions have theirs
 //! (`dialog_windows/questions.rs`, `Question::AskParams`).
 
-use iced::{
-    Element,
-    widget::{column, text_input},
-};
+use iced::{Element, widget::column};
 use rc_engine::{AskRequest, AskSource, Command, McpPin};
+use rcubes::input;
 
 use super::{UcMsg, focus};
 use crate::{
@@ -166,12 +164,11 @@ impl App {
     /// of its own.
     pub(in crate::app) fn ask_body(&self, tokens: &'static Tokens) -> Option<Element<'_, Message>> {
         let ask = self.user_commands.ask.as_ref()?;
+        let text = t!("user_commands.ask.text", title = ask.request.title.as_str());
         // field-label: the question over it (`user_commands.ask.text`)
-        let field = text_input("", &ask.text)
+        let field = input::field(text.as_str(), &ask.text)
+            .look(theme::cubes::field())
             .id(ASK_FIELD)
-            .font(theme::UI_FONT)
-            .size(theme::TEXT_SIZE)
-            .padding([5, 8])
             .on_input(|typed| wrap(AskMsg::Input(typed)))
             .on_submit(wrap(AskMsg::Run));
         let buttons = layout::button_row(
@@ -187,7 +184,6 @@ impl App {
             )],
             [],
         );
-        let text = t!("user_commands.ask.text", title = ask.request.title.as_str());
         let mut body = column![fit::prose(text), field].spacing(10);
         if let Some(code) = ask.error {
             body = body.push(fit::prose(error_text(code)).color(tokens.status.danger));

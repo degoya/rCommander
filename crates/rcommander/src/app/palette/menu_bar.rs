@@ -16,7 +16,6 @@
 
 mod build;
 mod drawn;
-mod rows;
 mod spec;
 pub(in crate::app) mod view;
 
@@ -28,9 +27,10 @@ use rc_engine::{
     PanelView,
     settings::{MENU_BAR_KEY, MENU_BAR_STYLE_KEY, stored_bool, stored_setting},
 };
+use rcubes::menu_bar::State;
 
 pub use self::build::{build, key_of, slot};
-use self::drawn::{OpenMenu, Style, active};
+use self::drawn::{Style, active};
 pub use self::spec::{EASY_MENUS, MENUS, menus};
 use super::{PaletteMsg, reach};
 use crate::{
@@ -117,16 +117,8 @@ pub enum MenuBarMsg {
     Style(Style),
     /// The entry with this id was chosen.
     Chosen(String),
-    /// A click on the drawn bar's title of this menu (`drawn.rs`).
-    Title(usize),
-    /// The pointer on the drawn bar's title of this menu: it opens while another one is open.
-    HoverTitle(usize),
-    /// The pointer on this line of the open drawn menu (`rows.rs`).
-    HoverEntry(usize),
-    /// A click on the title of this submenu of the open drawn menu.
-    Submenu(usize),
-    /// A click beside the open drawn menu.
-    Close,
+    /// Which menu of the drawn bar is open now (`drawn.rs`); before the choice of an entry.
+    State(State),
 }
 
 /// The bar's books: what the setting says and what the platform shows.
@@ -141,7 +133,7 @@ pub struct MenuBar {
     /// Whether [`REOPEN_TAB`] ran when they were built.
     reopens: bool,
     /// The drawn bar's open menu.
-    pub open: Option<OpenMenu>,
+    pub open: State,
     /// The look handed to the platform last; `None` until the bar is attached or the drawn bar
     /// has the keys.
     applied: Option<Look>,
@@ -242,7 +234,7 @@ impl App {
             MenuBarMsg::Shown(shown) => {
                 self.dialog_windows.menu_bar.shown = Some(shown);
                 if !shown {
-                    self.dialog_windows.menu_bar.open = None;
+                    self.dialog_windows.menu_bar.open = State::default();
                 }
                 if self.drawn_bar_shown() {
                     self.rebuild_drawn_menus();
@@ -254,43 +246,15 @@ impl App {
                 if self.drawn_bar_shown() {
                     self.rebuild_drawn_menus();
                 } else {
-                    self.dialog_windows.menu_bar.open = None;
+                    self.dialog_windows.menu_bar.open = State::default();
                 }
                 Vec::new()
             }
-            MenuBarMsg::Title(menu) => {
-                self.on_drawn_title(menu);
-                Vec::new()
-            }
-            MenuBarMsg::HoverTitle(menu) => {
+            MenuBarMsg::State(state) => {
                 let bar = &mut self.dialog_windows.menu_bar;
-                if bar.open.is_some_and(|open| open.menu != menu) {
-                    bar.open = Some(OpenMenu::new(menu, None));
-                }
+                self.menu_shut |= bar.open.is_open() && !state.is_active();
+                bar.open = state;
                 Vec::new()
-            }
-            MenuBarMsg::HoverEntry(entry) => {
-                if let Some(open) = &mut self.dialog_windows.menu_bar.open {
-                    open.cursor = Some(entry);
-                }
-                Vec::new()
-            }
-            MenuBarMsg::Submenu(number) => {
-                let bar = &mut self.dialog_windows.menu_bar;
-                if let Some(open) = &mut bar.open {
-                    drawn::turn(&bar.menus, open, number);
-                    open.cursor = Some(number);
-                }
-                Vec::new()
-            }
-            MenuBarMsg::Close => {
-                self.dialog_windows.menu_bar.open = None;
-                Vec::new()
-            }
-            // The drawn bar's menu closes before its choice runs.
-            MenuBarMsg::Chosen(id) if self.dialog_windows.menu_bar.open.is_some() => {
-                self.dialog_windows.menu_bar.open = None;
-                self.on_menu_bar(MenuBarMsg::Chosen(id))
             }
             // Cmd+Q on macOS, also over a dialog: `app.quit`, as the main window's X.
             MenuBarMsg::Chosen(id) if id == platform::APP_QUIT => {
@@ -366,7 +330,7 @@ impl App {
     /// The easy view was switched: an open menu closes, the drawn bar's are made anew; the
     /// system's follow in [`App::sync_menu_bar`].
     pub(in crate::app) fn menus_turned(&mut self) {
-        self.dialog_windows.menu_bar.open = None;
+        self.dialog_windows.menu_bar.open = State::default();
         if self.drawn_bar_shown() {
             self.rebuild_drawn_menus();
         }

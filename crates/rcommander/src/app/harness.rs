@@ -198,6 +198,7 @@ impl Harness {
             effects.extend(self.app.try_system_unlock());
             // As `App::update` does.
             self.app.show_waiting_scan();
+            self.app.draw_cursors();
             for effect in effects {
                 match effect {
                     Effect::Dispatch(panel, commands) => {
@@ -331,3 +332,11 @@ pub fn password_change(id: rc_engine::ConnectionId, password: Option<&str>) -> r
         credential: None,
     })
 }
+
+#[path = "keypad_tests.rs"]
+mod keypad_tests;
+#[path = "pictures_tests.rs"]
+mod pictures_tests;
+#[path = "harness_window.rs"]
+mod window;
+pub use self::window::Window;

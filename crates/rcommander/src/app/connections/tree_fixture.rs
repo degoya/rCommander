@@ -17,7 +17,18 @@
 use rc_engine::ConnectionTree;
 use serde_json::{Value, json};
 
-use super::tree::TreeState;
+use rcubes::list::Event;
+
+use super::{ConnMsg, TreeItem, tree::TreeState};
+
+/// A click on `item` in the tree.
+pub fn click(item: TreeItem) -> ConnMsg {
+    ConnMsg::List(Event::Click {
+        key: item,
+        ctrl: false,
+        shift: false,
+    })
+}
 
 fn connection(id: i64, folder: Option<i64>, name: &str) -> Value {
     json!({

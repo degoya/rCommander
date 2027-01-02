@@ -13,6 +13,8 @@ use rc_engine::{
     PluginConnectionId, PluginConnectionInfo, Proxy, ProxyId,
 };
 
+use rcubes::list::Chosen;
+
 use super::{TreeItem, plugin_connection::state_text};
 
 /// One visible row; its texts are the tree's own, not copied for every frame (RC-080-53).
@@ -42,6 +44,8 @@ pub struct TreeState {
     /// Only connections whose name or host contains this (ignoring case), and their folders.
     pub filter: String,
     pub cursor: Option<TreeItem>,
+    /// The cursor as the drawn list knows it ([`TreeState::draw_cursor`]).
+    drawn: Chosen<TreeItem>,
     /// The setting `vault.shared_credentials`: the credentials are rows, and connections can
     /// point at them.
     pub offer_credentials: bool,
@@ -175,6 +179,19 @@ impl TreeState {
                 .and_then(|item| rows.iter().position(|row| row.item == item))
                 .unwrap_or(0),
         )
+    }
+
+    /// The drawn list is to know the cursor where it stands now, after every message
+    /// (`App::draw_cursors`).
+    pub fn draw_cursor(&mut self) {
+        let current = self.current();
+        if self.drawn.cursor() != current.as_ref() {
+            self.drawn = current.map(Chosen::one).unwrap_or_default();
+        }
+    }
+
+    pub fn drawn(&self) -> &Chosen<TreeItem> {
+        &self.drawn
     }
 
     /// Moves the cursor `by` rows, stopping at the ends; the item now under it.

@@ -3,8 +3,6 @@
 //! are `theme/settle_tests.rs`'s; here a question was either never drawn yet or stands long enough,
 //! so no test waits for the clock.
 
-use std::any::Any;
-
 use iced::{
     Element, Event, Point, Rectangle, Vector,
     advanced::widget::{
@@ -17,11 +15,8 @@ use iced::{
 
 use super::probe::Screen;
 use crate::{
-    app::{Message, connections, harness::Harness, popup},
-    theme::{
-        self,
-        settle::{self, Settled},
-    },
+    app::{Message, connections, harness::Harness},
+    theme::{self, settle::Settled},
 };
 
 /// A place of the content, and which scrolled page of the screen holds it, counted as an operation
@@ -124,22 +119,6 @@ fn revealed(screen: &mut Screen<'_>, place: Place) -> Point {
     place.at - reveal.translation
 }
 
-/// The place of the first question, left as it is.
-#[derive(Default)]
-struct Find(Option<Rectangle>);
-
-impl Operation for Find {
-    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
-        operate(self);
-    }
-
-    fn custom(&mut self, _id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
-        if settle::is_question(state) {
-            self.0.get_or_insert(bounds);
-        }
-    }
-}
-
 fn click(screen: &mut Screen<'_>, at: Point) -> Vec<Message> {
     let cursor = mouse::Cursor::Available(at);
     let button = mouse::Button::Left;
@@ -185,19 +164,6 @@ pub fn waits_in(screen: &mut Screen<'_>, answer: &str) -> Vec<Message> {
     screen.run(&mut places);
     assert!(!places.found.is_empty(), "no text {answer}");
     waits_at(screen, &places.found, answer)
-}
-
-/// [`waits`] for the row `row` of a menu that asks; its texts are shortened and name no place.
-pub async fn waits_row(element: Element<'_, Message>, row: f32) -> Vec<Message> {
-    let screen = &mut Screen::new(element).await;
-    let mut find = Find::default();
-    screen.run(&mut find);
-    let card = find.0.expect("a menu that asks");
-    let at = Point::new(
-        card.x + 40.0,
-        card.y + popup::PADDING + theme::ROW_HEIGHT * (row + 0.5),
-    );
-    waits_at(screen, &[Place { at, page: None }], "the row")
 }
 
 /// [`waits_in`] for an `answer` that is drawn at one of `places`.

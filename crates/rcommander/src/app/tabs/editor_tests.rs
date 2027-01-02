@@ -33,7 +33,7 @@ fn depths_follow_the_folders() {
 fn choosing_a_row_fills_the_fields() {
     let mut editor = editor();
     editor.choose(1);
-    assert_eq!(editor.chosen, Some(2));
+    assert_eq!(editor.chosen.cursor(), Some(&2));
     assert_eq!(editor.name, "n2");
     assert_eq!(
         editor.path,
@@ -117,7 +117,7 @@ fn a_row_gone_after_a_reload_is_no_longer_chosen() {
     let mut editor = editor();
     editor.choose(4);
     editor.reload(vec![entry(1, None, true)]);
-    assert_eq!(editor.chosen, None);
+    assert_eq!(editor.chosen.cursor(), None);
     assert_eq!(editor.delete(), None);
 }
 
@@ -155,4 +155,32 @@ fn deleting_a_folder_with_entries_asks_first() {
     let mut empty = HotlistEditor::new(vec![entry(1, None, true)]);
     empty.choose(0);
     assert_eq!(empty.delete(), Some(Command::DeleteHotlist { id: 1 }));
+}
+
+/// What is typed in the fields stays when the right button goes down on another row: only the left
+/// one chooses (owner, 2026-12-31).
+#[tokio::test]
+async fn the_right_button_chooses_no_row() {
+    use crate::app::{Message, field_walk::probe::Screen};
+    use iced::{
+        Event, Point,
+        mouse::{self, Button, Cursor},
+    };
+
+    let mut editor = editor();
+    editor.choose(4);
+    let body = super::super::hotlist_body(&editor, crate::theme::tokens(false));
+    let mut screen = Screen::new(body).await;
+    let second = Cursor::Available(Point::new(60.0, 4.0 + 1.5 * crate::theme::ROW_HEIGHT));
+    let mut press = |button| {
+        let down = Event::Mouse(mouse::Event::ButtonPressed(button));
+        screen.deliver_at(&down, second).0
+    };
+    let right = press(Button::Right);
+    assert!(matches!(&right[..], [Message::Press]), "{right:?}");
+    let left = press(Button::Left);
+    assert!(
+        matches!(&left[..], [Message::Tabs(TabsMessage::Choose(1))]),
+        "{left:?}"
+    );
 }

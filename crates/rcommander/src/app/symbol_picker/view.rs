@@ -69,10 +69,14 @@ pub fn page<'a>(
     map: fn(PickerMsg) -> Message,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let search = field(t!("symbol_picker.search"), &picker.query)
-        .id(SEARCH_FIELD)
-        .on_input(move |typed| map(PickerMsg::Query(typed)))
-        .on_submit(map(PickerMsg::Ok));
+    let search = field(
+        t!("field.search"),
+        t!("symbol_picker.search"),
+        &picker.query,
+    )
+    .id(SEARCH_FIELD)
+    .on_input(move |typed| map(PickerMsg::Query(typed)))
+    .on_submit(map(PickerMsg::Ok));
     let main = row![
         container(shelves(picker, map, tokens))
             .width(SHELVES_WIDTH)

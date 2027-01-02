@@ -42,6 +42,11 @@ impl OwnDrag {
             && !self.over(now)
     }
 
+    /// Whether the system drags it still.
+    pub(super) fn runs(&self) -> bool {
+        self.ended.is_none()
+    }
+
     /// Whether at `now` nothing of the drag can arrive any more.
     pub(super) fn over(&self, now: Instant) -> bool {
         self.ended

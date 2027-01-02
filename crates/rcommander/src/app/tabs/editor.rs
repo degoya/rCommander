@@ -9,6 +9,7 @@ use rc_engine::{
     AddHotlistFolderRequest, AddHotlistRequest, Chord, Command, HotlistEntry, MoveHotlistRequest,
     PanelId, UpdateHotlistRequest,
 };
+use rcubes::list::Chosen;
 
 use super::TabsMessage;
 use crate::i18n::t;
@@ -21,7 +22,7 @@ pub struct HotlistEditor {
     /// How deep each item is, by its index.
     pub depths: Vec<usize>,
     /// The chosen row, by its id.
-    pub chosen: Option<i64>,
+    pub chosen: Chosen<i64>,
     pub name: String,
     /// The folder, as typed: absolute, or relative to the active panel's.
     pub path: String,
@@ -74,15 +75,15 @@ impl HotlistEditor {
         self.depths = depths(&items);
         self.items = items;
         if self.chosen_item().is_none() {
-            self.chosen = None;
+            self.chosen = Chosen::default();
             self.asking = false;
         }
     }
 
     /// The chosen row.
     pub fn chosen_item(&self) -> Option<&HotlistEntry> {
-        let id = self.chosen?;
-        self.items.iter().find(|item| item.id == id)
+        let id = self.chosen.cursor()?;
+        self.items.iter().find(|item| item.id == *id)
     }
 
     /// Chooses row `index` and fills the fields with it.
@@ -90,7 +91,7 @@ impl HotlistEditor {
         let Some(item) = self.items.get(index) else {
             return;
         };
-        self.chosen = Some(item.id);
+        self.chosen = Chosen::one(item.id);
         self.asking = false;
         self.name.clone_from(&item.name);
         self.path = display(item.path.as_ref());
@@ -235,7 +236,8 @@ impl HotlistEditor {
     fn chosen_subtree(&self) -> Vec<i64> {
         let Some(start) = self
             .chosen
-            .and_then(|id| self.items.iter().position(|item| item.id == id))
+            .cursor()
+            .and_then(|id| self.items.iter().position(|item| item.id == *id))
         else {
             return Vec::new();
         };

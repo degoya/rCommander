@@ -3,10 +3,11 @@
 
 use iced::{
     Alignment, Element,
-    widget::{column, row, text_input},
+    widget::{column, row},
 };
 use rc_engine::VaultStateKind;
 use rc_vault::ExposeSecret as _;
+use rcubes::{focus::Marked, input};
 
 use super::{QuickDialog, QuickMsg, QuickPhase};
 use crate::{
@@ -153,11 +154,9 @@ pub fn body<'a>(dialog: &'a QuickDialog, tokens: &'static Tokens) -> Element<'a,
 
 /// The host's label and field, which carries [`HOST_FIELD`].
 fn host_field<'a>(value: &'a str, editing: bool, tokens: &'static Tokens) -> Element<'a, Message> {
-    let mut input = text_input("", value)
-        .id(HOST_FIELD)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([4, 8]);
+    let mut input = input::field(Marked::parse(t!("quick.host")), value)
+        .look(theme::cubes::field().padding([4, 8]))
+        .id(HOST_FIELD);
     if editing {
         input = input.on_input(|typed| Message::QuickConnect(QuickMsg::Host(typed)));
     }
@@ -173,11 +172,12 @@ fn field<'a>(
     message: impl Fn(String) -> QuickMsg + 'a,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let mut input = text_input("", value)
-        .secure(secure)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([4, 8]);
+    // field-label: `labelled` puts its label beside it
+    let mut input =
+        input::field(Marked::parse(label), value).look(theme::cubes::field().padding([4, 8]));
+    if secure {
+        input = input.secret();
+    }
     if editing {
         input = input.on_input(move |typed| Message::QuickConnect(message(typed)));
     }
@@ -187,7 +187,7 @@ fn field<'a>(
 /// `label` beside `input`, which answers to the label's access key.
 fn labelled<'a>(
     label: &'static str,
-    input: text_input::TextInput<'a, Message>,
+    input: input::Field<'a, Message>,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     layout::label_row(

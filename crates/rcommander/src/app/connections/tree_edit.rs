@@ -1,17 +1,20 @@
 //! Editing the tree in sight (RC-100-63): the actions of the toolbar above the tree and of its
 //! context menu - rename, up, down, outdent, indent, the drive-bar star, delete, and in the menu
 //! also a new connection, a new folder and a copy - each with the key that does the same
-//! (`keys.rs`); dragging with the insertion line (`drop.rs`); the star of a folder. What a move
+//! (`keys.rs`); what the tree's list says of the mouse (`rcubes::tree`), a drag
+//! among it (`drop.rs`); the star of a folder. What a move
 //! is, is `arrange.rs` and `drop.rs`; the menu itself `tree_menu.rs`.
 
 use rc_engine::Command;
+use rcubes::{list::Event, tree::Spot};
 
 use super::{
-    ConnectionManager, TreeItem,
+    ConnectionManager, Focus, TreeItem,
     arrange::{self, Arrange, Move},
-    drop::{self, DropAt},
+    drop,
     jobs::Then,
     run,
+    tree_actions::unfocus,
     tree_menu::TreeMenu,
 };
 use crate::{app::Effect, i18n::t, theme::icon::Icon};
@@ -19,33 +22,19 @@ use crate::{app::Effect, i18n::t, theme::icon::Icon};
 /// What the tree adds to the manager while it is edited.
 #[derive(Debug, Default)]
 pub struct TreeEdit {
-    /// Where the running drag would drop; drawn as the insertion line or the target's highlight.
-    pub hover: Option<DropAt>,
     /// The open context menu.
     pub menu: Option<TreeMenu>,
 }
 
-/// What the toolbar, the menu and the dragging say.
+/// What the toolbar and the menu say.
 #[derive(Debug, Clone)]
 pub enum TreeMsg {
     /// A toolbar button or a menu entry.
     Action(TreeAction),
-    /// The pointer moved over a row while a drag runs, `y` pixels below its top.
-    Hover(TreeItem, f32),
-    /// The pointer moved below the rows while a drag runs.
-    HoverEnd,
-    /// Released below the rows: the dragged node goes to the end of the root.
-    DropEnd,
-    /// The pointer left the tree's list: a drag ends without a drop.
-    Leave,
-    /// A right click on a row.
-    Context(TreeItem),
     /// Where the open menu stands in the tree's side, once measured; `None` when the tree is
     /// not drawn.
     Placed(Option<iced::Point>),
-    /// The pointer is over the menu's entry at this index.
-    MenuHover(usize),
-    /// A click beside the menu.
+    /// The menu closed itself.
     MenuClose,
 }
 
@@ -150,39 +139,50 @@ impl TreeAction {
 }
 
 impl ConnectionManager {
-    /// A message of the toolbar, the menu or the dragging.
+    /// A message of the toolbar or the menu.
     pub(super) fn on_tree(&mut self, message: TreeMsg) -> Vec<Effect> {
         match message {
             TreeMsg::Action(action) => {
                 self.edit.menu = None;
                 self.act(action)
             }
-            TreeMsg::Hover(item, y) => {
-                if self.drag.is_some() {
-                    let folder = matches!(item, TreeItem::Folder(_));
-                    let zone = drop::zone(y, crate::theme::ROW_HEIGHT, folder);
-                    self.edit.hover = Some(DropAt::Row(item, zone));
-                }
-                Vec::new()
+            message => self.menu_message(message),
+        }
+    }
+
+    /// What the mouse did in the tree: a click puts the cursor there, a double click opens, one on
+    /// a folder's sign folds it, a right click opens the menu, a drag moves the node. The keys are
+    /// the manager's own (`keys.rs`).
+    pub(super) fn on_list(&mut self, event: Event<TreeItem>) -> Vec<Effect> {
+        // The field says itself that it is left, but not when its row was scrolled out of sight.
+        let mut effects = self.leave_name();
+        effects.extend(self.list_event(event));
+        effects
+    }
+
+    fn list_event(&mut self, event: Event<TreeItem>) -> Vec<Effect> {
+        match event {
+            Event::Click { key, .. } | Event::Go { key, .. } => self.press(key),
+            Event::Open(item) => self.activate(item),
+            Event::Turn {
+                key: TreeItem::Folder(id),
+                open,
+            } => {
+                self.focus = Focus::Tree;
+                self.pending = None;
+                self.tree.fold(id, Some(open));
+                vec![unfocus()]
             }
-            TreeMsg::HoverEnd => {
-                if self.drag.is_some() {
-                    self.edit.hover = Some(DropAt::End);
-                }
-                Vec::new()
-            }
-            TreeMsg::DropEnd => self.drop_at(DropAt::End),
-            TreeMsg::Leave => {
-                self.drag = None;
-                self.edit.hover = None;
-                Vec::new()
-            }
-            TreeMsg::Context(item) => {
-                self.tree.cursor = Some(item);
-                self.show(Some(item));
+            Event::Menu { key, .. } => {
+                self.tree.cursor = Some(key);
+                self.show(Some(key));
                 self.open_menu()
             }
-            message => self.menu_message(message),
+            Event::Nest { keys, spot } => match keys.first() {
+                Some(item) => self.drop_at(*item, &spot),
+                None => Vec::new(),
+            },
+            _ => Vec::new(),
         }
     }
 
@@ -232,13 +232,9 @@ impl ConnectionManager {
         }
     }
 
-    /// A drag released at `at`: the dragged node moves there.
-    pub(super) fn drop_at(&mut self, at: DropAt) -> Vec<Effect> {
-        self.edit.hover = None;
-        let Some(item) = self.drag.take() else {
-            return Vec::new();
-        };
-        match drop::plan(&self.tree, item, at) {
+    /// `item` was dragged to `spot`: it moves there.
+    fn drop_at(&mut self, item: TreeItem, spot: &Spot<TreeItem>) -> Vec<Effect> {
+        match drop::plan(&self.tree, item, spot) {
             Some(planned) => self.apply_move(item, planned),
             None => Vec::new(),
         }

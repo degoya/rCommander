@@ -227,7 +227,7 @@ async fn the_window_s_keys_move_and_remove_waiting_jobs_and_cancel_after_a_yes()
     assert_eq!(order(&harness), [holder, second], "removed");
     assert!(!root.path().join("out").join("new").exists());
 
-    harness.send(Message::Queue(QueueMsg::Select(holder))).await;
+    harness.press("ArrowUp").await;
     harness.press("Delete").await;
     let asks = Confirm::Remove {
         jobs: vec![holder],

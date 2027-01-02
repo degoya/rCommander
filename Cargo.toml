@@ -5,7 +5,7 @@ members = ["crates/*", "plugins/json-viewer", "plugins/xml-viewer", "plugins/yam
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.59.0"
+version = "0.60.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -49,6 +49,9 @@ iced = { version = "0.14", features = ["advanced", "canvas", "image-without-code
 # `file.open` (rc-engine): ShellExecuteW on Windows, `open`/`xdg-open` elsewhere.
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
 iced_core = "0.14"
+# The blocks of the interface (RC-130-109), drawn with the looks of `theme/cubes.rs`. `ring`: the
+# circle that turns while something runs.
+rcubes = { version = "0.8.1", default-features = false, features = ["ring"] }
 iced_graphics = { version = "0.14", default-features = false }
 # The viewer's image mode (rcommander, RC-020-07): decoders for the formats Lister shows, no more.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }

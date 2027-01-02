@@ -127,7 +127,10 @@ mod with_a_shell {
     use rc_engine::Command;
 
     use super::*;
-    use crate::app::{Effect, harness::chord};
+    use crate::app::{
+        Effect,
+        harness::{Window, chord},
+    };
 
     /// Settles until `done` holds; the shell runs on its own.
     async fn until(harness: &mut Harness, what: &str, done: impl Fn(&Harness) -> bool) {
@@ -387,20 +390,21 @@ mod with_a_shell {
             .popup
             .as_ref()
             .expect("the list of sessions");
-        assert_eq!(popup.rows.entries.len(), 2);
-        assert_eq!(popup.rows.cursor, 1, "on the session shown");
-        harness.press("ArrowUp").await;
-        harness.press("Enter").await;
+        assert_eq!(popup.rows.len(), 2);
+        assert!(popup.rows[1].current, "the session shown");
+        let mut window = Window::new().await;
+        window.keys(&mut harness, "ArrowUp").await;
+        window.keys(&mut harness, "Enter").await;
         assert!(harness.app.tabs.popup.is_none());
         assert_eq!(
             harness.app.engine().shown_terminal(PanelId::Left),
             Some(first)
         );
         harness.press("Ctrl+Shift+A").await;
-        harness.press("Escape").await;
+        window.keys(&mut harness, "Escape").await;
         assert!(harness.app.tabs.popup.is_none());
         harness.press("Ctrl+Shift+A").await;
-        harness.press("Delete").await;
+        window.keys(&mut harness, "Delete").await;
         assert_eq!(
             harness.app.engine().shown_terminal(PanelId::Left),
             Some(second)

@@ -76,7 +76,7 @@ pub(super) fn section<'a>(
 /// One tab: place, path, "Take the panel's folder", up, down, remove, locked.
 fn tab_line<'a>(
     id: PanelId,
-    spec: &PanelSpec,
+    spec: &'a PanelSpec,
     at: usize,
     place: Option<Place>,
     places: Vec<Place>,
@@ -96,8 +96,12 @@ fn tab_line<'a>(
     );
     let path = layout::captioned_beside(
         t!("workspaces.tab.path"),
-        field("", &tab.location.path.to_string_lossy())
-            .on_input(move |typed| message(id, PanelMsg::Path(at, typed))),
+        field(
+            t!("workspaces.tab.path"),
+            "",
+            tab.location.path.to_string_lossy(),
+        )
+        .on_input(move |typed| message(id, PanelMsg::Path(at, typed))),
     );
     let last = spec.tabs.len() - 1;
     let glyph = |icon, label, change: Option<PanelMsg>| {
@@ -183,7 +187,7 @@ fn view_choice<'a>(id: PanelId, spec: &PanelSpec) -> Element<'a, Message> {
 
 /// The terminal's kind - this computer, a WSL distribution, an SSH server, each while the drive
 /// bar has one -, its shell, distribution or server, and its start folder.
-fn terminal_fields<'a>(id: PanelId, terminal: &TermSpec, shown: &Shown) -> Element<'a, Message> {
+fn terminal_fields<'a>(id: PanelId, terminal: &'a TermSpec, shown: &Shown) -> Element<'a, Message> {
     let distros = distros(&shown.drives);
     let servers = ssh_servers(&shown.drives);
     let first_distro = distros.first().cloned();
@@ -221,6 +225,7 @@ fn terminal_fields<'a>(id: PanelId, terminal: &TermSpec, shown: &Shown) -> Eleme
         TermSpec::Local { shell, .. } => {
             let current = terminal.clone();
             let shell = field(
+                t!("workspaces.field.shell"),
                 t!("workspaces.shell_default"),
                 shell.as_deref().unwrap_or_default(),
             )
@@ -287,8 +292,12 @@ fn terminal_fields<'a>(id: PanelId, terminal: &TermSpec, shown: &Shown) -> Eleme
         }
     }
     let current = terminal.clone();
-    let cwd = field(t!("workspaces.cwd_default"), cwd_of(terminal))
-        .on_input(move |typed| message(id, PanelMsg::Terminal(with_cwd(&current, typed))));
+    let cwd = field(
+        t!("workspaces.field.cwd"),
+        t!("workspaces.cwd_default"),
+        cwd_of(terminal),
+    )
+    .on_input(move |typed| message(id, PanelMsg::Terminal(with_cwd(&current, typed))));
     fields = fields.push(labeled(t!("workspaces.field.cwd"), cwd));
     fields.into()
 }

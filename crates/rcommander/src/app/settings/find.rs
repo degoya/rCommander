@@ -10,12 +10,13 @@ use iced::{
         Id, Operation, operate,
         operation::{Focusable, Outcome, Scrollable, scrollable::AbsoluteOffset},
     },
-    widget::{Column, button, column, container, operation, scrollable, text_input},
+    widget::{Column, button, column, container, operation, scrollable},
 };
 use rc_engine::{
     Chord,
     settings::{SettingKind, SettingSpec},
 };
+use rcubes::input;
 
 use super::{
     Page, SettingsMessage,
@@ -176,14 +177,12 @@ fn message(message: FindMsg) -> Message {
 /// The search field above the page list.
 pub fn field(find: &Find) -> Element<'_, Message> {
     // field-label: the field is the list's own search; its placeholder names it
-    text_input(t!("settings.find"), &find.text)
+    input::field(t!("settings.find"), &find.text)
+        .placeholder(t!("settings.find"))
+        .look(theme::cubes::field())
         .id(Id::new(FIELD))
         .on_input(|text| message(FindMsg::Text(text)))
         .on_submit(message(FindMsg::First))
-        .style(theme::text_field)
-        .size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT)
-        .padding([5, 8])
         .width(Length::Fill)
         .into()
 }

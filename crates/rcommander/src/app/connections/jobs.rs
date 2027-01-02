@@ -23,6 +23,8 @@ pub enum Then {
     Scripts,
     /// A change of the tree: the cursor goes to the folder or connection it answers.
     Select,
+    /// The name typed in the tree with this number (`tree_name.rs`).
+    Named(u32),
     /// A change whose result the tree's events bring.
     Changed,
     /// `connections.connect` of this connection: the session's events bring the result; a

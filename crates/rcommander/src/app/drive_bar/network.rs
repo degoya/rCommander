@@ -23,10 +23,10 @@ use rc_engine::{Chord, Command, Drive, NETWORK_MOUNT_POINTS, PanelId, suggest_le
 
 use super::{
     DriveBar, DriveMessage,
-    actions::{ContextKey, DriveAction, is_network},
+    actions::{DriveAction, is_network},
 };
 use crate::{
-    app::{App, Effect, Message},
+    app::{App, Effect, Message, escape::escape},
     i18n::error_text,
 };
 
@@ -317,20 +317,15 @@ impl App {
                 _ => None,
             };
         }
-        let context = self.drive_bar.context.as_mut()?;
+        // A key that the open menu did not take itself: before it is drawn, or F10 as Escape.
+        self.drive_bar.context.as_ref()?;
         let Message::Key(chord) = message else {
             return None;
         };
-        let panel = context.panel;
-        let drive = context.drive.clone();
-        Some(match context.key(chord) {
-            ContextKey::Stay => Vec::new(),
-            ContextKey::Close => {
-                self.drive_bar.context = None;
-                Vec::new()
-            }
-            ContextKey::Run(action) => self.run_drive_action(panel, action, Some(drive)),
-        })
+        if *chord == escape() {
+            self.drive_bar.context = None;
+        }
+        Some(Vec::new())
     }
 
     /// A key while a dialog is open: Escape closes, Enter confirms - the question about open files

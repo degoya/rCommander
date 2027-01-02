@@ -6,21 +6,20 @@
 //! its cursor -, each once: on this computer's disks as its whole path, which hides that entry
 //! alone; elsewhere (a server, an archive) as its name, as a path counts on this computer only.
 
-use iced::{
-    Element, Length,
-    widget::{Column, text_input},
-};
+use iced::{Element, Length, widget::Column};
 use rc_vfs::BackendId;
+use rcubes::input;
 
 use super::{SettingsMessage, draft::Field, wrap};
 use crate::{
     app::{App, Effect, Message, panel::Pane},
     i18n::t,
-    theme::{icon::Icon, layout},
+    theme::{self, icon::Icon, layout},
 };
 
-/// The fields of the setting `key`, whose value is `text`, and "Add selected" below them.
-pub fn lines<'a>(key: &'static str, text: &str) -> Element<'a, Message> {
+/// The fields of the setting `key`, named `label`, whose value is `text`, and "Add selected" below
+/// them.
+pub fn lines<'a>(key: &'static str, label: &str, text: &str) -> Element<'a, Message> {
     let mut shown: Vec<String> = text
         .split('\n')
         .filter(|line| !line.is_empty())
@@ -30,7 +29,8 @@ pub fn lines<'a>(key: &'static str, text: &str) -> Element<'a, Message> {
     let fields = shown.iter().enumerate().map(|(at, line)| {
         let all = shown.clone();
         // field-label: the setting's label in its row (`settings::view::setting_row`)
-        text_input("", line)
+        input::field(label, line.clone())
+            .look(theme::cubes::window_field())
             .on_input(move |typed| wrap(SettingsMessage::Edit(key, joined(&all, at, &typed))))
             .width(Length::Fill)
             .into()

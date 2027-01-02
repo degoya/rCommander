@@ -4,7 +4,7 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, checkbox, column, container, row},
+    widget::{Column, column, container, row},
 };
 use rc_engine::PanelId;
 
@@ -20,7 +20,7 @@ use crate::{
         },
     },
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout},
 };
 
 /// The width of the labels in front of the controls.
@@ -47,7 +47,7 @@ pub(super) fn side<'a>(
             .padding(8)
             .into();
     };
-    let name = field("", &form.name)
+    let name = field(t!("workspaces.field.name"), "", &form.name)
         .id(FORM_NAME_FIELD)
         .on_input(|typed| form_message(FormMsg::Name(typed)))
         .on_submit(wrap(WsMsg::Save));
@@ -152,13 +152,7 @@ fn theme_choice(form: &Form, dark: bool) -> Element<'_, Message> {
 fn start_toggle(form: &Form) -> Element<'_, Message> {
     let on = known::start() == Some(form.id);
     let label = t!("workspaces.start_up");
-    let check = checkbox(on)
-        .label(label)
-        .on_toggle(|on| wrap(WsMsg::StartUp(on)))
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT);
-    focus::toggle(check, label, Some(wrap(WsMsg::StartUp(!on))))
+    layout::check(label, on, true, |on| wrap(WsMsg::StartUp(on)))
 }
 
 /// The panel that has the keyboard after the workspace is applied.

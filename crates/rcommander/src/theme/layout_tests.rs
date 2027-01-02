@@ -5,10 +5,10 @@ use iced::{
 };
 
 use super::{
-    Head, button_row, close_style, dialog_card, icon_button, large_dialog, marked_label,
-    primary_button, primary_icon_button, secondary_button, secondary_icon_button, warning_card,
+    Head, button_row, close_style, dialog_card, icon_button, large_dialog, primary_button,
+    primary_icon_button, secondary_button, secondary_icon_button, tinted_label, warning_card,
 };
-use crate::theme::{iced_theme, icon::Icon, mnemonic::Label, tokens};
+use crate::theme::{cubes, iced_theme, icon::Icon, mnemonic::Label, tokens};
 
 type Row<'a> = Element<'a, ()>;
 
@@ -42,11 +42,16 @@ fn a_row_without_primary_or_extras_keeps_the_space() {
 /// The widgets inside a button's face: none for a bare label, the icon and the label for an
 /// icon button. A dialog button is a stop of the focus ring around the button (RC-080-16).
 fn face_parts(button: &Row<'_>) -> usize {
-    let tree = Tree::new(button.as_widget());
-    tree.children
-        .first()
-        .and_then(|button| button.children.first())
-        .map_or(0, |face| face.children.len())
+    let mut face = &Tree::new(button.as_widget());
+    while let [within] = &face.children[..] {
+        face = within;
+    }
+    face.children.len()
+}
+
+/// A button in a look of its own, before its stop goes round it ([`icon_button`]).
+fn own(icon: Option<Icon>, label: &'static str) -> Row<'static> {
+    icon_button(icon, label, cubes::button(button::secondary), Some(())).into()
 }
 
 /// Every dialog button is a stop of the focus ring, a disabled one too (it only takes no keys);
@@ -68,10 +73,8 @@ fn dialog_buttons_are_stops_of_the_ring_and_the_close_x_is_not() {
 
 #[test]
 fn an_icon_button_carries_its_icon_before_the_label() {
-    let face: Row<'_> = icon_button(Icon::Save, "Save");
-    assert_eq!(children(&face), 2, "the icon and the label");
-    let bare: Row<'_> = icon_button(None, "Compare");
-    assert_eq!(children(&bare), 0, "the label alone");
+    assert_eq!(face_parts(&own(Some(Icon::Save), "Save")), 2);
+    assert_eq!(face_parts(&own(None, "Compare")), 0, "the label alone");
     let plain: Row<'_> = secondary_button("Compare", Some(()));
     assert_eq!(face_parts(&plain), 0);
     for button in [
@@ -135,8 +138,8 @@ fn every_card_carries_the_title_and_the_close_x_over_its_content() {
         }
         assert_eq!(
             fork.children.len(),
-            2,
-            "card {index}: the head and the content"
+            4,
+            "card {index}: the head, the content, and rCubes' own buttons and X, which stay empty"
         );
         let head = first_fork(&fork.children[0]);
         assert_eq!(head.children.len(), 2, "card {index}: the title and the X");
@@ -167,9 +170,9 @@ fn the_access_key_is_underlined_only_while_it_shows() {
         Tree::new(label.as_widget()).tag
     }
     let plain = tag(iced::widget::text("Skip").into());
-    assert_eq!(tag(marked_label(Label::parse("&Skip"), false)), plain);
-    assert_eq!(tag(marked_label(Label::parse("Skip"), true)), plain);
-    let underlined = tag(marked_label(Label::parse("&Skip"), true));
+    assert_eq!(tag(tinted_label(Label::parse("&Skip"), false, None)), plain);
+    assert_eq!(tag(tinted_label(Label::parse("Skip"), true, None)), plain);
+    let underlined = tag(tinted_label(Label::parse("&Skip"), true, None));
     assert_ne!(underlined, plain);
 }
 
@@ -181,11 +184,9 @@ fn the_setting_takes_the_icons_off_the_buttons() {
     assert_eq!(super::shown(Some(Icon::Save), false), None);
     assert_eq!(super::shown(None, true), None);
     super::set_icons(false);
-    let face: Row<'_> = icon_button(Icon::Save, "Save");
-    assert_eq!(children(&face), 0, "the label alone");
+    assert_eq!(face_parts(&own(Some(Icon::Save), "Save")), 0);
     let button = secondary_icon_button(Icon::Close, "Cancel", Some(()));
     assert_eq!(face_parts(&button), 0);
     super::set_icons(true);
-    let face: Row<'_> = icon_button(Icon::Save, "Save");
-    assert_eq!(children(&face), 2, "the icon and the label");
+    assert_eq!(face_parts(&own(Some(Icon::Save), "Save")), 2);
 }

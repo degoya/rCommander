@@ -1,10 +1,12 @@
-//! rCommander's side of the plugin, over curl: it signs what the plugin describes. The keys reach
-//! curl on its standard input, never on a command line.
+//! rCommander's side of the plugin, over curl: it signs what the plugin describes ([`sign`]). The
+//! signature reaches curl on its standard input, never on a command line.
 
 use rc_plugin_s3_storage::types::{Failure, FailureKind, Host, HttpResponse, Sink, Source};
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+
+use crate::sign;
 
 pub const SRC: Source = 1;
 pub const OUT: Sink = 2;
@@ -89,8 +91,6 @@ impl Curl {
             "--config",
             "-",
         ])
-        .arg("--aws-sigv4")
-        .arg(format!("aws:amz:{}:s3", self.server.region))
         .arg("--dump-header")
         .arg(&head)
         .arg("--output")
@@ -126,13 +126,17 @@ impl Curl {
             .stderr(Stdio::inherit())
             .spawn()
             .expect("curl starts");
-        let keys = format!("user = \"{}:{}\"\n", self.server.key, self.server.secret);
+        let host = self.server.url.trim_start_matches("http://");
+        let mut signature = String::new();
+        for (name, value) in sign::headers(&self.server, (method, host, url), headers, body) {
+            signature.push_str(&format!("header = \"{name}: {value}\"\n"));
+        }
         child
             .stdin
             .take()
             .expect("piped above")
-            .write_all(keys.as_bytes())
-            .expect("the keys");
+            .write_all(signature.as_bytes())
+            .expect("the signature");
         if !child.wait().expect("curl ends").success() {
             return Err(Failure::coded(FailureKind::Io, "plugin_http_failed"));
         }

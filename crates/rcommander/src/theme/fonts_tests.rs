@@ -91,6 +91,23 @@ fn names_are_kept_once_and_only_up_to_the_limit() {
     assert_eq!(names.len(), 2);
 }
 
+/// The icon fonts the window loads are no fonts to choose, whatever their crates call them.
+#[test]
+fn every_icon_font_is_left_out() {
+    let fonts = [
+        crate::theme::icon::FONT_BYTES,
+        crate::theme::symbols::FONT_BYTES,
+        rcubes::icon::FONT,
+    ];
+    for font in fonts {
+        let face = ttf_parser::Face::parse(font, 0).expect("the font parses");
+        let mut names = face.names().into_iter();
+        let name = names.find(|name| name.name_id == ttf_parser::name_id::FAMILY);
+        let name = name.and_then(|name| name.to_string()).expect("a family");
+        assert_eq!(families([(name.clone(), false)].into_iter()), [], "{name}");
+    }
+}
+
 #[test]
 fn the_installed_families_are_sorted_once_each_without_hidden_ones() {
     let faces = [

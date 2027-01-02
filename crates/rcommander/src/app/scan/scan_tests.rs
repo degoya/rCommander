@@ -8,6 +8,7 @@ use rc_engine::{
     ScannerInfo, ScannerTest, ScannerTrial, Signatures,
 };
 use rc_vfs::{BackendId, VfsPath};
+use rcubes::palette::Event;
 
 use super::{
     Fate, ScanMsg, StartDialog, Trial, known, start::outermost, start_view, texts, volume_view,
@@ -80,10 +81,7 @@ async fn the_entries_come_and_go_with_the_switch() {
     let mut harness = on_a_file(root.path(), "a.txt").await;
     let clicked = |harness: &Harness| {
         let menu = harness.app.context_menu.as_ref().expect("a menu");
-        menu.items
-            .entries
-            .iter()
-            .any(|item| item.choice == Choice::Scan)
+        menu.items.iter().any(|item| item.choice == Choice::Scan)
     };
     let mut keyed = Keymap::standard();
     keyed
@@ -120,7 +118,10 @@ async fn every_way_in_starts_the_same_check() {
     let from_menu = app.apply(Message::Palette(PaletteMsg::MenuBar(menu)));
     assert_eq!(started(&from_menu), Some(false), "the menu");
     let _ = app.apply(Message::ContextMenu(ContextMessage::Row(PanelId::Left, 1)));
-    let picked = app.apply(Message::ContextMenu(ContextMessage::Pick(Choice::Scan)));
+    let picked = app.apply(Message::ContextMenu(ContextMessage::Pick(
+        PanelId::Left,
+        Choice::Scan,
+    )));
     assert_eq!(started(&picked), Some(false), "the right click");
     let key = app.apply(Message::Key(chord("Ctrl+Alt+V")));
     assert_eq!(started(&key), Some(false), "a key");
@@ -135,7 +136,9 @@ async fn every_way_in_starts_the_same_check() {
                 if matches!(*command, Command::ScanFiles { .. }))
         })
         .expect("a row");
-    let run = harness.app.apply(Message::Palette(PaletteMsg::Pick(at)));
+    let run = harness
+        .app
+        .apply(Message::Palette(PaletteMsg::Find(Event::Pick(at))));
     assert_eq!(started(&run), Some(false), "the palette");
 }
 

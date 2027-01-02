@@ -3,7 +3,7 @@
 
 use iced::{
     Element, Length,
-    widget::{Column, Space, checkbox, column, container, mouse_area, scrollable, text},
+    widget::{Column, Space, column, container, mouse_area, scrollable, text},
 };
 use rc_engine::{RemoteEditInfo, RemoteEditQuestion, RemoteEditState, UploadChoice};
 
@@ -250,16 +250,11 @@ fn question<'a>(
     };
     let mut body = column![fit::prose(text)].spacing(10);
     if asked == RemoteEditQuestion::Upload {
-        let always = checkbox(ui.always)
-            .label(t!("remote_edit.ask.always"))
-            .on_toggle(|on| wrap(RemoteEditMsg::Always(on)))
-            .size(14)
-            .text_size(theme::TEXT_SIZE)
-            .font(theme::UI_FONT);
-        body = body.push(focus::toggle(
-            always,
+        body = body.push(layout::check(
             t!("remote_edit.ask.always"),
-            Some(wrap(RemoteEditMsg::Always(!ui.always))),
+            ui.always,
+            true,
+            |on| wrap(RemoteEditMsg::Always(on)),
         ));
     }
     let name = ("remote edit", id, format!("{asked:?}"));

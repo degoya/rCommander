@@ -141,6 +141,11 @@ to report a vulnerability privately.
   menus in the system's menu bar, Cmd as the shortcut key, the Mac's colours, accent and fonts
   and the transparent title bar.
 
+## Built with rCubes
+
+Most controls of the interface come from [rCubes](https://github.com/degoya/rCubes), building blocks
+for iced by the same author, under MIT or Apache-2.0. They are free to use in your own programs.
+
 ## Privacy
 
 rCommander collects nothing about you and has no telemetry and no crash reports. Its settings,

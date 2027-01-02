@@ -4,12 +4,13 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Id, Row, operation, row, text_input},
+    widget::{Column, Id, Row, operation, row},
 };
 use rc_engine::{
     Command,
     settings::{SettingKind, TRANSFER_SPEED_LIMIT_KEY, setting},
 };
+use rcubes::input;
 use serde_json::Value;
 
 use super::{QueueMsg, QueueWindow};
@@ -140,13 +141,11 @@ pub(super) fn field<'a>(field: &'a LimitField, tokens: &'static Tokens) -> Eleme
     let label = t!("queue.speed_limit.field");
     let entry = row![
         line(label),
-        text_input("", &field.text)
+        input::field(label, &field.text)
+            .look(theme::cubes::field().padding([6, 8]))
             .id(FIELD_ID)
             .on_input(|text| msg(LimitMsg::Input(text)))
             .on_submit(msg(LimitMsg::Submit))
-            .font(theme::UI_FONT)
-            .size(theme::TEXT_SIZE)
-            .padding([6, 8])
             .width(120),
         secondary_icon_button(
             Icon::Confirm,

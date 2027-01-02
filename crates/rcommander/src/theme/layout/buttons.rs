@@ -6,7 +6,7 @@ use iced::{
 };
 
 use super::{BUTTON_SPACING, dialog_stop};
-use crate::theme::{focus::arrows, icon::Icon};
+use crate::theme::{cubes, focus::arrows, icon::Icon};
 
 /// [`super::secondary_button`] with the id `id`: the safe answer a question opens with the ring on.
 pub fn secondary_button_with_id<'a, Message: Clone + 'a>(
@@ -14,7 +14,7 @@ pub fn secondary_button_with_id<'a, Message: Clone + 'a>(
     label: &'a str,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
-    dialog_stop(None, label, button::secondary, on_press)
+    dialog_stop(None, label, cubes::button(button::secondary), on_press)
         .id(id)
         .safe()
         .into()
@@ -28,7 +28,9 @@ pub fn safe_button<'a, Message: Clone + 'a>(
     style: fn(&Theme, button::Status) -> button::Style,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
-    dialog_stop(icon, label, style, on_press).safe().into()
+    dialog_stop(icon, label, cubes::button(style), on_press)
+        .safe()
+        .into()
 }
 
 /// A dialog's one row of buttons: `extra` on the left, then the space, then `primary` and the

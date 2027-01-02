@@ -8,7 +8,10 @@ use rc_engine::{
 };
 
 use super::{RemoteEditMsg, named, view::status_text, wrap};
-use crate::app::{Effect, Message, harness::Harness, quit::QuitMsg};
+use crate::{
+    app::{Effect, Message, field_walk::probe::Screen, harness::Harness, quit::QuitMsg},
+    theme::focus::Kind,
+};
 
 fn edit(
     id: u64,
@@ -352,4 +355,23 @@ async fn an_answer_is_for_the_question_that_was_shown() {
         let sent = commands(harness.app.apply(answer.clone()));
         assert_eq!(sent.len(), 1, "{label}");
     }
+}
+
+/// The box beside Upload shows no mark of its access key, and the key turns it on.
+#[tokio::test]
+async fn the_box_answers_to_its_access_key() {
+    let question = Some(RemoteEditQuestion::Upload);
+    let saved = edit(1, "app.conf", RemoteEditState::Changed, question);
+    let (_root, harness) = harness_with(vec![saved]).await;
+    let layer = harness.app.remote_edit_layer(crate::theme::tokens(false));
+    let mut screen = Screen::new(layer.expect("a question")).await;
+    let stops = screen.stops();
+    let letters: Vec<_> = stops
+        .iter()
+        .filter(|stop| stop.kind == Some(Kind::Toggle))
+        .collect();
+    assert!(
+        matches!(&letters[..], [stop] if stop.letter == Some('w') && stop.text == "Upload changes without asking"),
+        "{letters:?}"
+    );
 }

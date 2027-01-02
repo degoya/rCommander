@@ -24,37 +24,31 @@ fn stacked(children: &[layout::Node]) -> bool {
     })
 }
 
-/// The heights of the `count` children of the first node that has that many, stacked as rows.
-fn heights_of(node: &layout::Node, count: usize) -> Option<Vec<f32>> {
-    if node.children().len() == count && stacked(node.children()) {
-        return Some(
-            node.children()
-                .iter()
-                .map(|row| row.size().height)
-                .collect(),
-        );
-    }
-    node.children()
-        .iter()
-        .find_map(|child| heights_of(child, count))
+/// The first node whose first `count` children are stacked: the list, whose children are its rows.
+fn rows_of(node: &layout::Node, count: usize) -> Option<&[layout::Node]> {
+    let first = node.children().get(..count).filter(|rows| stacked(rows));
+    first.or_else(|| {
+        let mut inner = node.children().iter();
+        inner.find_map(|child| rows_of(child, count))
+    })
 }
 
-/// The list of the left panel in `size`, after the window measured it: the heights of the rows
-/// of its first column and the rows the panel counts on a page. The last row drawn may be cut
-/// short by the list's padding, so only the rows before it tell the height.
-async fn drawn(harness: &mut Harness, size: Size) -> (Vec<f32>, usize) {
+/// The left panel's files with room for rows of this `size`: laid out below their head, if any, as
+/// the window does once the pane knows the room.
+async fn drawn(harness: &mut Harness, size: Size) -> layout::Node {
     harness.send(Message::Viewport(PanelId::Left, size)).await;
-    let pane = harness.app.pane(PanelId::Left);
-    let page = pane.page_rows();
-    let shown = if pane.brief() {
-        page
-    } else {
-        pane.visible_range().len()
-    };
-    let list = harness.app.list(PanelId::Left, theme::tokens(false));
-    let node = laid_out(list, size).await;
-    let heights = heights_of(&node, shown).expect("the rows are in the list");
-    (heights[..page - 1].to_vec(), page)
+    let tokens = theme::tokens(false);
+    let list = harness.app.file_list(PanelId::Left, tokens);
+    // Much more than the head and the list's padding take.
+    laid_out(list, Size::new(size.width, size.height + 60.0)).await
+}
+
+/// The heights of the rows of a page of the left panel, and how many the panel counts on one.
+async fn page(harness: &mut Harness, size: Size) -> (Vec<f32>, usize) {
+    let node = drawn(harness, size).await;
+    let page = harness.app.pane(PanelId::Left).page_rows();
+    let rows = rows_of(&node, page).expect("the rows are in the list");
+    (rows.iter().map(|row| row.size().height).collect(), page)
 }
 
 #[tokio::test]
@@ -62,7 +56,7 @@ async fn rows_without_spacing_are_as_high_as_before() {
     let _off = Spacing::of(0.0);
     let root = folder();
     let mut harness = Harness::headless(root.path()).await;
-    let (heights, page) = drawn(&mut harness, Size::new(400.0, 10.0 * ROW_HEIGHT)).await;
+    let (heights, page) = page(&mut harness, Size::new(400.0, 10.0 * ROW_HEIGHT)).await;
     assert_eq!(page, 10);
     assert!(
         heights.iter().all(|height| *height == ROW_HEIGHT),
@@ -77,13 +71,9 @@ async fn spaced_rows_are_drawn_as_high_as_the_page_counts_them() {
     let _spaced = Spacing::of(6.0);
     let root = folder();
     let mut harness = Harness::headless(root.path()).await;
-    let (heights, page) = drawn(&mut harness, Size::new(400.0, 10.0 * (ROW_HEIGHT + 6.0))).await;
+    let (heights, page) = page(&mut harness, Size::new(400.0, 10.0 * (ROW_HEIGHT + 6.0))).await;
     assert_eq!(page, 10, "not the 12 rows of the plain height");
-    assert_eq!(
-        heights.len(),
-        9,
-        "the rows before the last, which the padding cuts"
-    );
+    assert_eq!(heights.len(), 10);
     assert!(
         heights.iter().all(|height| *height == ROW_HEIGHT + 6.0),
         "{heights:?}"
@@ -97,7 +87,7 @@ async fn the_brief_view_keeps_its_rows_and_its_page_in_step() {
     let mut harness = Harness::headless(root.path()).await;
     harness.press("Ctrl+F1").await;
     assert!(harness.app.pane(PanelId::Left).brief());
-    let (heights, page) = drawn(&mut harness, Size::new(600.0, 7.0 * (ROW_HEIGHT + 4.0))).await;
+    let (heights, page) = page(&mut harness, Size::new(600.0, 7.0 * (ROW_HEIGHT + 4.0))).await;
     assert_eq!(page, 7);
     assert!(
         heights.iter().all(|height| *height == ROW_HEIGHT + 4.0),
@@ -109,14 +99,12 @@ async fn the_brief_view_keeps_its_rows_and_its_page_in_step() {
 async fn list_editor_height(harness: &mut Harness) -> f32 {
     harness.press("ArrowDown").await;
     harness.press("Shift+F6").await;
-    let size = Size::new(400.0, 300.0);
-    harness.send(Message::Viewport(PanelId::Left, size)).await;
+    let node = drawn(harness, Size::new(400.0, 300.0)).await;
     let pane = harness.app.pane(PanelId::Left);
-    let range = pane.visible_range();
-    let (at, shown) = (pane.cursor_row() - range.start, range.len());
-    let list = harness.app.list(PanelId::Left, theme::tokens(false));
-    let node = laid_out(list, size).await;
-    heights_of(&node, shown).expect("the rows are in the list")[at]
+    let at = pane.cursor_row() - pane.top();
+    assert!(harness.app.renames(PanelId::Left, pane.cursor_row()));
+    let rows = rows_of(&node, pane.page_rows()).expect("the rows are in the list");
+    rows[at].children()[0].size().height
 }
 
 /// The row being renamed in place is as high as the rows around it, so the list does not jump.
@@ -137,13 +125,13 @@ async fn the_rename_editor_follows_the_list_font_with_spacing() {
     assert_eq!(list_editor_height(&mut harness).await, 28.0 + 6.0);
 }
 
-/// With no spacing the editor keeps the height it had, whatever the list font.
+/// Without spacing, too: the rows below stay where they are.
 #[tokio::test]
-async fn the_rename_editor_without_spacing_keeps_its_fixed_height() {
+async fn the_rename_editor_without_spacing_is_as_high_as_its_row() {
     let _plain = Spacing::with_list_size(0.0, 16.0);
     let root = folder();
     let mut harness = Harness::headless(root.path()).await;
-    assert_eq!(list_editor_height(&mut harness).await, ROW_HEIGHT);
+    assert_eq!(list_editor_height(&mut harness).await, 28.0);
 }
 
 /// A tile's name editor stays the tile's one label line, whatever the row spacing.

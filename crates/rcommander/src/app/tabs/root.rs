@@ -17,8 +17,6 @@ use crate::{
 
 /// The shield of the symbol collection.
 const SHIELD: &str = "rc-symbol:shield";
-/// Between the shield and the title.
-const GAP: f32 = 3.0;
 
 /// What the tab menu, the offer and the shield say and do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,32 +42,18 @@ pub(super) fn is_root(tab: &TabView) -> bool {
     tab.path.backend.is_root()
 }
 
-/// What the shield adds to a tab's width in `font`.
-pub(super) fn shield_width(tab: &TabView, font: AreaFont) -> f32 {
-    if is_root(tab) { font.size + GAP } else { 0.0 }
-}
-
-/// `title` with the shield before it on a tab that shows files as root.
-pub(super) fn marked<'a>(
-    title: text::Text<'a>,
+/// The shield before the title of a tab that shows files as root.
+pub(super) fn shield<'a>(
     tab: &TabView,
     font: AreaFont,
     tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let glyph = symbols::of_path(SHIELD).filter(|_| is_root(tab));
-    match glyph {
-        Some(symbol) => row![
-            text(symbol.glyph)
-                .font(theme::symbols::FONT)
-                .size(font.size)
-                .color(tokens.status.danger),
-            title
-        ]
-        .spacing(GAP)
-        .align_y(iced::Alignment::Center)
-        .into(),
-        None => title.into(),
-    }
+) -> Option<Element<'a, Message>> {
+    let symbol = symbols::of_path(SHIELD).filter(|_| is_root(tab))?;
+    let shield = text(symbol.glyph)
+        .font(theme::symbols::FONT)
+        .size(font.size)
+        .color(tokens.status.danger);
+    Some(shield.into())
 }
 
 /// A tab's tooltip: the whole path of a shortened title, and whose files these are.

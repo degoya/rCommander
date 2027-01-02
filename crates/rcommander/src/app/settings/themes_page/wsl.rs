@@ -13,13 +13,14 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, column, pick_list, row},
+    widget::{Column, column, row},
 };
 use rc_engine::settings::{
     WSL_THEMES_KEY, WslTheme, parse_wsl_themes,
     themes::{Theme, ThemesState},
     write_wsl_themes, wsl_theme,
 };
+use rcubes::float::Select;
 
 use super::actions::shown_name;
 use crate::{
@@ -33,7 +34,7 @@ use crate::{
         },
     },
     i18n::t,
-    theme::{TEXT_SIZE, Tokens, ellipsis::middle_ellipsis, focus},
+    theme::{TEXT_SIZE, Tokens, cubes, ellipsis::middle_ellipsis, focus},
 };
 
 /// Whether the Themes tab shows the section: where WSL is.
@@ -152,7 +153,15 @@ fn pick<'a>(rows: &[WslTheme], themes: &[Theme], distro: &str, dark: bool) -> El
     let mode = if dark { "dark" } else { "light" };
     let stop = format!("settings.themes.wsl.{distro}.{mode}");
     let moves = focus::moves(&options, selected.as_ref(), &edit);
-    let list = pick_list(options, selected, edit).width(PICK_WIDTH);
+    let column = if dark {
+        t!("settings.themes.dark")
+    } else {
+        t!("settings.themes.light")
+    };
+    let name = format!("{distro}, {column}");
+    let list = Select::new(name, options, selected, edit)
+        .look(cubes::window_choice())
+        .width(PICK_WIDTH);
     focus::Stop::pick(list, &stop, moves).into()
 }
 

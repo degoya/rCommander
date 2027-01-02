@@ -4,10 +4,12 @@ use iced::{
     widget::{text, text_input},
 };
 
-use super::{caption, captioned, captioned_beside, check, keyed, marked_icon_button};
+use super::{caption, captioned, captioned_beside, check, keyed};
 use crate::theme::{
+    cubes,
     focus::{Kind, State, Stop},
     icon::Icon,
+    layout::dialog_stop,
 };
 
 type Member<'a> = Element<'a, bool>;
@@ -28,17 +30,6 @@ fn a_checkbox_is_a_toggle_stop_with_its_labels_key() {
     assert_eq!(stop_state(&plain).letter(), None);
 }
 
-/// While the key does not show, the checkbox draws its own label, without the mark.
-#[test]
-fn a_checkbox_draws_its_label_without_the_mark() {
-    let hidden: Member<'_> = check("&Hidden", false, true, |on| on);
-    let tree = Tree::new(hidden.as_widget());
-    assert!(
-        tree.children[0].children.is_empty(),
-        "one checkbox with its own label, no row of box and text"
-    );
-}
-
 #[test]
 fn a_caption_reads_as_one_text_while_its_key_does_not_show() {
     let plain = Tree::new(Member::from(text("Name")).as_widget()).tag;
@@ -55,14 +46,8 @@ fn a_field_and_a_button_take_the_key_their_label_marks() {
     let state = stop_state(&field);
     assert_eq!(state.kind(), Kind::Field);
     assert_eq!(state.letter(), Some('n'));
-    let copy: Member<'_> = keyed(
-        Stop::button(
-            iced::widget::button(marked_icon_button(Icon::Copy, "&Copy")),
-            "&Copy",
-            Some(true),
-        ),
-        "&Copy",
-    );
+    let look = cubes::button(iced::widget::button::secondary);
+    let copy: Member<'_> = dialog_stop(Icon::Copy, "&Copy", look, Some(true)).into();
     assert_eq!(stop_state(&copy).letter(), Some('c'));
 }
 

@@ -90,7 +90,7 @@ pub fn body<'a>(
         ))
         .spacing(8)
         .align_y(Alignment::Center);
-    let name = field("", &window.name)
+    let name = field(t!("button_bar.field.name"), "", &window.name)
         .id(NAME_FIELD)
         .on_input(|typed| win(WinMsg::Name(typed)))
         .on_submit(win(WinMsg::Save));
@@ -329,11 +329,15 @@ fn form_side<'a>(
         .map_or_else(String::new, |icon| icon.index.to_string());
     let mut symbol = Row::new()
         .push(
-            field(t!("button_bar.icon_placeholder"), icon_path)
-                .on_input(|typed| win(WinMsg::IconPath(typed))),
+            field(
+                t!("button_bar.field.icon"),
+                t!("button_bar.icon_placeholder"),
+                icon_path,
+            )
+            .on_input(|typed| win(WinMsg::IconPath(typed))),
         )
         .push(
-            field("0", &icon_index)
+            field(t!("button_bar.field.icon"), "0", icon_index)
                 .width(56)
                 .on_input(|typed| win(WinMsg::IconIndex(typed))),
         )
@@ -347,8 +351,12 @@ fn form_side<'a>(
         t!("symbol_picker.open"),
         Some(win(WinMsg::ChooseSymbol)),
     ));
-    let tooltip = field(t!("button_bar.tooltip_placeholder"), &button.tooltip)
-        .on_input(|typed| win(WinMsg::Tooltip(typed)));
+    let tooltip = field(
+        t!("button_bar.field.tooltip"),
+        t!("button_bar.tooltip_placeholder"),
+        &button.tooltip,
+    )
+    .on_input(|typed| win(WinMsg::Tooltip(typed)));
     rows = rows
         .push(labeled(t!("button_bar.field.icon"), symbol))
         .push(help(t!("button_bar.help.icon"), tokens))
@@ -364,9 +372,13 @@ fn form_side<'a>(
 
 /// The import: the file, Read, and what it would make, bar by bar and button by button.
 fn import_page<'a>(import: &'a Import, tokens: &'static Tokens) -> Element<'a, Message> {
-    let path = field(t!("button_bar.import_placeholder"), &import.path)
-        .on_input(|typed| win(WinMsg::ImportPath(typed)))
-        .on_submit(win(WinMsg::ImportRead));
+    let path = field(
+        t!("button_bar.field.import"),
+        t!("button_bar.import_placeholder"),
+        &import.path,
+    )
+    .on_input(|typed| win(WinMsg::ImportPath(typed)))
+    .on_submit(win(WinMsg::ImportRead));
     let mut line = Row::new().push(path).spacing(6).align_y(Alignment::Center);
     if let Some(browse) = browse::button(PathField::BarImport, &import.path, true) {
         line = line.push(browse);

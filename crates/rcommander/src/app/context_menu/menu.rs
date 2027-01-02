@@ -1,4 +1,4 @@
-//! What the context menu offers and for which entries, its keyboard and where it sits - pure
+//! What the context menu offers and for which entries, and where it sits - pure
 //! data, tested without a window.
 //!
 //! The entries a menu is for follow the Explorer: a right click on a selected entry takes the
@@ -21,11 +21,7 @@ use iced::{Point, Rectangle};
 use rc_engine::{Chord, NameFormat, PanelId};
 
 use crate::{
-    app::{
-        panel::Pane,
-        popup::{self, Key, Menu},
-        scan,
-    },
+    app::{panel::Pane, popup, scan},
     i18n::t,
     theme,
 };
@@ -137,12 +133,6 @@ pub enum Choice {
 pub struct Item {
     pub label: String,
     pub choice: Choice,
-}
-
-impl popup::Entry for Item {
-    fn label(&self) -> Option<&str> {
-        Some(&self.label)
-    }
 }
 
 impl Item {
@@ -281,46 +271,12 @@ pub struct ContextMenu {
     pub row: usize,
     /// Opened by Shift+F10 or the context-menu key rather than a click.
     pub by_key: bool,
-    /// rCommander's entries and the one the keyboard or the pointer is on.
-    pub items: Menu<Item>,
+    /// rCommander's entries.
+    pub items: Vec<Item>,
     /// The panel's list in the window, once measured; the menu is drawn from then on.
     pub list: Option<Rectangle>,
     /// The Explorer's menu is wanted (a local folder on Windows); rCommander's is the fallback.
     pub shell: bool,
-}
-
-/// What a key does to the open menu.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MenuAction {
-    /// It stays open; the cursor may have moved.
-    Stay,
-    Close,
-    /// The menu closes and this entry runs.
-    Run(Choice),
-}
-
-impl ContextMenu {
-    /// A key while the menu is open, as every drawn menu takes it (`app/popup.rs`): the arrows
-    /// wrap, Home and End, Enter or Space take the entry, a letter takes the one entry starting
-    /// with it or moves to the next of several (`menu_letter`), Escape and the menu keys close it;
-    /// every other key is swallowed, as by a Win32 menu.
-    pub fn key(&mut self, chord: &Chord) -> MenuAction {
-        let key = self
-            .items
-            .letter(chord)
-            .unwrap_or_else(|| self.items.key(chord));
-        match key {
-            Key::Stay | Key::Pass => MenuAction::Stay,
-            Key::Close => MenuAction::Close,
-            Key::Take(at) => self
-                .items
-                .entries
-                .get(at)
-                .map_or(MenuAction::Close, |item| {
-                    MenuAction::Run(item.choice.clone())
-                }),
-        }
-    }
 }
 
 /// Where a menu of `entries` rows opens for `row` of `pane` whose list is at `list` in the

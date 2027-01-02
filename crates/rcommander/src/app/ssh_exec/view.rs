@@ -4,9 +4,10 @@
 
 use iced::{
     Element, Length,
-    widget::{Column, column, row, text::Wrapping, text_editor, text_editor::Content, text_input},
+    widget::{Column, column, row, text::Wrapping, text_editor, text_editor::Content},
 };
 use rc_engine::ExecOutput;
+use rcubes::{focus::Marked, input};
 
 use super::{ExecDialog, ExecMsg, Stream};
 use crate::{
@@ -46,11 +47,14 @@ pub fn title(dialog: &ExecDialog) -> String {
 
 /// The command line, the result and the buttons: on the card, or filling a window of its own.
 pub fn body<'a>(dialog: &'a ExecDialog, tokens: &'static Tokens) -> Element<'a, Message> {
-    let mut input = text_input(t!("ssh_exec.command_hint"), &dialog.command)
-        .style(theme::text_field)
+    let mut input = input::field(Marked::parse(t!("ssh_exec.command")), &dialog.command)
+        .placeholder(t!("ssh_exec.command_hint"))
+        .look(
+            theme::cubes::window_field()
+                .text(theme::TEXT_SIZE)
+                .font(theme::MONO_FONT),
+        )
         .id(COMMAND_FIELD)
-        .font(theme::MONO_FONT)
-        .size(theme::TEXT_SIZE)
         .width(Length::Fill);
     if !dialog.is_running() {
         input = input

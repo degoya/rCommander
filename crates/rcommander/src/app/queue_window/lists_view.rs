@@ -4,9 +4,10 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, checkbox, column, pick_list, row, text_input},
+    widget::{Column, column, row},
 };
 use rc_engine::DEFAULT_LIST;
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     QueueMsg, QueueWindow,
@@ -66,11 +67,10 @@ pub(super) fn lists_bar<'a>(
     };
     let show = |choice: ListChoice| msg(ListMsg::Show(choice.id));
     let moves = focus::moves(&choices, chosen.as_ref(), &show);
-    let picker = pick_list(choices, chosen, show)
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT)
-        .width(220);
     let list = t!("queue.list");
+    let picker = Select::new(Marked::parse(list), choices, chosen, show)
+        .look(theme::cubes::choice().font(theme::UI_FONT))
+        .width(220);
     let lists = row![
         layout::caption(list, None),
         layout::keyed(focus::Stop::pick(picker, list, moves), list),
@@ -108,11 +108,15 @@ pub(super) fn lists_bar<'a>(
     let picked = window.saved_choice.map(|_| ());
     let choose = |choice: SavedChoice| msg(ListMsg::ChooseSaved(choice.id));
     let moves = focus::moves(&saved, saved_chosen.as_ref(), &choose);
-    let saved_picker = pick_list(saved, saved_chosen, choose)
-        .placeholder(t!("queue.saved_none"))
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT)
-        .width(260);
+    let saved_picker = Select::new(
+        Marked::parse(t!("queue.saved")),
+        saved,
+        saved_chosen,
+        choose,
+    )
+    .placeholder(t!("queue.saved_none"))
+    .look(theme::cubes::choice().font(theme::UI_FONT))
+    .width(260);
     let saved_label = t!("queue.saved");
     let saved = row![
         layout::caption(saved_label, None),
@@ -144,28 +148,21 @@ pub(super) fn lists_bar<'a>(
         };
         let mut field = row![
             line(label),
-            text_input("", &naming.text)
+            input::field(label, &naming.text)
+                .look(theme::cubes::field().padding([6, 8]))
                 .id(NAME_ID)
                 .on_input(|text| msg(ListMsg::NameInput(text)))
                 .on_submit(msg(ListMsg::NameSubmit))
-                .font(theme::UI_FONT)
-                .size(theme::TEXT_SIZE)
-                .padding([6, 8])
                 .width(Length::Fill),
         ]
         .spacing(8)
         .align_y(Alignment::Center);
         if naming.action == NameAction::Save {
-            let restore = checkbox(naming.restore_on_start)
-                .label(t!("queue.name.restore_on_start"))
-                .size(14)
-                .text_size(theme::TEXT_SIZE)
-                .font(theme::UI_FONT)
-                .on_toggle(|on| msg(ListMsg::RestoreOnStart(on)));
-            field = field.push(focus::toggle(
-                restore,
+            field = field.push(layout::check(
                 t!("queue.name.restore_on_start"),
-                Some(msg(ListMsg::RestoreOnStart(!naming.restore_on_start))),
+                naming.restore_on_start,
+                true,
+                |on| msg(ListMsg::RestoreOnStart(on)),
             ));
         }
         let field = field
@@ -238,10 +235,9 @@ pub(super) fn move_to<'a>(window: &'a QueueWindow) -> Option<Element<'a, Message
     let assign = |choice: ListChoice| msg(ListMsg::Assign(choice.id));
     // ArrowDown moves the jobs to the first other list, as a closed combo box chooses.
     let moves = focus::moves(&others, None, &assign);
-    let picker = pick_list(others, None::<ListChoice>, assign)
+    let picker = Select::new(t!("queue.move_to"), others, None::<ListChoice>, assign)
+        .look(theme::cubes::choice().font(theme::UI_FONT))
         .placeholder(t!("queue.move_to"))
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT)
         .width(180);
     Some(focus::Stop::pick(picker, t!("queue.move_to"), moves).into())
 }

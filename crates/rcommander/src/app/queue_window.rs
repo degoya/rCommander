@@ -53,6 +53,7 @@ use rc_engine::{
     Chord, Command, DEFAULT_LIST, EngineEvent, JobId, JobState, PanelId, QueueEntry, QueueList,
     QueueListId, Reorder, SavedList,
 };
+use rcubes::list::Chosen;
 pub use shown::{Shown, shown};
 pub use speed::LimitMsg;
 
@@ -93,13 +94,14 @@ pub struct QueueWindow {
     pub note: Option<Note>,
     /// What the one button for the whole queue does, as last read.
     pub all: AllToggle,
-    /// How far the list is scrolled down, as it last reported: the rows around it are built
-    /// (`rows.rs`, RC-080-45).
-    pub scrolled: f32,
+    /// The cursor and the marks as the drawn list asks for them (`QueueWindow::follow`).
+    drawn: Chosen<JobId>,
     /// Each entry's lane, laid down with the entries (`laid.rs`, RC-120-28).
     lanes: Vec<String>,
     /// Each entry's row height, laid down with the entries and its progress.
     heights: Vec<f32>,
+    /// How many entries up to each have two lines, counted from the heights.
+    tall: Vec<u32>,
 }
 
 /// The one button for the whole queue, like the selected job's own (RC-010-14): "Resume all"
@@ -159,7 +161,11 @@ impl QueueWindow {
 #[derive(Debug, Clone)]
 pub enum QueueMsg {
     /// A click on a row: its job alone, with Ctrl marked or unmarked, with Shift the range.
-    Select(JobId),
+    Click {
+        job: JobId,
+        ctrl: bool,
+        shift: bool,
+    },
     /// A right click on a row: the menu, for the selection - the row's job alone unless marked.
     RowMenu(JobId),
     /// The selected waiting jobs up, down, to the front or to the back of their lanes.
@@ -191,8 +197,6 @@ pub enum QueueMsg {
     Focused(iced::window::Id, bool),
     /// The setting `queue.window_own`, read.
     Own(bool),
-    /// The list scrolled to this offset from its top.
-    Scrolled(f32),
     /// The later reading of a long queue is due (`paced.rs`).
     Reread,
 }
@@ -245,6 +249,7 @@ impl App {
             window.selected = window.entries.first().map(|entry| entry.job.id);
         }
         window.keep_listed();
+        window.follow();
     }
 
     /// While the window is open it has the keys, and clicks reach no panel; `None` for a
@@ -272,6 +277,12 @@ impl App {
     /// jobs, P pauses or resumes, Delete takes the selection off, Enter brings up a question,
     /// Shift+F10 and the context-menu key open the menu, Escape closes.
     fn queue_key(&mut self, chord: &Chord) -> Vec<Effect> {
+        let effects = self.queue_key_taken(chord);
+        self.queue_followed();
+        effects
+    }
+
+    fn queue_key_taken(&mut self, chord: &Chord) -> Vec<Effect> {
         let Some(window) = self.queue_window.as_mut() else {
             return Vec::new();
         };
@@ -347,15 +358,21 @@ impl App {
         self.on_queue(message)
     }
 
+    /// The drawn list has the selection as it is now.
+    fn queue_followed(&mut self) {
+        if let Some(window) = self.queue_window.as_mut() {
+            window.follow();
+        }
+    }
+
     /// A message of the queue window.
     pub(super) fn on_queue(&mut self, message: QueueMsg) -> Vec<Effect> {
-        // A scroll changes which rows are built, nothing else: an open menu stays.
-        if let QueueMsg::Scrolled(offset) = message {
-            if let Some(window) = self.queue_window.as_mut() {
-                window.scrolled = offset;
-            }
-            return Vec::new();
-        }
+        let effects = self.on_queue_taken(message);
+        self.queue_followed();
+        effects
+    }
+
+    fn on_queue_taken(&mut self, message: QueueMsg) -> Vec<Effect> {
         if matches!(message, QueueMsg::Reread) {
             self.queue_reread();
             return Vec::new();
@@ -375,10 +392,9 @@ impl App {
                 self.dialog_windows.queue_own = own;
                 return Vec::new();
             }
-            QueueMsg::Select(job) => {
-                let held = self.modifiers_held();
+            QueueMsg::Click { job, ctrl, shift } => {
                 if let Some(window) = self.queue_window.as_mut() {
-                    window.click(job, held.ctrl, held.shift);
+                    window.click(job, ctrl, shift);
                 }
                 return Vec::new();
             }
@@ -433,13 +449,12 @@ impl App {
             QueueMsg::Lists(message) => return self.on_list(message),
             QueueMsg::Focused(..)
             | QueueMsg::Own(_)
-            | QueueMsg::Select(_)
+            | QueueMsg::Click { .. }
             | QueueMsg::RowMenu(_)
             | QueueMsg::Menu(_)
             | QueueMsg::Limit(_)
             | QueueMsg::Remove
             | QueueMsg::Confirm
-            | QueueMsg::Scrolled(_)
             | QueueMsg::Reread => return Vec::new(),
         };
         vec![Effect::Dispatch(self.active, vec![command])]

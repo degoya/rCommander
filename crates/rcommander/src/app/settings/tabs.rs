@@ -219,7 +219,7 @@ impl Tabs {
     /// without tabs.
     pub fn turn(&mut self, page: Page, back: bool) {
         if let Some(chosen) = self.chosen(page) {
-            self.choose(page_tabs::turn(&of(page), chosen, back));
+            self.choose(rcubes::tabs::turn(&of(page), &chosen, back));
         }
     }
 }

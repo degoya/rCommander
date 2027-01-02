@@ -7,7 +7,7 @@ use rc_engine::PanelId;
 #[cfg(test)]
 use rc_engine::Engine;
 
-use super::{App, Message, panel::Pane};
+use super::{App, Message, panel::Pane, unheard};
 
 impl App {
     #[cfg(test)]
@@ -25,7 +25,12 @@ impl App {
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let input = matches!(message, Message::Key(_) | Message::Press);
+        let holder = self.key_holder(&message);
         let mut effects = self.apply(message);
+        unheard::log(holder, &effects);
+        if cfg!(windows) {
+            self.leave_places();
+        }
         effects.extend(self.try_system_unlock());
         self.show_waiting_scan();
         // An update asks about them before it is handed over (`update_ui.rs`).
@@ -35,6 +40,7 @@ impl App {
             .map(|effect| self.perform(effect))
             .collect();
         tasks.push(self.favorites_sync(input));
+        self.draw_cursors();
         tasks.push(self.request_icons());
         tasks.push(self.request_thumbnails());
         self.request_content();

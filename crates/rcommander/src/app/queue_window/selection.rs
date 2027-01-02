@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 
 use rc_engine::{JobId, JobState, QueueEntry};
+use rcubes::list::{Arrows, Chosen};
 
 use super::QueueWindow;
 
@@ -106,6 +107,22 @@ impl QueueWindow {
     pub(super) fn unmark(&mut self) {
         self.marked.clear();
         self.anchor = None;
+    }
+
+    /// The drawn list's copy of the cursor and the marks: it tells a press on one of several
+    /// marked jobs, and a right click on a marked one, from those elsewhere by it.
+    pub(super) fn follow(&mut self) {
+        if self.drawn.cursor() == self.selected.as_ref() && *self.drawn.marked() == self.marked {
+            return;
+        }
+        let mut drawn = Chosen::default();
+        for job in &self.marked {
+            drawn.toggle(*job);
+        }
+        if let Some(job) = self.selected {
+            drawn.go_to(job, Arrows::Keep);
+        }
+        self.drawn = drawn;
     }
 
     /// The marks and the anchor kept on the jobs still listed.

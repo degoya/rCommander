@@ -4,11 +4,7 @@
 //! and the card shows once the answer is in. Opened by the keyboard (Alt+F1, Alt+F2) there is no
 //! button, and the card stands where it always did, over its panel's half under the bars.
 
-use iced::{
-    Element, Length, Rectangle, Size, Task,
-    advanced::widget::Id,
-    widget::{Space, container, pin, responsive, row},
-};
+use iced::{Point, Rectangle, Size, Task, advanced::widget::Id};
 use rc_engine::PanelId;
 
 use super::DriveMessage;
@@ -20,6 +16,8 @@ use crate::{
 /// Where a menu opened by the keyboard starts below the window's top: under the bar and the
 /// drive line.
 const FIXED_TOP: f32 = 70.0;
+/// Its space to the window's other edges.
+const FIXED_SIDE: f32 = 16.0;
 /// The space between a button's lower edge and the card under it.
 const GAP: f32 = 2.0;
 /// The space a card keeps from the window's edges.
@@ -96,44 +94,28 @@ pub fn place(anchor: Rectangle, card: Size, area: Size) -> Rectangle {
     }
 }
 
-/// The card `card` makes for its place (it is given the rectangle [`place`] found) under
-/// `anchor`, over the whole window; a click beside it closes the menus.
-pub fn layer<'a>(
-    anchor: Rectangle,
-    size: Size,
-    card: impl Fn(Rectangle) -> Element<'a, Message> + 'a,
-) -> Element<'a, Message> {
-    responsive(move |area| {
-        let at = place(anchor, size, area);
-        let placed = pin(card(at))
-            .x(at.x)
-            .y(at.y)
-            .width(Length::Fill)
-            .height(Length::Fill);
-        popup::layer(placed, Message::Drive(DriveMessage::CloseMenu)).into()
-    })
-    .into()
+/// The corner of [`fixed`], where also the context menu starts that a drive menu opened by the
+/// keyboard gave its place to, in a window of `area` size.
+pub fn fixed_at(panel: PanelId, area: Size) -> Point {
+    let half = (area.width - 2.0 * FIXED_SIDE) / 2.0;
+    let x = match panel {
+        PanelId::Left => FIXED_SIDE,
+        PanelId::Right => FIXED_SIDE + half,
+    };
+    Point::new(x, FIXED_TOP)
 }
 
-/// `card` where a menu opened by the keyboard stands: over the half of `panel`'s side, under the
-/// bars, over the whole window; a click beside it closes the menus.
-pub fn fixed<'a>(panel: PanelId, card: Element<'a, Message>) -> Element<'a, Message> {
-    let card = container(card).width(Length::FillPortion(1));
-    let beside = Space::new().width(Length::FillPortion(1));
-    let placed = match panel {
-        PanelId::Left => row![card, beside],
-        PanelId::Right => row![beside, card],
-    };
-    let area = container(placed)
-        .padding(iced::Padding {
-            top: FIXED_TOP,
-            right: 16.0,
-            bottom: 16.0,
-            left: 16.0,
-        })
-        .width(Length::Fill)
-        .height(Length::Fill);
-    popup::layer(area, Message::Drive(DriveMessage::CloseMenu)).into()
+/// Where a menu opened by the keyboard stands: over the half of `panel`'s side, under the bars, no
+/// larger than `size` nor than its half.
+pub fn fixed(panel: PanelId, size: Size, area: Size) -> Rectangle {
+    let half = (area.width - 2.0 * FIXED_SIDE) / 2.0;
+    let room = Size::new(
+        size.width.min(half).max(0.0),
+        size.height
+            .min(area.height - FIXED_TOP - FIXED_SIDE)
+            .max(0.0),
+    );
+    Rectangle::new(fixed_at(panel, area), room)
 }
 
 #[cfg(test)]

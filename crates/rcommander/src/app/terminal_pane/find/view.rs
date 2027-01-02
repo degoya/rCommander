@@ -4,10 +4,11 @@
 use iced::{
     Alignment, Element, Length,
     alignment::{Horizontal, Vertical},
-    widget::{Space, column, container, opaque, row, text_input},
+    widget::{Space, column, container, opaque, row},
 };
 use rc_engine::TermId;
 use rc_term::SearchStatus;
+use rcubes::{focus::Marked, input};
 
 use super::{FIELD_ID, FindBar, FindMsg, Typed, wrap};
 use crate::{
@@ -65,13 +66,10 @@ fn layer<'a>(bar: &'a FindBar, keyed: bool, tokens: &'static Tokens) -> Element<
 
 fn card<'a>(bar: &'a FindBar, tokens: &'static Tokens) -> Element<'a, Message> {
     // Without `on_submit`, Enter and Shift+Enter come to the window as keys.
-    let field = text_input("", &bar.text)
-        .style(theme::text_field)
+    let field = input::field(Marked::parse(t!("terminal.find.field")), &bar.text)
+        .look(theme::cubes::field().padding([4, 8]))
         .id(FIELD_ID)
-        .on_input(|text| wrap(FindMsg::Input(Typed(text))))
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([4, 8]);
+        .on_input(|text| wrap(FindMsg::Input(Typed(text))));
     let found = bar.search.as_ref().filter(|_| bar.status.count > 0);
     let go = |back| found.map(|_| wrap(FindMsg::Go { back }));
     let first = row![

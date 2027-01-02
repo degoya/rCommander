@@ -3,17 +3,12 @@
 //! every action on the selected jobs - up, down, to the front, to the end, into another list or a
 //! new one, remove -, marks every job, and clears the list or every list; an entry that does not
 //! apply to the selection is dimmed - a move for a job run at once too (RC-010-25). Its keys are
-//! every drawn menu's (`app/popup.rs`): the arrows, Home and End move past the dimmed entries and
-//! wrap at the end, Enter or Space takes one, Escape closes. Pure data, so the keys are tested
-//! without a window.
+//! every drawn menu's (`app/popup/menu.rs`).
 
-use rc_engine::{Chord, QueueListId, Reorder};
+use rc_engine::{QueueListId, Reorder};
 
 use super::{QueueWindow, lists::list_choices};
-use crate::{
-    app::popup::{Entry, Key, Menu},
-    i18n::t,
-};
+use crate::i18n::t;
 
 /// What an entry does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,34 +34,18 @@ pub struct MenuItem {
     pub enabled: bool,
 }
 
-impl Entry for MenuItem {
-    fn enabled(&self) -> bool {
-        self.enabled
-    }
-}
-
 /// The open menu.
-pub type QueueMenu = Menu<MenuItem>;
+pub type QueueMenu = Vec<MenuItem>;
 
 #[derive(Debug, Clone)]
 pub enum MenuMsg {
-    /// A click on entry `index`.
-    Pick(usize),
-    /// The pointer on entry `index`.
-    Hover(usize),
+    /// An entry was taken; the menu has closed before it.
+    Pick(MenuAction),
+    /// The menu closed itself.
     Close,
 }
 
-/// What a key or a click does to the menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuKey {
-    Stay,
-    Close,
-    /// The entry's action is taken; the menu closes.
-    Take(MenuAction),
-}
-
-/// The menu for the selection of `window`, the cursor on the first entry that applies.
+/// The menu for the selection of `window`.
 pub fn open(window: &QueueWindow) -> QueueMenu {
     let chosen = window.chosen_entries();
     let any = !chosen.is_empty();
@@ -129,29 +108,7 @@ pub fn open(window: &QueueWindow) -> QueueMenu {
         rest.into_iter()
             .map(|(label, key, action, enabled)| item(label.to_owned(), key, action, enabled)),
     );
-    Menu::new(items)
-}
-
-/// What `chord` does to `menu`: its keys (`popup`); every other key is swallowed.
-pub fn key(menu: &mut QueueMenu, chord: &Chord) -> MenuKey {
-    let key = menu.key(chord);
-    outcome(menu, key)
-}
-
-/// A click on entry `index`: a dimmed one does nothing.
-pub fn take(menu: &QueueMenu, index: usize) -> MenuKey {
-    outcome(menu, menu.take(index).unwrap_or(Key::Stay))
-}
-
-fn outcome(menu: &QueueMenu, key: Key) -> MenuKey {
-    match key {
-        Key::Stay | Key::Pass => MenuKey::Stay,
-        Key::Close => MenuKey::Close,
-        Key::Take(at) => menu
-            .entries
-            .get(at)
-            .map_or(MenuKey::Close, |item| MenuKey::Take(item.action)),
-    }
+    items
 }
 
 #[cfg(test)]

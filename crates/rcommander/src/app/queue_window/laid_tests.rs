@@ -48,15 +48,17 @@ fn lanes_and_heights_are_laid_down_with_the_entries() {
         ]
     );
     assert_eq!(window.heights, vec![ROW_HEIGHT, ROW_HEIGHT]);
+    assert!(window.tall.is_empty(), "every row has one line");
 
     let running = &mut window.entries[0].job;
     running.state = JobState::Running;
     running.progress.current = Some(VfsPath::local("/src/a.txt"));
     window.measure(1);
     assert_eq!(window.heights, vec![2.0 * ROW_HEIGHT, ROW_HEIGHT]);
+    assert_eq!(window.tall, [1, 1], "one with two lines up to each");
     window.measure(99);
     assert_eq!(window.heights.len(), 2, "a job not listed changes nothing");
 
     window.set_entries(Vec::new(), &[]);
-    assert!(window.lanes.is_empty() && window.heights.is_empty());
+    assert!(window.lanes.is_empty() && window.heights.is_empty() && window.tall.is_empty());
 }

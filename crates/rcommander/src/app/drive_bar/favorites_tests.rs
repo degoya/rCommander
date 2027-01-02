@@ -80,7 +80,6 @@ async fn a_click_on_a_folder_shows_it_in_the_panel_and_closes_the_menu() {
     harness.app.drive_bar.menu = Some(crate::app::drive_bar::menu::DriveMenu::scoped(
         PanelId::Left,
         Scope::All,
-        &[],
         None,
     ));
     let effects = harness.app.apply(Message::Drive(DriveMessage::Favorites(
@@ -111,7 +110,6 @@ async fn the_open_menu_gains_the_folders_when_they_are_read() {
     harness.app.drive_bar.menu = Some(crate::app::drive_bar::menu::DriveMenu::scoped(
         PanelId::Left,
         Scope::All,
-        &[],
         None,
     ));
     harness.app.apply(Message::Drive(DriveMessage::Favorites(

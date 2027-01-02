@@ -42,6 +42,17 @@ async fn without_a_database_the_standard_is_in_force() {
     assert_eq!(rows, Keymap::standard().rows());
 }
 
+#[tokio::test]
+async fn a_stored_keymap_that_does_not_read_leaves_the_standard_and_is_told() {
+    let dir = tempfile::tempdir().expect("dir");
+    let engine = engine_in(dir.path()).await;
+    assert!(!engine.keymap_unread().await, "nothing stored is no loss");
+    let db = engine.db().expect("a database");
+    db.set(KEYMAP_KEY, &json!(7)).await.expect("stored");
+    assert!(engine.keymap_unread().await);
+    assert_eq!(engine.keymap().await, Keymap::standard());
+}
+
 /// The acceptance's example: F5 to Ctrl+K, stored, announced, in force after a restart, back
 /// to the standard.
 #[tokio::test]

@@ -232,6 +232,26 @@ fn the_backslash_key_and_the_keypad_are_named_by_position() {
     );
 }
 
+/// Num Lock on under Linux: the keypad's key keeps its name and writes a character beside it. The
+/// character is meant, but with Ctrl or Alt nothing is written. A space stays `Space`.
+#[test]
+fn the_keypad_with_num_lock_is_what_it_writes() {
+    let chord = |named, written: &str, modifiers| {
+        let (key, written) = (Key::Named(named), Key::Character(written.into()));
+        pressed(&key, &written, ANY_KEY, modifiers).map(|chord| chord.to_string())
+    };
+    let plain = Modifiers::empty();
+    assert_eq!(chord(Named::Delete, ",", plain).as_deref(), Some(","));
+    assert_eq!(chord(Named::ArrowUp, "8", plain).as_deref(), Some("8"));
+    assert_eq!(chord(Named::Space, " ", plain).as_deref(), Some("Space"));
+    for (modifiers, name) in [
+        (Modifiers::CTRL, "Ctrl+Delete"),
+        (Modifiers::ALT, "Alt+Delete"),
+    ] {
+        assert_eq!(chord(Named::Delete, ",", modifiers).as_deref(), Some(name));
+    }
+}
+
 /// AltGr as winit reports it on a German layout: neither Ctrl nor Alt, and the key with its
 /// modifiers unidentified when AltGr gives it no character (RC-010-08, Windows test 2026-10-18).
 #[test]

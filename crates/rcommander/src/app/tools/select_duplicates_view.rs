@@ -5,11 +5,10 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{
-        Column, column, container, mouse_area, pick_list, radio, row, scrollable, text_input,
-    },
+    widget::{Column, Row, column, container, mouse_area, row, scrollable},
 };
 use rc_engine::search::{DatePick, Keep, SizePick};
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::select_duplicates::{FilesRule, SelMsg, SelTab, SelectDuplicates, wrap};
 use crate::{
@@ -117,49 +116,35 @@ pub fn overlay<'a>(dialog: &'a SelectDuplicates, tokens: &'static Tokens) -> Ele
 /// The tab "Files": the mask with its two rules, the four by date and the four by size, one
 /// group of options.
 fn files(dialog: &SelectDuplicates) -> Element<'_, Message> {
-    let option = |rule: FilesRule| {
-        radio(rule_label(rule), rule, Some(dialog.rule), |rule| {
-            wrap(SelMsg::Rule(rule))
-        })
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT)
-    };
-    let mask = text_input("*.*", &dialog.mask)
-        .style(theme::text_field)
-        .on_input(|mask| wrap(SelMsg::Mask(mask)))
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8]);
+    let choose = |rule| wrap(SelMsg::Rule(rule));
+    let rules = FilesRule::ALL.map(|rule| (rule, rule_label(rule)));
+    let group = input::radio(
+        Marked::parse(t!("select_duplicates.rules")),
+        rules,
+        Some(dialog.rule),
+    )
+    .on_choose(choose)
+    .look(theme::cubes::options());
+    // Each on its own, two in a row, in the order of `ALL`.
+    let mut options = group.apart().into_iter();
+    let mut pair = || Row::with_children(options.by_ref().take(2)).spacing(16);
+    let mask = input::field(Marked::parse(t!("select_duplicates.mask")), &dialog.mask)
+        .placeholder("*.*")
+        .look(theme::cubes::field())
+        .on_input(|mask| wrap(SelMsg::Mask(mask)));
     let mask = layout::keyed(
         focus::Stop::field(mask, t!("select_duplicates.mask")),
         t!("select_duplicates.mask"),
     );
     let options = column![
         line(t!("select_duplicates.by_mask")),
-        row![option(FilesRule::SelectMask), option(FilesRule::RemoveMask)].spacing(16),
+        pair(),
         line(t!("select_duplicates.by_date")),
-        row![
-            option(FilesRule::Date(DatePick::AllOlder)),
-            option(FilesRule::Date(DatePick::AllNewer)),
-        ]
-        .spacing(16),
-        row![
-            option(FilesRule::Date(DatePick::Oldest)),
-            option(FilesRule::Date(DatePick::Newest)),
-        ]
-        .spacing(16),
+        pair(),
+        pair(),
         line(t!("select_duplicates.by_size")),
-        row![
-            option(FilesRule::Size(SizePick::AllLarger)),
-            option(FilesRule::Size(SizePick::AllSmaller)),
-        ]
-        .spacing(16),
-        row![
-            option(FilesRule::Size(SizePick::Largest)),
-            option(FilesRule::Size(SizePick::Smallest)),
-        ]
-        .spacing(16),
+        pair(),
+        pair(),
     ]
     .spacing(6);
     // The options are one stop of the ring; the arrows choose (RC-080-16).
@@ -167,9 +152,7 @@ fn files(dialog: &SelectDuplicates) -> Element<'_, Message> {
         focus::Stop::pick(
             options,
             t!("select_duplicates.rules"),
-            focus::moves(&FilesRule::ALL, Some(&dialog.rule), &|rule| {
-                wrap(SelMsg::Rule(rule))
-            }),
+            focus::moves(&FilesRule::ALL, Some(&dialog.rule), &choose),
         ),
         t!("select_duplicates.rules"),
     );
@@ -219,12 +202,13 @@ fn folders<'a>(dialog: &'a SelectDuplicates, tokens: &'static Tokens) -> Element
     .width(Length::Fill)
     .height(Length::Fill)
     .style(move |_| theme::panel(tokens, true));
-    let pattern = text_input("*", &dialog.pattern)
-        .style(theme::text_field)
-        .on_input(|pattern| wrap(SelMsg::Pattern(pattern)))
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8]);
+    let pattern = input::field(
+        Marked::parse(t!("select_duplicates.pattern")),
+        &dialog.pattern,
+    )
+    .placeholder("*")
+    .look(theme::cubes::field())
+    .on_input(|pattern| wrap(SelMsg::Pattern(pattern)));
     let pattern = layout::keyed(
         focus::Stop::field(pattern, t!("select_duplicates.pattern")),
         t!("select_duplicates.pattern"),
@@ -261,7 +245,9 @@ fn folders<'a>(dialog: &'a SelectDuplicates, tokens: &'static Tokens) -> Element
                 |on| wrap(SelMsg::ParentOnly(on))
             ),
         ]
-        .spacing(16),
+        .spacing(16)
+        .wrap()
+        .vertical_spacing(6),
         row![
             layout::secondary_icon_button(
                 Icon::SelectAll,
@@ -291,8 +277,8 @@ fn leave_one(dialog: &SelectDuplicates) -> Element<'_, Message> {
     let criterion = |at: usize, label: &'static str| {
         let chosen = KeepChoice(dialog.keep[at]);
         let choose = move |choice: KeepChoice| wrap(SelMsg::Keep(at, choice.0));
-        let list = pick_list(KEEPS, Some(chosen), choose)
-            .text_size(theme::TEXT_SIZE)
+        let list = Select::new(Marked::parse(label), KEEPS, Some(chosen), choose)
+            .look(theme::cubes::choice())
             .width(130);
         row![
             layout::caption(label, None),

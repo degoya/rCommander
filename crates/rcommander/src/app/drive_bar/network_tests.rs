@@ -1,10 +1,11 @@
+use iced::mouse;
 use rc_engine::{Drive, DriveGroup, DriveKind, DriveState, PanelId, VfsPath};
 
 use super::{MapForm, NetworkEntry, NetworkForm, NetworkMsg, Phase, UnmapForm, free_letters};
 use crate::app::{
     Effect, Message,
-    drive_bar::{DriveMessage, actions::DriveAction},
-    harness::Harness,
+    drive_bar::{DriveMessage, actions::DriveAction, view::display_name},
+    harness::{Harness, Window},
 };
 
 fn drive(id: &str, kind: DriveKind, remote: Option<&str>) -> Drive {
@@ -250,7 +251,7 @@ async fn a_refusal_shows_in_the_map_dialog_and_a_closed_credential_dialog_does_n
     assert!(harness.app.drive_bar.dialog.is_none());
 }
 
-/// A right click on a network drive opens its context menu; Enter on its second entry opens the
+/// A right click on a network drive opens its context menu; its second entry opens the
 /// disconnect dialog on that drive.
 #[tokio::test]
 async fn a_network_drive_s_context_menu_disconnects_it() {
@@ -268,11 +269,13 @@ async fn a_network_drive_s_context_menu_disconnects_it() {
         .as_ref()
         .expect("a context menu");
     assert_eq!(
-        context.actions.entries,
+        context.actions,
         [DriveAction::MapNetwork, DriveAction::UnmapNetwork]
     );
-    harness.press("ArrowDown").await;
-    harness.press("Enter").await;
+    let run = DriveMessage::Run(PanelId::Left, DriveAction::UnmapNetwork, Some("Y:".into()));
+    for message in [DriveMessage::CloseMenu, run] {
+        harness.send(Message::Drive(message)).await;
+    }
     assert!(harness.app.drive_bar.context.is_none());
     let NetworkForm::Unmap(unmap) = form(&harness) else {
         panic!("the disconnect dialog");
@@ -280,26 +283,52 @@ async fn a_network_drive_s_context_menu_disconnects_it() {
     assert_eq!(unmap.chosen(), Some("Y:"));
 }
 
+/// A right click on a drive in the drive menu opens its context menu in the menu's place.
+#[tokio::test]
+async fn a_right_click_in_the_drive_menu_opens_the_drive_s_context_menu() {
+    let (_root, mut harness) = harness().await;
+    let mut window = Window::new().await;
+    harness
+        .send(Message::Drive(DriveMessage::Switch(PanelId::Left)))
+        .await;
+    let label = display_name(&drives()[1]);
+    let row = window.place(&mut harness, &label, 0.0).await;
+    for event in [
+        mouse::Event::ButtonPressed(mouse::Button::Right),
+        mouse::Event::ButtonReleased(mouse::Button::Right),
+    ] {
+        window.mouse(&mut harness, row.center(), event).await;
+    }
+    let bar = &harness.app.drive_bar;
+    let open = bar.context.as_ref().map(|open| open.drive.as_str());
+    assert_eq!(open, Some("Y:"));
+    assert!(bar.menu.is_none());
+}
+
 /// RC-080-16: in the drive menu (Alt+F1) Shift+F10 opens the context menu of the drive under the
-/// cursor in its place; on an action under the drives it does nothing, and the context-menu key
+/// cursor in its place; on an action under the drives it closes the menu, and the context-menu key
 /// does the same as Shift+F10.
 #[tokio::test]
 async fn shift_f10_in_the_drive_menu_opens_the_drive_s_context_menu() {
     let (_root, mut harness) = harness().await;
+    let mut window = Window::new().await;
     harness
-        .send(Message::Drive(DriveMessage::OpenMenu(PanelId::Left)))
+        .send(Message::Drive(DriveMessage::Switch(PanelId::Left)))
         .await;
-    harness.press("End").await;
-    harness.press("Shift+F10").await;
+    window.keys(&mut harness, "End").await;
+    window.keys(&mut harness, "Shift+F10").await;
     assert!(
         harness.app.drive_bar.context.is_none(),
         "an action has none"
     );
-    assert!(harness.app.drive_bar.menu.is_some());
+    assert!(harness.app.drive_bar.menu.is_none(), "it closes the menu");
 
-    harness.press("Home").await;
-    harness.press("ArrowDown").await;
-    harness.press("Shift+F10").await;
+    harness
+        .send(Message::Drive(DriveMessage::Switch(PanelId::Left)))
+        .await;
+    window.keys(&mut harness, "Home").await;
+    window.keys(&mut harness, "ArrowDown").await;
+    window.keys(&mut harness, "Shift+F10").await;
     assert!(harness.app.drive_bar.menu.is_none());
     let context = harness
         .app
@@ -311,13 +340,13 @@ async fn shift_f10_in_the_drive_menu_opens_the_drive_s_context_menu() {
         (context.panel, context.drive.as_str()),
         (PanelId::Left, "Y:")
     );
-    harness.press("Escape").await;
+    window.keys(&mut harness, "Escape").await;
     assert!(harness.app.drive_bar.context.is_none());
 
     harness
-        .send(Message::Drive(DriveMessage::OpenMenu(PanelId::Left)))
+        .send(Message::Drive(DriveMessage::Switch(PanelId::Left)))
         .await;
-    harness.press("ContextMenu").await;
+    window.keys(&mut harness, "ContextMenu").await;
     assert!(harness.app.drive_bar.context.is_some());
 }
 

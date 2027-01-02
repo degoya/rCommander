@@ -4,9 +4,10 @@
 
 use iced::{
     Alignment, Color, Element, Length,
-    widget::{Column, row, text_input},
+    widget::{Column, row},
 };
 use rc_engine::settings::COLOUR_RULES_KEY;
+use rcubes::{focus::Marked, input};
 
 use super::{PickTarget, choose, swatch, text_of};
 use crate::{
@@ -116,18 +117,30 @@ pub(in crate::app::settings) fn rules<'a>(
     let last = typed.len().saturating_sub(1);
     let mut list = Column::new().spacing(6);
     for (index, (mask, light, dark)) in typed.iter().enumerate() {
-        let mask_field = text_input(t!("settings.colours.mask"), mask)
-            .style(theme::text_field)
-            .on_input(move |text| edit(index, RuleOp::Mask(text)))
-            .width(Length::Fill);
-        let light_field = text_input("#rrggbb", light)
-            .style(theme::text_field)
-            .on_input(move |text| edit(index, RuleOp::Light(text)))
-            .width(90);
-        let dark_field = text_input(t!("settings.colours.dark_same"), dark)
-            .style(theme::text_field)
-            .on_input(move |text| edit(index, RuleOp::Dark(text)))
-            .width(90);
+        let mask_field = input::field(
+            Marked::parse(t!("settings.colours.rule_mask")),
+            mask.clone(),
+        )
+        .placeholder(t!("settings.colours.mask"))
+        .look(theme::cubes::window_field())
+        .on_input(move |text| edit(index, RuleOp::Mask(text)))
+        .width(Length::Fill);
+        let light_field = input::field(
+            Marked::parse(t!("settings.colours.rule_light")),
+            light.clone(),
+        )
+        .placeholder("#rrggbb")
+        .look(theme::cubes::window_field())
+        .on_input(move |text| edit(index, RuleOp::Light(text)))
+        .width(90);
+        let dark_field = input::field(
+            Marked::parse(t!("settings.colours.rule_dark")),
+            dark.clone(),
+        )
+        .placeholder(t!("settings.colours.dark_same"))
+        .look(theme::cubes::window_field())
+        .on_input(move |text| edit(index, RuleOp::Dark(text)))
+        .width(90);
         let light_colour = parse_hex(light).unwrap_or(Color::TRANSPARENT);
         let dark_colour = parse_hex(dark).unwrap_or(light_colour);
         let up = (index > 0).then(|| edit(index, RuleOp::Up));

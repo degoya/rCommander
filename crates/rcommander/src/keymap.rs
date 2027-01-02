@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::keyboard::{
     Key, Modifiers,
-    key::{Code, Physical},
+    key::{Code, Named, Physical},
 };
 use rc_engine::Chord;
 
@@ -169,7 +169,19 @@ pub fn label_text(keys: &str) -> String {
         .map_or_else(|_| keys.to_owned(), |chord| label(&chord))
 }
 
-/// The chord of a key press as the window reports it: [`chord`], with AltGr and a letter or
+/// The key a press means. With Num Lock on the keypad writes "," or "8" while Linux still calls its
+/// keys `Delete` and `ArrowUp`; `modified_key` has what is written, and that is meant - the name
+/// alone would delete something. With Ctrl, Alt or the logo key nothing is written and the name
+/// stays, as it does for `Space`.
+pub fn meant<'a>(key: &'a Key, modified_key: &'a Key, modifiers: Modifiers) -> &'a Key {
+    let writes = !(modifiers.control() || modifiers.alt() || modifiers.logo());
+    match (key, modified_key) {
+        (Key::Named(named), Key::Character(_)) if writes && *named != Named::Space => modified_key,
+        _ => key,
+    }
+}
+
+/// The chord of a key press as the window reports it: [`chord`] of the key [`meant`], with AltGr and a letter or
 /// digit it types nothing for taken as Ctrl+Alt with it, as Windows and Total Commander take it.
 /// While AltGr is held on a layout that has it (German among them) winit reports neither Ctrl
 /// nor Alt, and the key with its modifiers applied - `modified_key` - as unidentified when AltGr
@@ -182,6 +194,7 @@ pub fn pressed(
     physical: Physical,
     modifiers: Modifiers,
 ) -> Option<Chord> {
+    let key = meant(key, modified_key, modifiers);
     let mut chord = chord(key, physical, modifiers)?;
     let alphanumeric = matches!(key, Key::Character(text)
         if text.chars().count() == 1 && text.chars().all(char::is_alphanumeric));

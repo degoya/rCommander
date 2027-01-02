@@ -224,33 +224,42 @@ fn field_row<'a>(
     locked: bool,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
+    let for_script = shown == Field::Password && form.uses_script_password();
+    let name = if for_script {
+        t!("connections.field.script_password")
+    } else {
+        field_label(shown)
+    };
     let control: Element<'a, Message> = match shown {
-        Field::Name => hinted(&form.suggested, &form.name, shown, Edit::Name),
-        Field::Host => text(&form.host, shown, Edit::Host),
-        Field::Port => text(&form.port, shown, Edit::Port),
-        Field::User => text(&form.user, shown, Edit::User),
+        Field::Name => hinted(name, &form.suggested, &form.name, shown, Edit::Name),
+        Field::Host => text(name, &form.host, shown, Edit::Host),
+        Field::Port => text(name, &form.port, shown, Edit::Port),
+        Field::User => text(name, &form.user, shown, Edit::User),
         Field::KeyPath => row![
-            text(&form.key_path, shown, Edit::KeyPath),
+            text(name, &form.key_path, shown, Edit::KeyPath),
             browse::button(PathField::ConnectionKey, &form.key_path, true),
         ]
         .spacing(6)
         .align_y(Alignment::Center)
         .into(),
-        Field::StartDirectory => text(&form.start_directory, shown, Edit::StartDirectory),
-        Field::Notes => text(&form.notes, shown, Edit::Notes),
+        Field::StartDirectory => text(name, &form.start_directory, shown, Edit::StartDirectory),
+        Field::Notes => text(name, &form.notes, shown, Edit::Notes),
         Field::Password => secret(
+            name,
             form,
             SecretKind::Password,
             &form.password,
             form.stored.has_password,
         ),
         Field::Passphrase => secret(
+            name,
             form,
             SecretKind::Passphrase,
             &form.passphrase,
             form.stored.has_passphrase,
         ),
         Field::TotpSeed => secret(
+            name,
             form,
             SecretKind::TotpSeed,
             &form.totp_seed,
@@ -315,18 +324,12 @@ fn field_row<'a>(
         Field::ImportKey => switch(form.import_key, t!("connections.import_key"), shown),
         Field::ScriptPassword => switch(false, t!("connections.script_password_open"), shown),
         Field::RootFiles => switch(form.root.enabled, t!("connections.root_files"), shown),
-        Field::RootServer => text(&form.root.server, shown, Edit::RootServer),
+        Field::RootServer => text(name, &form.root.server, shown, Edit::RootServer),
         Field::Favourite => switch(form.favourite, t!("connections.favourite"), shown),
         Field::More => switch(form.more, t!("connections.more"), shown),
         Field::Forget(kind) => switch(form.forget.contains(&kind), forget_label(kind), shown),
     };
     let marker = if current { "\u{25B8} " } else { "" };
-    let for_script = shown == Field::Password && form.uses_script_password();
-    let name = if for_script {
-        t!("connections.field.script_password")
-    } else {
-        field_label(shown)
-    };
     let mut column = column![layout::label_row(
         LABEL_WIDTH,
         label(format!("{marker}{name}")),

@@ -111,6 +111,7 @@ pub fn show(
     .default_font(theme::UI_FONT)
     .font(theme::icon::FONT_BYTES)
     .font(theme::symbols::FONT_BYTES)
+    .font(rcubes::icon::FONT)
     .run()
 }
 

@@ -82,12 +82,11 @@ impl App {
         if gone {
             bar.menu = None;
         }
-        if let Some(menu) = &mut bar.menu {
-            if menu.scope == Scope::All {
-                menu.actions = menu_actions(&bar.drives, bar.network);
-                menu.set_places(bar.favorites.places().to_vec());
-            }
-            menu.clamp(&bar.drives);
+        if let Some(menu) = &mut bar.menu
+            && menu.scope == Scope::All
+        {
+            menu.actions = menu_actions(&bar.drives, bar.network);
+            menu.places = bar.favorites.places().to_vec();
         }
     }
 
@@ -141,8 +140,7 @@ impl App {
         }
         let scope = Scope::Connection(id.to_owned());
         if self.drive_bar.menu.is_some() {
-            let drives = &self.drive_bar.drives;
-            self.drive_bar.menu = Some(DriveMenu::scoped(panel, scope, drives, None));
+            self.drive_bar.menu = Some(DriveMenu::scoped(panel, scope, None));
             return Some(Vec::new());
         }
         let button = place::id(panel, Button::Drive(id));

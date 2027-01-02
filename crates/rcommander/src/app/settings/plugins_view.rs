@@ -7,9 +7,10 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, column, container, mouse_area, pick_list, row, text_input},
+    widget::{Column, column, container, mouse_area, row},
 };
 use rc_engine::{PluginInfo, PluginSettingInfo};
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     plugins::{PluginsMsg, PluginsPage, Preview, page_message},
@@ -32,11 +33,9 @@ pub fn view<'a>(page: &'a PluginsPage, tokens: &'static Tokens) -> Column<'a, Me
     let idle = !page.busy;
     let path = layout::captioned_beside(
         t!("settings.plugins.path"),
-        text_input("", &page.path)
+        input::field(Marked::parse(t!("settings.plugins.path")), &page.path)
+            .look(theme::cubes::field())
             .on_input(|path| page_message(PluginsMsg::Path(path)))
-            .padding([5, 8])
-            .size(theme::TEXT_SIZE)
-            .font(theme::UI_FONT)
             .width(Length::Fill),
     );
     let install = layout::secondary_icon_button(
@@ -381,7 +380,14 @@ fn details<'a>(
         .collect();
     let choose = |version: String| page_message(PluginsMsg::Version(version));
     let moves = focus::moves(&removable, page.version.as_ref(), &choose);
-    let versions = pick_list(removable, page.version.clone(), choose).width(160);
+    let versions = Select::new(
+        t!("settings.plugins.versions"),
+        removable,
+        page.version.clone(),
+        choose,
+    )
+    .look(theme::cubes::window_choice())
+    .width(160);
     column = column.push(
         row![
             Element::from(focus::Stop::pick(
@@ -424,11 +430,13 @@ fn setting_row<'a>(page: &'a PluginsPage, setting: &'a PluginSettingInfo) -> Ele
     let name = setting.name.clone();
     let control: Element<'a, Message> = if setting.kind == "choice" {
         let edit = move |value: String| page_message(PluginsMsg::Setting(name.clone(), value));
-        let list = pick_list(
+        let list = Select::new(
+            setting.label.as_str(),
             setting.values.as_slice(),
             Some(current.clone()),
             edit.clone(),
         )
+        .look(theme::cubes::window_choice())
         .width(200);
         focus::pick(
             list,
@@ -440,11 +448,14 @@ fn setting_row<'a>(page: &'a PluginsPage, setting: &'a PluginSettingInfo) -> Ele
     } else {
         // A masked setting (an access token) is typed hidden, as a password is (RC-100-36).
         // field-label: the plugin setting's label in its row (`setting_row`)
-        text_input("", &current)
-            .secure(setting.masked)
-            .on_input(move |value| page_message(PluginsMsg::Setting(name.clone(), value)))
-            .width(Length::Fill)
-            .into()
+        let field = input::field(setting.label.as_str(), current)
+            .look(theme::cubes::window_field())
+            .on_input(move |value| page_message(PluginsMsg::Setting(name.clone(), value)));
+        if setting.masked {
+            field.secret().into()
+        } else {
+            field.into()
+        }
     };
     row![label(setting.label.clone()).width(200), control]
         .spacing(8)

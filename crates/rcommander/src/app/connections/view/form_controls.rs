@@ -1,9 +1,10 @@
 //! The controls of the form: a text field, a secret, a choice, a switch, each with the field's id
 //! as its stop of the focus ring. Out of `form.rs`, which was full.
 
-use iced::{Element, widget::checkbox};
+use iced::Element;
 use rc_engine::{ProxyKind, SecretKind};
 use rc_vault::{ExposeSecret as _, SecretString};
+use rcubes::input;
 
 use super::{field, form::LABEL_WIDTH, form_labels::proxy_kind_label, hint, wrap};
 use crate::{
@@ -25,23 +26,26 @@ pub(super) fn indented(content: Element<'_, Message>) -> Element<'_, Message> {
     layout::indented(LABEL_WIDTH, content)
 }
 
+/// The text field of `shown`, named `label` as the form's label column names it.
 pub(super) fn text<'a>(
-    value: &str,
+    label: &str,
+    value: &'a str,
     shown: Field,
     edit: fn(String) -> Edit,
 ) -> Element<'a, Message> {
-    hinted("", value, shown, edit)
+    hinted(label, "", value, shown, edit)
 }
 
 /// [`text`] with `hint` in it while it is empty: what is taken then.
 pub(super) fn hinted<'a>(
-    hint: &str,
-    value: &str,
+    label: &str,
+    hint: &'a str,
+    value: &'a str,
     shown: Field,
     edit: fn(String) -> Edit,
 ) -> Element<'a, Message> {
     // field-label: the form's label column beside it (`line`); the placeholder is a hint
-    field(hint, value)
+    field(label, hint, value)
         .id(shown.id())
         .on_input(move |typed| wrap(ConnMsg::Edit(edit(typed))))
         .on_submit(wrap(ConnMsg::Save))
@@ -51,9 +55,10 @@ pub(super) fn hinted<'a>(
 /// A secret field: what is typed now, hidden unless shown; its placeholder says whether one
 /// is stored.
 pub(super) fn secret<'a>(
+    label: &str,
     form: &Form,
     kind: SecretKind,
-    typed: &SecretString,
+    typed: &'a SecretString,
     stored: bool,
 ) -> Element<'a, Message> {
     let placeholder = if stored {
@@ -63,12 +68,15 @@ pub(super) fn secret<'a>(
     };
     let id = secret_field(kind).id();
     // field-label: the form's label column beside it (`line`); the placeholder is a hint
-    field(placeholder, typed.expose_secret())
+    let field = field(label, placeholder, typed.expose_secret())
         .id(id)
-        .secure(!form.reveal)
         .on_input(move |value| wrap(ConnMsg::Secret(kind, SecretString::from(value))))
-        .on_submit(wrap(ConnMsg::Save))
-        .into()
+        .on_submit(wrap(ConnMsg::Save));
+    if form.reveal {
+        field.into()
+    } else {
+        field.secret().into()
+    }
 }
 
 /// The theme of the light or the `dark` mode (RC-100-51): Default, then each theme of the mode;
@@ -117,12 +125,9 @@ pub(super) fn choice<'a, T: Clone + PartialEq + 'static>(
 
 /// A switch of the form: a stop of the focus ring by the field's id; Space toggles it.
 pub(super) fn switch<'a>(on: bool, title: &'static str, shown: Field) -> Element<'a, Message> {
-    let check = checkbox(on)
-        .label(title)
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .on_toggle(move |_| wrap(ConnMsg::Toggle(shown)));
-    focus::Stop::toggle(check, shown.id(), Some(wrap(ConnMsg::Toggle(shown))))
+    let toggled = Some(wrap(ConnMsg::Toggle(shown)));
+    let check = input::checkbox(title, on, toggled.clone()).look(theme::cubes::check());
+    focus::Stop::toggle(check, shown.id(), toggled)
         .id(shown.id())
         .into()
 }

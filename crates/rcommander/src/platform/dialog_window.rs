@@ -277,7 +277,19 @@ fn focused<T: Send + 'static>(front: Option<window::Id>) -> Task<T> {
 /// closed instead.
 #[must_use]
 pub fn hides() -> bool {
-    !cfg!(all(unix, not(target_os = "macos"))) || !wayland(|name| std::env::var_os(name))
+    !on_wayland()
+}
+
+/// Whether the app may size an open dialog window itself. Not on Wayland: winit changes the size there
+/// without an event, so iced goes on with the old one and stretches what it drew (issue #68). The
+/// window keeps its height there, and its form scrolls.
+#[must_use]
+pub fn resizes() -> bool {
+    !on_wayland()
+}
+
+fn on_wayland() -> bool {
+    cfg!(all(unix, not(target_os = "macos"))) && wayland(|name| std::env::var_os(name))
 }
 
 /// Whether winit takes Wayland, read as it does: `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` set and

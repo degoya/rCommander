@@ -4,12 +4,10 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{
-        Column, button, column, container, mouse_area, pick_list, progress_bar, radio, row, stack,
-        text_input,
-    },
+    widget::{Column, button, column, container, mouse_area, row, stack},
 };
 use rc_engine::{FileDialog, JobKind, PanelId};
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     Dialog, FIELD_ID, FileOpsMsg, Preset, RENAME_ID,
@@ -81,39 +79,36 @@ impl App {
         parts.into()
     }
 
-    /// Shift+F6's editor, `height` high, in place of row `row` of `side` while it renames that entry.
-    pub(crate) fn rename_editor(
+    /// Whether Shift+F6's editor stands in row `row` of `side`.
+    pub(crate) fn renames(&self, side: PanelId, row: usize) -> bool {
+        let pane = self.pane(side);
+        self.file_ops.rename.as_ref().is_some_and(|rename| {
+            rename.panel == side
+                && pane.entry_index(row) == Some(rename.index)
+                && pane.state.path == rename.folder
+        })
+    }
+
+    /// The field of Shift+F6's editor, `height` high, for row `row` of `side` while it renames that
+    /// entry.
+    pub(crate) fn rename_field(
         &self,
         side: PanelId,
         row: usize,
         height: f32,
-        tokens: &'static Tokens,
     ) -> Option<Element<'_, Message>> {
         let rename = self.file_ops.rename.as_ref()?;
-        let index = self.pane(side).entry_index(row)?;
-        if rename.panel != side
-            || rename.index != index
-            || self.pane(side).state.path != rename.folder
-        {
+        if !self.renames(side, row) {
             return None;
         }
         // field-label: the file's own row - an in-place rename, as Explorer's
-        let field = text_input("", &rename.text)
+        let field = input::field(t!("ops.window.rename"), &rename.text)
+            .look(theme::cubes::field().padding([1, 4]))
             .id(RENAME_ID)
             .on_input(|text| wrap(FileOpsMsg::RenameInput(text)))
-            .on_submit(wrap(FileOpsMsg::RenameSubmit))
-            .size(theme::TEXT_SIZE)
-            .font(theme::UI_FONT)
-            .padding([1, 4]);
-        Some(
-            container(field)
-                .height(height)
-                .width(Length::Fill)
-                .align_y(Alignment::Center)
-                .padding([0, 6])
-                .style(move |_| theme::row(tokens, true, true, false))
-                .into(),
-        )
+            .on_submit(wrap(FileOpsMsg::RenameSubmit));
+        let field = container(field).height(height).width(Length::Fill);
+        Some(field.align_y(Alignment::Center).into())
     }
 }
 
@@ -148,19 +143,18 @@ pub(super) fn dialog_card<'a>(dialog: &'a Dialog, tokens: &'static Tokens) -> Ca
         (FileDialog::DeletePermanent, false) => t!("ops.delete_many_permanent", count = count),
         (FileDialog::Rename, _) => t!("ops.rename_many", count = count),
     };
+    let label = title.clone();
     // The title names the file: it wraps rather than leave the card.
     let title = fit::prose(title).font(theme::UI_FONT_STRONG);
     let mut body = column![].spacing(10);
     if dialog.has_field() {
         body = body.push(
             // field-label: the title over it names what the field takes (a target, a name)
-            text_input("", &dialog.text)
+            input::field(label, &dialog.text)
+                .look(theme::cubes::field().padding([6, 8]))
                 .id(FIELD_ID)
                 .on_input(|text| wrap(FileOpsMsg::Input(text)))
-                .on_submit(wrap(FileOpsMsg::Start { background: false }))
-                .font(theme::UI_FONT)
-                .size(theme::TEXT_SIZE)
-                .padding([6, 8]),
+                .on_submit(wrap(FileOpsMsg::Start { background: false })),
         );
     }
     // What the ignore list hides below the names goes too (RC-100-92, `ignored.rs`).
@@ -182,19 +176,17 @@ pub(super) fn dialog_card<'a>(dialog: &'a Dialog, tokens: &'static Tokens) -> Ca
         _ => {}
     }
     if dialog.transfers() {
-        let presets = Preset::ALL.into_iter().map(|preset| {
-            radio(preset_label(preset), preset, Some(dialog.preset), |p| {
-                wrap(FileOpsMsg::Preset(p))
-            })
-            .size(14)
-            .text_size(theme::TEXT_SIZE)
-            .into()
-        });
         // The presets are one stop of the ring; the arrows choose (RC-080-16).
         let preset = t!("ops.preset");
+        let presets = Preset::ALL.map(|preset| (preset, preset_label(preset)));
+        let presets = input::radio(Marked::parse(preset), presets, Some(dialog.preset))
+            .on_choose(|preset| wrap(FileOpsMsg::Preset(preset)))
+            .look(theme::cubes::options())
+            .beside(12.0)
+            .bare();
         let presets = layout::keyed(
             focus::Stop::pick(
-                row(presets).spacing(12).wrap(),
+                presets,
                 preset,
                 focus::moves(&Preset::ALL, Some(&dialog.preset), &|preset| {
                     wrap(FileOpsMsg::Preset(preset))
@@ -225,9 +217,8 @@ pub(super) fn dialog_card<'a>(dialog: &'a Dialog, tokens: &'static Tokens) -> Ca
         let choose =
             |choice: crate::app::queue_window::ListChoice| wrap(FileOpsMsg::QueueList(choice.id));
         let moves = focus::moves(&choices, chosen.as_ref(), &choose);
-        let list = pick_list(choices, chosen, choose)
-            .text_size(theme::TEXT_SIZE)
-            .font(theme::UI_FONT)
+        let list = Select::new(t!("ops.queue_list"), choices, chosen, choose)
+            .look(theme::cubes::choice().font(theme::UI_FONT))
             .width(Length::Fill);
         body = body.push(
             row![
@@ -409,9 +400,7 @@ fn labelled_bar<'a>(
             fit::line(figures).color(tokens.text_secondary),
         ]
         .spacing(12),
-        progress_bar(0.0..=1.0, share)
-            .girth(8)
-            .style(theme::progress),
+        theme::cubes::progress(label, share, 8.0, Length::Fill),
     ]
     .spacing(6)
     .into()

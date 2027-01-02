@@ -100,6 +100,32 @@ fn space_marks_and_moves_on_shift_arrows_extend_ctrl_a_takes_all() {
     assert_eq!(window.chosen(), [1, 2, 3, 4, 5]);
 }
 
+/// The drawn list knows the same cursor and the same marks (RC-130-109).
+#[test]
+fn the_drawn_list_follows_the_selection() {
+    let mut window = five();
+    let drawn = |window: &mut QueueWindow| {
+        window.follow();
+        let marked: Vec<JobId> = window.drawn.marked().iter().copied().collect();
+        (window.drawn.cursor().copied(), marked)
+    };
+    assert_eq!(drawn(&mut window), (Some(1), vec![]));
+    window.toggle_and_step();
+    assert_eq!(
+        drawn(&mut window),
+        (Some(2), vec![1]),
+        "the cursor went on without a mark"
+    );
+    window.click(4, true, false);
+    assert_eq!(drawn(&mut window), (Some(4), vec![1, 4]));
+    window.click(4, true, false);
+    window.click(1, true, false);
+    assert_eq!(drawn(&mut window), (Some(1), vec![]), "the last mark gone");
+    window.selected = None;
+    window.unmark();
+    assert_eq!(drawn(&mut window), (None, vec![]));
+}
+
 #[test]
 fn marks_follow_the_jobs_still_listed() {
     let mut window = five();

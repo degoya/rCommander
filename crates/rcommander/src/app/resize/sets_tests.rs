@@ -1,7 +1,6 @@
 //! A column set's width dragged in the header is kept in the set; the header's right click opens
 //! the menu of the views (RC-100-90).
 
-use iced::Point;
 use rc_engine::{ColumnSetSpec, ColumnSetsOutcome, Command, Field, ListMode, Outcome, PanelId};
 
 use crate::app::{
@@ -38,30 +37,36 @@ async fn with_set() -> (tempfile::TempDir, Harness, i64) {
 async fn a_dragged_width_is_kept_in_the_set() {
     let (_root, mut harness, id) = with_set().await;
     let target = Target::SetColumn { set: id, index: 2 };
-    harness.send(wrap(ResizeMsg::Grab(target))).await;
+    let default = Field::Created.default_width();
+    let wider = default + 40;
     harness
-        .send(wrap(ResizeMsg::Moved(Point::new(300.0, 10.0))))
+        .send(wrap(ResizeMsg::Width(target, f32::from(wider))))
         .await;
-    harness
-        .send(wrap(ResizeMsg::Moved(Point::new(260.0, 10.0))))
-        .await;
-    let scale = crate::theme::fonts::list().column_scale();
-    let wider = (f32::from(Field::Created.default_width()) + 40.0 / scale).round() as u16;
     let shown = harness.app.resize.set(id).expect("known");
     assert_eq!(
         shown.spec.columns[2].width, wider,
-        "the left edge moved left by 40"
+        "as wide as it is dragged"
     );
-    harness.send(wrap(ResizeMsg::Released)).await;
+    // The sets read meanwhile do not take it back while it is held.
+    let sets = harness.app.engine().column_sets().await.expect("read");
+    assert_eq!(sets[0].spec.columns[2].width, default, "not kept yet");
+    harness.send(wrap(ResizeMsg::Sets(sets))).await;
+    let shown = harness.app.resize.set(id).expect("known");
+    assert_eq!(shown.spec.columns[2].width, wider);
+    // Escape brings the width of before: then they count again.
+    let before = ResizeMsg::Width(target, f32::from(default));
+    harness.send(wrap(before)).await;
+    assert_eq!(harness.app.resize.held, None);
+    harness
+        .send(wrap(ResizeMsg::Width(target, f32::from(wider))))
+        .await;
+    harness.send(wrap(ResizeMsg::Held(target))).await;
     let stored = harness.app.engine().column_sets().await.expect("read");
     assert_eq!(stored[0].spec.columns[2].width, wider, "kept in the set");
 
     harness.send(wrap(ResizeMsg::Reset(target))).await;
     let stored = harness.app.engine().column_sets().await.expect("read");
-    assert_eq!(
-        stored[0].spec.columns[2].width,
-        Field::Created.default_width()
-    );
+    assert_eq!(stored[0].spec.columns[2].width, default);
 }
 
 #[tokio::test]
@@ -69,16 +74,15 @@ async fn the_header_menu_lists_the_views_and_shows_the_one_taken() {
     let (_root, mut harness, id) = with_set().await;
     harness.send(wrap(ResizeMsg::Menu(PanelId::Left))).await;
     let popup = harness.app.tabs.popup.as_ref().expect("open");
-    let at = popup
+    let action = PopupAction::View(ListMode::Custom { set: id });
+    let row = popup
         .rows
-        .entries
         .iter()
-        .position(|row| row.action == Some(PopupAction::View(ListMode::Custom { set: id })))
+        .find(|row| row.action.as_ref() == Some(&action))
         .expect("the set's row");
-    assert_eq!(popup.rows.entries[at].label, "Photos");
-    harness
-        .send(Message::Tabs(crate::app::tabs::TabsMessage::Pick(at)))
-        .await;
+    assert_eq!(row.label, "Photos");
+    let take = crate::app::tabs::TabsMessage::Take(PanelId::Left, action);
+    harness.send(Message::Tabs(take)).await;
     assert_eq!(
         harness.app.engine().panel(PanelId::Left).mode,
         ListMode::Custom { set: id }

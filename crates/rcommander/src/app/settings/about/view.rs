@@ -2,11 +2,10 @@
 
 use iced::{
     Alignment, ContentFit, Element, Length,
-    widget::{
-        Column, Row, button, checkbox, column, container, image, row, scrollable, text, text_input,
-    },
+    widget::{Column, Row, button, column, container, image, row, scrollable, text},
 };
 use rc_engine::about::{About, AboutLink, AboutLinkKind};
+use rcubes::{focus::Marked, input};
 
 use super::{
     AboutMsg, AboutPage, AboutTab, TABS, about_message, copyright, data_fact, facts, license_texts,
@@ -83,19 +82,10 @@ fn about_tab<'a>(
         build = build.push(fact(name, value.clone(), tokens));
     }
     build = build.push(
-        container(layout::keyed(
-            focus::Stop::button(
-                button(layout::marked_icon_button(
-                    Icon::Copy,
-                    t!("settings.about.copy_version"),
-                ))
-                .padding([6, 16])
-                .style(button::secondary)
-                .on_press(about_message(AboutMsg::CopyVersion)),
-                t!("settings.about.copy_version"),
-                Some(about_message(AboutMsg::CopyVersion)),
-            ),
+        container(layout::secondary_icon_button(
+            Icon::Copy,
             t!("settings.about.copy_version"),
+            Some(about_message(AboutMsg::CopyVersion)),
         ))
         .padding([6, 0]),
     );
@@ -114,26 +104,24 @@ fn about_tab<'a>(
         fact(t!("settings.about.license"), about.license, tokens),
         prose(label(copyright())),
         prose(hint(t!("settings.about.warranty"), tokens)),
-        container(layout::keyed(
-            focus::Stop::button(
-                button(layout::marked_icon_button(
-                    None,
-                    t!("settings.about.show_license"),
-                ))
-                .padding([6, 16])
-                .style(button::secondary)
-                .on_press(about_message(AboutMsg::ShowLicense)),
-                t!("settings.about.show_license"),
-                Some(about_message(AboutMsg::ShowLicense)),
-            ),
+        container(layout::secondary_button(
             t!("settings.about.show_license"),
+            Some(about_message(AboutMsg::ShowLicense)),
         ))
         .padding([6, 0]),
         prose(hint(t!("settings.about.thanks"), tokens)),
+        named(
+            t!("settings.about.built_with"),
+            published(RCUBES.to_owned(), tokens),
+            tokens
+        ),
     ]
     .spacing(4);
     page.push(build).push(links).push(credits)
 }
+
+/// The building blocks most controls come from, by the same author (RC-130-109).
+const RCUBES: &str = "https://github.com/degoya/rCubes";
 
 /// One fact: its label in the label column, its value beside it.
 fn fact<'a>(name: &'static str, value: String, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -154,29 +142,7 @@ fn address<'a>(link: AboutLink, tokens: &'static Tokens) -> Element<'a, Message>
         AboutLinkKind::Changelog => t!("settings.about.link.changelog"),
     };
     let value: Element<'a, Message> = match (link.url, link.published) {
-        (Some(url), true) => {
-            let [open, copy] = link_messages(&url).map(about_message);
-            let link = button(label(url.clone()).color(tokens.accent_text))
-                .padding(0)
-                .style(button::text)
-                .on_press(open.clone());
-            row![
-                theme::fit::tip(
-                    focus::button(link, &url, Some(open)),
-                    t!("settings.about.open_link").to_owned(),
-                    tokens,
-                ),
-                layout::glyph_button(
-                    Icon::Copy,
-                    t!("settings.about.copy_link"),
-                    Some(copy),
-                    tokens
-                ),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .into()
-        }
+        (Some(url), true) => published(url, tokens),
         (Some(url), false) => column![
             label(url).wrapping(text::Wrapping::Glyph),
             hint(t!("settings.about.unpublished"), tokens),
@@ -185,11 +151,45 @@ fn address<'a>(link: AboutLink, tokens: &'static Tokens) -> Element<'a, Message>
         .into(),
         (None, _) => hint(t!("settings.about.unpublished"), tokens).into(),
     };
+    named(name, value, tokens)
+}
+
+/// `value` beside its name in the label column.
+fn named<'a>(
+    name: &'static str,
+    value: Element<'a, Message>,
+    tokens: &'static Tokens,
+) -> Element<'a, Message> {
     row![
         prose(label(name).color(tokens.text_secondary)).width(LABEL_WIDTH),
         value
     ]
     .spacing(8)
+    .into()
+}
+
+/// An address that opens with a click, a copy button beside it.
+fn published<'a>(url: String, tokens: &'static Tokens) -> Element<'a, Message> {
+    let [open, copy] = link_messages(&url).map(about_message);
+    let link = button(label(url.clone()).color(tokens.accent_text))
+        .padding(0)
+        .style(button::text)
+        .on_press(open.clone());
+    row![
+        theme::fit::tip(
+            focus::button(link, &url, Some(open)),
+            t!("settings.about.open_link").to_owned(),
+            tokens,
+        ),
+        layout::glyph_button(
+            Icon::Copy,
+            t!("settings.about.copy_link"),
+            Some(copy),
+            tokens
+        ),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center)
     .into()
 }
 
@@ -206,9 +206,9 @@ fn licenses_tab<'a>(
         .iter()
         .map(|(license, count)| hint(format!("{license} \u{b7} {count}"), tokens).into());
     let shown = licenses::matching(filter).count();
-    let show_texts = checkbox(texts)
-        .label(t!("settings.about.licenses.texts"))
-        .on_toggle(|on| about_message(AboutMsg::Texts(on)));
+    let toggled = Some(about_message(AboutMsg::Texts(!texts)));
+    let show_texts = input::checkbox(t!("settings.about.licenses.texts"), texts, toggled.clone())
+        .look(theme::cubes::window_check());
     let body: Element<'a, Message> = if texts {
         texts_view(filter, tokens)
     } else {
@@ -248,12 +248,10 @@ fn licenses_tab<'a>(
         row![
             layout::captioned_beside(
                 t!("field.filter"),
-                text_input(t!("settings.about.licenses.filter"), filter)
-                    .style(theme::text_field)
+                input::field(Marked::parse(t!("field.filter")), filter)
+                    .placeholder(t!("settings.about.licenses.filter"))
+                    .look(theme::cubes::field())
                     .on_input(|filter| about_message(AboutMsg::Filter(filter)))
-                    .padding([5, 8])
-                    .size(theme::TEXT_SIZE)
-                    .font(theme::UI_FONT)
                     .width(240),
             ),
             hint(
@@ -264,11 +262,7 @@ fn licenses_tab<'a>(
                 ),
                 tokens
             ),
-            focus::toggle(
-                show_texts,
-                "settings.about.licenses.texts",
-                Some(about_message(AboutMsg::Texts(!texts))),
-            ),
+            focus::toggle(show_texts, "settings.about.licenses.texts", toggled),
         ]
         .spacing(8)
         .align_y(Alignment::Center),

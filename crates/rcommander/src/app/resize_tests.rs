@@ -1,8 +1,9 @@
-use iced::{Point, Size};
+use iced::Size;
 use rc_db::Db;
 use rc_engine::settings::{
     DATE_WIDTH_KEY, EXT_WIDTH_KEY, OWNER_COLUMN_KEY, PANEL_SPLIT_KEY, THEME_KEY,
 };
+use rcubes::palette::Event;
 use serde_json::Value;
 
 use super::*;
@@ -13,10 +14,6 @@ async fn harness() -> (tempfile::TempDir, Db, Harness) {
     let db = Db::open_in_memory().await.expect("db");
     let harness = Harness::on_db(root.path(), db.clone()).await;
     (root, db, harness)
-}
-
-fn moved(x: f32) -> Message {
-    wrap(ResizeMsg::Moved(Point::new(x, 10.0)))
 }
 
 #[test]
@@ -54,33 +51,25 @@ async fn the_owner_column_is_read_with_the_widths() {
     assert!(load(db).await.0.owner);
 }
 
-/// A drag at a column's grip changes its width as the pointer goes; the release stores it, a
-/// double-click the default. A click that did not move stores nothing.
+/// The head tells the width while a column's grip is dragged; the release stores it, a
+/// double-click the default.
 #[tokio::test]
 async fn a_dragged_column_is_stored_and_a_double_click_restores_its_default() {
     let (_root, db, mut harness) = harness().await;
-    let date = Column::Date.bounds().2;
-    let grab = wrap(ResizeMsg::Grab(Target::Column(Column::Date)));
-    harness.send(grab.clone()).await;
-    assert!(harness.app.resize.grabbing());
-    harness.send(wrap(ResizeMsg::Released)).await;
-    assert!(!harness.app.resize.grabbing());
+    let date = Target::Column(Column::Date);
+    let default = Column::Date.bounds().2;
+    let wider = default + 40.0;
+    harness
+        .send(wrap(ResizeMsg::Width(date, wider - 1.0)))
+        .await;
+    harness.send(wrap(ResizeMsg::Width(date, wider))).await;
+    let now = |harness: &Harness| harness.app.resize.columns.get(Column::Date);
+    assert_eq!(now(&harness), Some(wider));
     let stored = db.get::<Value>(DATE_WIDTH_KEY).await.expect("reads");
-    assert_eq!(stored, None, "a click without a move stores nothing");
-
-    let scale = fonts::list().column_scale();
-    harness.send(grab).await;
-    harness.send(moved(500.0)).await;
-    harness.send(moved(460.0)).await;
-    let wider = date + 40.0 / scale;
-    assert_eq!(
-        harness.app.resize.columns.get(Column::Date),
-        Some(wider),
-        "its left edge went 40 to the left"
-    );
-    harness.send(wrap(ResizeMsg::Released)).await;
+    assert_eq!(stored, None, "still held");
+    harness.send(wrap(ResizeMsg::Held(date))).await;
     let (columns, split) = load(db.clone()).await;
-    assert_eq!(columns.get(Column::Date), Some(wider.round()));
+    assert_eq!(columns.get(Column::Date), Some(wider));
     assert_eq!(
         columns.get(Column::Ext),
         Some(Column::Ext.bounds().2),
@@ -88,20 +77,14 @@ async fn a_dragged_column_is_stored_and_a_double_click_restores_its_default() {
     );
     assert_eq!(split, 500.0);
 
-    harness
-        .send(wrap(ResizeMsg::Reset(Target::Column(Column::Date))))
-        .await;
-    assert!(!harness.app.resize.grabbing());
+    harness.send(wrap(ResizeMsg::Reset(date))).await;
     let (columns, _) = load(db.clone()).await;
-    assert_eq!(columns.get(Column::Date), Some(date));
+    assert_eq!(columns.get(Column::Date), Some(default));
 
     // Dragged far to the right: the least width, as stored.
-    harness
-        .send(wrap(ResizeMsg::Grab(Target::Column(Column::Ext))))
-        .await;
-    harness.send(moved(0.0)).await;
-    harness.send(moved(900.0)).await;
-    harness.send(wrap(ResizeMsg::Released)).await;
+    let ext = Target::Column(Column::Ext);
+    harness.send(wrap(ResizeMsg::Width(ext, -800.0))).await;
+    harness.send(wrap(ResizeMsg::Held(ext))).await;
     let stored = db.get::<Value>(EXT_WIDTH_KEY).await.expect("reads");
     assert_eq!(stored, Some(Value::from(24)));
 }
@@ -114,17 +97,16 @@ async fn the_divider_is_dragged_stored_and_centred_from_the_palette() {
     harness
         .send(wrap(ResizeMsg::Area(Size::new(1008.0, 600.0))))
         .await;
-    harness.send(wrap(ResizeMsg::Grab(Target::Divider))).await;
-    harness.send(moved(500.0)).await;
-    harness.send(moved(600.0)).await;
+    harness.send(wrap(ResizeMsg::Split(600.0))).await;
     assert_eq!(harness.app.resize.left_share(), 600);
-    harness.send(moved(2000.0)).await;
+    harness.send(wrap(ResizeMsg::Split(900.0))).await;
     assert_eq!(
         harness.app.resize.left_share(),
         760,
         "the right panel keeps 240"
     );
-    harness.send(wrap(ResizeMsg::Released)).await;
+    assert_eq!(load(db.clone()).await.1, 500.0, "not let go yet");
+    harness.send(wrap(ResizeMsg::SplitMoved)).await;
     assert_eq!(load(db.clone()).await.1, 760.0);
 
     harness.press("Ctrl+Shift+P").await;
@@ -138,10 +120,26 @@ async fn the_divider_is_dragged_stored_and_centred_from_the_palette() {
                 .is_some_and(|entry| entry.name == "center_divider")
         })
         .expect("a row for the divider");
-    harness.send(Message::Palette(PaletteMsg::Pick(at))).await;
+    harness
+        .send(Message::Palette(PaletteMsg::Find(Event::Pick(at))))
+        .await;
     assert!(harness.app.palette.is_none());
     assert_eq!(harness.app.resize.left_share(), 500);
     assert_eq!(load(db).await.1, 500.0);
+}
+
+/// The separate tree's width follows its edge within its bounds; letting go stores it.
+#[tokio::test]
+async fn the_trees_edge_is_dragged_and_stored() {
+    let (_root, db, mut harness) = harness().await;
+    let usual = tree_bounds().2;
+    harness.send(wrap(ResizeMsg::TreeWidth(299.6))).await;
+    assert_eq!(harness.app.resize.tree, 300.0);
+    assert_eq!(load_tree_width(db.clone()).await, usual, "not let go yet");
+    harness.send(wrap(ResizeMsg::TreeMoved)).await;
+    assert_eq!(load_tree_width(db).await, 300.0);
+    harness.send(wrap(ResizeMsg::TreeWidth(5000.0))).await;
+    assert_eq!(harness.app.resize.tree, tree_bounds().1);
 }
 
 /// What was read from the settings - at the start, after `settings_set` - is in force at once,

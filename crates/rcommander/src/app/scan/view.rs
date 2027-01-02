@@ -7,9 +7,10 @@ use std::time::SystemTime;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, column, container, mouse_area, row, sensor, text, text_input},
+    widget::{Column, Space, column, container, mouse_area, row, sensor, text},
 };
 use rc_engine::{ScanLine, ScanResult, ScannerTest};
+use rcubes::{focus::Marked, input};
 
 use super::{Ask, Fate, ResultsWindow, ScanMsg, Trial, known, results::PATH_FIELD, texts, wrap};
 use crate::{
@@ -301,14 +302,11 @@ fn asked<'a>(window: &'a ResultsWindow, ask: &'a Ask) -> Element<'a, Message> {
         }
         Ask::Save(path) => {
             // field-label: its caption stands before it (`layout::captioned_beside`)
-            let field = text_input("", path)
+            let field = input::field(Marked::parse(t!("scan.save.path")), path)
+                .look(theme::cubes::field())
                 .id(PATH_FIELD)
                 .on_input(|path| wrap(ScanMsg::SavePath(path)))
-                .on_submit(wrap(ScanMsg::Save))
-                .style(theme::text_field)
-                .font(theme::UI_FONT)
-                .size(theme::TEXT_SIZE)
-                .padding([5, 8]);
+                .on_submit(wrap(ScanMsg::Save));
             let field = container(layout::captioned_beside(t!("scan.save.path"), field));
             let named = !path.trim().is_empty();
             let save = layout::secondary_icon_button(

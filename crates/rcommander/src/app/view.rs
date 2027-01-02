@@ -14,10 +14,11 @@
 
 use iced::{
     Element, Length,
-    widget::{column, container, mouse_area, row, sensor, stack},
+    widget::{column, container, mouse_area, sensor, stack},
 };
 use rc_engine::PanelId;
 
+use super::drag::places;
 use super::{
     App, Message, button_bar, context_menu, database_dialog,
     dialog_windows::DialogWindow,
@@ -47,35 +48,32 @@ impl App {
         theme::access::text_scale()
     }
 
+    /// The panel, its place known to a drag the system runs.
+    fn measured_panel(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
+        let part = places::Part::Panel(side);
+        places::measured(part, self.panel_with_drives(side, tokens))
+    }
+
     pub fn view(&self) -> Element<'_, Message> {
         let tokens = theme::tokens(self.dark);
         // The maximized panel takes the area of both; the other is hidden, not closed.
         let panels = match self.maximized() {
-            Some(side) => row![self.panel_with_drives(side, Length::Fill, tokens)],
+            Some(side) => self.measured_panel(side, tokens),
             None => {
-                let left = self.resize.left_share();
-                let mut line = row![
-                    self.panel_with_drives(PanelId::Left, Length::FillPortion(left), tokens),
-                    resize::divider_grip(),
-                ];
-                if let Some(bar) = button_bar::vertical(self, tokens) {
-                    line = line.push(bar);
-                }
-                line.push(self.panel_with_drives(
-                    PanelId::Right,
-                    Length::FillPortion(1000 - left),
-                    tokens,
-                ))
+                let left = self.measured_panel(PanelId::Left, tokens);
+                let right = self.measured_panel(PanelId::Right, tokens);
+                resize::panels(
+                    &self.resize,
+                    left,
+                    right,
+                    button_bar::vertical(self, tokens),
+                )
             }
-        }
-        .height(Length::Fill);
+        };
         let area = |size| Message::Resize(ResizeMsg::Area(size));
         let panels: Element<'_, Message> = sensor(panels).on_show(area).on_resize(area).into();
         // One separate tree for both panels stands left of them, outside their measured area.
-        let panels = match tree::separate_one(self, tokens) {
-            Some(beside) => row![beside, panels].height(Length::Fill).into(),
-            None => panels,
-        };
+        let panels = tree::separate_one(self, panels, tokens);
         // The favorites and preview columns stand beside them, outside their area too
         // (`viewer/dock.rs`, RC-120-39).
         let panels = self.with_columns(panels, tokens);
@@ -113,7 +111,6 @@ impl App {
         let window = tabs::with_tabs_overlay(self, window, tokens);
         let window = context_menu::with_menu(self, window, tokens);
         let window = button_bar::with_menu(self, window, tokens);
-        let window = palette::menu_bar::view::with_menu(self, window, tokens);
         let window = self.queue_layer(window, tokens);
         let window = self.file_ops_layer(window, tokens);
         let window = self.drag_layer(window, tokens);
@@ -201,12 +198,7 @@ impl App {
     }
 
     /// A panel under its drive bar (when each panel has one) and its drive line, `width` wide.
-    fn panel_with_drives(
-        &self,
-        side: PanelId,
-        width: Length,
-        tokens: &'static Tokens,
-    ) -> Element<'_, Message> {
+    fn panel_with_drives(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
         let mut parts = drive_bar::above_panel(self, side, tokens);
         let own = self.panel_tokens(side);
         // The tabs stand on the panel, no gap: the active one joins its list.
@@ -216,7 +208,7 @@ impl App {
         });
         column(parts)
             .spacing(4)
-            .width(width)
+            .width(Length::Fill)
             .height(Length::Fill)
             .into()
     }
@@ -238,6 +230,7 @@ impl App {
 
     fn panel(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
         let active = side == self.active;
+        let takes = self.takes_drag(side);
         let body = match self
             .quick_view_body(side, tokens)
             .or_else(|| self.terminal_body(side, tokens))
@@ -257,7 +250,13 @@ impl App {
         .width(Length::Fill)
         .height(Length::Fill)
         .clip(true)
-        .style(move |_| theme::panel(tokens, active));
+        .style(move |_| {
+            if takes {
+                theme::panel_takes(tokens)
+            } else {
+                theme::panel(tokens, active)
+            }
+        });
         // A click inside the terminal never reaches a `mouse_area` (the terminal captures it), so
         // the panel under the pointer is tracked by hover and activated on any mouse press.
         mouse_area(card)

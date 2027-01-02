@@ -70,9 +70,13 @@ pub fn body<'a>(window: &'a AssocWindow, tokens: &'static Tokens) -> Element<'a,
 
 /// The left side: the filter, the rules, the buttons, the keys.
 fn list_side<'a>(window: &'a AssocWindow, tokens: &'static Tokens) -> Element<'a, Message> {
-    let filter = field(t!("associations.filter"), &window.filter)
-        .id(FILTER_FIELD)
-        .on_input(|text| wrap(AssocMsg::Filter(text)));
+    let filter = field(
+        t!("field.filter"),
+        t!("associations.filter"),
+        &window.filter,
+    )
+    .id(FILTER_FIELD)
+    .on_input(|text| wrap(AssocMsg::Filter(text)));
     let active = matches!(window.focus, Focus::List | Focus::Filter);
     let shown = window.shown();
     let mut lines = Column::new().spacing(1);
@@ -172,14 +176,22 @@ fn form_side<'a>(window: &'a AssocWindow, tokens: &'static Tokens) -> Element<'a
             .padding(8)
             .into();
     };
-    let mask = field(t!("associations.mask_placeholder"), &shown.mask)
-        .id(MASK_FIELD)
-        .on_input(|typed| rule(RuleMsg::Mask(typed)))
-        .on_submit(wrap(AssocMsg::Save));
-    let description =
-        field("", &shown.description).on_input(|typed| rule(RuleMsg::Description(typed)));
-    let icon = field(t!("associations.icon_placeholder"), &shown.icon)
-        .on_input(|typed| rule(RuleMsg::Icon(typed)));
+    let mask = field(
+        t!("associations.field.mask"),
+        t!("associations.mask_placeholder"),
+        &shown.mask,
+    )
+    .id(MASK_FIELD)
+    .on_input(|typed| rule(RuleMsg::Mask(typed)))
+    .on_submit(wrap(AssocMsg::Save));
+    let description = field(t!("associations.field.description"), "", &shown.description)
+        .on_input(|typed| rule(RuleMsg::Description(typed)));
+    let icon = field(
+        t!("associations.field.icon"),
+        t!("associations.icon_placeholder"),
+        &shown.icon,
+    )
+    .on_input(|typed| rule(RuleMsg::Icon(typed)));
     let rows = Column::new()
         .spacing(8)
         .push(labeled(t!("associations.field.mask"), mask))
@@ -244,7 +256,8 @@ fn commands<'a>(window: &'a AssocWindow, tokens: &'static Tokens) -> Column<'a, 
         column = column.push(help(t!("associations.help.open"), tokens));
     } else {
         let name = names.get(window.command).map_or("", String::as_str);
-        let name = field("", name).on_input(|typed| rule(RuleMsg::Name(typed)));
+        let name = field(t!("associations.field.name"), "", name.to_owned())
+            .on_input(|typed| rule(RuleMsg::Name(typed)));
         column = column.push(labeled(t!("associations.field.name"), name));
     }
     column

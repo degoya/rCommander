@@ -1,5 +1,6 @@
 //! The repository's own rules as tests, one binary for all of them so a run links it once:
 //!
+//! * `access_keys` - no control draws the `&` that marks an access key in the catalogue.
 //! * `accent_text` - the accent is drawn as text only in its readable shade, `accent_text`.
 //! * `file_length` - at most 500 lines per Rust source and per script.
 //! * `no_german` - Rust sources are English-only.
@@ -31,6 +32,7 @@
 use std::path::{Path, PathBuf};
 
 mod accent_text;
+mod access_keys;
 mod catalogues;
 mod counted_texts;
 mod field_labels;

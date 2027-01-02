@@ -14,12 +14,10 @@
 use iced::{
     Alignment, Background, Border, Element, Length, Shadow, Vector,
     mouse::Interaction,
-    widget::{
-        Row, Space, container, mouse_area, responsive, row, text,
-        tooltip::{self, Tooltip},
-    },
+    widget::{Row, Space, container, mouse_area, responsive, row, text},
 };
 use rc_engine::{Drive, DriveGroup, DriveKind, DriveState, PanelId};
+use rcubes::float::Tooltip;
 
 use super::{
     DriveBar, DriveBarLayout, DriveMessage, line, menu_view, network_view,
@@ -274,10 +272,8 @@ pub(in crate::app) fn with_tooltip<'a>(
     hint: String,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let tip = container(small(hint)).padding([4, 8]);
-    Tooltip::new(content, tip, tooltip::Position::Bottom)
-        .gap(4)
-        .style(move |_| card_style(tokens))
+    Tooltip::new(content, hint)
+        .look(theme::cubes::bar_tip(move |_| card_style(tokens), SMALL))
         .into()
 }
 
@@ -409,14 +405,14 @@ pub(in crate::app) fn card_style(tokens: &Tokens) -> container::Style {
             .rounded(6.0)
             .width(1.0)
             .color(tokens.stroke),
-        shadow: Shadow {
+        shadow: theme::software::shadow(Shadow {
             color: iced::Color {
                 a: if tokens.dark { 0.45 } else { 0.16 },
                 ..iced::Color::BLACK
             },
             offset: Vector::new(0.0, 4.0),
             blur_radius: 12.0,
-        },
+        }),
         text_color: Some(tokens.text),
         snap: true,
     }

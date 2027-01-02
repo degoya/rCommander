@@ -4,9 +4,10 @@
 
 use iced::{
     Alignment, Element,
-    widget::{Column, column, pick_list, row},
+    widget::{Column, column, row},
 };
 use rc_db::McpAuditEntry;
+use rcubes::float::Select;
 
 use super::{
     host_keys_view::shown_time,
@@ -16,7 +17,7 @@ use super::{
 use crate::{
     app::Message,
     i18n::t,
-    theme::{Tokens, focus, icon::Icon, layout},
+    theme::{self, Tokens, focus, icon::Icon, layout},
 };
 
 /// How many characters of a call's arguments its line shows.
@@ -64,7 +65,14 @@ pub fn view<'a>(page: &'a McpLogPage, tokens: &'static Tokens) -> Element<'a, Me
     let filter = |choice: SessionChoice| page_message(McpLogMsg::Filter(choice));
     // The filter is one stop; the arrows choose the session (RC-080-16).
     let moves = focus::moves(&options, Some(&chosen), &filter);
-    let list = pick_list(options, Some(chosen), filter).width(280);
+    let list = Select::new(
+        t!("settings.mcp.log.session"),
+        options,
+        Some(chosen),
+        filter,
+    )
+    .look(theme::cubes::window_choice())
+    .width(280);
     let ready = |message: McpLogMsg| (!page.busy).then(|| page_message(message));
     let controls = row![
         label(t!("settings.mcp.log.session")),

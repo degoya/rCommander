@@ -1,11 +1,9 @@
 //! Drawing the edit mode (RC-100-94): the one row of buttons with the edit mode's own, the
 //! question that takes its place, the line under the paths, and the field a line is typed in.
 
-use iced::{
-    Alignment, Element, Length,
-    widget::{row, text_input},
-};
+use iced::{Alignment, Element, Length, widget::row};
 use rc_engine::compare::{CompareSide, Direction, ReadOnly};
+use rcubes::input;
 
 use super::{
     Answer, Ask, CompareMsg, DiffWindow, EditMsg, Note, Shown, diff_view::button,
@@ -192,19 +190,17 @@ pub fn status(window: &DiffWindow) -> Option<String> {
 /// The field the cursor's line is typed in, while it is.
 pub fn field<'a>(window: &'a DiffWindow, tokens: &'static Tokens) -> Option<Element<'a, Message>> {
     let field = window.field.as_ref()?;
-    let input = text_input("", &field.text)
-        .id(FIELD_ID)
-        .font(theme::MONO_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8])
-        .on_input(|text| wrap(edit(EditMsg::Field(text))))
-        .on_submit(wrap(edit(EditMsg::Commit)))
-        .width(Length::Fill);
     let label = if field.insert {
         t!("compare.field_insert")
     } else {
         t!("compare.field_change")
     };
+    let input = input::field(label, &field.text)
+        .look(theme::cubes::field().font(theme::MONO_FONT))
+        .id(FIELD_ID)
+        .on_input(|text| wrap(edit(EditMsg::Field(text))))
+        .on_submit(wrap(edit(EditMsg::Commit)))
+        .width(Length::Fill);
     Some(
         row![line(label).color(tokens.text_secondary), input]
             .spacing(8)

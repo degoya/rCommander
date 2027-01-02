@@ -7,12 +7,13 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Space, checkbox, column, row, scrollable},
+    widget::{Column, Space, column, row, scrollable},
 };
 use rc_engine::{
     CommandKind, CommandRef, ImportStatus, PanelId, StartItemKind,
     import::total_commander_report::{TcImportReport, TcRowStatus},
 };
+use rcubes::input;
 
 use super::{Actions, cell, field, form::kind_label, hint, label, path_cell, table_row, wrap};
 use crate::{
@@ -42,16 +43,24 @@ pub(super) fn page<'a>(
     let source = row![
         layout::captioned_beside(
             t!("tc_import.wincmd_file"),
-            field(t!("tc_import.found_auto"), &dialog.wincmd)
-                .on_input(|path| msg(TcImportMsg::Wincmd(path)))
-                .on_submit(msg(TcImportMsg::Read)),
+            field(
+                t!("tc_import.wincmd_file"),
+                t!("tc_import.found_auto"),
+                &dialog.wincmd
+            )
+            .on_input(|path| msg(TcImportMsg::Wincmd(path)))
+            .on_submit(msg(TcImportMsg::Read)),
         ),
         browse::button(PathField::Wincmd, &dialog.wincmd, true),
         layout::captioned_beside(
             t!("tc_import.ftp_file"),
-            field(t!("tc_import.found_auto"), &dialog.ftp)
-                .on_input(|path| msg(TcImportMsg::Ftp(path)))
-                .on_submit(msg(TcImportMsg::Read)),
+            field(
+                t!("tc_import.ftp_file"),
+                t!("tc_import.found_auto"),
+                &dialog.ftp
+            )
+            .on_input(|path| msg(TcImportMsg::Ftp(path)))
+            .on_submit(msg(TcImportMsg::Read)),
         ),
         browse::button(PathField::WcxFtp, &dialog.ftp, true),
         layout::secondary_icon_button(
@@ -115,13 +124,11 @@ pub(super) fn actions<'a>(dialog: &TcImportDialog) -> Actions<'a> {
 /// A box for the row `key`, live while the preview is ready and the row can be imported.
 fn pick<'a>(dialog: &TcImportDialog, key: &str, live: bool) -> Element<'a, Message> {
     let chosen = dialog.chosen.contains(key);
-    let mut pick = checkbox(chosen).size(14);
     let live = live && dialog.page.phase == Phase::Ready;
-    if live {
-        let key = key.to_owned();
-        pick = pick.on_toggle(move |on| msg(TcImportMsg::Choose(key.clone(), on)));
-    }
     let toggled = live.then(|| msg(TcImportMsg::Choose(key.to_owned(), !chosen)));
+    let pick = input::checkbox("", chosen, toggled.clone())
+        .name(key)
+        .look(theme::cubes::check());
     focus::toggle(pick, key, toggled)
 }
 

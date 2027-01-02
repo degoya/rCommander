@@ -236,12 +236,11 @@ async fn the_context_menu_of_a_checksum_file_verifies_it() {
                 row,
             )))
             .await;
-        let offered = harness.app.context_menu.as_ref().is_some_and(|open| {
-            open.items
-                .entries
-                .iter()
-                .any(|item| item.key() == Some(&verify))
-        });
+        let offered = harness
+            .app
+            .context_menu
+            .as_ref()
+            .is_some_and(|open| open.items.iter().any(|item| item.key() == Some(&verify)));
         assert!(!offered, "{name}");
         harness
             .send(Message::ContextMenu(ContextMessage::Close))
@@ -257,14 +256,16 @@ async fn the_context_menu_of_a_checksum_file_verifies_it() {
     let open = harness.app.context_menu.as_ref().expect("an open menu");
     let item = open
         .items
-        .entries
         .iter()
         .find(|item| item.key() == Some(&verify))
         .expect("Verify checksums");
     assert_eq!(item.label, t!("context_menu.verify_checksums"));
     let choice = item.choice.clone();
     harness
-        .send(Message::ContextMenu(ContextMessage::Pick(choice)))
+        .send(Message::ContextMenu(ContextMessage::Pick(
+            PanelId::Left,
+            choice,
+        )))
         .await;
     let job = finished(&mut harness).await;
     let (file, _) = checked(&job, &harness);

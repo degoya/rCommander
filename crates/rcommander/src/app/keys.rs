@@ -212,8 +212,12 @@ impl App {
     /// behind the one that hangs. The waiting command reports `cancelled` itself.
     fn io_escape(&self, chord: &Chord) -> Option<Vec<Effect>> {
         let plain = chord.is_plain();
-        if !plain || chord.key != "Escape" || !self.engine.io_stalled() {
+        if !plain || chord.key != "Escape" {
             return None;
+        }
+        // A wait the engine does not know - the system's own - is the queue's to end (RC-130-110).
+        if !self.engine.io_stalled() {
+            return self.job_escape().then(Vec::new);
         }
         let engine = self.engine.clone();
         let cancel = Command::CancelIo {

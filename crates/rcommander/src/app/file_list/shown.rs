@@ -21,11 +21,13 @@ pub(in crate::app) struct Shown {
     pub width: Option<f32>,
     /// The least width it gives way to in a narrow panel.
     pub least: f32,
+    /// The most its grip drags it to.
+    pub most: f32,
     /// Its values stand at its right edge.
     pub right: bool,
     /// Its own title; the column's name when `None`.
     pub title: Option<String>,
-    /// Why a plugin's column stays empty (`plugin_cell.rs`): the header's tooltip.
+    /// Why a plugin's column stays empty (`plugin_cell.rs`): its title's tooltip.
     pub notice: Option<&'static str>,
     /// What the grip left of its title drags; `None` for the name.
     pub grip: Option<Target>,
@@ -39,6 +41,7 @@ pub(in crate::app) fn full(columns: &[Column], widths: &ColumnWidths) -> Vec<Sho
             column,
             width: column.width(widths, 1.0),
             least: column.bounds().0,
+            most: column.bounds().1,
             right: column.right(),
             title: None,
             notice: None,
@@ -59,6 +62,7 @@ pub(in crate::app) fn custom(spec: &ColumnSetSpec, set: Option<i64>) -> Vec<Show
         column: Column::Name,
         width: None,
         least: 0.0,
+        most: 0.0,
         right: false,
         title: name_title,
         notice: None,
@@ -72,6 +76,7 @@ pub(in crate::app) fn custom(spec: &ColumnSetSpec, set: Option<i64>) -> Vec<Show
             column: column_of(column.field),
             width: Some(f32::from(column.width.clamp(MIN_WIDTH, MAX_WIDTH))),
             least: f32::from(MIN_WIDTH),
+            most: f32::from(MAX_WIDTH),
             right: column.align == Align::Right,
             title: column.title.clone(),
             notice: None,

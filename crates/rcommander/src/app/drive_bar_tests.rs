@@ -13,7 +13,10 @@ use super::{
     place::Anchor,
     save_layout,
 };
-use crate::app::{Effect, Message, harness::Harness};
+use crate::app::{
+    Effect, Message,
+    harness::{Harness, Window},
+};
 
 fn entry(id: &str, group: DriveGroup, root: Option<&Path>) -> Drive {
     Drive {
@@ -188,7 +191,7 @@ async fn a_folder_of_servers_opens_a_menu_of_its_servers() {
         })
         .collect();
     assert_eq!(listed, ["server:7", "server:8"]);
-    assert_eq!(menu.cursor, 0, "on the folder's first server");
+
     assert_eq!(harness.app.drive_bar.anchor, Anchor::Measuring);
 }
 
@@ -225,11 +228,13 @@ async fn a_click_anchors_the_menu_under_its_button_the_keyboard_does_not() {
         .await;
     assert_eq!(harness.app.drive_bar.anchor, Anchor::Under(button));
 
-    harness.press("Alt+F1").await;
+    harness
+        .send(Message::Drive(DriveMessage::Switch(PanelId::Right)))
+        .await;
     assert_eq!(
         harness.app.drive_bar.anchor,
         Anchor::Fixed,
-        "Alt+F1 switched"
+        "Alt+F2 switched"
     );
     harness
         .send(Message::Drive(DriveMessage::Anchored(Some(button))))
@@ -279,10 +284,8 @@ async fn a_drive_s_context_menu_takes_its_button_or_the_menu_s_place() {
     harness
         .send(Message::Drive(DriveMessage::Anchored(Some(button))))
         .await;
-    let effects = harness
-        .app
-        .apply(Message::Key("Shift+F10".parse().expect("chord")));
-    assert!(effects.is_empty(), "nothing measured");
+    let mut window = Window::new().await;
+    window.keys(&mut harness, "Shift+F10").await;
     assert!(harness.app.drive_bar.menu.is_none());
     assert!(harness.app.drive_bar.context.is_some());
     assert_eq!(harness.app.drive_bar.anchor, Anchor::Under(button));
@@ -292,65 +295,68 @@ async fn a_drive_s_context_menu_takes_its_button_or_the_menu_s_place() {
 async fn alt_f1_opens_the_left_menu_which_then_has_the_keyboard() {
     let root = tempfile::tempdir().expect("temp dir");
     let mut harness = harness(&root).await;
-    harness.press("Alt+F1").await;
-    let menu = harness
-        .app
-        .drive_bar
-        .menu
-        .clone()
-        .expect("the menu is open");
-    assert_eq!(menu.panel, PanelId::Left);
-    assert_eq!(menu.cursor, 0, "on the panel's drive");
-
-    // The arrows wrap at the menu's end (RC-120-30).
-    let cursor = |harness: &Harness| harness.app.drive_bar.menu.as_ref().map(|menu| menu.cursor);
-    harness.press("ArrowUp").await;
-    assert!(
-        cursor(&harness) > Some(0),
-        "Up on the first goes to the last"
-    );
-    harness.press("ArrowDown").await;
-    assert_eq!(
-        cursor(&harness),
-        Some(0),
-        "Down on the last goes to the first"
-    );
-    harness.press("ArrowDown").await;
-    assert_eq!(
-        harness.app.drive_bar.menu.as_ref().map(|menu| menu.cursor),
-        Some(1)
-    );
+    let mut window = Window::new().await;
+    let panel = |harness: &Harness| harness.app.drive_bar.menu.as_ref().map(|menu| menu.panel);
+    window.keys(&mut harness, "Alt+F1").await;
+    assert_eq!(panel(&harness), Some(PanelId::Left));
+    window.keys(&mut harness, "ArrowDown").await;
     assert!(
         harness.app.pane(PanelId::Left).on_parent(),
         "the panel's cursor stays"
     );
-
-    harness.press("Alt+F2").await;
-    let menu = harness
-        .app
-        .drive_bar
-        .menu
-        .clone()
-        .expect("the menu is open");
-    assert_eq!(menu.panel, PanelId::Right, "Alt+F2 moves to the right menu");
-    harness.press("Escape").await;
-    assert!(harness.app.drive_bar.menu.is_none());
+    window.keys(&mut harness, "Alt+F2").await;
+    let there = panel(&harness);
+    assert_eq!(
+        there,
+        Some(PanelId::Right),
+        "Alt+F2 moves to the right menu"
+    );
+    window.keys(&mut harness, "Alt+F2").await;
+    assert_eq!(panel(&harness), None, "and closes its own");
+    window.keys(&mut harness, "Alt+F1").await;
+    window.keys(&mut harness, "Escape").await;
+    assert_eq!(panel(&harness), None);
 }
 
+/// Enter takes the entry the arrows lead to, a drive's letter its drive at once, for the menu's
+/// panel; the keyboard begins on the drive the panel shows.
 #[tokio::test]
-async fn enter_in_the_menu_changes_the_drive_of_the_menu_s_panel() {
+async fn the_menu_changes_the_drive_of_its_panel() {
     let root = tempfile::tempdir().expect("temp dir");
     let mut harness = harness(&root).await;
-    harness.app.apply(Message::Engine(EngineEvent::DriveMenu {
-        panel: PanelId::Left,
-    }));
-    harness
-        .app
-        .apply(Message::Key("ArrowDown".parse().expect("chord")));
-    let effects = harness
-        .app
-        .apply(Message::Key("Enter".parse().expect("chord")));
-    let (panel, commands) = dispatched(effects);
+    let mut window = Window::new().await;
+    for keys in [&["ArrowDown", "Enter"][..], &["b"], &["Shift+B"]] {
+        harness
+            .send(Message::Engine(EngineEvent::DriveMenu {
+                panel: PanelId::Left,
+            }))
+            .await;
+        let current = harness
+            .app
+            .current_drive(PanelId::Left)
+            .map(|drive| &drive.id);
+        let menu = harness.app.drive_bar.menu.as_ref().expect("open");
+        assert_eq!(menu.current.as_ref(), current);
+        assert!(current.is_some_and(|id| id != "B:"));
+        let (last, first) = keys.split_last().expect("a key");
+        for key in first {
+            window.keys(&mut harness, key).await;
+        }
+        let messages = window.answers(&harness, last).await;
+        assert!(
+            matches!(
+                &messages[..],
+                [
+                    ..,
+                    Message::Drive(DriveMessage::Pick(PanelId::Left, id))
+                ] if id == "B:"
+            ),
+            "{keys:?}: {messages:?}"
+        );
+        harness.send(Message::Drive(DriveMessage::CloseMenu)).await;
+    }
+    let pick = DriveMessage::Pick(PanelId::Left, "B:".into());
+    let (panel, commands) = dispatched(harness.app.apply(Message::Drive(pick)));
     assert_eq!(panel, PanelId::Left);
     assert_eq!(
         commands,
@@ -359,7 +365,6 @@ async fn enter_in_the_menu_changes_the_drive_of_the_menu_s_panel() {
             drive: "B:".into()
         }]
     );
-    assert!(harness.app.drive_bar.menu.is_none(), "the menu closed");
 }
 
 #[tokio::test]
@@ -394,42 +399,4 @@ fn the_drive_bar_takes_its_own_events_only() {
     assert!(!concerns(&EngineEvent::ActivePanel {
         panel: PanelId::Left
     }));
-}
-
-/// The owner's Windows test (2026-10-18): after the Total Commander import the menu is longer
-/// than its card, and the cursor went below its edge. Opening the menu and every move of its
-/// cursor scroll it into view.
-#[tokio::test]
-async fn every_move_of_the_menu_s_cursor_scrolls_it_into_view() {
-    let root = tempfile::tempdir().expect("temp dir");
-    let mut harness = harness(&root).await;
-    let scrolls = |effects: &[Effect]| {
-        effects
-            .iter()
-            .filter(|effect| matches!(effect, Effect::Task(_)))
-            .count()
-    };
-    let opened = harness.app.apply(Message::Engine(EngineEvent::DriveMenu {
-        panel: PanelId::Left,
-    }));
-    assert_eq!(scrolls(&opened), 1, "the menu opens at the panel's drive");
-    for keys in ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "End", "Home"] {
-        let moved = harness
-            .app
-            .apply(Message::Key(keys.parse().expect("chord")));
-        assert_eq!(scrolls(&moved), 1, "{keys}");
-    }
-    let folder = harness.app.apply(Message::Drive(DriveMessage::OpenFolder(
-        PanelId::Right,
-        vec!["web".into()],
-    )));
-    assert_eq!(
-        scrolls(&folder),
-        2,
-        "a folder's button opens at its servers, measured for its place"
-    );
-    let closed = harness
-        .app
-        .apply(Message::Key("Escape".parse().expect("chord")));
-    assert_eq!(scrolls(&closed), 0);
 }

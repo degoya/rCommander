@@ -101,33 +101,6 @@ pub fn striped_row(
     style
 }
 
-/// A folder tab: the active one in the list's colour with rounded top corners, as part of the
-/// list under it; the others on the bar's colour, dimmed, filled while the pointer is on them.
-pub fn tab(tokens: &Tokens, active: bool, status: button::Status) -> button::Style {
-    let fill = match (active, status) {
-        (true, _) => Some(tokens.surface),
-        (false, button::Status::Hovered | button::Status::Pressed) => {
-            Some(tokens.cursor_fill_inactive)
-        }
-        _ => None,
-    };
-    button::Style {
-        background: fill.map(Background::Color),
-        text_color: if active {
-            tokens.text
-        } else {
-            tokens.text_secondary
-        },
-        border: Border::default().rounded(Radius {
-            top_left: 6.0,
-            top_right: 6.0,
-            bottom_right: 0.0,
-            bottom_left: 0.0,
-        }),
-        ..button::Style::default()
-    }
-}
-
 /// A cell of a column header, the whole of it a button: filled while the pointer is on it.
 pub fn header_cell(tokens: &Tokens, status: button::Status) -> button::Style {
     let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);

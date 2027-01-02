@@ -284,19 +284,20 @@ impl App {
         )
     }
 
-    /// The list's measured size: the rows that fit, or the lines and tiles of the thumbnails;
+    /// The list's measured width and the height of its rows: the rows that fit, or the lines and tiles of the thumbnails;
     /// the window's and the engine's paging both take them.
     pub(super) fn viewport(&mut self, panel: PanelId, size: Size) {
         let cell = self.thumbnails.cell();
         let pane = self.pane_mut(panel);
         let (rows, tiles) = if pane.thumbnails() {
             // The scroll bar and the list's padding take their part of the width.
-            let room = size.width - super::file_list::GRID_CHROME;
+            let room = size.width - theme::cubes::lists::FILES_CHROME;
             (size.height / cell.height, (room / cell.width).max(1.0))
         } else {
             (size.height / theme::fonts::list_row_height(), 1.0)
         };
-        let (rows, tiles) = (rows.floor() as usize, tiles.floor() as usize);
+        // A hair less than a whole row is one, as the list counts them.
+        let (rows, tiles) = ((rows + 0.01).floor() as usize, tiles.floor() as usize);
         pane.set_width(size.width);
         pane.set_tiles(tiles);
         pane.set_page_rows(rows);
@@ -304,7 +305,7 @@ impl App {
         self.engine.set_page_tiles(panel, tiles);
     }
 
-    /// The mouse wheel over a list: it scrolls the view; over the thumbnails with Ctrl it makes
+    /// The mouse wheel that the list left to the program, with Ctrl: it scrolls the view; over the thumbnails with Ctrl it makes
     /// the tiles larger (away from the person) or smaller, as Total Commander does.
     pub(super) fn wheel(&mut self, panel: PanelId, delta: ScrollDelta) -> Vec<Effect> {
         if !self.pane(panel).thumbnails() {

@@ -1,7 +1,7 @@
 //! The shared frame of a dialog (`docs/design.md`): the card in the small, the medium or the
 //! large size, its head - the title and the close X at the top right (RC-080-15) - and the one
 //! row of buttons at its bottom right, in Windows' and Total Commander's order, each button with
-//! its action's icon before the label where it has one ([`icon_button`]). A dialog in a window
+//! its action's icon before the label where it has one ([`dialog_stop`]). A dialog in a window
 //! of its own has no head (the system's title bar has the title and the X): [`window_body`].
 //! Every dialog button is a stop of the dialog's focus ring (`theme::focus`, RC-080-16); the X is
 //! not, as the title bar's X is no stop in Windows. A button's label may mark its access key
@@ -16,20 +16,21 @@ mod form;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Pixels,
+    Alignment, Background, Border, Color, Element, Font, Length,
     advanced::widget::Id,
-    widget::{button, center, column, container, opaque, rich_text, row, span, text},
+    widget::{button, container, rich_text, row, span, text},
 };
+
+use rcubes::{focus::Marked, input, look};
+
+use crate::i18n::t;
 
 use super::{
-    DIALOG_ID, LARGE_DIALOG_MARGIN, TEXT_SIZE, Tokens, UI_FONT, UI_FONT_STRONG, backdrop, dialog,
-    fit::line,
-    focus,
-    icon::{self, Icon},
-    mnemonic::{self, Label},
+    DIALOG_ID, TEXT_SIZE, Tokens, UI_FONT, UI_FONT_STRONG, cubes, dialog, fit::line, focus,
+    icon::Icon, mnemonic::Label,
 };
 
-pub use access::{caption, captioned, captioned_beside, check, keyed, marked_icon_button};
+pub use access::{caption, captioned, captioned_beside, check, keyed};
 pub use buttons::{button_row, deliberate_button_row, safe_button, secondary_button_with_id};
 pub use form::{
     Labeled, choice, delete_question, editor_answer, editor_buttons, editor_frame, indented,
@@ -69,13 +70,15 @@ const HEAD_SPACING: f32 = 10.0;
 /// The space between a large dialog's head and its content (`docs/design.md`: 12).
 const LARGE_HEAD_SPACING: f32 = 12.0;
 /// The X's padding around its glyph.
-const CLOSE_PADDING: f32 = 4.0;
+pub(super) const CLOSE_PADDING: f32 = 4.0;
 
 /// A dialog's head: its title at the left, the close X at the top right. The X sends `close` -
 /// in the app what Escape sends, so a click on it does what Escape does: cancel, close, or stop
 /// what runs first where Escape does that. Every dialog card takes one, so none is without.
 pub struct Head<'a, Message> {
     title: Element<'a, Message>,
+    /// The title in words, for whoever cannot see it.
+    name: String,
     close: Message,
 }
 
@@ -85,8 +88,15 @@ impl<'a, Message: Clone + 'a> Head<'a, Message> {
     pub fn new(title: impl Into<Element<'a, Message>>, close: Message) -> Self {
         Self {
             title: title.into(),
+            name: String::new(),
             close,
         }
+    }
+
+    /// The title is `name` in words.
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
     }
 
     /// The row: the title takes the room, the X sits at the right end.
@@ -113,17 +123,9 @@ pub fn close_button<'a, Message: Clone + 'a>(
     on_press: Message,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let line = text::LineHeight::default().to_absolute(Pixels(TEXT_SIZE));
-    button(
-        text(Icon::Close.glyph())
-            .font(icon::FONT)
-            .size(icon::SIZE)
-            .line_height(line),
-    )
-    .padding(CLOSE_PADDING)
-    .style(move |_, status| close_style(tokens, status))
-    .on_press(on_press)
-    .into()
+    input::icon_button(Icon::Close, t!("dialog.close"), Some(on_press))
+        .look(cubes::close(tokens))
+        .into()
 }
 
 /// The X's look: the text colour on no fill; the inactive cursor's fill under the pointer.
@@ -161,24 +163,14 @@ pub fn warning_card<'a, Message: Clone + 'a>(
     warning: bool,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let body = column![head.view(tokens), content.into()].spacing(HEAD_SPACING);
-    let card = container(body)
+    let name = head.name.clone();
+    rcubes::layout::dialog(name, content)
+        .head(head.view(tokens))
         .id(DIALOG_ID)
-        .padding(DIALOG_PADDING)
-        .width(Length::Fill)
-        .max_width(width)
-        .style(move |_| {
-            let mut style = dialog(tokens);
-            if warning {
-                style.border = style.border.width(2.0).color(tokens.status.danger);
-            }
-            style
-        });
-    opaque(
-        center(card)
-            .padding(LARGE_DIALOG_MARGIN)
-            .style(move |_| backdrop(tokens)),
-    )
+        .width(width)
+        .fixed()
+        .look(cubes::frame(tokens, warning).spacing(HEAD_SPACING, 0.0))
+        .into()
 }
 
 /// A large dialog - a list or a table to work in - over the dimmed window that takes every
@@ -190,22 +182,13 @@ pub fn large_dialog<'a, Message: Clone + 'a>(
     content: impl Into<Element<'a, Message>>,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let body = column![head.view(tokens), content.into()]
-        .spacing(LARGE_HEAD_SPACING)
-        .height(Length::Fill);
-    let card = container(body)
+    let name = head.name.clone();
+    rcubes::layout::dialog(name, content)
+        .head(head.view(tokens))
         .id(DIALOG_ID)
-        .padding(DIALOG_PADDING)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(move |_| dialog(tokens));
-    opaque(
-        container(card)
-            .padding(LARGE_DIALOG_MARGIN)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |_| backdrop(tokens)),
-    )
+        .fills()
+        .look(cubes::frame(tokens, false).spacing(LARGE_HEAD_SPACING, 0.0))
+        .into()
 }
 
 /// A large dialog in a window of its own (RC-080-15): `content` fills the window on the card's
@@ -334,7 +317,7 @@ pub fn primary_icon_button<'a, Message: Clone + 'a>(
     label: &'a str,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
-    dialog_button(icon, label, button::primary, on_press)
+    dialog_stop(icon, label, cubes::button(button::primary), on_press).into()
 }
 
 /// Any other button of a dialog: Cancel, Close, Apply, the extra actions.
@@ -351,7 +334,7 @@ pub fn secondary_icon_button<'a, Message: Clone + 'a>(
     label: &'a str,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
-    dialog_button(icon, label, button::secondary, on_press)
+    dialog_stop(icon, label, cubes::button(button::secondary), on_press).into()
 }
 
 /// A small secondary button that shows only `icon`, with `label` in a tooltip and as the name of
@@ -363,15 +346,8 @@ pub fn glyph_button<'a, Message: Clone + 'a>(
     on_press: Option<Message>,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let line_height = text::LineHeight::default().to_absolute(Pixels(TEXT_SIZE));
-    let glyph = text(icon.glyph())
-        .font(icon::FONT)
-        .size(icon::SIZE)
-        .line_height(line_height);
-    let control = button(glyph)
-        .padding(BUTTON_PADDING)
-        .style(button::secondary)
-        .on_press_maybe(on_press.clone());
+    let control =
+        input::icon_button(icon, label, on_press.clone()).look(cubes::button(button::secondary));
     super::fit::tip(
         focus::Stop::button(control, label, on_press),
         label.to_owned(),
@@ -379,72 +355,43 @@ pub fn glyph_button<'a, Message: Clone + 'a>(
     )
 }
 
-/// A dialog button in `style`: `label` read for its access key (`theme::mnemonic`), which the
-/// face underlines while it shows and the stop answers to.
-fn dialog_button<'a, Message: Clone + 'a>(
+/// A button in `look`: `label` read for its access key (`theme::mnemonic`), which the face
+/// underlines while it shows and the stop answers to. An `icon` shows while the setting has icons
+/// on buttons ([`set_icons`]).
+pub fn dialog_stop<'a, Message: Clone + 'a>(
     icon: impl Into<Option<Icon>>,
     label: &'a str,
-    style: fn(&iced::Theme, button::Status) -> button::Style,
-    on_press: Option<Message>,
-) -> Element<'a, Message> {
-    dialog_stop(icon, label, style, on_press).into()
-}
-
-fn dialog_stop<'a, Message: Clone + 'a>(
-    icon: impl Into<Option<Icon>>,
-    label: &'a str,
-    style: fn(&iced::Theme, button::Status) -> button::Style,
+    look: look::Button,
     on_press: Option<Message>,
 ) -> focus::Stop<'a, Message> {
-    let marked = Label::parse(label);
+    let marked = Marked::parse(label);
     let letter = marked.letter;
-    let control = button(face(icon, marked_label(marked, mnemonic::shown())))
-        .padding(BUTTON_PADDING)
-        .style(style)
-        .on_press_maybe(on_press.clone());
+    let control = icon_button(icon, marked, look, on_press.clone());
     focus::Stop::button(control, label, on_press).letter(letter)
 }
 
-/// A button's face: `icon`, then `label`; the label alone without one. The icon is a glyph
-/// without a colour of its own, so it draws in the button's text colour - the theme's in light
-/// and dark, dimmed with the label when the button is disabled - and in the label's line height,
-/// so a button with an icon is as tall as one without. Every button with an icon has this face,
-/// also one in a style of its own; with the setting `appearance.button_icons` off it shows the
-/// label alone ([`set_icons`]). A [`glyph_button`] has no label and keeps its icon.
-pub fn icon_button<'a, Message: 'a>(
+/// The control of [`dialog_stop`] alone, for a button whose stop sends something else than a click
+/// does or that is no stop yet. The icon is a glyph without a colour of its own, so it draws in the
+/// button's text colour - the theme's in light and dark, dimmed with the label when the button is
+/// disabled - and in the label's line height, so a button with an icon is as tall as one without.
+/// With the setting `appearance.button_icons` off it shows the label alone ([`set_icons`]). A
+/// [`glyph_button`] has no label and keeps its icon.
+pub fn icon_button<Message>(
     icon: impl Into<Option<Icon>>,
-    label: impl text::IntoFragment<'a>,
-) -> Element<'a, Message> {
-    face(icon, line(label).into())
+    label: impl Into<Marked>,
+    look: look::Button,
+    on_press: Option<Message>,
+) -> input::Button<Message> {
+    let control = input::button(label, on_press).look(look);
+    match shown(icon.into(), ICONS.load(Ordering::Relaxed)) {
+        Some(icon) => control.icon(icon),
+        None => control,
+    }
 }
 
-fn face<'a, Message: 'a>(
-    icon: impl Into<Option<Icon>>,
-    label: Element<'a, Message>,
-) -> Element<'a, Message> {
-    let Some(icon) = shown(icon.into(), ICONS.load(Ordering::Relaxed)) else {
-        return label;
-    };
-    let line = text::LineHeight::default().to_absolute(Pixels(TEXT_SIZE));
-    row![
-        text(icon.glyph())
-            .font(icon::FONT)
-            .size(icon::SIZE)
-            .line_height(line),
-        label,
-    ]
-    .spacing(ICON_SPACING)
-    .align_y(Alignment::Center)
-    .into()
-}
-
-/// `label` without its mark, the access key underlined while it is `shown` ([`mnemonic::shown`])
-/// - one text otherwise, so the label reads as before.
-fn marked_label<'a, Message: 'a>(label: Label<'a>, shown: bool) -> Element<'a, Message> {
-    tinted_label(label, shown, None)
-}
-
-/// [`marked_label`] in `color`; in the colour round it without one.
+/// `label` without its mark, the access key underlined while it is `shown` ([`mnemonic::shown`]);
+/// one text otherwise, so the label reads as before. In `color`; in the colour round it without
+/// one.
 fn tinted_label<'a, Message: 'a>(
     label: Label<'a>,
     shown: bool,

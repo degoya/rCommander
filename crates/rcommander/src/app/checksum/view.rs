@@ -4,9 +4,10 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, column, pick_list, row, scrollable, text_input},
+    widget::{Column, column, row, scrollable},
 };
 use rc_engine::Algorithm;
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     AlgorithmChoice, ChecksumMsg, ChecksumWindow, CombineDialog, CreateDialog, SizePreset,
@@ -77,8 +78,10 @@ fn create_view<'a>(create: &'a CreateDialog, tokens: &'static Tokens) -> Element
     let chosen = AlgorithmChoice(create.algorithm);
     let choose = |choice| wrap(ChecksumMsg::Algorithm(choice));
     let moves = focus::moves(&algorithms, Some(&chosen), &choose);
-    let list = pick_list(algorithms, Some(chosen), choose).width(220);
     let algorithm = t!("checksum.create.algorithm");
+    let list = Select::new(Marked::parse(algorithm), algorithms, Some(chosen), choose)
+        .look(theme::cubes::window_choice())
+        .width(220);
     let choice = row![
         layout::caption(algorithm, None),
         layout::keyed(focus::Stop::pick(list, algorithm, moves), algorithm),
@@ -91,7 +94,7 @@ fn create_view<'a>(create: &'a CreateDialog, tokens: &'static Tokens) -> Element
         true,
         |on| wrap(ChecksumMsg::PerFile(on)),
     );
-    let mut name = field(&create.name).id(FIRST_FIELD);
+    let mut name = field(t!("checksum.create.file_name"), &create.name).id(FIRST_FIELD);
     if !create.per_file {
         name = name.on_input(|name| wrap(ChecksumMsg::Name(name)));
     }
@@ -119,7 +122,7 @@ fn split_view<'a>(split: &'a SplitDialog, tokens: &'static Tokens) -> Element<'a
     let size = row![
         layout::keyed(
             focus::Stop::field(
-                field(&split.part_size)
+                field(part_size, &split.part_size)
                     .on_input(|size| wrap(ChecksumMsg::PartSize(size)))
                     .width(Length::Fill),
                 part_size
@@ -127,9 +130,13 @@ fn split_view<'a>(split: &'a SplitDialog, tokens: &'static Tokens) -> Element<'a
             part_size
         ),
         focus::pick(
-            pick_list(SizePreset::ALL, None::<SizePreset>, |preset| {
-                wrap(ChecksumMsg::Preset(preset))
-            })
+            Select::new(
+                t!("checksum.split.presets"),
+                SizePreset::ALL,
+                None::<SizePreset>,
+                |preset| wrap(ChecksumMsg::Preset(preset))
+            )
+            .look(theme::cubes::window_choice())
             .placeholder(t!("checksum.split.presets"))
             .width(220),
             t!("checksum.split.presets"),
@@ -173,11 +180,9 @@ fn split_view<'a>(split: &'a SplitDialog, tokens: &'static Tokens) -> Element<'a
 }
 
 fn combine_view<'a>(combine: &'a CombineDialog, tokens: &'static Tokens) -> Element<'a, Message> {
-    let name = text_input(t!("checksum.combine.name_placeholder"), &combine.name)
-        .style(theme::text_field)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([6, 8])
+    let name = input::field(Marked::parse(t!("checksum.combine.name")), &combine.name)
+        .placeholder(t!("checksum.combine.name_placeholder"))
+        .look(theme::cubes::field().padding([6, 8]))
         .on_input(|name| wrap(ChecksumMsg::Name(name)))
         .on_submit(wrap(ChecksumMsg::Confirm));
     let form = column![
@@ -243,7 +248,7 @@ pub fn results_view<'a>(sections: &'a [Section], tokens: &'static Tokens) -> Ele
 /// The target folder of split and combine, with "Browse...", answering to the access key of
 /// its caption `label`.
 fn target<'a>(value: &'a str, label: &'static str) -> Element<'a, Message> {
-    let field = field(value)
+    let field = field(label, value)
         .id(FIRST_FIELD)
         .on_input(|target| wrap(ChecksumMsg::Target(target)));
     row![
@@ -256,12 +261,10 @@ fn target<'a>(value: &'a str, label: &'static str) -> Element<'a, Message> {
 }
 
 /// A text field that confirms the dialog on Enter; editable once it has `on_input`.
-fn field(value: &str) -> text_input::TextInput<'_, Message> {
+fn field<'a>(label: &str, value: &'a str) -> input::Field<'a, Message> {
     // field-label: each call keys it to its caption
-    text_input("", value)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([6, 8])
+    input::field(Marked::parse(label), value)
+        .look(theme::cubes::field().padding([6, 8]))
         .on_submit(wrap(ChecksumMsg::Confirm))
 }
 

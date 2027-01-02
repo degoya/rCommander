@@ -28,6 +28,34 @@ pub fn enter() -> Chord {
 }
 
 impl App {
+    /// `message` as the window takes it: nothing of a key that closed a menu a moment ago - a
+    /// menu takes its keys itself (`popup/menu.rs`), and its Escape is not the dialog's below it
+    /// -, F10 as `keys.f10` says (RC-080-17: it closes a dialog as Escape does, or quits), and a
+    /// captured Escape for an open dialog.
+    pub(super) fn closing_key(&mut self, message: Message) -> Option<Message> {
+        if matches!(
+            message,
+            Message::Key(_) | Message::KeyCaptured(_) | Message::Press
+        ) {
+            let shut = std::mem::take(&mut self.menu_shut);
+            if (shut || self.menu_has_keys()) && matches!(message, Message::KeyCaptured(_)) {
+                return None;
+            }
+        }
+        self.f10_key(message)
+            .map(|message| self.escape_to_dialog(message))
+    }
+
+    /// Whether a menu with submenus is open over the main window: a key it took - the Escape that
+    /// closes a submenu alone too - is nobody else's.
+    fn menu_has_keys(&self) -> bool {
+        self.button_bar.context.is_some()
+            || self.button_bar.menu.is_some()
+            || self.tabs.popup.is_some()
+            || self.drive_bar.menu.is_some()
+            || self.dialog_windows.menu_bar.open.is_open()
+    }
+
     /// `message`, with a captured Escape turned into a plain one while a dialog is open.
     pub(super) fn escape_to_dialog(&self, message: Message) -> Message {
         match message {
@@ -68,7 +96,7 @@ impl App {
             || self.palette.is_some()
             || self.queue_has_keys()
             || self.context_menu.is_some()
-            || self.dialog_windows.menu_bar.open.is_some()
+            || self.dialog_windows.menu_bar.open.is_open()
             || (self.search.as_ref().is_some_and(|dialog| dialog.open)
                 && self.has_keys(DialogWindow::Search));
         let questions = self.vault_offer

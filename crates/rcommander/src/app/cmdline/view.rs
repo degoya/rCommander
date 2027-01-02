@@ -4,9 +4,10 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, container, mouse_area, row, scrollable, text, text_input},
+    widget::{Column, container, mouse_area, row, scrollable, text},
 };
 use rc_engine::PanelState;
+use rcubes::input;
 
 use super::{CMDLINE_ID, CmdLineMsg, Search, SearchKind, wrap};
 use crate::{
@@ -50,13 +51,15 @@ impl App {
             t!("cmdline.local_only")
         };
         // field-label: the command line's prompt before it, the panel's folder
-        let field = text_input(placeholder, &self.cmdline.text)
-            .style(theme::text_field)
-            .id(CMDLINE_ID)
-            .on_input_maybe(enabled.then_some(input))
-            .size(theme::TEXT_SIZE)
-            .font(theme::UI_FONT)
-            .padding([3, 6]);
+        let field = input::field(t!("ssh_exec.command"), &self.cmdline.text)
+            .placeholder(placeholder)
+            .look(theme::cubes::field().padding([3, 6]))
+            .id(CMDLINE_ID);
+        let field = if enabled {
+            field.on_input(input)
+        } else {
+            field
+        };
         row![
             text(t!("cmdline.prompt", path = folder))
                 .size(theme::TEXT_SIZE)

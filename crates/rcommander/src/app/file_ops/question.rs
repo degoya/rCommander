@@ -7,9 +7,10 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Space, column, row, text_input},
+    widget::{Space, column, row},
 };
 use rc_engine::{ConflictChoice, EntryInfo, ErrorChoice, Question};
+use rcubes::{focus::Marked, input};
 
 use super::{FileOpsMsg, PROPOSAL_ID, SAFE_ID, jobs::Tracked, wrap};
 use crate::{
@@ -246,13 +247,11 @@ fn conflict_card<'a>(
         .wrap(),
         row![
             // field-label: the Rename answers over it ask for the new name, Rename to beside it
-            text_input("", &job.rename_to)
+            input::field(Marked::parse(t!("ops.conflict.rename_to")), &job.rename_to)
+                .look(theme::cubes::field().padding([4, 8]))
                 .id(PROPOSAL_ID)
                 .on_input(move |text| wrap(FileOpsMsg::ProposalInput(id, text)))
-                .on_submit(wrap(FileOpsMsg::RenameTo(id, question)))
-                .font(theme::UI_FONT)
-                .size(theme::TEXT_SIZE)
-                .padding([4, 8]),
+                .on_submit(wrap(FileOpsMsg::RenameTo(id, question))),
             secondary_icon_button(
                 Icon::Rename,
                 t!("ops.conflict.rename_to"),

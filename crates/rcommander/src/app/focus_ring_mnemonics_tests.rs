@@ -22,7 +22,10 @@ use crate::{
 };
 
 fn file_ops_layer(harness: &Harness) -> Element<'_, Message> {
-    let base: Element<'_, Message> = iced::widget::Space::new().into();
+    let base: Element<'_, Message> = iced::widget::space()
+        .width(iced::Fill)
+        .height(iced::Fill)
+        .into();
     harness.app.file_ops_layer(base, theme::tokens(false))
 }
 

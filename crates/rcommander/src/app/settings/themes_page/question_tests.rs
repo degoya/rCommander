@@ -147,16 +147,12 @@ async fn the_row_s_menu_asks_too() {
     let (_root, mut harness, [_, day]) = open().await;
     let menu = |message| themes(ThemesMsg::Menu(message));
     harness.send(menu(MenuMsg::Open(day.clone()))).await;
-    let delete = page(&harness)
-        .menu
-        .as_ref()
-        .expect("the menu")
-        .items
-        .entries
-        .iter()
-        .position(|item| item.entry == Entry::Delete)
-        .expect("Delete");
-    harness.send(menu(MenuMsg::Pick(delete))).await;
+    let offered = &page(&harness).menu.as_ref().expect("the menu").items;
+    assert!(offered.iter().any(|item| item.entry == Entry::Delete));
+    let delete = MenuMsg::Pick(day.clone(), Entry::Delete);
+    for message in [MenuMsg::Close, delete] {
+        harness.send(menu(message)).await;
+    }
     assert_eq!(page(&harness).question, asks(&day, "Day"));
     assert!(!page(&harness).busy);
 }

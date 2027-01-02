@@ -6,9 +6,10 @@ mod setting_row;
 
 use iced::{
     Alignment, Background, Border, Color, Element, Length,
-    widget::{Column, Space, button, column, container, row, scrollable, text_input},
+    widget::{Column, Space, button, column, container, row, scrollable},
 };
 use rc_engine::settings::{SCAN_ENABLED_KEY, SettingPage};
+use rcubes::input;
 
 use self::setting_row::setting_row;
 use super::{
@@ -354,11 +355,13 @@ fn retention<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a, Messa
         .spacing(10)
         .push(label(t!("settings.retention.title")))
         .push(hint(t!("settings.retention.help"), tokens));
+    let (rows_label, days_label) = (t!("settings.retention.rows"), t!("settings.retention.days"));
     for (index, table) in draft.retention.iter().enumerate() {
         let status = &table.status;
-        let field = |value: &str, limit: Limit| {
+        let field = |name: &'static str, value: &'a str, limit: Limit| {
             // field-label: each use - its row's label (rows, days)
-            text_input("", value)
+            input::field(name, value)
+                .look(theme::cubes::window_field())
                 .on_input(move |text| wrap(SettingsMessage::Retention(index, limit, text)))
                 .width(100)
         };
@@ -366,8 +369,8 @@ fn retention<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a, Messa
             column![
                 label(status.table.as_str()),
                 row![
-                    label(t!("settings.retention.rows")).width(120),
-                    field(&table.rows, Limit::Rows),
+                    label(rows_label).width(120),
+                    field(rows_label, &table.rows, Limit::Rows),
                     hint(
                         t!(
                             "settings.retention.bounds",
@@ -380,8 +383,8 @@ fn retention<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a, Messa
                 .spacing(8)
                 .align_y(Alignment::Center),
                 row![
-                    label(t!("settings.retention.days")).width(120),
-                    field(&table.days, Limit::Days),
+                    label(days_label).width(120),
+                    field(days_label, &table.days, Limit::Days),
                     hint(
                         t!(
                             "settings.retention.bounds",

@@ -60,6 +60,9 @@ pub struct DialogWindows {
     /// Whether a closed dialog's window can be hidden for its next opening
     /// ([`DialogWindow::reused`]): not on Wayland (`platform::dialog_window::hides`).
     pub hides: bool,
+    /// Whether an open window keeps its size instead of being fitted to its content: on Wayland
+    /// (`platform::dialog_window::resizes`).
+    pub keeps_size: bool,
     /// The window that has the keyboard, as the system last said; `None` while unknown.
     focused: Option<window::Id>,
     /// Whether the app came back from another program, for the panels' refresh (RC-100-69).
@@ -90,6 +93,7 @@ impl DialogWindows {
             queue_own: false,
             own: false,
             hides: crate::platform::dialog_window::hides(),
+            keeps_size: !crate::platform::dialog_window::resizes(),
             focused: None,
             refocus: Refocus::default(),
             asked: None,
@@ -129,6 +133,11 @@ impl DialogWindows {
     /// Whether the window of `kind` is open and has the keyboard.
     pub fn has_focus(&self, kind: DialogWindow) -> bool {
         self.id_of(kind).is_some_and(|id| self.focused == Some(id))
+    }
+
+    /// Whether the main window has the keyboard, as the system last said.
+    pub fn main_has_focus(&self) -> bool {
+        self.main.is_some() && self.focused == self.main
     }
 
     /// The dialog whose window has the keyboard; `None` while the main window has it, or none.
@@ -197,8 +206,9 @@ impl DialogWindows {
         }
         if let Some((_, stored)) = self.stored.iter().find(|(stored, _)| stored.key() == place) {
             // A window with a form opens at its first height each time and is fitted to the
-            // form from there (RC-120-23); its width and place stay.
-            if kind.has_form() && !stored.maximized {
+            // form from there (RC-120-23); its width and place stay. One that keeps its size has
+            // the height a person gave it.
+            if kind.has_form() && !stored.maximized && !self.keeps_size {
                 return Geometry {
                     height: kind.default_size().height,
                     ..*stored

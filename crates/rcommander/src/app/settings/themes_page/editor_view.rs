@@ -5,9 +5,10 @@
 
 use iced::{
     Alignment, Background, Element, Length,
-    widget::{Column, checkbox, column, container, row, text_input},
+    widget::{Column, column, container, row},
 };
 use rc_engine::settings::themes::ThemeAccent;
+use rcubes::input;
 
 use super::{
     ThemesMsg,
@@ -59,8 +60,9 @@ fn colour_line<'a>(
     }
     line = line.push(
         // field-label: the colour's name at the row's start; the placeholder is a hint
-        text_input(t!("settings.colours.own"), typed)
-            .style(theme::text_field)
+        input::field(title, typed)
+            .placeholder(t!("settings.colours.own"))
+            .look(theme::cubes::window_field())
             .on_input(move |text| edit(EditorMsg::Hex(slot, text)))
             .width(110),
     );
@@ -155,8 +157,9 @@ pub fn view<'a>(editor: &'a Editor, busy: bool, tokens: &'static Tokens) -> Elem
     let mut body = Column::new().spacing(8).push(
         row![
             label(t!("settings.themes.name")),
-            text_input(t!("settings.themes.name"), &editor.theme.name)
-                .style(theme::text_field)
+            input::field(t!("settings.themes.name"), &editor.theme.name)
+                .placeholder(t!("settings.themes.name"))
+                .look(theme::cubes::window_field())
                 .on_input(|text| edit(EditorMsg::Name(text)))
                 .width(280),
             hint(mode, tokens),
@@ -167,13 +170,14 @@ pub fn view<'a>(editor: &'a Editor, busy: bool, tokens: &'static Tokens) -> Elem
     for (group, keys) in GROUPS {
         body = body.push(label(group_title(group)).size(14));
         if group == Group::Accent {
-            let accent = checkbox(system)
-                .label(t!("settings.themes.system_accent"))
-                .on_toggle(|on| edit(EditorMsg::SystemAccent(on)));
+            let toggled = Some(edit(EditorMsg::SystemAccent(!system)));
+            let label = t!("settings.themes.system_accent");
+            let accent =
+                input::checkbox(label, system, toggled.clone()).look(theme::cubes::window_check());
             body = body.push(focus::toggle(
                 accent,
                 "settings.themes.system_accent",
-                Some(edit(EditorMsg::SystemAccent(!system))),
+                toggled,
             ));
             if !system {
                 body = body.push(colour_line(

@@ -4,8 +4,9 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, column, container, mouse_area, row, scrollable, text_input},
+    widget::{Column, column, container, mouse_area, row, scrollable},
 };
+use rcubes::{focus::Marked, input};
 
 pub use super::file_filter::MASK_FIELD;
 use super::file_filter::{FileFilterDialog, FilterMsg, LIST_STOP_ID, NAME_FIELD, wrap};
@@ -24,27 +25,23 @@ pub fn title() -> &'static str {
 }
 
 /// A one-line text field of the dialog's look.
-fn field<'a>(value: &str) -> text_input::TextInput<'a, Message> {
+fn field<'a>(label: &str, value: &'a str) -> input::Field<'a, Message> {
     // field-label: each call stands beside its caption (`layout::captioned_beside`)
-    text_input("", value)
-        .style(theme::text_field)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8])
+    input::field(Marked::parse(label), value).look(theme::cubes::field())
 }
 
 /// The dialog's content: its window's whole, or the card's body.
 pub fn body<'a>(dialog: &'a FileFilterDialog, tokens: &'static Tokens) -> Element<'a, Message> {
     let mask = layout::captioned_beside(
         t!("prompt.file_filter"),
-        field(&dialog.mask)
+        field(t!("prompt.file_filter"), &dialog.mask)
             .id(MASK_FIELD)
             .on_input(|mask| wrap(FilterMsg::Mask(mask)))
             .on_submit(wrap(FilterMsg::Ok)),
     );
     let name = layout::captioned_beside(
         t!("file_filter.name"),
-        field(&dialog.name)
+        field(t!("file_filter.name"), &dialog.name)
             .id(NAME_FIELD)
             .on_input(|name| wrap(FilterMsg::Name(name)))
             .on_submit(wrap(FilterMsg::Save)),

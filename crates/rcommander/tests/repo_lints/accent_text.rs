@@ -14,15 +14,12 @@ const FILLS: &[(&str, usize)] = &[
     // The spinner while a key is entered on a server.
     ("connections/view/key_setup.rs", 1),
     // The line where a dragged entry would go.
-    ("connections/view/tree.rs", 1),
     // The current drive's border.
     ("drive_bar/view.rs", 1),
     // A running job's stripe.
     ("queue_window/view.rs", 1),
     // The border around a setting that was looked for.
     ("settings/find.rs", 1),
-    // The bar where a dragged tab would go.
-    ("tabs/view.rs", 1),
     // A folder's share, as a bar.
     ("tools/disk_usage_view.rs", 1),
     // The selected text's background.

@@ -4,7 +4,7 @@ use rc_engine::{Command, Outcome, PanelId, Relocated, VfsPath};
 use tempfile::TempDir;
 
 use super::*;
-use crate::app::harness::{self, Harness};
+use crate::app::harness::{self, Harness, Window};
 
 /// A folder with `a/deep` and `b`.
 fn tree() -> TempDir {
@@ -58,8 +58,7 @@ async fn ctrl_shift_t_and_the_tab_menu_bring_a_closed_tab_back() {
     harness
         .send(Message::Tabs(TabsMessage::Menu(PanelId::Left, left)))
         .await;
-    let reopen = row_of(&harness, PopupAction::ReopenTab);
-    harness.send(Message::Tabs(TabsMessage::Pick(reopen))).await;
+    take(&mut harness, PopupAction::ReopenTab).await;
     assert_eq!(shown(&harness), root.path().join("a"));
 }
 
@@ -92,9 +91,11 @@ async fn the_list_of_all_tabs_shows_the_tab_taken() {
         .send(Message::Tabs(TabsMessage::List(PanelId::Left)))
         .await;
     let popup = harness.app.tabs.popup.as_ref().expect("the list of tabs");
-    assert_eq!(popup.rows.entries.len(), 2);
-    assert_eq!(popup.rows.cursor, 1);
-    harness.send(Message::Tabs(TabsMessage::Pick(0))).await;
+    assert_eq!(popup.rows.len(), 2);
+    assert!(popup.rows[1].current);
+    let mut window = Window::new().await;
+    window.keys(&mut harness, "ArrowUp").await;
+    window.keys(&mut harness, "Enter").await;
     assert!(harness.app.tabs.popup.is_none());
     assert_eq!(shown(&harness), root.path());
     assert!(harness.app.tabs.strips[0][0].active);
@@ -112,14 +113,14 @@ async fn alt_down_opens_the_history_and_enter_jumps() {
     // The most visited folders follow below a heading (RC-100-92).
     let history = popup
         .rows
-        .entries
         .iter()
         .filter(|row| matches!(row.action, Some(PopupAction::HistoryJump(_))))
         .count();
     assert_eq!(history, 3);
-    assert_eq!(popup.rows.cursor, 0, "the folder shown, the newest");
-    harness.press("ArrowDown").await;
-    harness.press("Enter").await;
+    assert!(popup.rows[0].current, "the folder shown, the newest");
+    let mut window = Window::new().await;
+    window.keys(&mut harness, "ArrowDown").await;
+    window.keys(&mut harness, "Enter").await;
     assert!(harness.app.tabs.popup.is_none());
     assert_eq!(shown(&harness), root.path().join("a"));
 }
@@ -135,22 +136,11 @@ async fn ctrl_d_offers_to_add_the_current_folder() {
         .send(Message::Tabs(TabsMessage::HotlistRead(Ok(Vec::new()))))
         .await;
     assert!(harness.app.tabs.popup.is_some());
-    // "No entries" is a heading: the arrows wrap past it (RC-120-30).
-    let cursor = |harness: &Harness| harness.app.tabs.popup.as_ref().map(|p| p.rows.cursor);
-    assert_eq!(cursor(&harness), Some(1), "on \"add current folder\"");
-    harness.press("ArrowUp").await;
-    assert_eq!(
-        cursor(&harness),
-        Some(2),
-        "Up on the first wraps to Configure"
-    );
-    harness.press("ArrowDown").await;
-    assert_eq!(
-        cursor(&harness),
-        Some(1),
-        "Down on the last wraps past the heading"
-    );
-    harness.press("Enter").await;
+    // "No entries" is a heading: the keyboard begins below it, and the arrows go round past it.
+    let mut window = Window::new().await;
+    window.keys(&mut harness, "ArrowUp").await;
+    window.keys(&mut harness, "ArrowDown").await;
+    window.keys(&mut harness, "Enter").await;
     let listed = harness
         .app
         .engine()
@@ -164,33 +154,35 @@ async fn ctrl_d_offers_to_add_the_current_folder() {
     assert_eq!(items[0].path, Some(VfsPath::local(root.path())));
 }
 
-/// A long history or hotlist is longer than its card: opening a popup and every move of its
-/// cursor scroll the cursor into view (owner's Windows test, 2026-10-18).
+/// The keys of the drawn menu: Alt+Down closes the history it opened, a letter takes the one tab
+/// that starts with it, also behind the mark of a locked one, and a key of the list of tabs says
+/// nothing in another popup.
 #[tokio::test]
-async fn a_popup_keeps_its_cursor_in_view() {
+async fn the_keys_of_the_drawn_popups() {
     let root = tree();
     let mut harness = Harness::with_db(root.path()).await;
-    navigate(&mut harness, "a").await;
-    navigate(&mut harness, "deep").await;
-    let scrolls = |effects: Vec<Effect>| {
-        effects
-            .iter()
-            .filter(|effect| matches!(effect, Effect::Task(_)))
-            .count()
-    };
-    let key = |keys: &str| Message::Key(keys.parse().expect("chord"));
-    assert_eq!(scrolls(harness.app.apply(key("Alt+ArrowDown"))), 1);
-    for keys in ["ArrowDown", "End", "ArrowUp", "Home"] {
-        assert_eq!(scrolls(harness.app.apply(key(keys))), 1, "{keys}");
-    }
-    assert_eq!(scrolls(harness.app.apply(key("Escape"))), 0);
-
-    harness.press("Ctrl+D").await;
-    let read = harness
-        .app
-        .apply(Message::Tabs(TabsMessage::HotlistRead(Ok(Vec::new()))));
+    let mut window = Window::new().await;
+    window.keys(&mut harness, "Alt+ArrowDown").await;
     assert!(harness.app.tabs.popup.is_some());
-    assert_eq!(scrolls(read), 1, "the hotlist opens scrolled to its cursor");
+    window.keys(&mut harness, "Delete").await;
+    assert!(harness.app.tabs.popup.is_some(), "nothing to close here");
+    window.keys(&mut harness, "Alt+ArrowDown").await;
+    assert!(harness.app.tabs.popup.is_none());
+
+    for path in ["a", "../b"] {
+        harness.press("Ctrl+T").await;
+        navigate(&mut harness, path).await;
+    }
+    let middle = harness.app.tabs.strips[0][1].id;
+    let lock = PopupAction::LockTab(middle);
+    harness
+        .send(Message::Tabs(TabsMessage::Take(PanelId::Left, lock)))
+        .await;
+    assert!(harness.app.tabs.strips[0][1].locked);
+    harness.press("Ctrl+Shift+A").await;
+    window.keys(&mut harness, "a").await;
+    assert!(harness.app.tabs.popup.is_none());
+    assert!(harness.app.tabs.strips[0][1].active);
 }
 
 /// Ctrl+Up with the cursor on `..` opens the folder above in a new tab.
@@ -210,13 +202,14 @@ async fn a_popup_and_the_dialog_have_the_keys_and_escape_closes_them() {
     let root = tree();
     let mut harness = Harness::with_db(root.path()).await;
     harness.press("Alt+ArrowDown").await;
-    harness.press("Ctrl+T").await;
+    let mut window = Window::new().await;
+    window.keys(&mut harness, "Ctrl+T").await;
     assert_eq!(
         harness.app.tabs.strips[0].len(),
         1,
         "Ctrl+T went to the popup"
     );
-    harness.press("Escape").await;
+    window.keys(&mut harness, "Escape").await;
     assert!(harness.app.tabs.popup.is_none());
     harness.app.tabs.editor = Some(HotlistEditor::default());
     harness.press("Ctrl+T").await;
@@ -255,6 +248,7 @@ fn a_relocated_tab_is_named_in_the_status_bar() {
 async fn ctrl_shift_a_lists_the_tabs_and_reaches_their_menu() {
     let root = tree();
     let mut harness = Harness::with_db(root.path()).await;
+    let mut window = Window::new().await;
     harness.press("Ctrl+Shift+A").await;
     assert_eq!(
         harness
@@ -262,39 +256,38 @@ async fn ctrl_shift_a_lists_the_tabs_and_reaches_their_menu() {
             .tabs
             .popup
             .as_ref()
-            .map(|popup| popup.rows.entries.len()),
+            .map(|popup| popup.rows.len()),
         Some(1),
         "one tab is a list too"
     );
-    harness.press("Escape").await;
+    window.keys(&mut harness, "Escape").await;
     assert!(harness.app.tabs.popup.is_none());
 
     harness.press("Ctrl+T").await;
     harness.press("Ctrl+Shift+A").await;
-    harness.press("Home").await;
-    harness.press("Enter").await;
+    window.keys(&mut harness, "Home").await;
+    window.keys(&mut harness, "Enter").await;
     assert!(
         harness.app.tabs.strips[0][0].active,
         "the first tab is shown"
     );
 
     harness.press("Ctrl+Shift+A").await;
-    harness.press("End").await;
-    harness.press("Shift+F10").await;
+    window.keys(&mut harness, "End").await;
+    window.keys(&mut harness, "Shift+F10").await;
     let menu = harness.app.tabs.popup.as_ref().expect("the tab's menu");
     let second = harness.app.tabs.strips[0][1].id;
     assert!(
         menu.rows
-            .entries
             .iter()
             .any(|row| row.action == Some(PopupAction::CloseTab(second))),
         "the menu of the tab under the cursor"
     );
-    harness.press("Escape").await;
+    window.keys(&mut harness, "Escape").await;
 
     harness.press("Ctrl+Shift+A").await;
-    harness.press("End").await;
-    harness.press("Delete").await;
+    window.keys(&mut harness, "End").await;
+    window.keys(&mut harness, "Delete").await;
     assert_eq!(harness.app.tabs.strips[0].len(), 1);
 }
 
@@ -304,6 +297,7 @@ async fn ctrl_shift_a_lists_the_tabs_and_reaches_their_menu() {
 async fn typing_in_the_history_list_filters_it() {
     let root = tree();
     let mut harness = Harness::with_db(root.path()).await;
+    let mut window = Window::new().await;
     navigate(&mut harness, "a").await;
     navigate(&mut harness, "deep").await;
     navigate(&mut harness, &root.path().display().to_string()).await;
@@ -311,8 +305,7 @@ async fn typing_in_the_history_list_filters_it() {
     let jumps = |harness: &Harness| {
         let popup = harness.app.tabs.popup.as_ref().expect("the history");
         popup
-            .rows
-            .entries
+            .shown()
             .iter()
             .filter(|row| matches!(row.action, Some(PopupAction::HistoryJump(_))))
             .count()
@@ -320,28 +313,32 @@ async fn typing_in_the_history_list_filters_it() {
     let all = jumps(&harness);
     assert!(all >= 3, "root, a and deep");
     for letter in ["d", "e", "e", "p"] {
-        harness.press(letter).await;
+        window.keys(&mut harness, letter).await;
     }
     assert_eq!(jumps(&harness), 1, "only the folder named deep");
-    harness.press("Escape").await;
+    window.keys(&mut harness, "Escape").await;
     assert_eq!(jumps(&harness), all, "Escape empties the search first");
     for letter in ["d", "e", "e", "p"] {
-        harness.press(letter).await;
+        window.keys(&mut harness, letter).await;
     }
-    harness.press("Enter").await;
+    window.keys(&mut harness, "Enter").await;
     assert!(harness.app.tabs.popup.is_none());
     assert_eq!(shown(&harness), root.path().join("a").join("deep"));
 }
 
-/// The place of the row of `action` in the open popup.
-fn row_of(harness: &Harness, action: PopupAction) -> usize {
+/// The row of `action` in the open popup is taken, as the menu says it.
+async fn take(harness: &mut Harness, action: PopupAction) {
     let popup = harness.app.tabs.popup.as_ref().expect("a popup");
-    popup
+    let there = popup
         .rows
-        .entries
         .iter()
-        .position(|row| row.action.as_ref() == Some(&action))
-        .expect("the row")
+        .any(|row| row.action.as_ref() == Some(&action));
+    assert!(there, "{action:?}");
+    let panel = popup.panel;
+    harness.send(Message::Tabs(TabsMessage::ClosePopup)).await;
+    harness
+        .send(Message::Tabs(TabsMessage::Take(panel, action)))
+        .await;
 }
 
 /// RC-100-92 through `apply`: the tab menu's "Rename tab..." asks for the name in the panel and
@@ -357,8 +354,7 @@ async fn the_tab_menu_renames_a_tab_and_closes_the_others() {
     harness
         .send(Message::Tabs(TabsMessage::Menu(PanelId::Left, first)))
         .await;
-    let rename = row_of(&harness, PopupAction::RenameTab(first));
-    harness.send(Message::Tabs(TabsMessage::Pick(rename))).await;
+    take(&mut harness, PopupAction::RenameTab(first)).await;
     assert!(harness.app.prompt.is_some(), "the name asked in the panel");
     harness.send(Message::PromptInput("Work".into())).await;
     harness.press("Enter").await;
@@ -381,34 +377,26 @@ async fn the_tab_menu_renames_a_tab_and_closes_the_others() {
     harness
         .send(Message::Tabs(TabsMessage::Menu(PanelId::Left, active)))
         .await;
-    let close_all = row_of(&harness, PopupAction::CloseAllTabs);
-    harness
-        .send(Message::Tabs(TabsMessage::Pick(close_all)))
-        .await;
-    // The window reads `tabs.confirm_close_all` (on) off its thread; here the answer is handed in.
+    let menu = harness.app.tabs.popup.as_ref().expect("the tab's menu");
+    let all = Some(PopupAction::CloseAllTabs);
+    assert!(menu.rows.iter().any(|row| row.action == all));
+    // The window reads `tabs.confirm_close_all` (on) from its database, which the harness has not;
+    // here the answer is handed in.
     harness
         .send(Message::Tabs(TabsMessage::CloseAll(PanelId::Left, true)))
         .await;
-    let question = harness.app.tabs.popup.as_ref().expect("the question");
-    assert_eq!(
-        question.rows.entries[question.rows.cursor].action,
-        Some(PopupAction::CloseAllNow(false)),
-        "keeping the locked tabs is the default"
-    );
-    let layer = view::with_tabs_overlay(
-        &harness.app,
-        iced::widget::Space::new()
-            .width(iced::Fill)
-            .height(iced::Fill)
-            .into(),
-        crate::theme::tokens(false),
-    );
-    let sent = crate::app::field_walk::settle_probe::waits_row(layer, 2.0).await;
-    assert!(matches!(sent[..], [Message::Tabs(TabsMessage::Answer(2))]));
-    // A click on the menu that stood there before answers nothing.
-    harness.send(Message::Tabs(TabsMessage::Pick(2))).await;
+    // The second click of a double click is no answer; a key is one at once.
+    let mut window = Window::new().await;
+    let row = window
+        .place(&mut harness, t!("tabs.close_all_with_locked"), 0.0)
+        .await;
+    for down in [true, false] {
+        window.button(&mut harness, row.center(), down).await;
+    }
     assert!(harness.app.tabs.popup.is_some());
-    harness.press("Enter").await;
+    assert_eq!(strip(&harness).len(), 3);
+    window.keys(&mut harness, "Home").await;
+    window.keys(&mut harness, "Enter").await;
     let left: Vec<_> = strip(&harness).iter().map(|tab| tab.id).collect();
     assert_eq!(left, [first, active]);
 }

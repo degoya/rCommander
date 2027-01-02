@@ -3,7 +3,10 @@
 
 use std::{fs, path::Path, time::Duration};
 
-use rc_engine::{DirSize, LinkKind, PanelId};
+use rc_engine::{
+    Command, DirSize, LinkKind, PanelId,
+    plugins::tree_testing::{FULL, FakeTree, at},
+};
 use tempfile::TempDir;
 
 use super::{DialogKind, Phase, PropsMsg};
@@ -201,4 +204,42 @@ async fn ctrl_shift_c_copies_the_full_paths() {
         "{:?}",
         harness.app.info
     );
+}
+
+/// The other panel on another file system: its folder's path would be read where the entry is, so
+/// the entry's own folder is offered (RC-130-106).
+#[tokio::test]
+async fn a_link_stays_on_the_side_of_its_target() {
+    let root = tree();
+    let mut harness = harness(root.path()).await;
+    harness.press("ArrowDown").await;
+    let fake = FakeTree::planted(harness.app.engine(), FULL);
+    fake.dir("/docs");
+    let away = Command::Navigate {
+        panel: Some(PanelId::Right),
+        path: "mem:///docs".to_owned(),
+    };
+    let engine = harness.app.engine().clone();
+    engine.dispatch(away).await.expect("navigated");
+    harness.settle().await;
+    assert_eq!(engine.panel(PanelId::Right).path, at("/docs"));
+
+    harness.press("Ctrl+Shift+F5").await;
+    let form = harness
+        .app
+        .properties
+        .as_ref()
+        .and_then(|dialog| dialog.link.clone())
+        .expect("a link form");
+    let own = root.path().join("notes.txt").display().to_string();
+    assert_eq!(form.link.trim_end_matches(".lnk"), own);
+
+    // A name of its own there, and the link is made beside its target.
+    send(&mut harness, PropsMsg::LinkKind(LinkKind::Hardlink)).await;
+    let place = root.path().join("second.txt");
+    let typed = place.display().to_string();
+    send(&mut harness, PropsMsg::LinkPath(typed)).await;
+    harness.press("Enter").await;
+    assert_eq!(dialog_kind(&harness), None, "{:?}", harness.app.properties);
+    assert_eq!(fs::read(place).expect("read"), b"notes");
 }

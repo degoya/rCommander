@@ -4,11 +4,14 @@
 //! blocks of both forms - the internal associations' window (RC-100-91) shares them. Each control
 //! is a stop of the focus ring.
 
+use std::borrow::Cow;
+
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, checkbox, container, row, text_input},
+    widget::{Column, container, row},
 };
 use rc_engine::{CommandKind, CommandRef, Show};
+use rcubes::input;
 
 use super::wrap;
 use crate::{
@@ -17,7 +20,7 @@ use crate::{
         user_commands::{UcMsg, form::CmdMsg},
     },
     i18n::t,
-    theme::{self, Tokens, fit, focus, icon::Icon, layout},
+    theme::{self, Tokens, fit, icon::Icon, layout},
 };
 
 /// The width of the labels in front of the controls.
@@ -26,18 +29,17 @@ const LABEL_WIDTH: f32 = 140.0;
 /// A value and its text in a list.
 pub(in crate::app) use crate::theme::layout::Labeled;
 
-/// A one-line text field of the dialog's look; `placeholder` is an example or a hint, its label
-/// stands beside it (`labeled`, RC-110-78).
+/// A one-line text field of the dialog's look, named `label` as the text beside it (`labeled`,
+/// RC-110-78); `placeholder` is an example or a hint.
 pub(in crate::app) fn field<'a>(
-    placeholder: &str,
-    value: &str,
-) -> text_input::TextInput<'a, Message> {
+    label: &str,
+    placeholder: &'a str,
+    value: impl Into<Cow<'a, str>>,
+) -> input::Field<'a, Message> {
     // field-label: each call names its field
-    text_input(placeholder, value)
-        .style(theme::text_field)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8])
+    input::field(label, value)
+        .placeholder(placeholder)
+        .look(theme::cubes::field())
 }
 
 /// `control` behind its label.
@@ -136,7 +138,12 @@ pub(in crate::app) fn fields<'a>(
         move |kind| to(CmdMsg::Kind(kind)),
         "user_commands.kind",
     );
-    let command = field("", &action.command).on_input(move |typed| to(CmdMsg::Command(typed)));
+    let command = field(
+        t!("user_commands.field.command"),
+        "",
+        action.command.clone(),
+    )
+    .on_input(move |typed| to(CmdMsg::Command(typed)));
     let command_help = match action.kind {
         CommandKind::Program => t!("user_commands.help.program"),
         CommandKind::Internal => t!("user_commands.help.internal"),
@@ -150,9 +157,14 @@ pub(in crate::app) fn fields<'a>(
     if action.kind != CommandKind::Program {
         return column;
     }
-    let params = field("", &action.params).on_input(move |typed| to(CmdMsg::Params(typed)));
-    let folder = field(t!("user_commands.folder_placeholder"), &action.folder)
-        .on_input(move |typed| to(CmdMsg::Folder(typed)));
+    let params = field(t!("user_commands.field.params"), "", action.params.clone())
+        .on_input(move |typed| to(CmdMsg::Params(typed)));
+    let folder = field(
+        t!("user_commands.field.folder"),
+        t!("user_commands.folder_placeholder"),
+        action.folder.clone(),
+    )
+    .on_input(move |typed| to(CmdMsg::Folder(typed)));
     let shows = vec![
         Labeled(Show::Normal, t!("user_commands.show.normal").to_owned()),
         Labeled(
@@ -171,14 +183,9 @@ pub(in crate::app) fn fields<'a>(
         "user_commands.show",
     );
     let label = t!("user_commands.elevated");
-    let on = action.elevated;
-    let elevated = checkbox(on)
-        .label(label)
-        .on_toggle(move |on| to(CmdMsg::Elevated(on)))
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT);
-    let elevated = focus::toggle(elevated, label, Some(to(CmdMsg::Elevated(!on))));
+    let elevated = layout::check(label, action.elevated, true, move |on| {
+        to(CmdMsg::Elevated(on))
+    });
     column = column
         .push(labeled(t!("user_commands.field.params"), params))
         .push(help(t!("user_commands.help.params"), tokens))

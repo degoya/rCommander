@@ -5,10 +5,11 @@
 
 use iced::{
     Element,
-    widget::{column, row, text_input},
+    widget::{column, row},
 };
 use rc_engine::Command;
 use rc_vault::{ExposeSecret as _, SecretString};
+use rcubes::{focus::Marked, input};
 
 use super::{Action, Editor, Message};
 use crate::{
@@ -18,7 +19,7 @@ use crate::{
     },
     i18n::{error_text, t},
     theme::{
-        Tokens,
+        self, Tokens,
         fit::{help_line, prose},
         icon::Icon,
         layout,
@@ -103,21 +104,29 @@ impl Editor {
             help_line(help, tokens),
             layout::captioned(
                 t!("connections.vault.password"),
-                text_input("", prompt.password.expose_secret())
-                    .id(MASTER_FIELD)
-                    .secure(true)
-                    .on_input(|value| Message::Vault(VaultMsg::Master(value.into())))
-                    .on_submit(Message::Vault(VaultMsg::Submit)),
+                input::field(
+                    Marked::parse(t!("connections.vault.password")),
+                    prompt.password.expose_secret()
+                )
+                .look(theme::cubes::window_field())
+                .id(MASTER_FIELD)
+                .secret()
+                .on_input(|value| Message::Vault(VaultMsg::Master(value.into())))
+                .on_submit(Message::Vault(VaultMsg::Submit)),
             ),
         ]
         .spacing(8);
         if create {
             body = body.push(layout::captioned(
                 t!("connections.vault.repeat"),
-                text_input("", prompt.repeat.expose_secret())
-                    .secure(true)
-                    .on_input(|value| Message::Vault(VaultMsg::Repeat(value.into())))
-                    .on_submit(Message::Vault(VaultMsg::Submit)),
+                input::field(
+                    Marked::parse(t!("connections.vault.repeat")),
+                    prompt.repeat.expose_secret(),
+                )
+                .look(theme::cubes::window_field())
+                .secret()
+                .on_input(|value| Message::Vault(VaultMsg::Repeat(value.into())))
+                .on_submit(Message::Vault(VaultMsg::Submit)),
             ));
         }
         if let Some(error) = &prompt.error {

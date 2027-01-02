@@ -2,13 +2,17 @@
 //! button, a sub-bar opens as a menu, the context menu deletes a button, sets the look and hides
 //! the bar, a drop runs a program's button with the files or - with Shift - makes a new button.
 
+use iced::keyboard::{Key, Modifiers, key::Named};
 use rc_engine::{
     BarButton, BarItem, BarKind, BarPlace, BarSpec, ButtonAction, ButtonBar, Command, CommandKind,
     CommandRef, EngineEvent, ListMode, Outcome, PanelId,
 };
 
 use super::*;
-use crate::{app::harness::Harness, i18n::t};
+use crate::{
+    app::harness::{Harness, Window},
+    i18n::t,
+};
 
 fn rows(row: &str) -> BarItem {
     BarItem::Button(BarButton {
@@ -197,16 +201,15 @@ async fn a_sub_bar_opens_as_a_menu_and_its_button_runs() {
     harness
         .send(wrap(BbMsg::Press(BarPlace::Horizontal, 0)))
         .await;
-    let menu = harness.app.button_bar.menu.clone().expect("open");
-    assert_eq!(
-        menu.kind,
-        MenuKind::Items {
-            bar: inner,
-            from: 0
-        }
-    );
+    let menu = harness.app.button_bar.menu.expect("open");
+    assert_eq!((menu.bar, menu.from), (inner, 0));
     harness.send(wrap(BbMsg::Anchored(None))).await;
-    harness.press("Enter").await;
+    // The block has the keys, and closes the menu before it says what was chosen.
+    let mut window = Window::new().await;
+    let enter = Key::Named(Named::Enter);
+    window
+        .press(&mut harness, enter, Modifiers::default())
+        .await;
     assert!(
         harness.app.button_bar.menu.is_none(),
         "closed after the run"
@@ -220,6 +223,14 @@ async fn a_sub_bar_opens_as_a_menu_and_its_button_runs() {
     assert!(harness.app.button_bar.menu.is_none(), "Escape closes it");
 }
 
+/// `entry` chosen in the open context menu, as the block says it.
+async fn choose(harness: &mut Harness, entry: context::Entry) {
+    let menu = harness.app.button_bar.context.expect("open");
+    for message in [CtxMsg::Close, CtxMsg::Pick(menu, entry)] {
+        harness.send(wrap(BbMsg::Ctx(message))).await;
+    }
+}
+
 #[tokio::test]
 async fn the_buttons_menu_deletes_it() {
     let (_root, mut harness) = Harness::temp_with_db().await;
@@ -228,9 +239,9 @@ async fn the_buttons_menu_deletes_it() {
     harness
         .send(wrap(BbMsg::Context(BarPlace::Horizontal, Some(0))))
         .await;
-    let menu = harness.app.button_bar.context.clone().expect("open");
+    let menu = harness.app.button_bar.context.expect("open");
     assert_eq!((menu.bar, menu.button), (id, Some(0)));
-    harness.send(wrap(BbMsg::Ctx(CtxMsg::Pick(1)))).await;
+    choose(&mut harness, context::Entry::Delete).await;
     assert!(harness.app.button_bar.context.is_none(), "closed");
     let bars = harness.app.engine().button_bars().await.expect("read");
     let stored = bars.iter().find(|bar| bar.id == id).expect("there");
@@ -256,29 +267,16 @@ async fn the_bars_menu_sets_the_look_and_hides_the_bar() {
     harness
         .send(wrap(BbMsg::Context(BarPlace::Horizontal, Some(1))))
         .await;
-    let menu = harness.app.button_bar.context.clone().expect("open");
+    let menu = harness.app.button_bar.context.expect("open");
     assert_eq!(menu.button, None);
-    let shown_items = menu.items(&harness.app.button_bar.settings);
-    let flat = shown_items
-        .iter()
-        .position(|item| item.label == t!("button_bar.menu.flat"))
-        .expect("Flat buttons");
-    harness.send(wrap(BbMsg::Ctx(CtxMsg::Pick(flat)))).await;
+    choose(&mut harness, context::Entry::Flat).await;
     assert!(rc_engine::settings::stored_bool(&db, rc_engine::settings::FLAT_KEY).await);
 
-    // Symbol size opens its sizes in the same card; 48 is stored as a number.
+    // A size is stored as a number.
     harness
         .send(wrap(BbMsg::Context(BarPlace::Horizontal, None)))
         .await;
-    harness.press("End").await;
-    harness.press("ArrowUp").await;
-    harness.press("ArrowUp").await;
-    harness.press("ArrowRight").await;
-    let menu = harness.app.button_bar.context.clone().expect("still open");
-    assert_eq!(menu.level, context::Level::Sizes);
-    harness.press("End").await;
-    harness.press("ArrowUp").await;
-    harness.press("Enter").await;
+    choose(&mut harness, context::Entry::Size(48)).await;
     assert!(harness.app.button_bar.context.is_none());
     assert_eq!(
         rc_engine::settings::stored_setting(&db, rc_engine::settings::ICON_SIZE_KEY).await,
@@ -308,32 +306,9 @@ async fn the_bars_menu_sets_the_look_and_hides_the_bar() {
         }))
         .await;
     harness.press("Shift+F10").await;
-    let menu = harness.app.button_bar.context.clone().expect("open");
+    let menu = harness.app.button_bar.context.expect("open");
     assert_eq!((menu.place, menu.button), (BarPlace::Vertical, Some(0)));
-    // The arrows wrap at the menu's end (RC-120-30).
-    let cursor = |harness: &Harness| {
-        harness
-            .app
-            .button_bar
-            .context
-            .as_ref()
-            .map(|menu| menu.cursor)
-    };
-    let last = menu.items(&harness.app.button_bar.settings).len() - 1;
-    harness.press("ArrowUp").await;
-    assert_eq!(
-        cursor(&harness),
-        Some(last),
-        "Up on the first goes to the last"
-    );
-    harness.press("ArrowDown").await;
-    assert_eq!(
-        cursor(&harness),
-        Some(0),
-        "Down on the last goes to the first"
-    );
-    harness.press("End").await;
-    harness.press("Enter").await;
+    choose(&mut harness, context::Entry::Hide).await;
     assert!(harness.app.button_bar.focus.is_none(), "the bar went");
     assert!(!rc_engine::settings::stored_bool(&db, vertical).await);
     // Escape closes an open menu, and a panel's key stays in it.
@@ -344,6 +319,48 @@ async fn the_bars_menu_sets_the_look_and_hides_the_bar() {
     assert!(harness.app.button_bar.context.is_some());
     harness.press("Escape").await;
     assert!(harness.app.button_bar.context.is_none());
+}
+
+/// The sizes open beside Symbol size, by the keyboard: Left goes back from them, and the bar
+/// under the menu takes none of its keys.
+#[tokio::test]
+async fn the_sizes_open_beside_symbol_size() {
+    let (_root, mut harness) = Harness::temp_with_db().await;
+    let id = saved(&harness, "Two", vec![rows("view_full"), rows("view_brief")]).await;
+    shown(&mut harness, id).await;
+    harness
+        .send(Message::Engine(EngineEvent::ButtonBarFocus {
+            bar: BarPlace::Horizontal,
+        }))
+        .await;
+    let focus = harness.app.button_bar.focus;
+    assert!(focus.is_some());
+    for message in [
+        BbMsg::Context(BarPlace::Horizontal, None),
+        BbMsg::Ctx(CtxMsg::Placed(Some(iced::Point::new(100.0, 66.0)))),
+    ] {
+        harness.send(wrap(message)).await;
+    }
+    let mut window = Window::new().await;
+    let mut press = async |harness: &mut Harness, key| {
+        let key = Key::Named(key);
+        window.press(harness, key, Modifiers::empty()).await;
+        assert_eq!(harness.app.button_bar.focus, focus);
+        harness.app.button_bar.context.is_some()
+    };
+    assert!(press(&mut harness, Named::ArrowDown).await);
+    assert!(press(&mut harness, Named::ArrowRight).await);
+    assert!(press(&mut harness, Named::ArrowLeft).await, "back");
+    assert!(press(&mut harness, Named::Enter).await, "open again");
+    assert!(!press(&mut harness, Named::Enter).await, "the first size");
+    let stored = Command::GetSettings {
+        key: Some("buttonbar.icon_size".to_owned()),
+    };
+    let stored = harness.app.engine().dispatch(stored).await;
+    let Ok(Outcome::Settings { settings }) = stored else {
+        panic!("the setting");
+    };
+    assert_eq!(settings[0].value, 16);
 }
 
 #[tokio::test]

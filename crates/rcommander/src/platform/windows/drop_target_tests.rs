@@ -204,9 +204,18 @@ fn zipped(background: bool) -> (IDataObject, Told) {
 /// Enters, moves and drops `data` as OLE does with a source that allows `allowed`; the effects
 /// after each step, and what the window hears.
 fn drag(data: &IDataObject, allowed: DROPEFFECT) -> ([DROPEFFECT; 3], Option<Dropped>) {
+    drag_with(data, allowed, MODIFIERKEYS_FLAGS::default())
+}
+
+/// [`drag`] with `keys` held.
+fn drag_with(
+    data: &IDataObject,
+    allowed: DROPEFFECT,
+    keys: MODIFIERKEYS_FLAGS,
+) -> ([DROPEFFECT; 3], Option<Dropped>) {
     let (out, mut heard) = mpsc::unbounded();
-    let target: IDropTarget = DropTarget::new(out).into();
-    let (keys, at) = (MODIFIERKEYS_FLAGS::default(), POINTL::default());
+    let target: IDropTarget = DropTarget::new(out, None).into();
+    let at = POINTL::default();
     let mut effects = [allowed; 3];
     let [enter, over, drop] = &mut effects;
     // SAFETY: live interfaces of this thread; the effects are ours and outlive the calls.
@@ -253,6 +262,30 @@ fn files_with_paths_are_taken_as_winit_took_them() {
             PathBuf::from(r"\\server\share\b")
         ]
     );
+}
+
+/// Shift shows a move over the window where the source allows one; virtual files are only copied.
+/// The drop itself answers no move of its own.
+#[test]
+fn shift_shows_a_move_for_files_with_paths_only() {
+    let _ole = Ole::init().expect("ole");
+    let path: Vec<u16> = std::ffi::OsStr::new(r"C:\a.txt").encode_wide().collect();
+    let files: IDataObject = Rebuilt {
+        files: Some(dropfiles::encode(&[path])),
+        list: None,
+        contents: Vec::new(),
+        storages: Vec::new(),
+        zone: None,
+        background: true,
+        told: Told::default(),
+    }
+    .into();
+    let (effects, _) = drag_with(&files, ALL, MK_SHIFT);
+    assert_eq!(effects, [DROPEFFECT_MOVE, DROPEFFECT_MOVE, ALL]);
+    let (effects, _) = drag_with(&files, DROPEFFECT_COPY, MK_SHIFT);
+    assert_eq!(effects, [DROPEFFECT_COPY; 3], "the source allows no move");
+    assert_eq!(shown(DROPEFFECT_COPY, MK_SHIFT), DROPEFFECT_COPY);
+    assert_eq!(shown(DROPEFFECT_NONE, MK_SHIFT), DROPEFFECT_NONE);
 }
 
 #[test]

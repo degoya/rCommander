@@ -139,22 +139,23 @@ pub(in crate::app) fn separate_beside<'a>(
     .width(app.resize.tree_width())
     .height(Length::Fill)
     .clip(true);
-    row![tree, resize::tree_grip(), body]
-        .height(Length::Fill)
-        .into()
+    resize::beside_tree(&app.resize, tree, body)
 }
 
-/// The one separate tree left of both panels, the active panel's, as a card of its own, with
-/// its edge; `None` while the trees are not one.
+/// `panels` with the one separate tree left of both, the active panel's, as a card of its own;
+/// `panels` alone while the trees are not one.
 pub(in crate::app) fn separate_one<'a>(
     app: &'a App,
+    panels: Element<'a, Message>,
     tokens: &'static Tokens,
-) -> Option<Element<'a, Message>> {
+) -> Element<'a, Message> {
     if app.tree.mode != SeparateTree::One {
-        return None;
+        return panels;
     }
     let panel = app.active;
-    let kept = app.tree.separate[panel.index()].as_ref()?;
+    let Some(kept) = app.tree.separate[panel.index()].as_ref() else {
+        return panels;
+    };
     let focused = app.tree.focus;
     let card = container(tree_list(
         TreeId::Separate(panel),
@@ -167,5 +168,5 @@ pub(in crate::app) fn separate_one<'a>(
     .height(Length::Fill)
     .clip(true)
     .style(move |_| theme::panel(tokens, focused));
-    Some(row![card, resize::tree_grip()].height(Length::Fill).into())
+    resize::beside_tree(&app.resize, card, panels)
 }

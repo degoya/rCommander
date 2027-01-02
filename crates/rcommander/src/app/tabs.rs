@@ -5,7 +5,7 @@
 //! when there are two tabs or more (`view.rs`). A click shows a tab, a middle click closes it, a
 //! right click opens its menu (lock, copy to the other panel, close; each with its key,
 //! RC-010-24). A row too wide for its panel shows the tabs that fit, the active one always among
-//! them, and `»` listing every tab (`overflow.rs`, RC-010-21). A tab dragged within its bar takes
+//! them, and `»` listing every tab (RC-010-21). A tab dragged within its bar takes
 //! another place (`reorder.rs`, RC-010-24).
 //!
 //! Two keys open a popup instead of running their command at once, as in Total Commander:
@@ -20,8 +20,8 @@
 mod close_all;
 pub(super) mod editor;
 mod history_search;
-mod overflow;
 pub(super) mod popup;
+mod popup_view;
 mod popup_views;
 mod reorder;
 mod root;
@@ -38,20 +38,15 @@ use rc_engine::{
 };
 
 pub use self::editor::FolderChoice;
-pub use self::reorder::DragMsg;
-pub(super) use self::reorder::pointer_events;
 pub use self::root::RootMsg;
 pub(super) use self::root::{offer as root_offer, refused_folder};
 pub(super) use self::view::{editor_body as hotlist_body, tab_bar, with_tabs_overlay};
 use self::{
     editor::HotlistEditor,
-    popup::{Popup, PopupAction, PopupKey},
+    popup::{Popup, PopupAction},
 };
-use super::{App, Effect, Message, scroll};
+use super::{App, Effect, Message, escape::escape};
 use crate::i18n::t;
-
-/// The id of a popup's scrollable, which keeps the popup's cursor in view.
-const POPUP_SCROLL_ID: &str = "tabs.popup";
 
 /// The window key that lists the active panel's tabs, or its terminal sessions.
 pub const LIST_KEY: &str = "tab_list";
@@ -63,14 +58,10 @@ pub struct TabsUi {
     pub strips: [Vec<TabView>; 2],
     /// The open popup.
     pub popup: Option<Popup>,
-    /// The quick search of the open history list (RC-100-92); `None` for every other popup.
-    pub search: Option<history_search::HistorySearch>,
     /// The hotlist dialog, while it is open.
     pub editor: Option<HotlistEditor>,
     /// Ctrl+D was pressed in this panel; the menu opens when the hotlist is read.
     menu_for: Option<PanelId>,
-    /// A tab pressed, and dragged once the pointer went far enough (RC-010-24).
-    drag: Option<reorder::TabDrag>,
     /// A refused folder offered as root (RC-120-78).
     root_offer: Option<root::RootOffer>,
     /// `tabs.drag_reorder` is off: a press on a tab only shows it.
@@ -97,8 +88,8 @@ pub enum TabsMessage {
     Menu(PanelId, TabId),
     /// A click on `»` of a row too wide for its panel: the list of all its tabs.
     List(PanelId),
-    /// A tab pressed, dragged, dropped (RC-010-24).
-    Drag(DragMsg),
+    /// A tab dragged to this place of its row (RC-010-24).
+    Move(PanelId, TabId, usize),
     /// A server's files as root (RC-120-78).
     Root(RootMsg),
     /// `tabs.drag_reorder` and `keys.context_menu_shortcuts`, read.
@@ -108,11 +99,13 @@ pub enum TabsMessage {
     },
     /// "Close all tabs" of the panel, asking first (`tabs.confirm_close_all`, RC-100-92).
     CloseAll(PanelId, bool),
-    /// A click on a popup's row.
-    Pick(usize),
-    /// A row of the question before all tabs close was clicked.
-    Answer(usize),
-    /// A click beside the popup.
+    /// A row of the popup of this panel is taken; the popup closes, if it has not already.
+    Take(PanelId, PopupAction),
+    /// Something was typed over the open history (RC-100-92).
+    Typed(rcubes::float::Typed),
+    /// The tab goes to this row in the open list of its panel's tabs, and in the tab bar.
+    Shift(PanelId, TabId, usize),
+    /// The popup closed.
     ClosePopup,
     /// The hotlist was read, or the error code of the read.
     HotlistRead(Result<Vec<HotlistEntry>, &'static str>),
@@ -153,21 +146,13 @@ impl App {
         self.tabs.strips[panel.index()] = self.engine.tabs(panel);
     }
 
-    /// Whether a popup, the hotlist dialog or a tab being dragged has the keyboard.
+    /// Whether a popup or the hotlist dialog has the keyboard.
     pub(super) fn tabs_have_keys(&self) -> bool {
-        self.tabs.popup.is_some() || self.tabs.editor.is_some() || self.tab_dragged()
-    }
-
-    /// Whether a tab is being dragged (past the threshold, RC-010-24).
-    fn tab_dragged(&self) -> bool {
-        self.tabs.drag.is_some_and(|drag| drag.dragging)
+        self.tabs.popup.is_some() || self.tabs.editor.is_some()
     }
 
     /// A key while a popup or the dialog is open.
     pub(super) fn tabs_key(&mut self, chord: &Chord) -> Vec<Effect> {
-        if self.tab_dragged() {
-            return self.tab_drag_key(&chord.key);
-        }
         if let Some(editor) = self.tabs.editor.as_ref() {
             // Tab and Shift+Tab walk the hotlist dialog's focus ring (RC-080-16).
             if let Some(effects) = super::field_walk::walk_key(chord) {
@@ -176,32 +161,10 @@ impl App {
             let message = editor.key(chord);
             return message.map_or_else(Vec::new, |message| self.editor_message(message));
         }
-        let Some(popup) = self.tabs.popup.as_mut() else {
-            return Vec::new();
-        };
-        let panel = popup.panel;
-        let searched = match self.tabs.search.as_mut() {
-            Some(search) if search.owns(popup) => search.key(chord, popup),
-            _ => None,
-        };
-        match searched.unwrap_or_else(|| popup.key(chord)) {
-            PopupKey::Stay => self.popup_in_view(),
-            PopupKey::Close => {
-                self.tabs.popup = None;
-                vec![Effect::FocusTerminal(panel)]
-            }
-            PopupKey::Take(action) => {
-                self.tabs.popup = None;
-                let mut effects = self.popup_action(panel, action);
-                effects.push(Effect::FocusTerminal(panel));
-                effects
-            }
-            PopupKey::TabMenu(tab) => self.on_tabs(TabsMessage::Menu(panel, tab)),
-            PopupKey::MoveTab(tab, to) => {
-                let mut effects = self.move_tab(panel, tab, to);
-                effects.extend(self.popup_in_view());
-                effects
-            }
+        // The popup is rCubes' menu and takes its keys itself; this one came before it was drawn.
+        match self.tabs.popup.take_if(|_| *chord == escape()) {
+            Some(popup) => vec![Effect::FocusTerminal(popup.panel)],
+            None => Vec::new(),
         }
     }
 
@@ -218,9 +181,7 @@ impl App {
             .filter(|session| !session.state.is_exited())
             .map(|session| (session.terminal, session.title, session.shown));
         self.tabs.popup = Some(Popup::sessions(panel, sessions));
-        let mut effects = self.popup_in_view();
-        effects.push(Effect::Task(operate(focusable::unfocus::<()>()).discard()));
-        effects
+        vec![Effect::Task(operate(focusable::unfocus::<()>()).discard())]
     }
 
     /// A key's command that the tabs handle in the window first: Alt+Down and Ctrl+D open their
@@ -233,11 +194,9 @@ impl App {
                 let (entries, current) = self.engine.history(active);
                 let history = Popup::history(active, &entries, current);
                 // The most visited folders below, typing filters both (RC-100-92).
-                let (popup, search) =
-                    history_search::with_frequent(history, &self.engine.frequent());
+                let popup = history_search::with_frequent(history, &self.engine.frequent());
                 self.tabs.popup = Some(popup);
-                self.tabs.search = Some(search);
-                Some(self.popup_in_view())
+                Some(Vec::new())
             }
             Command::ListHotlist {} => {
                 self.tabs.menu_for = Some(active);
@@ -289,16 +248,37 @@ impl App {
             TabsMessage::Menu(panel, tab) => self.open_tab_menu(panel, tab),
             TabsMessage::List(panel) => {
                 self.tabs.popup = Some(Popup::tabs(panel, &self.tabs.strips[panel.index()]));
-                self.popup_in_view()
+                Vec::new()
             }
-            TabsMessage::Pick(index) => self.take_row(index, false),
-            TabsMessage::Answer(index) => self.take_row(index, true),
+            TabsMessage::Take(panel, action) => {
+                self.menu_shut |= self.tabs.popup.take().is_some();
+                let mut effects = self.popup_action(panel, action);
+                effects.push(Effect::FocusTerminal(panel));
+                effects
+            }
+            TabsMessage::Typed(typed) => {
+                if let Some(popup) = &mut self.tabs.popup {
+                    typed.change(&mut popup.typed);
+                }
+                Vec::new()
+            }
+            TabsMessage::Shift(panel, tab, to) => {
+                let popup = self.tabs.popup.as_mut();
+                if popup.is_some_and(|popup| popup.move_tab(tab, to)) {
+                    self.move_tab(panel, tab, to)
+                } else {
+                    Vec::new()
+                }
+            }
             TabsMessage::ClosePopup => match self.tabs.popup.take() {
-                Some(popup) => vec![Effect::FocusTerminal(popup.panel)],
+                Some(popup) => {
+                    self.menu_shut = true;
+                    vec![Effect::FocusTerminal(popup.panel)]
+                }
                 None => Vec::new(),
             },
             TabsMessage::HotlistRead(read) => self.hotlist_read(read),
-            TabsMessage::Drag(message) => self.on_tab_drag(message),
+            TabsMessage::Move(panel, tab, to) => self.move_tab(panel, tab, to),
             TabsMessage::Root(message) => self.on_root(message),
             TabsMessage::Settings { drag, keys } => {
                 self.tabs_settings(drag, keys);
@@ -306,32 +286,12 @@ impl App {
             }
             TabsMessage::CloseAll(panel, true) => {
                 self.tabs.popup = Some(Popup::close_all(panel));
-                self.popup_in_view()
+                Vec::new()
             }
             TabsMessage::CloseAll(panel, false) => {
                 self.popup_action(panel, PopupAction::CloseAllNow(false))
             }
             other => self.editor_message(other),
-        }
-    }
-
-    /// A click on row `index` of the open menu, or as an `answer` of the question before all tabs
-    /// close: a click on the menu before is no answer to it.
-    fn take_row(&mut self, index: usize, answer: bool) -> Vec<Effect> {
-        let popup = &mut self.tabs.popup;
-        let Some(popup) = popup.take_if(|popup| popup.asks() == answer) else {
-            return Vec::new();
-        };
-        match popup.take(index) {
-            PopupKey::Take(action) => {
-                let mut effects = self.popup_action(popup.panel, action);
-                effects.push(Effect::FocusTerminal(popup.panel));
-                effects
-            }
-            _ => {
-                self.tabs.popup = Some(popup);
-                Vec::new()
-            }
         }
     }
 
@@ -478,20 +438,7 @@ impl App {
         if let Some(panel) = panel {
             self.tabs.popup = Some(Popup::hotlist(panel, &items));
         }
-        self.popup_in_view()
-    }
-
-    /// The open popup scrolled so its cursor is in view - a long history or hotlist is longer
-    /// than its card; nothing when none is open.
-    fn popup_in_view(&self) -> Vec<Effect> {
-        match &self.tabs.popup {
-            Some(popup) => vec![scroll::keep_in_view(
-                POPUP_SCROLL_ID,
-                popup.rows.cursor,
-                popup.rows.entries.len(),
-            )],
-            None => Vec::new(),
-        }
+        Vec::new()
     }
 }
 

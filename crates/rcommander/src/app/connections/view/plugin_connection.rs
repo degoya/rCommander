@@ -5,10 +5,11 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, checkbox, column, row, text::Wrapping},
+    widget::{Column, column, row, text::Wrapping},
 };
 use rc_engine::{ConnectionField, ConnectionPluginInfo, ConnectionSlot, FolderId, FolderNode};
 use rc_vault::SecretString;
+use rcubes::input;
 
 use super::{Actions, field, hint, label, wrap};
 use crate::{
@@ -152,7 +153,7 @@ fn fields<'a>(
         &Part::Name,
         line(
             t!("connections.field.name"),
-            field("", &form.name)
+            field(t!("connections.field.name"), "", &form.name)
                 .id(PLUGIN_NAME_FIELD)
                 .on_input(|name| msg(PluginConnMsg::Name(name)))
                 .on_submit(wrap(ConnMsg::Save)),
@@ -164,9 +165,13 @@ fn fields<'a>(
             &Part::Address,
             line(
                 t!("plugin_connection.address"),
-                field(t!("plugin_connection.address_hint"), &form.address)
-                    .on_input(|address| msg(PluginConnMsg::Address(address)))
-                    .on_submit(wrap(ConnMsg::Save)),
+                field(
+                    t!("plugin_connection.address"),
+                    t!("plugin_connection.address_hint"),
+                    &form.address,
+                )
+                .on_input(|address| msg(PluginConnMsg::Address(address)))
+                .on_submit(wrap(ConnMsg::Save)),
             ),
         );
     }
@@ -226,7 +231,7 @@ fn field_row<'a>(
     let edit = |value: String| msg(PluginConnMsg::Field(asked.key.clone(), value));
     let control: Element<'a, Message> = if asked.choices.is_empty() {
         // field-label: the plugin's label for it in the form's label column (`line`)
-        field("", value.map_or("", String::as_str))
+        field(&asked.label, "", value.map_or("", String::as_str))
             .on_input(edit)
             .on_submit(wrap(ConnMsg::Save))
             .into()
@@ -274,8 +279,8 @@ fn slot_row<'a>(
         ))
     };
     // field-label: the plugin's label for it in the form's label column (`line`)
-    let input = field(placeholder, form.typed(name))
-        .secure(true)
+    let input = field(&slot.label, placeholder, form.typed(name))
+        .secret()
         .on_input(typed)
         .on_submit(wrap(ConnMsg::Save))
         .width(Length::Fill);
@@ -311,14 +316,10 @@ fn approval<'a>(form: &'a PluginForm) -> Element<'a, Message> {
         )
     };
     let on = !address.is_empty();
-    let check = checkbox(form.approved)
-        .label(title)
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .text_wrapping(Wrapping::WordOrGlyph)
-        .width(Length::Fill)
-        .on_toggle_maybe(on.then_some(|on| msg(PluginConnMsg::Approve(on))));
     let toggled = on.then(|| msg(PluginConnMsg::Approve(!form.approved)));
+    let check = input::checkbox(title, form.approved, toggled.clone())
+        .look(theme::cubes::check())
+        .width(Length::Fill);
     focus::Stop::toggle(check, APPROVE_STOP, toggled)
         .id(APPROVE_STOP)
         .into()

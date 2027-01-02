@@ -17,7 +17,7 @@ use crate::app::{
         menu::{MenuLine, Scope, lines},
         overflow::{BarItem, bar_items},
     },
-    harness::Harness,
+    harness::{Harness, Window},
 };
 
 /// The server `server:<id>` inside the folder `Work`, which is no button of the bar.
@@ -144,31 +144,30 @@ async fn the_context_menu_of_an_open_connection_disconnects_it() {
         lines(&harness.app.drive_bar.drives, &menu),
         [
             MenuLine::Entry {
-                stop: 0,
                 drive: 0,
                 indent: false
             },
-            MenuLine::Disconnect { stop: 1, drive: 0 },
+            MenuLine::Disconnect(0),
         ]
     );
 
     harness
-        .app
-        .apply(Message::Key("ArrowDown".parse().expect("chord")));
-    let effects = harness
-        .app
-        .apply(Message::Key("Enter".parse().expect("chord")));
-    let (panel, commands) = dispatched(effects);
-    assert_eq!(panel, PanelId::Right);
-    assert_eq!(
-        commands,
-        [Command::DisconnectSession {
-            id: ConnectionId(4)
-        }]
+        .send(Message::Drive(DriveMessage::Anchored(None)))
+        .await;
+    let mut window = Window::new().await;
+    window.keys(&mut harness, "ArrowDown").await;
+    let messages = window.answers(&harness, "Enter").await;
+    assert!(
+        matches!(
+            &messages[..],
+            [
+                Message::Drive(DriveMessage::CloseMenu),
+                Message::Drive(DriveMessage::Disconnect(PanelId::Right, id))
+            ] if id == "server:4"
+        ),
+        "{messages:?}"
     );
-    assert!(harness.app.drive_bar.menu.is_none(), "the menu closed");
 
-    // A click on the row does the same.
     let effects = harness.app.apply(Message::Drive(DriveMessage::Disconnect(
         PanelId::Left,
         "server:4".into(),
@@ -217,9 +216,8 @@ async fn shift_f10_in_the_drive_menu_opens_a_connection_s_context_menu() {
     harness.app.apply(Message::Engine(EngineEvent::DriveMenu {
         panel: PanelId::Left,
     }));
-    harness
-        .app
-        .apply(Message::Key("Shift+F10".parse().expect("chord")));
+    let mut window = Window::new().await;
+    window.keys(&mut harness, "Shift+F10").await;
     let scope = harness
         .app
         .drive_bar
@@ -227,9 +225,7 @@ async fn shift_f10_in_the_drive_menu_opens_a_connection_s_context_menu() {
         .as_ref()
         .map(|menu| menu.scope.clone());
     assert_eq!(scope, Some(Scope::Connection("server:4".into())));
-    harness
-        .app
-        .apply(Message::Key("Shift+F10".parse().expect("chord")));
+    window.keys(&mut harness, "Shift+F10").await;
     assert!(harness.app.drive_bar.menu.is_none());
 }
 
@@ -315,24 +311,6 @@ async fn a_server_that_opens_as_a_terminal_starts_a_shell_when_picked() {
             panel: Some(other),
             drive: "server:4".into()
         })
-    );
-
-    // Enter in the drive menu picks as a click does.
-    harness
-        .app
-        .apply(Message::Engine(EngineEvent::DriveMenu { panel: other }));
-    let menu = harness.app.drive_bar.menu.as_mut().expect("the drive menu");
-    menu.cursor = 1;
-    let effects = harness
-        .app
-        .apply(Message::Key("Enter".parse().expect("chord")));
-    let (_, commands) = dispatched(effects);
-    assert!(
-        matches!(
-            commands.last(),
-            Some(Command::OpenSshTerminal { connection_id, .. }) if *connection_id == ConnectionId(6)
-        ),
-        "{commands:?}"
     );
 }
 

@@ -1,11 +1,11 @@
 //! The menu of the views a panel shows (RC-100-90, Total Commander's `cm_SrcCustomViewMenu`): a
 //! right click on the column header opens it - the full and the brief view, the comments, every
 //! column set in the person's order, and "Configure..." for the settings' Columns tab. The view
-//! the panel shows is marked and holds the cursor.
+//! the panel shows is marked, and the keyboard begins on it.
 
 use rc_engine::{ColumnSet, ListMode, PanelId};
 
-use super::popup::{Popup, PopupAction, PopupRow, row};
+use super::popup::{Kind, Popup, PopupAction, PopupRow, row};
 use crate::i18n::t;
 
 impl Popup {
@@ -32,7 +32,7 @@ impl Popup {
             0,
             Some(PopupAction::ConfigureColumns),
         ));
-        Self::on_current(panel, rows)
+        Self::new(panel, Kind::Views, rows)
     }
 }
 

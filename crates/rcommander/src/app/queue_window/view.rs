@@ -10,21 +10,22 @@
 use iced::{
     Element, Length,
     alignment::Horizontal,
-    widget::{Column, Space, column, container, mouse_area, progress_bar, row, scrollable, stack},
+    widget::{Column, Space, column, container, row, stack},
 };
-use rc_engine::{JobKind, JobState, QueueEntry, Reorder, VfsPath};
+use rc_engine::{JobId, JobKind, JobState, QueueEntry, Reorder, VfsPath};
+use rcubes::list::{Event, Heights, Keys, List};
 
 use super::{
     AllToggle, QueueMsg, QueueWindow,
     figures::{detail, live, running_together, share, single},
-    rows,
 };
 use crate::{
     app::{App, Message},
     format,
     i18n::t,
     theme::{
-        self, Tokens,
+        self, ROW_HEIGHT, Tokens,
+        cubes::lists,
         fit::{self, line},
         focus,
         icon::Icon,
@@ -94,28 +95,6 @@ impl App {
         // (`laid.rs`, RC-120-28). One lane for every job says nothing: its room goes to the
         // paths (RC-010-26).
         let one_lane = self.file_ops.hide_single_lane && single(&window.lanes);
-        // Only the rows around the offset are built; the others keep their room (RC-080-45).
-        let shown = rows::shown(&window.heights, window.scrolled);
-        let mut built = Column::new().spacing(rows::SPACING);
-        let at = shown.rows.start;
-        let chosen = window
-            .entries
-            .get(shown.rows.clone())
-            .unwrap_or_default()
-            .iter()
-            .zip(window.lanes.iter().skip(at));
-        for (index, (entry, lane)) in chosen.enumerate() {
-            let cursor = window.selected == Some(entry.job.id);
-            let marked = window.marked.contains(&entry.job.id);
-            let alternate = theme::alternate(at + index);
-            let lane = (!one_lane).then(|| lane.clone());
-            built = built.push(self.entry_row(entry, lane, (cursor, marked, alternate), tokens));
-        }
-        let listed = column![
-            Space::new().height(shown.above),
-            built,
-            Space::new().height(shown.below),
-        ];
         let list: Element<'a, Message> = if window.entries.is_empty() {
             container(line(t!("queue.empty")).color(tokens.text_secondary))
                 .height(Length::Fill)
@@ -123,9 +102,7 @@ impl App {
         } else {
             // The jobs are one stop of the ring; the window moves the selection itself.
             let jobs = focus::choice(
-                scrollable(listed)
-                    .height(Length::Fill)
-                    .on_scroll(|viewport| msg(QueueMsg::Scrolled(viewport.absolute_offset().y))),
+                self.jobs(window, one_lane, tokens),
                 "queue.jobs",
                 None,
                 None,
@@ -191,12 +168,57 @@ impl App {
             .into()
     }
 
+    /// The list of the jobs; only the rows in sight are built (RC-080-45).
+    fn jobs<'a>(
+        &'a self,
+        window: &'a QueueWindow,
+        one_lane: bool,
+        tokens: &'static Tokens,
+    ) -> List<'a, JobId, Message> {
+        let entries = &window.entries;
+        let held = self.modifiers_held();
+        let keys = Keys::new(entries.len(), move |row| entries[row].job.id);
+        let name = move |row: usize| route(&entries[row].job.kind);
+        let row = move |row: usize| {
+            let lane = window.lanes.get(row).filter(|_| !one_lane);
+            self.entry_row(&entries[row], lane.cloned(), tokens)
+        };
+        let heights = Heights::some_higher(lists::JOB_ROW, ROW_HEIGHT, &window.tall);
+        List::new("queue.jobs", keys, &window.drawn, name, row)
+            .heights(heights)
+            .look(lists::jobs())
+            .stays()
+            .row_style(move |row, _, _| {
+                // The list counts the cursor as chosen while nothing is marked; here it is not.
+                let job = entries[row].job.id;
+                let cursor = window.selected == Some(job);
+                let marked = window.marked.contains(&job);
+                lists::row(tokens, cursor, marked, theme::alternate(row))
+            })
+            .on_event(move |event| match event {
+                Event::Click { key, ctrl, shift } => msg(QueueMsg::Click {
+                    job: key,
+                    ctrl,
+                    shift,
+                }),
+                // A double click is two clicks here, with the keys that are held.
+                Event::Open(key) => msg(QueueMsg::Click {
+                    job: key,
+                    ctrl: held.ctrl,
+                    shift: held.shift,
+                }),
+                Event::Menu { key, .. } => msg(QueueMsg::RowMenu(key)),
+                // The keys are the window's and nothing is dragged, so no other event comes. Every
+                // button that goes down sends this one already.
+                _ => Message::Press,
+            })
+    }
+
     /// One job's row; `lane` is `None` while the window leaves its column out.
     fn entry_row<'a>(
         &'a self,
         entry: &'a QueueEntry,
         lane: Option<String>,
-        (cursor, marked, alternate): (bool, bool, bool),
         tokens: &'static Tokens,
     ) -> Element<'a, Message> {
         let job = &entry.job;
@@ -244,11 +266,7 @@ impl App {
         cells.extend(lane.map(|lane| fit::path_cell(lane, 3, true, tokens)));
         cells.extend([
             fit::cut(state, theme::UI_FONT, Some(state_color), 3, tokens),
-            progress_bar(0.0..=1.0, share)
-                .length(BAR_LENGTH)
-                .girth(6)
-                .style(theme::progress)
-                .into(),
+            theme::cubes::progress(kind_label(&job.kind), share, 6.0, BAR_LENGTH),
             line(format::percent(share)).width(PERCENT_WIDTH).into(),
         ]);
         // Every row keeps the stripe's room, so the columns stay in line.
@@ -265,16 +283,11 @@ impl App {
         let content = Column::new()
             .push(fit::table_row(false, tokens, cells))
             .extend(live.map(Element::from));
-        mouse_area(
-            // The row's frame below carries the selection and the stripe.
-            container(row![stripe, content].spacing(3).height(Length::Shrink))
-                .padding([0, 6])
-                .width(Length::Fill)
-                .style(move |_| theme::striped_row(tokens, cursor, true, marked, alternate)),
-        )
-        .on_press(msg(QueueMsg::Select(job.id)))
-        .on_right_press(msg(QueueMsg::RowMenu(job.id)))
-        .into()
+        // The list draws the selection and the stripe behind it.
+        row![stripe, content]
+            .spacing(3)
+            .height(Length::Shrink)
+            .into()
     }
 
     /// One row: the selection's buttons at the left (disabled where they do not apply to it) and

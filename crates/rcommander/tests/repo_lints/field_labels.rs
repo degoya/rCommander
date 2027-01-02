@@ -1,7 +1,9 @@
 //! Guards the rule that a dialog's text field has a visible label (RC-110-78, WCAG 3.3.2): a
 //! placeholder is no label - it is gone with the first letter typed, and iced draws it pale - so
 //! the field's name stands beside or over it. A view under `crates/rcommander/src/app/` (the
-//! code without its comments and texts) gives each `text_input(` a label the lint can see:
+//! code without its comments and texts) gives each field - rCubes' `input::field(` and iced's
+//! `text_input(` ([`FIELDS`]) - a label the lint can see. The name `input::field` is made with is
+//! no such label: the looks of `theme/cubes.rs` do not draw it.
 //!
 //! - its caption's access key: the field, or the name it is bound to, inside
 //!   `focus::Stop::field(` (`theme::layout::captioned`, `keyed`);
@@ -14,7 +16,8 @@
 //!   held to the same rule.
 //!
 //! A field with a placeholder draws it readable: `.style(theme::text_field)` on the field
-//! (4.5:1 on the field, where iced's own grey fell to 2.95:1). Static reading cannot see a
+//! (4.5:1 on the field, where iced's own grey fell to 2.95:1). A field of rCubes has that style from
+//! its look (`theme::cubes::field`, `window_field`), so the rule reads iced's alone. Static reading cannot see a
 //! layout, so the lint is a floor, not a proof: the dialogs are looked at on Windows.
 
 use std::path::Path;
@@ -26,17 +29,13 @@ use crate::{files_with, relative, workspace_root};
 const APP: &str = "crates/rcommander/src/app";
 
 /// Views whose fields are no dialog's, each with its reason.
-const EXEMPT: &[(&str, &str)] = &[
-    (
-        "crates/rcommander/src/app/viewer/draw.rs",
-        "the Lister's search and go-to bars: no dialog, the bar's own keys",
-    ),
-    (
-        "crates/rcommander/src/app/palette/view.rs",
-        "the command palette: its one field is the whole overlay",
-    ),
-];
+const EXEMPT: &[(&str, &str)] = &[(
+    "crates/rcommander/src/app/viewer/draw.rs",
+    "the Lister's search and go-to bars: no dialog, the bar's own keys",
+)];
 
+/// The calls that make a field: rCubes' and iced's.
+const FIELDS: &[&str] = &["input::field(", "text_input("];
 /// Where a field says its label is: `// field-label: <where>`.
 const MARKER: &str = "field-label:";
 /// The marker of a helper whose callers name its fields.
@@ -122,7 +121,8 @@ fn enclosing_fn(code: &str, at: usize) -> Option<&str> {
 }
 
 /// The calls of `call` that make a field: not its declaration, no method or another type's
-/// function of the same name (`x.field(`, `Stop::field(`), but `super::field(`.
+/// function of the same name (`x.field(`, `Stop::field(`), but `super::field(` and
+/// `rcubes::input::field(`.
 fn sites(code: &str, call: &str) -> Vec<usize> {
     calls(code, call)
         .into_iter()
@@ -130,7 +130,9 @@ fn sites(code: &str, call: &str) -> Vec<usize> {
             let before = &code[..*at];
             !before.trim_end().ends_with("fn")
                 && !before.ends_with('.')
-                && (!before.ends_with("::") || before.ends_with("super::"))
+                && (!before.ends_with("::")
+                    || before.ends_with("super::")
+                    || before.ends_with("rcubes::"))
         })
         .collect()
 }
@@ -211,7 +213,10 @@ fn folder(path: &str) -> &str {
 /// `path:line` of every field of `files` (path and source) without a label it can see.
 fn unlabelled(files: &[(String, String)]) -> Vec<String> {
     let codes: Vec<String> = files.iter().map(|(_, source)| code_only(source)).collect();
-    let mut work = vec![("text_input(".to_owned(), APP.to_owned())];
+    let mut work: Vec<(String, String)> = FIELDS
+        .iter()
+        .map(|call| ((*call).to_owned(), APP.to_owned()))
+        .collect();
     let mut seen = Vec::new();
     let mut wrong = Vec::new();
     while let Some((call, scope)) = work.pop() {
@@ -243,7 +248,7 @@ fn unlabelled(files: &[(String, String)]) -> Vec<String> {
     wrong
 }
 
-/// `path:line` of every field of `source` with a placeholder not drawn by `theme::text_field`.
+/// `path:line` of every iced field of `source` with a placeholder not drawn by `theme::text_field`.
 fn pale(path: &str, source: &str) -> Vec<String> {
     let code = code_only(source);
     sites(&code, "text_input(")
@@ -334,6 +339,29 @@ fn a_caption_a_stop_or_a_marker_labels_a_field() {
     ] {
         assert!(unlabelled(&view(source)).is_empty(), "{source}");
     }
+}
+
+/// A field of rCubes is held to the same rule: the name it is made with is not seen.
+#[test]
+fn a_field_of_rcubes_needs_a_visible_label_too() {
+    for call in ["input::field(", "rcubes::input::field("] {
+        let source =
+            format!("fn a() {{\n    column![\n        hint(h),\n        {call}l, v),\n    ]\n}}\n");
+        let found = unlabelled(&view(&source));
+        assert_eq!(found, [format!("{APP}/x/view.rs:4 input::field(")]);
+    }
+    for source in [
+        "fn a() { captioned(t!(\"k\"), input::field(l, v).look(look())) }",
+        "fn b() {\n    let f = input::field(l, v);\n    keyed(Stop::field(f, l), l)\n}",
+        "fn c() {\n    // field-label: the question over it\n    input::field(l, v)\n}",
+    ] {
+        assert!(unlabelled(&view(source)).is_empty(), "{source}");
+    }
+    let helper = "fn field(l: &str, v: &str) -> F {\n    // field-label: each call names it\n    \
+                  input::field(l, v)\n}\nfn a() { field(l, v) }\n";
+    let found = unlabelled(&view(helper));
+    assert_eq!(found, [format!("{APP}/x/view.rs:5 field(")]);
+    assert!(pale("v.rs", "fn a() { input::field(l, v).placeholder(p) }").is_empty());
 }
 
 /// A label in the next function does not label a field of this one.

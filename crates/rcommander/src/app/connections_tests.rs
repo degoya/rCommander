@@ -7,9 +7,13 @@ use rc_engine::{
     VaultStateKind,
 };
 use rc_vault::SecretString;
+use rcubes::list::Naming;
 use tempfile::TempDir;
 
-use super::{ConnMsg, ConnectionManager, Focus, Pending, TreeItem, form::Edit, vault::Ask};
+use super::{
+    ConnMsg, ConnectionManager, Focus, Pending, TreeItem, form::Edit, tree_fixture::click,
+    vault::Ask,
+};
 use crate::app::{
     Message,
     harness::{self, Harness},
@@ -20,11 +24,7 @@ async fn harness() -> (TempDir, Harness) {
 }
 
 fn manager(harness: &Harness) -> &ConnectionManager {
-    harness
-        .app
-        .connections
-        .as_ref()
-        .expect("the manager is open")
+    harness.app.connections.as_ref().expect("open")
 }
 
 async fn send(harness: &mut Harness, message: ConnMsg) {
@@ -152,8 +152,8 @@ async fn the_keyboard_alone_builds_changes_moves_and_deletes_the_tree() {
         manager(&harness).pending,
         Some(Pending::Name { .. })
     ));
-    send(&mut harness, ConnMsg::NameInput("work".into())).await;
-    send(&mut harness, ConnMsg::NameSubmit).await;
+    send(&mut harness, ConnMsg::Naming(Naming::Typed("work".into()))).await;
+    send(&mut harness, ConnMsg::Naming(Naming::Take)).await;
     let work = match manager(&harness).tree.cursor {
         Some(TreeItem::Folder(id)) => id,
         other => panic!("the new folder, got {other:?}"),
@@ -182,8 +182,7 @@ async fn the_keyboard_alone_builds_changes_moves_and_deletes_the_tree() {
 
     // Ctrl+X, then Ctrl+V on another folder: it moves there. A click on the connection gives
     // the tree the keys again - Escape would close the manager (RC-080-15).
-    send(&mut harness, ConnMsg::Press(TreeItem::Connection(web))).await;
-    send(&mut harness, ConnMsg::Release(TreeItem::Connection(web))).await;
+    send(&mut harness, click(TreeItem::Connection(web))).await;
     assert_eq!(manager(&harness).focus, Focus::Tree);
     let home = folder(&harness, "home").await;
     harness.settle().await;
@@ -196,8 +195,8 @@ async fn the_keyboard_alone_builds_changes_moves_and_deletes_the_tree() {
 
     // F2 renames it.
     harness.press("F2").await;
-    send(&mut harness, ConnMsg::NameInput("web-1".into())).await;
-    send(&mut harness, ConnMsg::NameSubmit).await;
+    send(&mut harness, ConnMsg::Naming(Naming::Typed("web-1".into()))).await;
+    send(&mut harness, ConnMsg::Naming(Naming::Take)).await;
     assert_eq!(connection(&harness, web).await.name, "web-1");
 
     // F8 asks, Enter deletes; the folder goes with Delete and Enter too.

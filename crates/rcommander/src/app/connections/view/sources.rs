@@ -7,9 +7,10 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, button, pick_list, row},
+    widget::{Column, button, row},
 };
 use rc_engine::SecretKind;
+use rcubes::float::Select;
 
 use super::{field, hint, label, wrap};
 use crate::{
@@ -75,8 +76,8 @@ pub(super) fn panel<'a>(
         let id = choice_id(kind);
         let pick = move |picked: From| source(SourceMsg::From(kind, picked.0));
         let moves = focus::moves(&choices, selected.as_ref(), &pick);
-        let list = pick_list(choices, selected, pick)
-            .text_size(theme::TEXT_SIZE)
+        let list = Select::new(kind_label(kind), choices, selected, pick)
+            .look(theme::cubes::choice())
             .width(260);
         let choice = focus::Stop::pick(list, id, moves).id(id);
         lines = lines.push(layout::label_row(
@@ -119,10 +120,14 @@ fn options(panel: &SourcePanel, kind: SecretKind) -> Vec<From> {
 fn reason_row(panel: &SourcePanel) -> Element<'_, Message> {
     row![
         label(t!("connections.source.reason")).width(LABEL_WIDTH),
-        field(t!("connections.source.reason_hint"), &panel.reason)
-            .id(SOURCE_REASON_FIELD)
-            .on_input(|text| source(SourceMsg::Reason(text)))
-            .on_submit(source(SourceMsg::SetReason)),
+        field(
+            t!("connections.source.reason"),
+            t!("connections.source.reason_hint"),
+            &panel.reason
+        )
+        .id(SOURCE_REASON_FIELD)
+        .on_input(|text| source(SourceMsg::Reason(text)))
+        .on_submit(source(SourceMsg::SetReason)),
         layout::secondary_icon_button(
             Icon::Confirm,
             t!("connections.source.reason_set"),
@@ -139,10 +144,14 @@ fn search_block<'a>(search: &'a SourceSearch, tokens: &'static Tokens) -> Elemen
     let mut block = Column::new().spacing(4).push(
         row![
             // field-label: the Search button beside it names it; the placeholder is a hint
-            field(t!("connections.source.query"), &search.query)
-                .id(SOURCE_QUERY_FIELD)
-                .on_input(|text| source(SourceMsg::Query(text)))
-                .on_submit(source(SourceMsg::Search)),
+            field(
+                t!("connections.source.query"),
+                t!("connections.source.query"),
+                &search.query
+            )
+            .id(SOURCE_QUERY_FIELD)
+            .on_input(|text| source(SourceMsg::Query(text)))
+            .on_submit(source(SourceMsg::Search)),
             layout::secondary_icon_button(
                 Icon::Search,
                 t!("connections.source.search"),

@@ -1,7 +1,12 @@
-//! Drawing the open drive menu: a card under the button it was opened from, or where it always
-//! stood when the keyboard opened it (`place.rs`), with the lines its scope lists (`menu.rs`). An
-//! open connection's row shows the plug and "Connected"; its context menu is this card too, with
-//! "Disconnect" under the connection (RC-110-38).
+//! Drawing the open drive menu, rCubes' menu with the lines its scope lists (`menu.rs`): under the
+//! button it was opened from, or where it always stood when the keyboard opened it (`place.rs`).
+//! An open connection's entry shows the plug and "Connected"; its context menu is this menu too,
+//! with "Disconnect" under the connection (RC-110-38).
+//!
+//! The menu has the keyboard, as Total Commander's Alt+F1 menu and every drawn menu; besides, a
+//! drive's letter takes that drive at once, Alt+F1 and Alt+F2 close the menu of their own panel or
+//! move to the other panel's, and Shift+F10, the context-menu key and a right click open the context
+//! menu of a drive (RC-080-16).
 //!
 //! The same entries stand as the favorites column left of the panels while it is shown
 //! ([`dock`], RC-120-39, from public pull request degoya/rCommander#27 by jheaton141): a card of
@@ -14,16 +19,21 @@
 use iced::{
     Alignment, Element, Length, Padding, Size,
     mouse::Interaction,
-    widget::{column, container, mouse_area, row, scrollable, stack},
+    widget::{Space, column, container, mouse_area, responsive, row, scrollable, stack},
 };
 use rc_engine::{Drive, DriveGroup, PanelId};
 use rc_vfs::BackendId;
+use rcubes::{
+    float::{Entry, Item, Menu},
+    shortcut::Chord,
+};
 
 use super::{
-    DOCK_SCROLL_ID, DriveMenu, DriveMessage, MENU_SCROLL_ID,
+    DOCK_SCROLL_ID, DriveMenu, DriveMessage,
+    actions::DriveAction,
     favorites::FavoritesMessage,
     menu::{MenuLine, Scope, lines},
-    network_view,
+    network_view::action_symbol,
     place::{self, Anchor},
     places::Place,
     sections_view::sectioned,
@@ -32,15 +42,17 @@ use super::{
 use crate::{
     app::{App, Message, popup, viewer::FAVORITES_WIDTH},
     i18n::t,
-    theme::{self, Tokens, fit},
+    theme::{self, Tokens, cubes, ellipsis::estimate_width, fit},
 };
 
 const MENU_WIDTH: f32 = 360.0;
 const MENU_MAX_HEIGHT: f32 = 440.0;
-/// How far a server in a folder of the menu stands in from the folder's heading.
+/// Between an entry's words and what it says at its right edge.
+const DETAIL_GAP: f32 = 12.0;
+/// How far a server in a folder of the column stands in from the folder's heading.
 pub(super) const FOLDER_INDENT: f32 = 16.0;
 
-/// `base` with the open drive menu over it, a click beside the menu closing it.
+/// `base` with the open drive menu over it.
 pub(super) fn menu_layer<'a>(
     app: &'a App,
     base: Element<'a, Message>,
@@ -49,80 +61,181 @@ pub(super) fn menu_layer<'a>(
     let Some(menu) = &app.drive_bar.menu else {
         return base;
     };
-    let layer = match app.drive_bar.anchor {
-        // The button is measured in a moment; the card shows there, not here first.
-        Anchor::Measuring => return base,
-        Anchor::Under(button) => {
-            let count = lines(&app.drive_bar.drives, menu).len();
-            let size = Size::new(MENU_WIDTH, place::card_height(count, MENU_MAX_HEIGHT));
-            place::layer(button, size, move |at| {
-                menu_card(app, menu, at.size(), tokens)
-            })
-        }
-        Anchor::Fixed => {
-            let size = Size::new(MENU_WIDTH, MENU_MAX_HEIGHT);
-            place::fixed(menu.panel, menu_card(app, menu, size, tokens))
-        }
-    };
+    let anchor = app.drive_bar.anchor;
+    // The button is measured in a moment; the menu shows there, not here first.
+    if anchor == Anchor::Measuring {
+        return base;
+    }
+    let layer = responsive(move |area| {
+        let drives = &app.drive_bar.drives;
+        let count = lines(drives, menu).len();
+        let at = match anchor {
+            Anchor::Under(button) => {
+                let size = Size::new(MENU_WIDTH, place::card_height(count, MENU_MAX_HEIGHT));
+                place::place(button, size, area)
+            }
+            _ => place::fixed(menu.panel, Size::new(MENU_WIDTH, MENU_MAX_HEIGHT), area),
+        };
+        let look = cubes::drive_menu(tokens)
+            .heading(SMALL, theme::UI_FONT)
+            .width(at.width, at.width)
+            .highest(at.height);
+        let items = items(
+            app,
+            menu,
+            popup::words_room(count, at.size()) - cubes::DRIVE_SIGN,
+        );
+        let close = Message::Drive(DriveMessage::CloseMenu);
+        let drawn = Menu::new(Space::new(), name(menu.panel), Some(items), close)
+            .page(page(menu))
+            .look(look);
+        popup::at(at.position(), drawn)
+    });
     stack![base, layer].into()
 }
 
-fn menu_card<'a>(
-    app: &'a App,
-    menu: &'a DriveMenu,
-    size: Size,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let drives = &app.drive_bar.drives;
-    let mut items: Vec<Element<'a, Message>> = lines(drives, menu)
-        .into_iter()
-        .map(|line| match line {
-            MenuLine::Favorites => heading(t!("drives.group_favorites"), tokens),
-            MenuLine::Place { stop, place } => {
-                let place = &menu.places[place];
-                place_menu_row(place, menu.panel, stop == menu.cursor, tokens)
-            }
-            MenuLine::Group(group) => group_header(group, tokens),
-            MenuLine::Folder(folder) => folder_header(folder, tokens),
-            MenuLine::Entry {
-                stop,
-                drive,
-                indent,
-            } => menu_row(
-                &drives[drive],
-                menu.panel,
-                stop == menu.cursor,
-                indent,
-                app.drive_bar.is_open(&drives[drive].id),
-                tokens,
-            ),
-            MenuLine::Disconnect { stop, drive } => {
-                disconnect_row(&drives[drive], menu.panel, stop == menu.cursor, tokens)
-            }
-            MenuLine::Actions => {
-                container(small(t!("drives.group_network")).color(tokens.text_secondary))
-                    .padding([4, 8])
-                    .into()
-            }
-            MenuLine::Action(stop, action) => {
-                network_view::action_row(action, menu.panel, None, stop == menu.cursor, tokens)
-            }
-        })
-        .collect();
-    if items.is_empty() {
-        items.push(
-            container(small(t!("drives.menu_empty")).color(tokens.text_secondary))
-                .padding([6, 10])
-                .into(),
-        );
+/// What a screen reader calls the menu of `panel`.
+fn name(panel: PanelId) -> &'static str {
+    match panel {
+        PanelId::Left => t!("keys.drive_menu_left"),
+        PanelId::Right => t!("keys.drive_menu_right"),
     }
-    popup::card(
-        scrollable(column(items)).id(MENU_SCROLL_ID),
-        size.width,
-        tokens,
-    )
-    .max_height(size.height)
-    .into()
+}
+
+/// The number of `menu`'s page: another panel's and a connection's context menu begin anew.
+fn page(menu: &DriveMenu) -> usize {
+    let scope = usize::from(matches!(menu.scope, Scope::Connection(_)));
+    2 * menu.panel.index() + scope
+}
+
+/// The lines of `menu` as the block has them, their words in `room`.
+fn items(app: &App, menu: &DriveMenu, room: f32) -> Vec<Item<Message>> {
+    let drives = &app.drive_bar.drives;
+    let lines = lines(drives, menu);
+    if lines.is_empty() {
+        return vec![popup::entry(t!("drives.menu_empty"), None).into()];
+    }
+    // Each entry has them: a key belongs to the one the keyboard is on.
+    let keys = keys(menu, drives, &lines);
+    let entry = |entry: Entry<Message>| {
+        let keys = keys.iter().cloned();
+        Item::from(keys.fold(entry, |entry, (key, message)| entry.on_key(key, message)))
+    };
+    lines
+        .iter()
+        .map(|line| match *line {
+            MenuLine::Favorites => Item::Heading(t!("drives.group_favorites").to_owned()),
+            MenuLine::Place(place) => entry(place_entry(&menu.places[place], menu.panel, room)),
+            MenuLine::Group(group) => Item::Heading(group_title(group).to_owned()),
+            MenuLine::Folder(folder) => Item::Heading(popup::short(&folder_title(folder), room)),
+            MenuLine::Entry { drive, indent } => {
+                let drive = &drives[drive];
+                let open = app.drive_bar.is_open(&drive.id);
+                entry(drive_entry(menu, drive, indent, open, room))
+            }
+            MenuLine::Disconnect(drive) => {
+                let end = DriveMessage::Disconnect(menu.panel, drives[drive].id.clone());
+                let words = t!("drives.action_disconnect");
+                entry(popup::entry(words, Some(Message::Drive(end))).icon(cubes::sign('\u{23cf}')))
+            }
+            MenuLine::Actions => Item::Heading(t!("drives.group_network").to_owned()),
+            MenuLine::Action(action) => entry(action_entry(action, menu.panel)),
+        })
+        .collect()
+}
+
+/// The keys that work on every entry of `menu`: the letters of the listed drives, and Alt+F1 and
+/// Alt+F2.
+fn keys(menu: &DriveMenu, drives: &[Drive], lines: &[MenuLine]) -> Vec<(Chord, Message)> {
+    let letters = lines.iter().filter_map(|line| match line {
+        MenuLine::Entry { drive, .. } => letter(&drives[*drive]),
+        _ => None,
+    });
+    let letters = letters.flat_map(|(letter, id)| {
+        let pick = Message::Drive(DriveMessage::Pick(menu.panel, id.to_owned()));
+        [letter.to_string(), format!("Shift+{letter}")].map(|key| (key, pick.clone()))
+    });
+    let panels = [(PanelId::Left, "Alt+F1"), (PanelId::Right, "Alt+F2")];
+    let panels = panels.map(|(panel, key)| {
+        let message = if panel == menu.panel {
+            DriveMessage::CloseMenu
+        } else {
+            DriveMessage::Switch(panel)
+        };
+        (key.to_owned(), Message::Drive(message))
+    });
+    letters
+        .chain(panels)
+        .filter_map(|(key, message)| Some((key.parse().ok()?, message)))
+        .collect()
+}
+
+/// The letter and the id of `drive` when it is a drive with a letter.
+fn letter(drive: &Drive) -> Option<(char, &str)> {
+    let mut signs = drive.id.chars();
+    let letter = signs.next().filter(char::is_ascii_alphabetic)?;
+    let is_drive = drive.group == DriveGroup::Drives && signs.as_str() == ":";
+    is_drive.then_some((letter.to_ascii_uppercase(), drive.id.as_str()))
+}
+
+/// A drive: its symbol and name, and at the right edge what it holds or that it is connected,
+/// which keeps its room; a server in a folder stands in under the folder's heading.
+fn drive_entry(
+    menu: &DriveMenu,
+    drive: &Drive,
+    indent: bool,
+    open: bool,
+    room: f32,
+) -> Entry<Message> {
+    let (symbol, info) = if open {
+        (CONNECTED, t!("drives.connected").to_owned())
+    } else {
+        (kind_symbol(drive.kind), line_text(drive))
+    };
+    let inward = if indent { FOLDER_INDENT } else { 0.0 };
+    let detail = if info.is_empty() {
+        0.0
+    } else {
+        DETAIL_GAP + estimate_width(&info, theme::TEXT_SIZE)
+    };
+    let name = popup::short(&display_name(drive), room - inward - detail);
+    let pick = DriveMessage::Pick(menu.panel, drive.id.clone());
+    let mut entry = with_symbol(popup::entry(&name, Some(Message::Drive(pick))), symbol)
+        .inward(usize::from(indent))
+        .detail(info)
+        .detail_right();
+    if menu.current.as_ref() == Some(&drive.id) {
+        entry = entry.checked(true);
+    }
+    // A connection's context menu closes on these keys, as a drive's does.
+    if matches!(menu.scope, Scope::Connection(_)) {
+        return entry;
+    }
+    let context = Message::Drive(DriveMessage::Context(menu.panel, drive.id.clone()));
+    ["Shift+F10", "ContextMenu"]
+        .into_iter()
+        .filter_map(|key| key.parse().ok())
+        .fold(entry, |entry, key| entry.on_key(key, context.clone()))
+        .on_right_click(context)
+}
+
+/// A standard folder: a click shows it in `panel`.
+fn place_entry(place: &Place, panel: PanelId, room: f32) -> Entry<Message> {
+    let go = DriveMessage::Favorites(FavoritesMessage::Go(panel, place.path.clone()));
+    let name = popup::short(&place.name, room);
+    with_symbol(popup::entry(&name, Some(Message::Drive(go))), place.symbol)
+}
+
+fn action_entry(action: DriveAction, panel: PanelId) -> Entry<Message> {
+    let run = Message::Drive(DriveMessage::Run(panel, action, None));
+    popup::entry(action.label(), Some(run)).icon(cubes::sign(action_symbol(action)))
+}
+
+fn with_symbol(entry: Entry<Message>, symbol: &str) -> Entry<Message> {
+    match symbol.chars().next() {
+        Some(symbol) => entry.icon(cubes::sign(symbol)),
+        None => entry,
+    }
 }
 
 /// The favorites column while it stands (RC-120-39): the drive menu's entries for the active
@@ -168,10 +281,10 @@ pub(super) fn column_items<'a>(
         return sectioned(app, panel, tokens);
     }
     let drives = &app.drive_bar.drives;
-    // The whole list without the network actions; the column draws no cursor.
+    // The whole list without the network actions.
     let menu = DriveMenu {
         panel,
-        cursor: 0,
+        current: None,
         actions: Vec::new(),
         places: app.drive_bar.favorites.places().to_vec(),
         scope: Scope::All,
@@ -181,33 +294,41 @@ pub(super) fn column_items<'a>(
         .into_iter()
         .filter_map(|line| match line {
             MenuLine::Favorites => Some(heading(t!("drives.group_favorites"), tokens)),
-            MenuLine::Place { place, .. } => {
+            MenuLine::Place(place) => {
                 let place = &app.drive_bar.favorites.places()[place];
                 Some(place_row(app, panel, place, tokens))
             }
             MenuLine::Group(group) => Some(group_header(group, tokens)),
             MenuLine::Folder(folder) => Some(folder_header(folder, tokens)),
-            MenuLine::Entry { drive, indent, .. } => {
+            MenuLine::Entry { drive, indent } => {
                 let drive = &drives[drive];
                 let open = app.drive_bar.is_open(&drive.id);
                 let shown = current == Some(drive.id.as_str());
                 Some(dock_row(drive, panel, indent, open, shown, tokens))
             }
             // The whole list without actions has neither actions nor "Disconnect".
-            MenuLine::Actions | MenuLine::Action(..) | MenuLine::Disconnect { .. } => None,
+            MenuLine::Actions | MenuLine::Action(_) | MenuLine::Disconnect(_) => None,
         })
         .collect()
 }
 
 fn group_header<'a>(group: DriveGroup, tokens: &'static Tokens) -> Element<'a, Message> {
-    let title = match group {
+    heading(group_title(group), tokens)
+}
+
+fn group_title(group: DriveGroup) -> &'static str {
+    match group {
         DriveGroup::Drives => t!("drives.group_drives"),
         DriveGroup::Devices => t!("drives.group_devices"),
         DriveGroup::Wsl => t!("drives.group_wsl"),
         DriveGroup::Servers => t!("drives.group_servers"),
         DriveGroup::Plugins => t!("drives.group_plugins"),
-    };
-    heading(title, tokens)
+    }
+}
+
+/// The heading over a folder's servers: its path (`Work / Staging`).
+fn folder_title(folder: &[String]) -> String {
+    format!("\u{1f4c1} {}", folder.join(" / "))
 }
 
 pub(super) fn heading<'a>(title: &'a str, tokens: &'static Tokens) -> Element<'a, Message> {
@@ -216,12 +337,11 @@ pub(super) fn heading<'a>(title: &'a str, tokens: &'static Tokens) -> Element<'a
         .into()
 }
 
-/// A folder's servers in the menu stand indented under its path (`Work / Staging`), which lines
+/// A folder's servers in the column stand indented under its path (`Work / Staging`), which lines
 /// up with the group headings.
 fn folder_header<'a>(folder: &[String], tokens: &'static Tokens) -> Element<'a, Message> {
-    let title = format!("\u{1f4c1} {}", folder.join(" / "));
     container(fit::name_line(
-        title,
+        folder_title(folder),
         SMALL,
         Some(tokens.text_secondary),
         tokens,
@@ -230,14 +350,12 @@ fn folder_header<'a>(folder: &[String], tokens: &'static Tokens) -> Element<'a, 
     .into()
 }
 
-/// A drive's line: its symbol and name, and in the menu (`detail`) what it holds or that it is
-/// connected, which keeps its room - a long name is shortened beside it; a server in a folder
-/// stands indented under the folder's heading.
+/// A drive's line in the column: its symbol and name; a server in a folder stands indented under
+/// the folder's heading.
 fn entry_line<'a>(
     drive: &'a Drive,
     indent: bool,
     open: bool,
-    detail: bool,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
     let symbol = if open {
@@ -245,47 +363,14 @@ fn entry_line<'a>(
     } else {
         kind_symbol(drive.kind)
     };
-    let mut line = row![
+    row![
         fit::line(symbol).width(22),
         fit::name_line(display_name(drive), theme::TEXT_SIZE, None, tokens),
-    ];
-    if detail {
-        let info = if open {
-            t!("drives.connected").to_owned()
-        } else {
-            line_text(drive)
-        };
-        line = line.push(fit::line(info).color(tokens.text_secondary));
-    }
-    line.spacing(6)
-        .padding(Padding::from([0, 8]).left(if indent { 8.0 + FOLDER_INDENT } else { 8.0 }))
-        .align_y(Alignment::Center)
-        .into()
-}
-
-fn menu_row<'a>(
-    drive: &'a Drive,
-    panel: PanelId,
-    cursor: bool,
-    indent: bool,
-    open: bool,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let face = container(entry_line(drive, indent, open, true, tokens))
-        .height(theme::ROW_HEIGHT)
-        .width(Length::Fill)
-        .align_y(Alignment::Center)
-        .clip(true)
-        .style(move |_| theme::row(tokens, cursor, true, false));
-    // focus-ring: pointer only (a row of the menu, which the keyboard runs as one list)
-    mouse_area(face)
-        .on_press(Message::Drive(DriveMessage::Pick(panel, drive.id.clone())))
-        .on_right_press(Message::Drive(DriveMessage::Context(
-            panel,
-            drive.id.clone(),
-        )))
-        .interaction(Interaction::Pointer)
-        .into()
+    ]
+    .spacing(6)
+    .padding(Padding::from([0, 8]).left(if indent { 8.0 + FOLDER_INDENT } else { 8.0 }))
+    .align_y(Alignment::Center)
+    .into()
 }
 
 /// A drive's row in the favorites column: a click shows it in `panel`, the active one; the
@@ -298,7 +383,7 @@ fn dock_row<'a>(
     current: bool,
     tokens: &'static Tokens,
 ) -> Element<'a, Message> {
-    let line = entry_line(drive, indent, open, false, tokens);
+    let line = entry_line(drive, indent, open, tokens);
     dock_button(line, dock_pick(panel, drive), current, tokens)
 }
 
@@ -345,28 +430,6 @@ pub(super) fn place_row<'a>(
     dock_button(place_line(place, tokens), press, current, tokens)
 }
 
-/// A standard folder's row in the drive menu, the cursor's marked.
-fn place_menu_row<'a>(
-    place: &'a Place,
-    panel: PanelId,
-    cursor: bool,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let face = container(place_line(place, tokens))
-        .height(theme::ROW_HEIGHT)
-        .width(Length::Fill)
-        .align_y(Alignment::Center)
-        .clip(true)
-        .style(move |_| theme::row(tokens, cursor, true, false));
-    // focus-ring: pointer only (a row of the menu, which the keyboard runs as one list)
-    mouse_area(face)
-        .on_press(Message::Drive(DriveMessage::Favorites(
-            FavoritesMessage::Go(panel, place.path.clone()),
-        )))
-        .interaction(Interaction::Pointer)
-        .into()
-}
-
 /// A standard folder's symbol and name.
 fn place_line<'a>(place: &'a Place, tokens: &'static Tokens) -> Element<'a, Message> {
     row![
@@ -382,36 +445,6 @@ fn place_line<'a>(place: &'a Place, tokens: &'static Tokens) -> Element<'a, Mess
 /// What a click on `drive` in the favorites column sends: the drive shown in `panel`.
 pub(super) fn dock_pick(panel: PanelId, drive: &Drive) -> Message {
     Message::Drive(DriveMessage::Pick(panel, drive.id.clone()))
-}
-
-/// "Disconnect" under an open connection in its context menu: its session ends.
-fn disconnect_row<'a>(
-    drive: &'a Drive,
-    panel: PanelId,
-    cursor: bool,
-    tokens: &'static Tokens,
-) -> Element<'a, Message> {
-    let line = row![
-        fit::line("\u{23cf}").width(22),
-        fit::line(t!("drives.action_disconnect")).width(Length::Fill),
-    ]
-    .spacing(6)
-    .padding([0, 8])
-    .align_y(Alignment::Center);
-    let face = container(line)
-        .height(theme::ROW_HEIGHT)
-        .width(Length::Fill)
-        .align_y(Alignment::Center)
-        .clip(true)
-        .style(move |_| theme::row(tokens, cursor, true, false));
-    // focus-ring: pointer only (a row of the menu, which the keyboard runs as one list)
-    mouse_area(face)
-        .on_press(Message::Drive(DriveMessage::Disconnect(
-            panel,
-            drive.id.clone(),
-        )))
-        .interaction(Interaction::Pointer)
-        .into()
 }
 
 #[cfg(test)]

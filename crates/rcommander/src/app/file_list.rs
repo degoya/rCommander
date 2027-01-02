@@ -1,6 +1,6 @@
-//! A panel's file list: the column header that sorts, the rows in the full or the brief view or
-//! the tiles of the thumbnails (`grid.rs`, RC-100-89), the scroll bar (`scrollbar.rs`, dragged
-//! and clicked as in Windows, RC-010-23) and the status line with its sums and the hidden-files
+//! A panel's file list: the files in rCubes' table with its head that sorts (`header.rs`), as names
+//! in columns in the brief view or as tiles in the thumbnails (`grid.rs`, RC-100-89), each with its
+//! scroll bar (RC-010-23), and the status line with its sums and the hidden-files
 //! switch. A panel on a server adds the rights column,
 //! as `ls -l` prints them: always over SFTP, over FTP when the server lists them (RC-070-03). The
 //! owner column follows where it is switched on and the backend names owners (RC-060-02). A column
@@ -10,30 +10,42 @@
 //! `panels.git_status` on, the rows carry their git marks and the status line the branch
 //! (`git_marks.rs`, RC-100-97).
 //!
-//! Widgets are built only for [`Pane::visible_range`], one screen of rows whatever the
-//! directory's length. The list area sits in a `sensor` that reports its size, from which
-//! `update` learns how many rows and brief columns fit and how wide the name column is
-//! (`columns.rs`, with the widths the person dragged, RC-010-20); the rows are drawn in `rows.rs`,
-//! in the list's chosen font (RC-010-17). A change of its row height measures the list again, so
-//! the paging counts the new rows. The height is the font's plus `appearance.row_spacing`.
+//! Which row stands first is the pane's (`panel.rs`): the list draws from there on, scrolls by whole
+//! rows and says where the wheel or the bar brought it (`Message::ScrollTo`). It builds only the rows
+//! in sight, whatever the directory's length, and tells how much room they have
+//! (`Message::Viewport`), from which `update` learns how many rows and brief columns fit and how wide
+//! the name column is (`columns.rs`, with the widths the person dragged, RC-010-20). The cells are
+//! drawn in `rows.rs`, in the list's chosen font (RC-010-17); a row's height is the font's plus
+//! `appearance.row_spacing`.
 
 use iced::{
-    Alignment, Element, Length,
-    widget::{Space, column, container, mouse_area, row, sensor},
+    Alignment, Element, Length, Rectangle, Size,
+    widget::{Space, column, container, mouse_area, row},
 };
 use rc_engine::{ColumnSetSpec, ListMode, PanelId};
 use rc_vfs::{BackendId, Entry};
+use rcubes::{
+    brief::Brief,
+    list::{Event, Keys, Room},
+    look::RowStyle,
+    table::Table,
+};
 
 use super::{
     App, Message,
     context_menu::{self, ContextMessage},
+    drag::DragMsg,
     keys::{FoldersBox, FoldersMsg, PromptKind},
-    panel::Pane,
+    panel::{BRIEF_COLUMN_WIDTH, Pane},
     resize::Resize,
 };
 use crate::{
     i18n::{counted::Counted, t},
-    theme::{self, Tokens, fit, fonts, layout},
+    theme::{
+        self, Tokens,
+        cubes::lists::{self, FILES_CHROME, FILES_PADDING, FILES_SIDES},
+        fit, fonts, layout,
+    },
 };
 
 mod columns;
@@ -43,131 +55,179 @@ mod header;
 mod not_connected;
 mod plugin_cell;
 mod rows;
-mod scrollbar;
 mod shown;
 
+use columns::{BRIEF_GAP, PILL_WIDTH, SPACING, brief_width, columns, split_room, split_shown};
 pub(super) use columns::{Column, ColumnWidths};
-use columns::{brief_width, columns, split_shown};
-pub(super) use grid::GRID_CHROME;
-use header::column_header;
-use rows::{About, Layout, RowState, brief_cell, cell, entry_row, parent_row};
-use scrollbar::ScrollBar;
+use rows::{About, RowState, brief_cell, cell, name_cell, pill, value_cell};
 use shown::Shown;
 
 /// The kept masks shown below the mask prompt's field; ArrowUp reaches the others.
 const RECENT_MASKS: usize = 4;
 
 impl App {
-    /// The header (full view only) and the list of `side`.
+    /// The files of `side` in the panel's view.
     pub(super) fn file_list(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
         let pane = self.pane(side);
         if pane.state.unconnected {
-            not_connected::notice(side, tokens)
-        } else if pane.thumbnails() {
+            return not_connected::notice(side, tokens);
+        }
+        let files = if pane.thumbnails() {
             self.grid(side, tokens)
         } else if pane.brief() {
-            self.list(side, tokens)
+            self.brief(side, tokens)
         } else {
-            let columns = shown_columns(pane, &self.resize);
-            let header = column_header(pane, side, &columns, tokens);
-            column![header, self.list(side, tokens)].into()
+            self.table(side, tokens)
+        };
+        // What the list leaves: a right click beside the rows, and the wheel with Ctrl.
+        mouse_area(files)
+            .on_scroll(move |delta| Message::Scroll(side, delta))
+            .on_right_press(Message::ContextMenu(ContextMessage::Beside(side)))
+            .into()
+    }
+
+    /// The full view, a column set or the comments: the files in columns under their head.
+    fn table(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
+        let pane = self.pane(side);
+        let shown = shown_columns(pane, &self.resize);
+        let (font, height) = (fonts::list(), fonts::list_row_height());
+        let scale = font.column_scale();
+        let heads = header::columns(pane, &shown, scale);
+        let on_columns = header::on_columns(side, &shown, scale);
+        let sizes = split_shown(pane.width(), &shown, scale);
+        let room = shown.clone();
+        let keys = Keys::new(pane.rows(), |row| row);
+        let cell = move |row: usize, index: &usize| {
+            self.file_cell(side, row, (*index, &shown), &sizes, tokens)
+        };
+        Table::new("panel.files", keys, pane.drawn(), heads, name(pane), cell)
+            .id(context_menu::list_id(side))
+            .look(lists::files(tokens, height, FILES_SIDES))
+            .head(lists::files_head(tokens, font, SPACING))
+            .widths(move |width| {
+                split_room(width, &room, scale)
+                    .into_iter()
+                    .enumerate()
+                    .collect()
+            })
+            .around((PILL_WIDTH + SPACING, 0.0), move |row, cells| {
+                match self.rename_field(side, row, height) {
+                    Some(field) => field,
+                    None => row![pill(self.row_state(side, row), tokens), cells]
+                        .spacing(SPACING)
+                        .align_y(Alignment::Center)
+                        .into(),
+                }
+            })
+            .fixed_order()
+            .tells_more()
+            .on_columns(on_columns)
+            .on_event(on_file(side, false))
+            .top(pane.top(), move |row| Message::ScrollTo(side, row))
+            .on_room(move |room| seen(side, room))
+            .chosen_by(|row| pane.is_selected(row))
+            .keeps_choice()
+            .row_style(move |row, _, _| self.file_style(side, row, tokens))
+            .into()
+    }
+
+    /// The brief view: names alone, down and on in the next column.
+    fn brief(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
+        let pane = self.pane(side);
+        let height = fonts::list_row_height();
+        let keys = Keys::new(pane.rows(), |row| row);
+        let cell = move |row: usize, _| match self.rename_field(side, row, height) {
+            Some(field) => field,
+            None => {
+                let entry = pane.entry_index(row).map(|index| &pane.entries()[index]);
+                let icon = self.icons.of(&pane.state.path, entry);
+                let git = pane.state.git.as_deref();
+                let mark = entry.and_then(|entry| git.and_then(|git| git.mark(&entry.name)));
+                let room = brief_width(pane.width(), pane.columns(), icon.is_some());
+                brief_cell(entry, icon, self.row_state(side, row), mark, room, tokens)
+            }
+        };
+        // The pane counts the columns by the whole width (`Pane::set_width`), the list by what the
+        // rows have of it.
+        let least = if pane.width() > FILES_CHROME {
+            (pane.width() - FILES_CHROME) / pane.columns() as f32 - 0.01
+        } else {
+            BRIEF_COLUMN_WIDTH
+        };
+        Brief::new("panel.files", keys, pane.drawn(), name(pane), cell)
+            .id(context_menu::list_id(side))
+            .columns(least, BRIEF_GAP)
+            .look(lists::files(tokens, height, FILES_SIDES))
+            .on_event(on_file(side, true))
+            .top(pane.top(), move |row| Message::ScrollTo(side, row))
+            .on_room(move |room| seen(side, room))
+            .chosen_by(|row| pane.is_selected(row))
+            .keeps_choice()
+            .row_style(move |row, _, _| self.file_style(side, row, tokens))
+            .into()
+    }
+
+    /// What `row` shows in the column `index` of `shown`, whose widths are `sizes`.
+    fn file_cell<'a>(
+        &'a self,
+        side: PanelId,
+        row: usize,
+        (index, shown): (usize, &[Shown]),
+        sizes: &[f32],
+        tokens: &'static Tokens,
+    ) -> Element<'a, Message> {
+        let pane = self.pane(side);
+        let state = self.row_state(side, row);
+        let entry = pane.entry_index(row).map(|index| &pane.entries()[index]);
+        let (column, width) = (shown[index].column, sizes[index]);
+        let about = entry.map_or_else(About::default, |entry| About {
+            archive: pane.state.archive.as_deref(),
+            counted: pane.state.dir_sizes.get(&entry.name),
+            comment: pane.state.comment(&entry.name),
+            git: (pane.state.git.as_deref()).and_then(|git| git.mark(&entry.name)),
+            plugins: plugin_cell::PluginCells {
+                values: pane.state.columns.content.as_deref(),
+                catalogue: self.resize.content.catalogue(),
+            },
+        });
+        if column != Column::Name {
+            return value_cell(entry, about, state, (column, width), tokens);
+        }
+        let icon = self.icons.of(&pane.state.path, entry);
+        // The name without its extension where an extension column follows, else whole (a column
+        // set without one, RC-100-90).
+        let whole = shown.iter().all(|shown| shown.column != Column::Ext);
+        name_cell(entry, icon, about, state, (whole, width), tokens)
+    }
+
+    /// How `row` of `side` is drawn now.
+    fn row_state(&self, side: PanelId, row: usize) -> RowState {
+        let pane = self.pane(side);
+        let fonts = fonts::fonts();
+        RowState {
+            cursor: row == pane.cursor_row(),
+            active: side == self.active,
+            selected: pane.is_selected(row),
+            font: fonts.list,
+            names: fonts.names,
+            at: (side, row),
         }
     }
 
-    fn list(&self, side: PanelId, tokens: &'static Tokens) -> Element<'_, Message> {
-        let pane = self.pane(side);
-        let active = side == self.active;
-        let columns = shown_columns(pane, &self.resize);
-        // A slice, so the row closure stays `Copy` for the brief view's columns.
-        let columns = columns.as_slice();
-        let width = pane.width();
-        let fonts = fonts::fonts();
-        let font = fonts.list;
-        let height = fonts.list_row_height();
-        // The editor is a row high; with no spacing it keeps the fixed dialog row height.
-        let editor_height = if fonts.row_spacing > 0.0 {
-            height
-        } else {
-            theme::ROW_HEIGHT
-        };
-        let sizes = split_shown(width, columns, font.column_scale());
-        let layout = Layout {
-            columns,
-            sizes: &sizes,
-        };
-        let line = move |row: usize| {
-            if let Some(editor) = self.rename_editor(side, row, editor_height, tokens) {
-                return editor;
-            }
-            let state = RowState {
-                cursor: row == pane.cursor_row(),
-                active,
-                selected: pane.is_selected(row),
-                // By the row's place in the listing, so the stripe stays with its entry.
-                alternate: theme::alternate(row),
-                font,
-                height,
-                names: fonts.names,
-                at: (side, row),
-            };
-            let entry = pane.entry_index(row).map(|index| &pane.entries()[index]);
-            let icon = self.icons.of(&pane.state.path, entry);
-            let archive = pane.state.archive.as_deref();
-            let git = pane.state.git.as_deref();
-            let mark = entry.and_then(|entry| git.and_then(|git| git.mark(&entry.name)));
-            let line = match (pane.brief(), entry) {
-                (false, Some(entry)) => {
-                    let about = About {
-                        archive,
-                        counted: pane.state.dir_sizes.get(&entry.name),
-                        comment: pane.state.comment(&entry.name),
-                        git: mark,
-                        plugins: plugin_cell::PluginCells {
-                            values: pane.state.columns.content.as_deref(),
-                            catalogue: self.resize.content.catalogue(),
-                        },
-                    };
-                    entry_row(entry, icon, about, state, layout, tokens)
-                }
-                (false, None) => parent_row(icon, state, layout, tokens),
-                (true, entry) => {
-                    let room = brief_width(width, pane.columns(), icon.is_some());
-                    brief_cell(entry, icon, state, mark, room, tokens)
-                }
-            };
-            clickable(line, side, row, pane.brief())
-        };
-        let visible = pane.visible_range();
-        let rows: Element<'_, Message> = if pane.brief() {
-            let per_column = pane.page_rows();
-            let columns = (0..pane.columns()).map(|index| {
-                let start = visible.start + index * per_column;
-                let end = (start + per_column).min(visible.end);
-                column((start..end.max(start)).map(line))
-                    .width(Length::FillPortion(1))
-                    .into()
-            });
-            row(columns).spacing(4).into()
-        } else {
-            column(visible.map(line)).into()
-        };
-        let rows = container(container(rows).padding([2, 4]))
-            .id(context_menu::list_id(side))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .clip(true);
-        let body = mouse_area(row![
-            rows,
-            ScrollBar::new(pane, side, tokens, Message::ScrollTo)
-        ])
-        .on_scroll(move |delta| Message::Scroll(side, delta))
-        .on_right_press(Message::ContextMenu(ContextMessage::Beside(side)));
-        // Keyed by the row height: a new one reports the size again.
-        sensor(body)
-            .on_show(move |size| Message::Viewport(side, size))
-            .on_resize(move |size| Message::Viewport(side, size))
-            .key(height.to_bits())
-            .into()
+    /// The colours of `row` for cursor, selection and stripe; the one being renamed has the cursor's.
+    fn file_style(&self, side: PanelId, row: usize, tokens: &'static Tokens) -> RowStyle {
+        if self.renames(side, row) {
+            return lists::row(tokens, true, false, false);
+        }
+        let state = self.row_state(side, row);
+        // By the row's place in the listing, so the stripe stays with its entry.
+        let alternate = theme::alternate(row);
+        lists::file(
+            tokens,
+            (state.cursor, state.active),
+            state.selected,
+            alternate,
+        )
     }
 
     /// The panel's status line, or the mask prompt while Num+ or Num- asks for one.
@@ -197,24 +257,37 @@ impl App {
     }
 }
 
-/// A row that a click puts the cursor on and a double-click opens. In a cell that is all name
-/// (the brief view, a tile) the press is one on the name, which may rename (RC-120-03).
-fn clickable(
-    line: Element<'_, Message>,
-    side: PanelId,
-    row: usize,
-    all_name: bool,
-) -> Element<'_, Message> {
-    let press = if all_name {
-        Message::Drag(super::drag::DragMsg::NamePress(side, row))
-    } else {
-        Message::Click(side, row)
-    };
-    mouse_area(line)
-        .on_press(press)
-        .on_double_click(Message::Open(side, row))
-        .on_right_press(Message::ContextMenu(ContextMessage::Row(side, row)))
-        .into()
+/// What a click on a file does: it puts the cursor there, a double click opens it. In a cell that is
+/// all name (the brief view, a tile) the press is one on the name, which may rename (RC-120-03).
+fn on_file(side: PanelId, all_name: bool) -> impl Fn(Event<usize>) -> Message {
+    move |event| match event {
+        Event::Click { key, .. } if all_name => Message::Drag(DragMsg::NamePress(side, key)),
+        Event::Click { key, .. } => Message::Click(side, key),
+        Event::Open(key) => Message::Open(side, key),
+        Event::Menu { key, .. } => Message::ContextMenu(ContextMessage::Row(side, key)),
+        // The keys are the window's and the list moves nothing, so no other event comes. Every
+        // button that goes down sends this one already.
+        _ => Message::Press,
+    }
+}
+
+/// The room of the rows as the pane counts it: the list's whole width, the height of its rows.
+fn seen(side: PanelId, room: Room) -> Message {
+    Message::Viewport(side, Size::new(room.width + FILES_CHROME, room.height))
+}
+
+/// The list's area round its `rows`, without the scroll bar: where the context menu opens in.
+pub(super) fn area(rows: Rectangle) -> Rectangle {
+    let (vertical, horizontal) = FILES_PADDING;
+    rows.expand([vertical, horizontal])
+}
+
+/// The words of a row for whoever cannot see it.
+fn name(pane: &Pane) -> impl Fn(usize) -> String {
+    |row| {
+        let entry = pane.entry_index(row).and_then(|at| pane.entries().get(at));
+        entry.map_or_else(|| t!("panel.parent").to_owned(), |entry| entry.name.clone())
+    }
 }
 
 impl App {
@@ -351,3 +424,6 @@ pub(super) fn divider(tokens: &'static Tokens) -> Element<'static, Message> {
 #[cfg(test)]
 #[path = "file_list_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "file_list/window_tests.rs"]
+mod window_tests;

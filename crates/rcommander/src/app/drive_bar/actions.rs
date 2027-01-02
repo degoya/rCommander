@@ -6,12 +6,9 @@
 //!
 //! Pure data, tested without a window.
 
-use rc_engine::{Chord, Drive, DriveGroup, DriveKind, PanelId};
+use rc_engine::{Drive, DriveGroup, DriveKind, PanelId};
 
-use crate::{
-    app::popup::{self, Key, Menu},
-    i18n::t,
-};
+use crate::i18n::t;
 
 /// An action on network drives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,12 +25,6 @@ impl DriveAction {
             Self::MapNetwork => t!("drives.action_map"),
             Self::UnmapNetwork => t!("drives.action_unmap"),
         }
-    }
-}
-
-impl popup::Entry for DriveAction {
-    fn label(&self) -> Option<&str> {
-        Some(Self::label(*self))
     }
 }
 
@@ -75,37 +66,7 @@ pub struct DriveContext {
     pub panel: PanelId,
     /// The drive's id.
     pub drive: String,
-    /// The actions and the one the keyboard is on.
-    pub actions: Menu<DriveAction>,
-}
-
-/// What a key does to the open context menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ContextKey {
-    Stay,
-    Close,
-    Run(DriveAction),
-}
-
-impl DriveContext {
-    /// Every drawn menu's keys (`app/popup.rs`): the arrows wrap, Home and End, Enter or Space
-    /// run the entry, a letter runs the one entry starting with it (`menu_letter`), Escape and the
-    /// menu keys close; every other key is swallowed, as by a Win32 menu.
-    pub fn key(&mut self, chord: &Chord) -> ContextKey {
-        let key = self
-            .actions
-            .letter(chord)
-            .unwrap_or_else(|| self.actions.key(chord));
-        match key {
-            Key::Stay | Key::Pass => ContextKey::Stay,
-            Key::Close => ContextKey::Close,
-            Key::Take(at) => self
-                .actions
-                .entries
-                .get(at)
-                .map_or(ContextKey::Close, |action| ContextKey::Run(*action)),
-        }
-    }
+    pub actions: Vec<DriveAction>,
 }
 
 #[cfg(test)]

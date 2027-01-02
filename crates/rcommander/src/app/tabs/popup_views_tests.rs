@@ -14,12 +14,8 @@ fn set(id: i64, name: &str) -> ColumnSet {
 fn the_views_list_the_sets_in_order_and_mark_the_one_shown() {
     let sets = [set(4, "Photos"), set(2, "Code")];
     let popup = Popup::views(PanelId::Left, &sets, ListMode::Custom { set: 2 });
-    let actions: Vec<Option<PopupAction>> = popup
-        .rows
-        .entries
-        .iter()
-        .map(|row| row.action.clone())
-        .collect();
+    let actions: Vec<Option<PopupAction>> =
+        popup.rows.iter().map(|row| row.action.clone()).collect();
     assert_eq!(
         actions,
         [
@@ -31,10 +27,10 @@ fn the_views_list_the_sets_in_order_and_mark_the_one_shown() {
             Some(PopupAction::ConfigureColumns),
         ]
     );
-    assert_eq!(popup.rows.entries[3].label, "Photos");
-    assert_eq!(popup.rows.cursor, 4, "on the set shown");
-    assert!(popup.rows.entries[4].current);
+    assert_eq!(popup.rows[3].label, "Photos");
+    let marked = |popup: &Popup| popup.rows.iter().position(|row| row.current);
+    assert_eq!(marked(&popup), Some(4), "the set shown");
     let full = Popup::views(PanelId::Right, &[], ListMode::Full);
-    assert_eq!(full.rows.cursor, 0);
-    assert_eq!(full.rows.entries.len(), 4);
+    assert_eq!(marked(&full), Some(0));
+    assert_eq!(full.rows.len(), 4);
 }

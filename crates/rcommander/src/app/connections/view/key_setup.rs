@@ -99,7 +99,7 @@ fn question<'a>(
         .push(fit::hint(t!("connections.key_setup.then"), tokens));
     if running {
         let text = t!("connections.key_setup.running");
-        let waits = row![theme::spinner::spinner(tokens.accent), fit::prose(text)]
+        let waits = row![theme::cubes::spinner(text, tokens.accent), fit::prose(text)]
             .spacing(8)
             .align_y(Alignment::Center);
         return over(body, waits.into());

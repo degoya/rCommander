@@ -5,16 +5,14 @@
 
 use std::{fs, time::Duration};
 
-use iced::keyboard::Modifiers;
 use rc_engine::{Command, JobId, JobOptions, Outcome, PanelId, TransferRequest};
 use tempfile::TempDir;
 
 use super::Confirm;
 use crate::app::{
     Message,
-    file_ops::FileOpsMsg,
     harness::Harness,
-    queue_window::{ListMsg, MenuMsg, QueueMsg, QueueWindow},
+    queue_window::{ListMsg, MenuMsg, QueueMsg, QueueWindow, menu::MenuAction},
 };
 
 /// `root/` with `a.txt` and `out/` holding an older `a.txt`; the left panel on `root`, the right
@@ -111,17 +109,9 @@ fn order(harness: &Harness) -> Vec<JobId> {
 
 /// A click on the row of `job`, with Ctrl held when `ctrl`.
 async fn click(harness: &mut Harness, job: JobId, ctrl: bool) {
-    let held = if ctrl {
-        Modifiers::CTRL
-    } else {
-        Modifiers::empty()
-    };
+    let shift = false;
     harness
-        .send(Message::FileOps(FileOpsMsg::Modifiers(held)))
-        .await;
-    harness.send(Message::Queue(QueueMsg::Select(job))).await;
-    harness
-        .send(Message::FileOps(FileOpsMsg::Modifiers(Modifiers::empty())))
+        .send(Message::Queue(QueueMsg::Click { job, ctrl, shift }))
         .await;
 }
 
@@ -207,14 +197,14 @@ async fn the_menu_moves_the_selection_into_a_new_list_and_clears_every_list() {
     harness.send(Message::Queue(QueueMsg::RowMenu(two))).await;
     let menu = window(&harness).menu.as_ref().expect("the menu");
     let gather = menu
-        .entries
         .iter()
-        .position(|item| item.label == "Move to a new list...")
+        .find(|item| item.label == "Move to a new list...")
+        .map(|item| item.action)
         .expect("offered");
     assert_eq!(window(&harness).chosen(), [one, two], "the selection stays");
-    harness
-        .send(Message::Queue(QueueMsg::Menu(MenuMsg::Pick(gather))))
-        .await;
+    for message in [MenuMsg::Close, MenuMsg::Pick(gather)] {
+        harness.send(Message::Queue(QueueMsg::Menu(message))).await;
+    }
     assert!(window(&harness).menu.is_none());
     let lists = |message| Message::Queue(QueueMsg::Lists(message));
     harness
@@ -238,21 +228,11 @@ async fn the_menu_moves_the_selection_into_a_new_list_and_clears_every_list() {
     assert!(harness.app.queue_window.is_some(), "and only the menu");
 
     harness.press("Shift+F10").await;
-    // The arrows wrap at the menu's end, past the entries that do not apply (RC-120-30).
-    let cursor = |harness: &Harness| window(harness).menu.as_ref().map(|menu| menu.cursor);
-    let menu = window(&harness).menu.clone().expect("open");
-    let (first, last) = (menu.first(), menu.last());
-    assert_eq!(cursor(&harness), first);
-    harness.press("ArrowUp").await;
-    assert_eq!(cursor(&harness), last, "Up on the first goes to the last");
-    harness.press("ArrowDown").await;
-    assert_eq!(
-        cursor(&harness),
-        first,
-        "Down on the last goes to the first"
-    );
-    harness.press("End").await;
-    harness.press("Enter").await;
+    let clear = MenuMsg::Pick(MenuAction::Clear { all_lists: true });
+    for message in [MenuMsg::Close, clear] {
+        harness.send(Message::Queue(QueueMsg::Menu(message))).await;
+    }
+    assert!(window(&harness).menu.is_none());
     assert_eq!(
         window(&harness).confirm,
         Some(Confirm::Clear {

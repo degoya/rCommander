@@ -11,10 +11,10 @@ use rc_engine::{
 };
 use tempfile::TempDir;
 
-use super::{Entry, Item, LIST_STOP, MenuKey, MenuMsg, ThemeMenu, is_menu_key, spot};
-use crate::app::harness::chord;
+use super::{Entry, LIST_STOP, MenuMsg, ThemeMenu, is_menu_key, spot};
 use crate::app::{
     Message,
+    field_walk::scroll_probe,
     harness::Harness,
     popup::WIDTH as MENU_WIDTH,
     settings::{
@@ -23,29 +23,7 @@ use crate::app::{
         themes_page::{ThemesMsg, actions, read, usage::Environment},
     },
 };
-
-fn item(label: &str, enabled: bool) -> Item {
-    Item {
-        entry: Entry::Duplicate,
-        label: label.to_owned(),
-        checked: false,
-        enabled,
-    }
-}
-
-/// Use, Edit (greyed out), Duplicate, Rename (greyed out), Delete.
-fn menu() -> ThemeMenu {
-    ThemeMenu::new(
-        "nord-dark".into(),
-        vec![
-            item("Use for dark mode", true),
-            item("Edit...", false),
-            item("Duplicate", true),
-            item("Rename", false),
-            item("Delete", true),
-        ],
-    )
-}
+use crate::{app::harness::chord, theme};
 
 #[test]
 fn shift_f10_and_the_menu_key_open_it_nothing_else() {
@@ -54,51 +32,6 @@ fn shift_f10_and_the_menu_key_open_it_nothing_else() {
     assert!(!is_menu_key(&chord("F10")));
     assert!(!is_menu_key(&chord("Ctrl+Shift+F10")));
     assert!(!is_menu_key(&chord("Shift+ContextMenu")));
-}
-
-#[test]
-fn the_keys_move_past_greyed_out_entries_and_round_the_ends() {
-    let mut open = menu();
-    assert_eq!(open.items.cursor, 0);
-    assert_eq!(open.key(&chord("ArrowDown")), MenuKey::Stay);
-    assert_eq!(open.items.cursor, 2, "Edit... is greyed out");
-    open.key(&chord("ArrowDown"));
-    assert_eq!(open.items.cursor, 4, "Rename is greyed out");
-    open.key(&chord("ArrowDown"));
-    assert_eq!(open.items.cursor, 0, "round the end");
-    open.key(&chord("ArrowUp"));
-    assert_eq!(open.items.cursor, 4, "round the start");
-    open.key(&chord("Home"));
-    assert_eq!(open.items.cursor, 0);
-    open.key(&chord("End"));
-    assert_eq!(open.items.cursor, 4);
-    assert_eq!(open.key(&chord("Enter")), MenuKey::Run(4));
-    assert_eq!(open.key(&chord("Space")), MenuKey::Run(4));
-    assert_eq!(open.key(&chord("F5")), MenuKey::Stay, "swallowed");
-    assert_eq!(open.key(&chord("Escape")), MenuKey::Close);
-    assert_eq!(open.key(&chord("Shift+F10")), MenuKey::Close);
-    assert_eq!(open.key(&chord("ContextMenu")), MenuKey::Close);
-}
-
-#[test]
-fn a_letter_takes_its_one_entry_and_passes_greyed_out_ones() {
-    let mut open = menu();
-    assert_eq!(open.key(&chord("x")), MenuKey::Stay, "no entry");
-    assert_eq!(open.key(&chord("r")), MenuKey::Stay, "Rename is greyed out");
-    assert_eq!(open.key(&chord("u")), MenuKey::Run(0));
-    assert_eq!(open.key(&chord("d")), MenuKey::Stay, "Duplicate and Delete");
-    assert_eq!(open.items.cursor, 2);
-    open.key(&chord("d"));
-    assert_eq!(open.items.cursor, 4);
-}
-
-#[test]
-fn a_menu_without_an_entry_that_runs_closes_on_enter() {
-    let mut open = ThemeMenu::new("x".into(), vec![item("Edit...", false)]);
-    assert_eq!(open.items.cursor, 0);
-    assert_eq!(open.key(&chord("ArrowDown")), MenuKey::Stay);
-    assert_eq!(open.items.cursor, 0);
-    assert_eq!(open.key(&chord("Enter")), MenuKey::Close);
 }
 
 #[test]
@@ -126,6 +59,16 @@ fn themes(message: ThemesMsg) -> Message {
 
 fn menu_message(message: MenuMsg) -> Message {
     themes(ThemesMsg::Menu(message))
+}
+
+/// The entry `at` of the open menu taken, as the drawn menu does it: it closes first.
+async fn pick(harness: &mut Harness, at: usize) {
+    let menu = open_menu(harness);
+    let entry = menu.items[at].entry.clone();
+    let pick = MenuMsg::Pick(menu.theme.clone(), entry);
+    for message in [MenuMsg::Close, pick] {
+        harness.send(menu_message(message)).await;
+    }
 }
 
 /// The dialog open on the Themes tab with its draft, the themes read.
@@ -185,11 +128,11 @@ async fn a_right_click_uses_a_theme_for_its_mode() {
     assert_eq!(menu.theme, "nord-dark");
     assert_eq!(menu.at, None, "not shown before it is measured");
     assert_eq!(
-        menu.items.entries[0].entry,
+        menu.items[0].entry,
         Entry::Use(Environment::Mode { dark: true })
     );
-    assert!(!menu.items.entries[0].checked);
-    let actions: Vec<(&Entry, bool)> = menu.items.entries[1..]
+    assert!(!menu.items[0].checked);
+    let actions: Vec<(&Entry, bool)> = menu.items[1..]
         .iter()
         .map(|item| (&item.entry, item.enabled))
         .collect();
@@ -207,7 +150,7 @@ async fn a_right_click_uses_a_theme_for_its_mode() {
         .send(menu_message(MenuMsg::Placed(Some(Point::new(24.0, 80.0)))))
         .await;
     assert_eq!(open_menu(&harness).at, Some(Point::new(24.0, 80.0)));
-    harness.send(menu_message(MenuMsg::Pick(0))).await;
+    pick(&mut harness, 0).await;
     assert!(page(&harness).menu.is_none(), "the entry closes the menu");
     assert_eq!(
         drafted(&harness, THEME_DARK_KEY).as_deref(),
@@ -216,8 +159,8 @@ async fn a_right_click_uses_a_theme_for_its_mode() {
     harness
         .send(menu_message(MenuMsg::Open("nord-dark".into())))
         .await;
-    assert!(open_menu(&harness).items.entries[0].checked, "used now");
-    harness.send(menu_message(MenuMsg::Pick(0))).await;
+    assert!(open_menu(&harness).items[0].checked, "used now");
+    pick(&mut harness, 0).await;
     assert_eq!(
         drafted(&harness, THEME_DARK_KEY).as_deref(),
         Some("nord-dark"),
@@ -227,7 +170,7 @@ async fn a_right_click_uses_a_theme_for_its_mode() {
         .send(menu_message(MenuMsg::Open("nord-light".into())))
         .await;
     assert_eq!(
-        open_menu(&harness).items.entries[0].entry,
+        open_menu(&harness).items[0].entry,
         Entry::Use(Environment::Mode { dark: false }),
         "a light theme is offered for the light mode"
     );
@@ -237,6 +180,33 @@ async fn a_right_click_uses_a_theme_for_its_mode() {
         drafted(&harness, THEME_LIGHT_KEY).as_deref(),
         Some("nord-light")
     );
+}
+
+fn view(harness: &Harness) -> iced::Element<'_, Message> {
+    let dialog = harness.app.settings.as_ref().expect("the dialog");
+    dialog.view(harness.app.settings_tabs, theme::tokens(false))
+}
+
+/// The tab stays where it was scrolled to when a theme's menu opens and when it closes
+/// (RC-130-108).
+#[tokio::test]
+async fn the_menu_leaves_the_tab_where_it_was_scrolled_to() {
+    let db = Db::open_in_memory().await.expect("db");
+    let (_root, mut harness) = open(&db).await;
+    let at = Point::new(600.0, 300.0);
+    let (tree, scrolled) = scroll_probe::scrolled(|| view(&harness), at).await;
+
+    harness
+        .send(menu_message(MenuMsg::Open("nord-dark".into())))
+        .await;
+    harness.send(menu_message(MenuMsg::Placed(Some(at)))).await;
+    assert_eq!(open_menu(&harness).at, Some(at));
+    let (tree, offset) = scroll_probe::next(view(&harness), tree).await;
+    assert_eq!(offset, scrolled, "opened");
+
+    harness.send(menu_message(MenuMsg::Close)).await;
+    let (_, offset) = scroll_probe::next(view(&harness), tree).await;
+    assert_eq!(offset, scrolled, "closed");
 }
 
 /// Shift+F10 asks which stop has the keyboard: the list or none opens the marked theme's menu,
@@ -269,20 +239,18 @@ async fn the_keyboard_opens_works_and_closes_the_menu() {
     assert!(harness.app.settings.is_some(), "and leaves the dialog open");
     harness.send(menu_message(MenuMsg::Wanted(None))).await;
     assert!(page(&harness).menu.is_some(), "no stop has the keyboard");
-    harness.press("ArrowDown").await;
-    assert_eq!(
-        open_menu(&harness).items.cursor,
-        2,
-        "past Edit..., greyed out"
-    );
-    // Duplicate is the last that runs: the arrows wrap past Rename and Delete (RC-120-30).
-    harness.press("ArrowDown").await;
-    assert_eq!(open_menu(&harness).items.cursor, 0, "round the end");
-    harness.press("ArrowUp").await;
-    assert_eq!(open_menu(&harness).items.cursor, 2, "round the start");
-    harness.press("Enter").await;
-    assert!(harness.app.settings.is_some(), "Enter is the menu's");
+    // The drawn menu takes its keys itself: it closes, then the used key comes along.
+    harness.send(menu_message(MenuMsg::Close)).await;
+    harness.send(Message::KeyCaptured(chord("Escape"))).await;
     assert!(page(&harness).menu.is_none());
+    assert!(
+        harness.app.settings.is_some(),
+        "the menu's Escape, not the dialog's"
+    );
+    harness.send(menu_message(MenuMsg::Wanted(None))).await;
+    pick(&mut harness, 2).await;
+    harness.send(Message::KeyCaptured(chord("Enter"))).await;
+    assert!(harness.app.settings.is_some(), "Enter is the menu's");
     assert!(page(&harness).busy, "Duplicate runs");
 }
 
@@ -311,18 +279,16 @@ async fn an_own_theme_s_menu_presses_the_row_s_buttons() {
     harness.send(menu_message(MenuMsg::Open(id.clone()))).await;
     let enabled: Vec<bool> = open_menu(&harness)
         .items
-        .entries
         .iter()
         .map(|item| item.enabled)
         .collect();
     assert_eq!(enabled, vec![true, true, true, true, true]);
     let rename = open_menu(&harness)
         .items
-        .entries
         .iter()
         .position(|item| item.entry == Entry::Rename)
         .expect("Rename");
-    harness.send(menu_message(MenuMsg::Pick(rename))).await;
+    pick(&mut harness, rename).await;
     assert_eq!(page(&harness).renaming.as_deref(), Some("Night"));
     assert_eq!(page(&harness).selected.as_deref(), Some(id.as_str()));
     harness.send(themes(ThemesMsg::RenameCancel)).await;
@@ -339,7 +305,6 @@ async fn an_own_theme_s_menu_presses_the_row_s_buttons() {
     harness.send(menu_message(MenuMsg::Open(id.clone()))).await;
     let delete = open_menu(&harness)
         .items
-        .entries
         .iter()
         .find(|item| item.entry == Entry::Delete)
         .expect("Delete");

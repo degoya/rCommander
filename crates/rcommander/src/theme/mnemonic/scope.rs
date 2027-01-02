@@ -16,6 +16,9 @@
 //! A key the scope took is captured: the app gets it as `Message::KeyCaptured`. Without a card
 //! in the window nothing changes for any key.
 //!
+//! Before all this a key of the keypad that writes a character counts as that character, also for
+//! what lies over the content (`events::meant`, `over.rs`).
+//!
 //! The scope also marks its content as one window's ([`Scope::window`]), for the operations iced
 //! runs over every window (`theme::layout::Cards`), and keeps the keys from the content of a
 //! window that lies locked under another one ([`Scope::locked`], RC-120-85).
@@ -31,7 +34,10 @@ use iced::{
     event::Event,
 };
 
-use super::events::{presses, typing, untyped};
+use super::{
+    events::{meant, presses, typing, untyped},
+    over::over,
+};
 use crate::theme::{
     focus::{self, Kind, arrows, unasked},
     layout::Cards,
@@ -342,6 +348,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*meant(event);
         if let Some(locked) = self.locked
             && typing(event)
         {
@@ -461,13 +468,16 @@ where
         viewport: &Rectangle,
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        self.content.as_widget_mut().overlay(
-            &mut tree.children[0],
-            layout,
-            renderer,
-            viewport,
-            translation,
-        )
+        self.content
+            .as_widget_mut()
+            .overlay(
+                &mut tree.children[0],
+                layout,
+                renderer,
+                viewport,
+                translation,
+            )
+            .map(over)
     }
 }
 

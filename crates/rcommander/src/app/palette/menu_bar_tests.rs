@@ -18,9 +18,17 @@ fn standard() -> Vec<Entry> {
     entries(&Keymap::standard(), &reach::standard(), true)
 }
 
-fn catalogue() -> HashMap<String, String> {
-    serde_json::from_str(include_str!("../../../locales/en.json")).expect("en.json reads")
+fn catalogue(text: &str) -> HashMap<String, String> {
+    serde_json::from_str(text).expect("a catalogue reads")
 }
+
+/// The menus' words in every language.
+const CATALOGUES: [(&str, &str); 4] = [
+    ("en", include_str!("../../../locales/en.json")),
+    ("de", include_str!("../../../locales/de.json")),
+    ("fr", include_str!("../../../locales/fr.json")),
+    ("es", include_str!("../../../locales/es.json")),
+];
 
 /// Every id of the menus with its slot, in order.
 fn ids() -> Vec<&'static str> {
@@ -95,22 +103,29 @@ fn ids_are_unique_and_found() {
     assert_eq!(slot("no.such.entry"), None);
 }
 
-/// Every title and entry has its words in the catalogue with exactly one mnemonic; the
+/// Every title and entry has its words in every language with exactly one mnemonic; the
 /// mnemonics differ within a menu and across the bar. Every `menubar.` key is used (the repo
 /// lint leaves the prefix to this test).
 #[test]
-fn every_label_is_in_the_catalogue_with_one_mnemonic() {
-    let catalogue = catalogue();
+fn every_label_is_in_every_catalogue_with_one_mnemonic() {
+    for (lang, text) in CATALOGUES {
+        labels_have_one_mnemonic(lang, &catalogue(text));
+    }
+}
+
+fn labels_have_one_mnemonic(lang: &str, catalogue: &HashMap<String, String>) {
     let mut used = BTreeSet::new();
     let mut titles = BTreeSet::new();
     let easy = EASY_MENUS.iter().map(|menu| (true, menu));
     for (easy, menu) in MENUS.iter().map(|menu| (false, menu)).chain(easy) {
         let key = format!("menubar.title.{}", menu.id);
-        let title = catalogue.get(&key).unwrap_or_else(|| panic!("{key}"));
-        assert_eq!(title.matches('&').count(), 1, "{key}: {title}");
+        let title = catalogue
+            .get(&key)
+            .unwrap_or_else(|| panic!("{lang} {key}"));
+        assert_eq!(title.matches('&').count(), 1, "{lang} {key}: {title}");
         assert!(
             titles.insert((easy, mnemonic(title))),
-            "{key}: mnemonic taken"
+            "{lang} {key}: mnemonic taken"
         );
         used.insert(key);
         // Each submenu has the letters to itself.
@@ -126,13 +141,15 @@ fn every_label_is_in_the_catalogue_with_one_mnemonic() {
                     }
                     Slot::Separator => continue,
                 };
-                let label = catalogue.get(&key).unwrap_or_else(|| panic!("{key}"));
-                assert_eq!(label.matches('&').count(), 1, "{key}: {label}");
-                let letter = mnemonic(label).unwrap_or_else(|| panic!("{key}: no mnemonic"));
-                assert!(letter.is_alphanumeric(), "{key}: {label}");
+                let label = catalogue
+                    .get(&key)
+                    .unwrap_or_else(|| panic!("{lang} {key}"));
+                assert_eq!(label.matches('&').count(), 1, "{lang} {key}: {label}");
+                let letter = mnemonic(label).unwrap_or_else(|| panic!("{lang} {key}: no mnemonic"));
+                assert!(letter.is_alphanumeric(), "{lang} {key}: {label}");
                 assert!(
                     letters.insert(letter),
-                    "{key}: '{letter}' taken in {}",
+                    "{lang} {key}: '{letter}' taken in {}",
                     menu.id
                 );
                 assert!(!label.contains('\t'), "{key}: the key is the keymap's");

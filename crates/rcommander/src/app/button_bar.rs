@@ -46,7 +46,7 @@ use rc_engine::{
 
 pub use self::context::{BarMenu, CtxMsg};
 pub use self::drop::Target;
-pub use self::menu::{MenuKind, MenuMsg, OpenMenu};
+pub use self::menu::{MenuMsg, OpenMenu};
 pub(super) use self::menu_view::with_menu;
 pub use self::settings::BarSettings;
 pub use self::symbols::SymbolKey;
@@ -91,8 +91,6 @@ pub struct ButtonBarUi {
     pub menu: Option<OpenMenu>,
     /// The bar's context menu (RC-110-15).
     pub context: Option<BarMenu>,
-    /// The button under the pointer, which a flat button shows.
-    pub hover: Option<BarFocus>,
     pub symbols: symbols::Symbols,
     pub window: Option<BarWindow>,
 }
@@ -135,8 +133,6 @@ pub enum BbMsg {
     Context(BarPlace, Option<usize>),
     /// The context menu's place, pointer and picks.
     Ctx(CtxMsg),
-    /// The pointer came over the item at this place, or left it (`false`).
-    Hover(BarPlace, usize, bool),
     /// `»`: the items from this one on, which the bar has no room for, as a menu.
     More(BarPlace, usize),
     /// The button the menu opens under was measured.
@@ -266,7 +262,7 @@ impl App {
             return Some(self.bar_context_key(chord));
         }
         if self.button_bar.menu.is_some() {
-            return Some(self.on_bar_menu(MenuMsg::Key(chord.clone())));
+            return Some(self.bar_menu_key(chord));
         }
         let focus = self.button_bar.focus?;
         Some(self.bar_key(focus, chord))
@@ -320,15 +316,6 @@ impl App {
             }
             BbMsg::Context(place, index) => self.open_bar_context(place, index),
             BbMsg::Ctx(message) => self.on_bar_context(message),
-            BbMsg::Hover(place, index, over) => {
-                let at = BarFocus { place, index };
-                if over {
-                    self.button_bar.hover = Some(at);
-                } else if self.button_bar.hover == Some(at) {
-                    self.button_bar.hover = None;
-                }
-                Vec::new()
-            }
             BbMsg::More(place, from) => self.open_more(place, from),
             BbMsg::Anchored(bounds) => {
                 if let Some(menu) = self.button_bar.menu.as_mut() {
@@ -359,7 +346,7 @@ impl App {
             }
         }
         if let Some(menu) = &ui.menu
-            && ui.bar(menu.kind.bar()).is_none()
+            && ui.bar(menu.bar).is_none()
         {
             ui.menu = None;
         }
@@ -378,7 +365,6 @@ impl App {
                 ui.context = None;
             }
         }
-        ui.hover = None;
     }
 
     /// The item at `index` of the bar at `place`: a command runs for the active panel, a sub-bar

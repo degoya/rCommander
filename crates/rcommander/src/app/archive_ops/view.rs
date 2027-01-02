@@ -4,9 +4,10 @@
 
 use iced::{
     Alignment, Element,
-    widget::{Column, button, column, pick_list, row, text_input},
+    widget::{Column, button, column, row},
 };
 use rc_vault::ExposeSecret as _;
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     ArchiveDialog, ArchiveMsg, CONFLICT_PRESETS, DeletePrompt, ExtractDialog, FormatChoice,
@@ -67,11 +68,14 @@ pub fn body<'a>(dialog: &'a ArchiveDialog, tokens: &'static Tokens) -> Element<'
 fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, Message> {
     let editing = pack.step == PackStep::Editing;
     let count = pack.sources.len().to_string();
-    let mut name = text_input("", &pack.name)
-        .id(TARGET_FIELD)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([6, 8]);
+    let heading = if pack.adding {
+        t!("archive_ops.add_to", count = count)
+    } else {
+        t!("archive_ops.pack_to", count = count)
+    };
+    let mut name = input::field(heading.as_str(), &pack.name)
+        .look(theme::cubes::field().padding([6, 8]))
+        .id(TARGET_FIELD);
     // Adding (RC-110-05): the place inside the archive is the other panel's, not typed.
     if editing && !pack.adding {
         name = name.on_input(|name| wrap(ArchiveMsg::Name(name)));
@@ -81,18 +85,32 @@ fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, M
     let choose_format = |choice| wrap(ArchiveMsg::Format(choice));
     let choose_level = |level| wrap(ArchiveMsg::Level(level));
     let format_moves = focus::moves(&formats, Some(&format), &choose_format);
-    let format_list = pick_list(formats, Some(format), choose_format).width(120);
+    let (format_label, level_label) = (t!("archive_ops.format"), t!("archive_ops.level"));
+    let format_list = Select::new(
+        Marked::parse(format_label),
+        formats,
+        Some(format),
+        choose_format,
+    )
+    .look(theme::cubes::window_choice())
+    .width(120);
     let format_stop: Element<'a, Message> = if pack.adding {
         // The archive's own format: fixed.
         line(pack.settings.format.extension()).into()
     } else {
         layout::keyed(
-            focus::Stop::pick(format_list, t!("archive_ops.format"), format_moves),
-            t!("archive_ops.format"),
+            focus::Stop::pick(format_list, format_label, format_moves),
+            format_label,
         )
     };
-    let level_list = pick_list(&LEVELS[..], Some(pack.settings.level), choose_level).width(70);
-    let (format_label, level_label) = (t!("archive_ops.format"), t!("archive_ops.level"));
+    let level_list = Select::new(
+        Marked::parse(level_label),
+        LEVELS,
+        Some(pack.settings.level),
+        choose_level,
+    )
+    .look(theme::cubes::window_choice())
+    .width(70);
     let mut choices = row![layout::caption(format_label, None), format_stop]
         .spacing(8)
         .align_y(Alignment::Center);
@@ -155,11 +173,6 @@ fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, M
         PackOption::DeleteSources,
         editing,
     ));
-    let heading = if pack.adding {
-        t!("archive_ops.add_to", count = count)
-    } else {
-        t!("archive_ops.pack_to", count = count)
-    };
     let mut body = column![
         line(heading).color(tokens.text_secondary),
         name,
@@ -196,12 +209,10 @@ fn pack_view<'a>(pack: &'a PackDialog, tokens: &'static Tokens) -> Element<'a, M
 
 fn extract_view<'a>(extract: &'a ExtractDialog, tokens: &'static Tokens) -> Element<'a, Message> {
     let count = extract.archives.len().to_string();
-    let field = |value: &'a str, message: fn(String) -> ArchiveMsg| {
+    let field = |label: Marked, value: &'a str, message: fn(String) -> ArchiveMsg| {
         // field-label: each use - the target under "Extract to", the mask under its caption
-        text_input("", value)
-            .font(theme::UI_FONT)
-            .size(theme::TEXT_SIZE)
-            .padding([6, 8])
+        input::field(label, value)
+            .look(theme::cubes::field().padding([6, 8]))
             .on_input(move |text| wrap(message(text)))
     };
     let on_conflict = t!("archive_ops.on_conflict");
@@ -209,9 +220,13 @@ fn extract_view<'a>(extract: &'a ExtractDialog, tokens: &'static Tokens) -> Elem
         layout::caption(on_conflict, None),
         layout::keyed(
             focus::Stop::pick(
-                pick_list(CONFLICT_PRESETS, Some(extract.conflict), |preset| {
-                    wrap(ArchiveMsg::Conflict(preset))
-                })
+                Select::new(
+                    Marked::parse(on_conflict),
+                    CONFLICT_PRESETS,
+                    Some(extract.conflict),
+                    |preset| wrap(ArchiveMsg::Conflict(preset))
+                )
+                .look(theme::cubes::window_choice())
                 .width(220),
                 on_conflict,
                 focus::moves(&CONFLICT_PRESETS, Some(&extract.conflict), &|preset| wrap(
@@ -224,12 +239,21 @@ fn extract_view<'a>(extract: &'a ExtractDialog, tokens: &'static Tokens) -> Elem
     .spacing(8)
     .align_y(Alignment::Center);
     let mask = t!("archive_ops.mask");
+    let heading = t!("archive_ops.extract_to", count = count);
+    let target = field(
+        Marked::from(heading.as_str()),
+        &extract.target,
+        ArchiveMsg::Target,
+    );
     let body = column![
-        line(t!("archive_ops.extract_to", count = count)).color(tokens.text_secondary),
-        field(&extract.target, ArchiveMsg::Target).id(TARGET_FIELD),
+        line(heading).color(tokens.text_secondary),
+        target.id(TARGET_FIELD),
         layout::caption(mask, Some(tokens.text_secondary)),
         layout::keyed(
-            focus::Stop::field(field(&extract.mask, ArchiveMsg::Mask), mask),
+            focus::Stop::field(
+                field(Marked::parse(mask), &extract.mask, ArchiveMsg::Mask),
+                mask
+            ),
             mask
         ),
         check(
@@ -270,16 +294,14 @@ fn delete_view<'a>(prompt: &'a DeletePrompt, tokens: &'static Tokens) -> Element
 
 fn password_view<'a>(prompt: &'a PasswordPrompt, tokens: &'static Tokens) -> Element<'a, Message> {
     // field-label: the question over it asks for the password (`archive_ops.password_for`)
-    let field = text_input(
+    let field = input::field(
         t!("archive_ops.password_placeholder"),
         prompt.typed.expose_secret(),
     )
-    .style(theme::text_field)
+    .placeholder(t!("archive_ops.password_placeholder"))
+    .look(theme::cubes::field().padding([6, 8]))
     .id(PASSWORD_FIELD)
-    .secure(true)
-    .font(theme::UI_FONT)
-    .size(theme::TEXT_SIZE)
-    .padding([6, 8])
+    .secret()
     .on_input(|typed| wrap(ArchiveMsg::Password(Typed::from(typed))))
     .on_submit(wrap(ArchiveMsg::Confirm));
     let mut body = column![

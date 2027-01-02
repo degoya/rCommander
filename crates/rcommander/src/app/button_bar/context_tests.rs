@@ -1,9 +1,8 @@
 use iced::{Point, Rectangle, Size};
 use rc_engine::BarPlace;
 
-use super::{BarMenu, Entry, Level, MenuKey, SIZES, entries, items, spot};
+use super::{BarMenu, Entry, Item, entries, spot};
 use crate::app::button_bar::BarSettings;
-use crate::app::harness::chord;
 
 fn rect(x: f32, y: f32, width: f32, height: f32) -> Rectangle {
     Rectangle::new(Point::new(x, y), Size::new(width, height))
@@ -15,19 +14,32 @@ fn rect(x: f32, y: f32, width: f32, height: f32) -> Rectangle {
 #[test]
 fn the_entries_depend_on_where_the_menu_opens() {
     let bar_entries = [Entry::EditBar, Entry::IconSize, Entry::Flat, Entry::Hide];
-    let on_button = entries(true, Level::Main);
+    let on_button = entries(true);
     assert_eq!(
         &on_button[..3],
         [Entry::Change, Entry::Delete, Entry::Insert]
     );
     assert_eq!(&on_button[3..], bar_entries);
-    assert_eq!(
-        entries(false, Level::Main),
-        bar_entries,
-        "beside the buttons"
+    assert_eq!(entries(false), bar_entries, "beside the buttons");
+    let settings = BarSettings::default();
+    let items = |place, button| BarMenu::new(place, 1, button).items(&settings);
+    let horizontal = items(BarPlace::Horizontal, None);
+    let vertical = items(BarPlace::Vertical, None);
+    let kinds = |items: &[Item]| items.iter().map(|item| item.entry).collect::<Vec<_>>();
+    assert_eq!(kinds(&horizontal), kinds(&vertical), "the vertical bar's");
+    let find = |items: &[Item], entry| {
+        let found = items.iter().find(|item| item.entry == entry);
+        found.cloned().expect("there")
+    };
+    assert_ne!(
+        find(&horizontal, Entry::Hide).label,
+        find(&vertical, Entry::Hide).label,
+        "each hides its own bar"
     );
+    assert_eq!(kinds(&items(BarPlace::Vertical, Some(0))), on_button);
+    assert!(horizontal.iter().all(|item| !item.label.is_empty()));
     assert_eq!(
-        entries(true, Level::Sizes),
+        kinds(&find(&horizontal, Entry::IconSize).inside),
         [
             Entry::Size(16),
             Entry::Size(24),
@@ -36,96 +48,29 @@ fn the_entries_depend_on_where_the_menu_opens() {
             Entry::OtherSize
         ]
     );
-    let settings = BarSettings::default();
-    let horizontal = items(BarPlace::Horizontal, false, Level::Main, &settings);
-    let vertical = items(BarPlace::Vertical, false, Level::Main, &settings);
-    let kinds = |items: &[super::Item]| items.iter().map(|item| item.entry).collect::<Vec<_>>();
-    assert_eq!(kinds(&horizontal), kinds(&vertical), "the vertical bar's");
-    let hide = |items: &[super::Item]| {
-        items
-            .iter()
-            .find(|item| item.entry == Entry::Hide)
-            .map(|item| item.label.clone())
-    };
-    assert_ne!(hide(&horizontal), hide(&vertical), "each hides its own bar");
-    let vertical_button = items(BarPlace::Vertical, true, Level::Main, &settings);
-    assert_eq!(kinds(&vertical_button), on_button);
-    assert!(horizontal.iter().all(|item| !item.label.is_empty()));
-    assert!(
-        horizontal
-            .iter()
-            .any(|item| item.entry == Entry::IconSize && item.opens)
-    );
 }
 
 /// The check marks follow the settings: flat buttons, the size in force, Other... for a size
 /// the menu does not list.
 #[test]
 fn the_marks_follow_the_settings() {
-    let checked = |settings: &BarSettings, level| {
-        items(BarPlace::Horizontal, true, level, settings)
+    let checked = |settings: &BarSettings| {
+        BarMenu::new(BarPlace::Horizontal, 1, Some(0))
+            .items(settings)
             .into_iter()
-            .filter(|item| item.checked)
+            .flat_map(|item| [vec![item.clone()], item.inside].concat())
+            .filter(|item| item.checked == Some(true))
             .map(|item| item.entry)
             .collect::<Vec<_>>()
     };
     let standard = BarSettings::default();
-    assert!(
-        checked(&standard, Level::Main).is_empty(),
-        "framed at first"
-    );
-    assert_eq!(checked(&standard, Level::Sizes), [Entry::Size(24)]);
+    assert_eq!(checked(&standard), [Entry::Size(24)], "framed at first");
     let flat = BarSettings {
         flat: true,
         icon_size: 40,
         ..BarSettings::default()
     };
-    assert_eq!(checked(&flat, Level::Main), [Entry::Flat]);
-    assert_eq!(checked(&flat, Level::Sizes), [Entry::OtherSize]);
-}
-
-/// The file list's keys: the arrows round the end, a letter takes its only entry, Symbol size
-/// opens with Enter or Right and goes back with Escape or Left, Escape and Shift+F10 close.
-#[test]
-fn the_menu_takes_the_file_lists_keys() {
-    let settings = BarSettings::default();
-    let mut menu = BarMenu::new(BarPlace::Horizontal, 1, Some(0));
-    let shown = menu.items(&settings);
-    assert_eq!(menu.key(&chord("ArrowUp"), &shown), MenuKey::Stay);
-    assert_eq!(menu.cursor, shown.len() - 1, "round the top");
-    assert_eq!(menu.key(&chord("ArrowDown"), &shown), MenuKey::Stay);
-    assert_eq!(menu.cursor, 0);
-    assert_eq!(menu.key(&chord("End"), &shown), MenuKey::Stay);
-    assert_eq!(menu.cursor, shown.len() - 1);
-    // "Flat buttons" is the only entry with an F.
-    let flat = shown
-        .iter()
-        .position(|item| item.entry == Entry::Flat)
-        .expect("there");
-    assert_eq!(menu.key(&chord("f"), &shown), MenuKey::Run(flat));
-    let size = shown
-        .iter()
-        .position(|item| item.entry == Entry::IconSize)
-        .expect("there");
-    menu.cursor = size;
-    assert_eq!(menu.key(&chord("ArrowRight"), &shown), MenuKey::Run(size));
-    menu.open_sizes(&settings);
-    assert_eq!(menu.level, Level::Sizes);
-    assert_eq!(menu.cursor, 1, "on 24, the size in force");
-    let sizes = menu.items(&settings);
-    assert_eq!(sizes.len(), SIZES.len() + 1);
-    assert_eq!(menu.key(&chord("Enter"), &sizes), MenuKey::Run(1));
-    assert_eq!(menu.key(&chord("ArrowLeft"), &sizes), MenuKey::Stay);
-    assert_eq!(menu.level, Level::Main);
-    assert_eq!(menu.cursor, size, "back on Symbol size");
-    menu.open_sizes(&settings);
-    assert_eq!(menu.key(&chord("Escape"), &sizes), MenuKey::Stay);
-    assert_eq!(menu.level, Level::Main, "Escape goes back one");
-    let shown = menu.items(&settings);
-    assert_eq!(menu.key(&chord("F5"), &shown), MenuKey::Stay, "swallowed");
-    assert_eq!(menu.key(&chord("Shift+F10"), &shown), MenuKey::Close);
-    assert_eq!(menu.key(&chord("Escape"), &shown), MenuKey::Close);
-    assert_eq!(menu.key(&chord("ContextMenu"), &shown), MenuKey::Close);
+    assert_eq!(checked(&flat), [Entry::OtherSize, Entry::Flat]);
 }
 
 /// Under the button above the panels, beside it between them, at the bar's start for a click

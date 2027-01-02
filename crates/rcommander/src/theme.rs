@@ -19,6 +19,7 @@ pub mod builtin;
 mod chrome;
 pub mod colour_rules;
 pub mod colours;
+pub mod cubes;
 mod dark;
 pub mod ellipsis;
 pub mod fit;
@@ -33,7 +34,7 @@ mod mac;
 pub mod mnemonic;
 pub mod page_tabs;
 pub mod settle;
-pub mod spinner;
+pub mod software;
 pub mod status;
 pub mod symbols;
 mod syntax;
@@ -50,7 +51,7 @@ use std::sync::{
 
 pub use chrome::{
     alternate, drive_line, drive_line_rule, header_cell, row, set_cursor_outline, set_stripes,
-    striped_row, tab,
+    striped_row,
 };
 pub use layout::large_dialog;
 pub use syntax::Syntax;
@@ -325,11 +326,11 @@ pub fn panel(tokens: &Tokens, active: bool) -> container::Style {
     let (border, shadow) = if active {
         (
             tokens.accent,
-            Shadow {
+            software::shadow(Shadow {
                 color: hex(0x000000, if tokens.dark { 0.35 } else { 0.10 }),
                 offset: iced::Vector::new(0.0, 2.0),
                 blur_radius: 8.0,
-            },
+            }),
         )
     } else {
         (tokens.stroke, Shadow::default())
@@ -340,6 +341,15 @@ pub fn panel(tokens: &Tokens, active: bool) -> container::Style {
         shadow,
         text_color: Some(tokens.list_text),
         snap: true,
+    }
+}
+
+/// The card of the panel that takes what is dragged over it: a thick border.
+pub fn panel_takes(tokens: &Tokens) -> container::Style {
+    let card = panel(tokens, true);
+    container::Style {
+        border: card.border.width(3.0),
+        ..card
     }
 }
 
@@ -430,11 +440,11 @@ pub fn dialog(tokens: &Tokens) -> container::Style {
             .rounded(8.0)
             .width(1.0)
             .color(tokens.stroke),
-        shadow: Shadow {
+        shadow: software::shadow(Shadow {
             color: hex(0x000000, if tokens.dark { 0.5 } else { 0.2 }),
             offset: iced::Vector::new(0.0, 8.0),
             blur_radius: 24.0,
-        },
+        }),
         text_color: Some(tokens.text),
         snap: true,
     }

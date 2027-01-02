@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 
+use rcubes::palette::Event;
+
 use super::add_rows;
 use crate::app::{
     Message,
@@ -42,7 +44,7 @@ async fn every_page_and_tab_has_one_row_that_opens_it() {
             .collect();
         assert_eq!(at.len(), 1, "{page:?} {tab:?}");
         harness
-            .send(Message::Palette(PaletteMsg::Pick(at[0])))
+            .send(Message::Palette(PaletteMsg::Find(Event::Pick(at[0]))))
             .await;
         let dialog = harness.app.settings.as_ref().expect("the settings");
         assert_eq!(dialog.page(), page);
@@ -71,7 +73,7 @@ async fn the_rows_stand_behind_the_commands() {
         assert!(mine.is_sorted(), "commands first");
     };
     behind(harness.app.palette.as_ref().expect("open"));
-    let query = |text: &str| Message::Palette(PaletteMsg::Query(text.to_owned()));
+    let query = |text: &str| Message::Palette(PaletteMsg::Find(Event::Typed(text.to_owned())));
     harness.send(query("settings")).await;
     behind(harness.app.palette.as_ref().expect("open"));
     harness.send(query("about")).await;

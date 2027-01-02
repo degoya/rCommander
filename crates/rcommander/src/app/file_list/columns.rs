@@ -18,16 +18,20 @@ use rc_engine::{
     },
 };
 
-use crate::app::icons::ICON_SIZE;
+use crate::{app::icons::ICON_SIZE, theme::cubes::lists::FILES_CHROME};
 
-pub(super) const SCROLLBAR_WIDTH: f32 = 6.0;
-/// The space between two columns of a row; in the header it is the grip that drags the width.
+/// The space between two columns of a row; in the head it is the grip that drags the width.
 pub(super) const SPACING: f32 = 8.0;
-/// What a row takes besides its columns: the list's padding (4 on each side), the row's (6 on
-/// each side), and the cursor's pill (3) with the space after it.
-const ROW_CHROME: f32 = 4.0 * 2.0 + 6.0 * 2.0 + 3.0 + SPACING;
+/// The cursor's pill at the start of a row.
+pub(super) const PILL_WIDTH: f32 = 3.0;
+/// What the list and a row take besides the columns: the list's padding and its scroll bar, the
+/// row's padding (6 on each side), and the cursor's pill with the space after it.
+const ROW_CHROME: f32 = FILES_CHROME + 6.0 * 2.0 + PILL_WIDTH + SPACING;
 /// The space between a row's icon and its name.
 pub(super) const ICON_GAP: f32 = 6.0;
+/// Between two columns of the brief view, and between the pill and the name in one.
+pub(super) const BRIEF_GAP: f32 = 4.0;
+pub(super) const BRIEF_PILL_GAP: f32 = 6.0;
 /// The name's least width, icon and text, at the default font size, while the fixed columns can
 /// still give way.
 pub(super) const NAME_MIN: f32 = 80.0;
@@ -210,14 +214,21 @@ pub(super) fn split(width: f32, columns: &[Column], widths: &ColumnWidths, scale
 /// above its least width; in a list not yet measured, or too narrow even then, the name gets
 /// nothing.
 pub(super) fn split_shown(width: f32, shown: &[super::shown::Shown], scale: f32) -> Vec<f32> {
+    split_room(width - ROW_CHROME, shown, scale)
+}
+
+/// [`split_shown`] in the `room` for all columns and the spaces between them; none of it, or less,
+/// while the list is not measured.
+pub(super) fn split_room(room: f32, shown: &[super::shown::Shown], scale: f32) -> Vec<f32> {
     let mut sizes: Vec<f32> = shown
         .iter()
         .map(|column| column.width.map_or(0.0, |width| width * scale))
         .collect();
     let gaps = SPACING * shown.len().saturating_sub(1) as f32;
-    let room = width - SCROLLBAR_WIDTH - ROW_CHROME - gaps;
+    let measured = room > -ROW_CHROME;
+    let room = room - gaps;
     let short = sizes.iter().sum::<f32>() + NAME_MIN * scale - room;
-    if width > 0.0 && short > 0.0 {
+    if measured && short > 0.0 {
         let slack: Vec<f32> = shown
             .iter()
             .zip(&sizes)
@@ -249,11 +260,10 @@ pub(super) fn name_room(cell: f32, icon: bool) -> f32 {
 /// The name's width in one column of the brief view, `columns` of them in a list `width` wide.
 pub(super) fn brief_width(width: f32, columns: usize, icon: bool) -> f32 {
     let columns = columns.max(1) as f32;
-    // The list's padding and the 4 between the brief columns.
-    let inner = width - SCROLLBAR_WIDTH - 4.0 * 2.0 - 4.0 * (columns - 1.0);
+    let inner = width - FILES_CHROME - BRIEF_GAP * (columns - 1.0);
     let icon = if icon { ICON_SIZE + ICON_GAP } else { 0.0 };
-    // The row's padding, the pill and the 6 after it.
-    (inner / columns - 6.0 * 2.0 - 3.0 - 6.0 - icon).max(0.0)
+    // The row's padding, the pill and the space after it.
+    (inner / columns - 6.0 * 2.0 - PILL_WIDTH - BRIEF_PILL_GAP - icon).max(0.0)
 }
 
 #[cfg(test)]

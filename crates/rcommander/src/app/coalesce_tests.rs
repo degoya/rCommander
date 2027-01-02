@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use rc_engine::{Command, CursorStep, PanelId};
 use tokio::sync::mpsc;
 
-use super::{next, push};
+use super::{push, take};
 use crate::app::Job;
 
 fn step(panel: PanelId, step: CursorStep) -> Job {
@@ -22,8 +22,8 @@ fn steps(jobs: &VecDeque<Job>) -> Vec<(PanelId, Vec<Command>)> {
         .collect()
 }
 
-#[tokio::test]
-async fn fifty_piled_up_arrow_steps_become_one_step() {
+#[test]
+fn fifty_piled_up_arrow_steps_become_one_step() {
     let (sender, mut receiver) = mpsc::unbounded_channel();
     for _ in 0..50 {
         sender
@@ -31,7 +31,8 @@ async fn fifty_piled_up_arrow_steps_become_one_step() {
             .expect("open");
     }
     let mut waiting = VecDeque::new();
-    let first = next(&mut receiver, &mut waiting).await.expect("a job");
+    take(&mut receiver, &mut waiting);
+    let first = waiting.pop_front().expect("a job");
     assert_eq!(
         first.commands,
         [Command::MoveCursor {
@@ -40,19 +41,18 @@ async fn fifty_piled_up_arrow_steps_become_one_step() {
         }]
     );
     assert!(waiting.is_empty(), "the other 49 were the same step");
-    drop(sender);
-    assert!(next(&mut receiver, &mut waiting).await.is_none());
 }
 
-#[tokio::test]
-async fn jobs_that_came_one_at_a_time_are_each_run() {
+#[test]
+fn jobs_that_came_one_at_a_time_are_each_run() {
     let (sender, mut receiver) = mpsc::unbounded_channel();
     let mut waiting = VecDeque::new();
     for _ in 0..3 {
         sender
             .send(step(PanelId::Left, CursorStep::Down))
             .expect("open");
-        assert!(next(&mut receiver, &mut waiting).await.is_some());
+        take(&mut receiver, &mut waiting);
+        assert!(waiting.pop_front().is_some());
     }
     assert!(waiting.is_empty());
 }

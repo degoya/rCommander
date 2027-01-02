@@ -48,14 +48,26 @@ pub struct SymbolKey {
 /// The symbols read, and those asked for.
 #[derive(Debug, Default)]
 pub struct Symbols {
-    /// Each symbol asked for: its image once read, `None` while it is read or when it did not.
-    known: HashMap<SymbolKey, Option<Handle>>,
+    /// Each symbol asked for: the number of its image once read, `None` while it is read or when it
+    /// did not.
+    known: HashMap<SymbolKey, Option<u64>>,
+    images: HashMap<u64, Handle>,
 }
 
 impl Symbols {
     /// The image of `key`, once read.
     pub fn get(&self, key: &SymbolKey) -> Option<&Handle> {
-        self.known.get(key).and_then(Option::as_ref)
+        self.picture(self.number(key)?)
+    }
+
+    /// The number of the image of `key`, once read.
+    pub fn number(&self, key: &SymbolKey) -> Option<u64> {
+        self.known.get(key).copied().flatten()
+    }
+
+    /// The image with this number.
+    pub fn picture(&self, number: u64) -> Option<&Handle> {
+        self.images.get(&number)
     }
 
     /// The task that reads those of `wanted` not asked for before; `None` when there are none.
@@ -93,8 +105,13 @@ impl Symbols {
     /// The symbols read: each kept as an image, one that did not read as none.
     pub fn loaded(&mut self, read: Vec<(SymbolKey, Option<Rgba>)>) {
         for (key, pixels) in read {
-            let image = pixels.map(|rgba| Handle::from_rgba(rgba.width, rgba.height, rgba.pixels));
-            self.known.insert(key, image);
+            let number = pixels.map(|rgba| {
+                let number = self.images.len() as u64;
+                let image = Handle::from_rgba(rgba.width, rgba.height, rgba.pixels);
+                self.images.insert(number, image);
+                number
+            });
+            self.known.insert(key, number);
         }
     }
 }

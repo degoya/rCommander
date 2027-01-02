@@ -7,7 +7,7 @@ use iced::{
     widget::{button, column, stack},
 };
 
-use super::{DragMsg, fetch::Fetch, wrap};
+use super::{DragMsg, fetch::Fetch, places, wrap};
 use crate::{
     app::{App, Message},
     i18n::t,
@@ -15,21 +15,20 @@ use crate::{
 };
 
 impl App {
-    /// `window` with the size question over it while one is open and has no window of its own.
+    /// `window` with the size question over it while one is open and has no window of its own, and
+    /// with the sign of a drag inside the window.
     pub(in crate::app) fn drag_layer<'a>(
         &'a self,
         window: Element<'a, Message>,
         tokens: &'static Tokens,
     ) -> Element<'a, Message> {
-        match self
-            .drag
-            .question
-            .as_ref()
-            .filter(|_| !self.dialog_windows.own)
-        {
-            Some(fetch) => stack![window, question(fetch, tokens)].into(),
-            None => window,
-        }
+        let asked = self.drag.question.as_ref();
+        let over = match asked.filter(|_| !self.dialog_windows.own) {
+            Some(fetch) => question(fetch, tokens),
+            None => self.drag_sign(tokens),
+        };
+        let window = stack![theme::software::probe(), window, over];
+        places::measured(places::Part::Window, window)
     }
 
     /// The size question's text and buttons while one is open, filling its window of its own.

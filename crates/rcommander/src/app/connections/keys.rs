@@ -32,7 +32,7 @@ use super::{
     tree_actions::unfocus,
     view::{FILTER_FIELD, TREE_SCROLL_ID, TREE_STOP_ID},
 };
-use crate::app::{Effect, Message, field_walk, scroll};
+use crate::app::{Effect, Message, escape::escape, field_walk, scroll};
 
 /// Where the manager's keys go: the stop of the focus ring that has the keyboard.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -53,7 +53,7 @@ pub(super) fn focus_id(id: &'static str) -> Effect {
 impl ConnectionManager {
     /// A key; `captured` when a text field used it already.
     pub(super) fn key(&mut self, chord: &Chord, captured: bool) -> Vec<Effect> {
-        let escape = chord.key == "Escape";
+        let escapes = chord.key == "Escape";
         // The master-password prompt and the import pages: Tab walks their fields (the tree and
         // the form walk their own below).
         if (self.asks()
@@ -82,13 +82,13 @@ impl ConnectionManager {
             return self.source_access_key(chord, captured);
         }
         if self.login_password.is_some() {
-            if escape {
+            if escapes {
                 self.drop_login_password();
             }
             return Vec::new();
         }
         if self.prompt.is_some() {
-            if escape {
+            if escapes {
                 self.prompt = None;
                 self.key_setup_waits();
                 self.close = self.prompt_only;
@@ -96,7 +96,7 @@ impl ConnectionManager {
             return Vec::new();
         }
         if self.key_setup.is_some() {
-            return if escape {
+            return if escapes {
                 self.leave_key_setup()
             } else {
                 Vec::new()
@@ -116,7 +116,7 @@ impl ConnectionManager {
                 };
             }
             Some(Pending::Name { .. }) => {
-                if escape {
+                if escapes {
                     self.pending = None;
                     self.focus = Focus::Tree;
                     return vec![unfocus()];
@@ -125,11 +125,12 @@ impl ConnectionManager {
             }
             None => {}
         }
-        // The tree's open menu (`tree_menu.rs`) takes its keys; any other closes it.
-        if self.edit.menu.is_some()
-            && let Some(effects) = self.menu_key(chord)
-        {
-            return effects;
+        // The tree's open menu (`tree_menu.rs`) takes its keys itself.
+        if self.edit.menu.is_some() {
+            if *chord == escape() {
+                self.edit.menu = None;
+            }
+            return Vec::new();
         }
         // An access key moved the ring to the stop it pressed or gave the keyboard.
         if captured && self.access_key(chord) {
@@ -148,7 +149,7 @@ impl ConnectionManager {
             Focus::Filter => self.filter_key(chord),
             Focus::Field(field) => self.field_key(field, chord),
             Focus::Ring => {
-                if escape && chord.is_plain() {
+                if escapes && chord.is_plain() {
                     self.close = true;
                 }
                 // The form of a plugin's connection has the ring's stops alone: Enter saves it.

@@ -1,15 +1,15 @@
-//! The dialog's hit list: the hits as they arrive and the part on screen ([`ListWindow`]).
+//! The dialog's hit list: the hits as they arrive, the cursor and how many rows fit. Which rows are
+//! on screen is the drawn list's own (`rcubes::list`); it follows the cursor.
 //!
 //! A duplicate search (RC-100-98) fills it group by group: each group's files are hits that
 //! remember their group, and the list shows a line before each group with its size and count, as
 //! Total Commander's result list has them. The cursor may stand on such a line; it is no hit.
 
 use rc_engine::{MAX_FLAT_ENTRIES, SearchHit, search::DuplicateGroup};
-
-use crate::app::list_window::ListWindow;
+use rcubes::list::Chosen;
 
 /// The rows the list shows at once until it knows its height.
-pub const ROWS: usize = 12;
+const ROWS: usize = 12;
 
 /// A row of the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +36,10 @@ pub struct Results {
     groups: Vec<u32>,
     /// The rows of a duplicate result; `None` for a plain search, whose rows are its hits.
     lines: Option<Vec<Line>>,
-    rows: ListWindow,
+    /// The cursor's row.
+    chosen: Chosen<usize>,
+    /// The rows that fit the list's height.
+    page: usize,
     /// More hits were found than the list keeps ([`MAX_FLAT_ENTRIES`], what a panel can be fed).
     pub truncated: bool,
 }
@@ -47,7 +50,8 @@ impl Default for Results {
             hits: Vec::new(),
             groups: Vec::new(),
             lines: None,
-            rows: ListWindow::new(ROWS),
+            chosen: Chosen::one(0),
+            page: ROWS,
             truncated: false,
         }
     }
@@ -89,7 +93,12 @@ impl Results {
     }
 
     pub fn cursor(&self) -> usize {
-        self.rows.cursor()
+        self.chosen.cursor().copied().unwrap_or_default()
+    }
+
+    /// The cursor as the drawn list asks for it.
+    pub fn chosen(&self) -> &Chosen<usize> {
+        &self.chosen
     }
 
     /// The row at `index`.
@@ -108,7 +117,7 @@ impl Results {
 
     /// The hit under the cursor; `None` on a group's line.
     pub fn current(&self) -> Option<&SearchHit> {
-        match self.row(self.rows.cursor())? {
+        match self.row(self.cursor())? {
             Row::Hit(hit) => Some(hit),
             Row::Group { .. } => None,
         }
@@ -148,19 +157,17 @@ impl Results {
         true
     }
 
-    /// The indexes of the rows on screen.
-    pub fn visible(&self) -> std::ops::Range<usize> {
-        self.rows.visible(self.row_count())
-    }
-
-    /// The cursor moves by `by` rows (clamped) and stays on screen.
+    /// The cursor moves by `by` rows (clamped).
     pub fn step(&mut self, by: isize) {
-        self.rows.step(by, self.row_count());
+        let last = self.row_count().saturating_sub(1);
+        self.chosen = Chosen::one(self.cursor().saturating_add_signed(by).min(last));
     }
 
     /// The cursor goes to row `index`, when there is one.
     pub fn point_at(&mut self, index: usize) {
-        self.rows.point_at(index, self.row_count());
+        if index < self.row_count() {
+            self.chosen = Chosen::one(index);
+        }
     }
 
     /// No hits, for a new search; the list keeps its height.
@@ -169,22 +176,17 @@ impl Results {
         self.groups = Vec::new();
         self.lines = None;
         self.truncated = false;
-        self.rows.reset();
+        self.chosen = Chosen::one(0);
     }
 
     /// The rows that fit the list's height.
     pub fn page(&self) -> usize {
-        self.rows.page()
+        self.page
     }
 
-    /// The list is `rows` high now; the view stays as full as it can, the cursor on it.
+    /// The list is `rows` high now.
     pub fn set_page(&mut self, rows: usize) {
-        self.rows.set_page(rows, self.row_count());
-    }
-
-    /// The wheel: the view moves by `rows`, the cursor stays.
-    pub fn scroll(&mut self, rows: isize) {
-        self.rows.scroll(rows, self.row_count());
+        self.page = rows.max(1);
     }
 }
 

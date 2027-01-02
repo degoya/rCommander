@@ -13,7 +13,14 @@
 //!   of the ring - an overlay that closes a menu, a row of a list that is one stop - carries
 //!   [`POINTER_ONLY`] with its reason on its line or the one above.
 //!
-//! Buttons are stops through `theme::layout`'s helpers; the dialogs' harness test walks the
+//! The blocks of rCubes count as iced's own: `input::checkbox(` and `input::switch(` are boxes,
+//! `Select::new(` is a pick list and `input::radio(` a group. Its buttons - `input::button(`,
+//! `input::icon_button(` and the bare `layout::icon_button(` - need a button stop each. A field
+//! (`input::field(`) takes the keyboard itself, as iced's does, and needs none. Each of these blocks
+//! is also given a look (`.look(`, `theme/cubes.rs`): one without it draws a ring of rCubes' own
+//! and is a second stop inside ours.
+//!
+//! Other buttons are stops through `theme::layout`'s helpers; the dialogs' harness test walks the
 //! rings (`app/focus_ring_tests.rs`). Test code is not checked (`*_tests.rs`).
 
 use std::path::Path;
@@ -36,6 +43,30 @@ const TOGGLE_STOPS: &[&str] = &["focus::toggle(", "Stop::toggle("];
 const PICK_STOPS: &[&str] = &["focus::pick(", "Stop::pick("];
 const CHOICE_STOPS: &[&str] = &["focus::choice(", "Stop::choice("];
 const BUTTON_STOPS: &[&str] = &["focus::button(", "Stop::button("];
+
+/// The controls that a toggle stop takes, iced's and rCubes'.
+const TOGGLES: &[&str] = &["checkbox(", "toggler(", "input::switch("];
+/// The controls that a pick stop takes.
+const LISTS: &[&str] = &["pick_list(", "Select::new("];
+/// rCubes' buttons where a view makes them itself.
+const CUBE_BUTTONS: &[&str] = &[
+    "input::button(",
+    "input::icon_button(",
+    "layout::icon_button(",
+];
+/// The blocks of rCubes a view gives their look.
+const CUBES: &[&str] = &[
+    "input::field(",
+    "input::checkbox(",
+    "input::switch(",
+    "input::radio(",
+    "input::button(",
+    "input::icon_button(",
+    "Select::new(",
+    "palette::Palette::new(",
+    "Split::new(",
+    "List::new(",
+];
 
 /// What a `mouse_area` is pressed with: a button drawn by hand.
 const PRESSED: &[&str] = &[".on_press(", ".on_double_click("];
@@ -78,8 +109,8 @@ fn place(path: &str, code: &str, sites: &[usize]) -> String {
 /// What is wrong with `source` at `path`, one line per kind short of stops.
 fn findings(path: &str, source: &str) -> Vec<String> {
     let code = code_only(source);
-    let toggled = sites(&code, &["checkbox(", "toggler("]);
-    let lists = sites(&code, &["pick_list("]);
+    let toggled = sites(&code, TOGGLES);
+    let lists = sites(&code, LISTS);
     let radios = sites(&code, &["radio("]);
     let sliders = sites(&code, &["slider(", "vertical_slider("]);
     let toggles = sites(&code, TOGGLE_STOPS).len();
@@ -107,12 +138,32 @@ fn findings(path: &str, source: &str) -> Vec<String> {
             lists.len()
         ));
     }
+    let made = sites(&code, CUBE_BUTTONS);
+    if made.len() > buttons {
+        wrong.push(format!(
+            "{}: {} button(s) of rCubes, {buttons} button stop(s)",
+            place(path, &code, &made),
+            made.len()
+        ));
+    }
+    let bare: Vec<usize> = sites(&code, CUBES)
+        .into_iter()
+        .filter(|at| !chain_has(&code, *at, code.len(), &[".look("]))
+        .collect();
+    if !bare.is_empty() {
+        wrong.push(format!(
+            "{}: {} block(s) of rCubes without a look (theme::cubes)",
+            place(path, &code, &bare),
+            bare.len()
+        ));
+    }
     let mut hand_made: Vec<usize> = radios.first().copied().into_iter().collect();
     hand_made.extend(&sliders);
     hand_made.extend(&pressed);
     hand_made.sort_unstable();
     let spare_picks = picks.saturating_sub(lists.len());
-    let other_stops = choices + buttons + spare_picks;
+    let spare_buttons = buttons.saturating_sub(made.len());
+    let other_stops = choices + spare_buttons + spare_picks;
     if hand_made.len() > other_stops {
         wrong.push(format!(
             "{}: {} radio group(s), {} slider(s), {} pressed mouse_area(s), {other_stops} choice, \
@@ -167,6 +218,35 @@ fn the_count_sees_calls_not_longer_names() {
     assert!(!findings("a.rs", source).is_empty(), "two boxes, one stop");
     assert!(findings("b.rs", "radio(a); focus::pick(group)").is_empty());
     assert!(!findings("c.rs", "radio(a)").is_empty());
+}
+
+/// The blocks of rCubes are held to the rule of iced's controls, and to their look (RC-130-109).
+#[test]
+fn a_block_of_rcubes_needs_its_stop_and_its_look() {
+    for (block, stop) in [
+        ("input::checkbox(l, on, m)", "focus::toggle(x)"),
+        ("Select::new(l, o, c, m)", "Stop::pick(x)"),
+        ("input::radio(l, o, c)", "focus::pick(x)"),
+        ("input::button(l, m)", "Stop::button(x)"),
+        ("input::icon_button(i, l, m)", "focus::button(x)"),
+    ] {
+        let good = format!("{block}.look(k); {stop}");
+        assert!(findings("v.rs", &good).is_empty(), "{good}");
+        let alone = findings("v.rs", &format!("{block}.look(k)"));
+        assert_eq!(alone.len(), 1, "{block}: {alone:?}");
+        let plain = findings("v.rs", &format!("{block}; {stop}"));
+        assert_eq!(plain.len(), 1, "{block}: {plain:?}");
+        assert!(plain[0].contains("without a look"), "{plain:?}");
+    }
+    let mixed = "Select::new(a).look(k); focus::pick(a); pick_list(b); focus::choice(rows)";
+    assert_eq!(findings("v.rs", mixed).len(), 1, "two lists, one pick stop");
+    let own = "layout::icon_button(i, l, k, m)";
+    assert_eq!(findings("v.rs", own).len(), 1, "no stop round it");
+    assert!(findings("v.rs", &format!("focus::Stop::button({own}, l, m)")).is_empty());
+    // A field is a stop itself; its look keeps rCubes' ring off it.
+    assert!(findings("v.rs", "input::field(l, v).look(k)").is_empty());
+    assert!(findings("v.rs", "let f = input::field(l, v);\nf.look(k)").is_empty());
+    assert_eq!(findings("v.rs", "input::field(l, v)").len(), 1);
 }
 
 /// The gaps of the count per file (RC-080-54): a list's choice stop stood in for a pick list, a

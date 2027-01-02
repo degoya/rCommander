@@ -4,7 +4,9 @@
 //! beside it ([`DialogWindow::has_form`]) opens at its first height each time and grows until the
 //! form ([`crate::theme::form_area`]) no longer scrolls - the list takes what is left and scrolls.
 //! On Windows a fitted window stays on the monitor it lies on, no larger than its work area
-//! (`platform::dialog_window::keep_on_screen`); its form scrolls there.
+//! (`platform::dialog_window::keep_on_screen`); its form scrolls there. On Wayland no window is
+//! fitted (`platform::dialog_window::resizes`): it opens where a person left its height, at first
+//! at [`DialogWindow::default_size`], and its form scrolls.
 
 use iced::{Task, window};
 
@@ -71,15 +73,27 @@ impl App {
         height: f32,
     ) -> Vec<Effect> {
         match self.dialog_windows.form_report(kind, part, height) {
-            Some((id, missing)) => vec![Effect::Task(grow_height(id, missing))],
-            None => Vec::new(),
+            Some((id, missing)) if !self.dialog_windows.keeps_size => {
+                vec![Effect::Task(grow_height(id, missing))]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The content of the window of `kind` is `height` high: the window gets as high.
+    pub(super) fn content_reported(&mut self, kind: DialogWindow, height: f32) -> Vec<Effect> {
+        match self.dialog_windows.id_of(kind) {
+            Some(id) if !self.dialog_windows.keeps_size => {
+                vec![Effect::Task(fit_height(id, height))]
+            }
+            _ => Vec::new(),
         }
     }
 }
 
 /// Window `id` as high as `content` and the body's padding, its width as it is, kept on the
 /// screen.
-pub(super) fn fit_height(id: window::Id, content: f32) -> Task<Message> {
+fn fit_height(id: window::Id, content: f32) -> Task<Message> {
     resize_height(id, move |_| content + 2.0 * theme::layout::DIALOG_PADDING)
 }
 

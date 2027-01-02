@@ -5,6 +5,83 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.60.0] - 2027-01-02
+
+> **Please read this first.** Most of the user interface was rebuilt on [rCubes](https://github.com/degoya/rCubes) for this version. There may be problems
+> that earlier versions did not have. Please report them in the [issues](https://github.com/degoya/rCommander/issues). Settings, connections, keys and
+> stored passwords stay as they are.
+>
+> **To go back**, set **Settings > Updates > Install updates automatically** to **Off**, close rCommander and unpack
+> [0.59.0](https://github.com/degoya/rCommander/releases/tag/v0.59.0) over the program files. It opens the same data. The themes Midnight, OLED black and
+> Sand show as Fluent there.
+
+### Added
+
+- **Three more built-in themes: Midnight, OLED black and Sand** (RC-130-109), each light and dark, with terminal colours of their own. They are
+  designs of rCubes. Settings > About names rCubes with its address.
+
+- **A sign at the pointer while you drag** (RC-130-110) says what letting go does: copy or move, how many files, and where to. The panel that takes them
+  gets a thick border, and the status bar names the key. On Windows the sign stays while files of your own computer or from the Explorer are over the
+  window, beside the picture Windows shows of them.
+
+### Changed
+
+- **Hold Shift from the start and drag to the other panel to move files** (RC-130-110). Until now only Shift pressed after the drag had begun counted.
+  Ctrl copies. Your selection stays as it was, and **Esc** ends a drag inside the window.
+- **Most controls come from [rCubes](https://github.com/degoya/rCubes)** (RC-130-109), the building blocks for iced published by the same author:
+  buttons, checkboxes, pick lists, text fields, tooltips, progress bars, the menus, the tabs, the command palette and the
+  edge of the folder tree, the lists of jobs, of search hits and of the hotlist dialog, the panels' file lists in all their views, the divider
+  between the panels, the status bar, the frames of the dialogs, the button bars with their menus and the connection tree. They look and work as before, but for these:
+  - In a large text size the checkboxes of the search, of the multi-rename tool, of "Select duplicates" and of Settings > Appearance > Fonts go on in the
+    next line instead of out of the window. Words too long for their button end in `...`.
+  - A context menu without room below its place moves up and scrolls. In a narrow window the last menus of the menu bar stand behind a button.
+  - The symbol sizes of the button bar open in a menu beside "Symbol size".
+  - A letter chooses an entry in the menus of the list of jobs and of the connections too.
+  - A right click on an entry of a menu runs it, as a left click does. On a drive in the drive menu it opens the context menu, as before.
+  - The command palette shortens long names and shows whole rows only.
+  - A right click in the search hits chooses the row.
+  - Escape puts the old width back while the folder tree's edge, a column or the divider between the panels is dragged. The drag goes on when the
+    pointer leaves the window.
+  - A file whose row does not fit any more is cut at the lower edge and not squeezed, and the cursor always stands on a whole row.
+  - The title of a column that is too narrow ends in `...`. The wheel scrolls the files over the column titles too.
+  - A sub-bar inside a sub-bar opens beside its menu instead of in its place, and a `>` marks it. The rows of these menus are all equally high. The
+    buttons of the bars act when the mouse button is let go.
+  - A click on a folder's arrow in the connection tree opens or closes it. A new name is typed in the row itself; Tab or a click elsewhere takes it, as
+    Enter does, and Escape drops it.
+    While an entry is dragged, a closed folder opens under the resting pointer, the tree scrolls at its edges and Escape cancels.
+  - In a very narrow window the last parts of the status bar are left out.
+  - In the list of tabs the path stands right behind the name. Shift+F10 and the Menu key close the history, the hotlist menu and the list of sessions.
+- Dependencies updated within their versions, among them `zbus` 5.19.3, `zvariant` 5.15.2 and `rmcp` 3.17.1. The workflows' `install-action` is at
+  2.91.12 and `action-gh-release` at 3.1.1, the SFTP test server on `alpine` 3.25.1.
+
+### Fixed
+
+- **No dark area around the active panel without a graphics card** (RC-130-110). Cards have no shadows there any more, only their borders.
+- **A server or network drive that does not answer no longer blocks the other panel** (RC-130-110). Until now no function key and no menu entry worked in
+  either panel meanwhile. After three seconds the other panel works on, the status bar says so, and **Esc** ends the wait. A command that breaks off no longer
+  stops the others. The error log names a slow command, and also the menu or
+  dialog that took a function key. When your own keys cannot be read, rCommander says so and uses the standard ones.
+- **The weekly S3 tests on GitHub** (RC-130-47) sign their requests themselves; curl 8.5 there signs a replacing copy wrongly. Two tests no longer share a
+  folder. The plugin is unchanged.
+- **Every menu entry has an underlined letter of its own in German, French and Spanish** (RC-130-105). Nineteen pairs shared one.
+- **"Create link" offers a folder on the right side** (RC-130-106): with a server, an archive or a plugin's drive in the other panel, the link's
+  place is the folder of the entry itself. The other panel's path stood there before and was read on the wrong side.
+- **The list of jobs stays where it was scrolled to** when its context menu opens or closes (RC-130-107). It went to its top before.
+- **The connection manager's tree and the Themes tab stay where they were scrolled to** when their context menus open or close (RC-130-108), as the
+  list of jobs does.
+- **With Num Lock on, the keypad's comma no longer counts as Delete under Linux** (RC-130-109). In a file list with an empty command line it opened the
+  question for deleting, in lists and menus it could remove an entry, close a tab or end a terminal, and the digits moved the cursor. They write now, in
+  the terminal too.
+- **Dialog windows are no longer stretched under Wayland** (RC-130-109, #68). Settings and other windows grew with their content while what they showed
+  was only stretched, and clicks went beside their target. Under Wayland they now keep the height they open with and scroll; a height you give a window is
+  kept for the next time.
+- **"Upload changes without asking" no longer shows an `&`** (RC-130-109), in all four languages; its underlined letter works now. A test finds
+  such marks elsewhere.
+
+### Security
+
+- **RUSTSEC-2026-0740, -0741 and -0752 are fixed**, Linux only, with the updates of `zbus` and `zvariant`.
+
 ## [0.59.0] - 2026-12-29
 
 ### Changed
@@ -3041,8 +3118,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   per set, View > Comments, Automatic column sets, Column sets.... MCP: `column_sets_list`,
   `_get`, `_create`, `_update`, `_rename`, `_move`, `_delete`; `panel_set_view` takes `custom`
   with `set` and `comments`, `panel_sort` the new keys.
-- **Documents, media and photo EXIF in the Lister and Quick View** (RC-100-99, stages 1, 2 and 4;
-  the PDF viewer, stage 3, waits for stage 0). `plugins/office-viewer/` (`rc-plugin-office-viewer`
 - **Documents, media and photo EXIF in the Lister and Quick View** (RC-100-99, stages 1 to 4).
   `plugins/pdf-viewer/` (`rc-plugin-pdf-viewer` 0.1.0, hayro 0.9) gives a PDF's text page by page
   and its information, page count, version, encryption and page size as a tree; at most 64 MiB,

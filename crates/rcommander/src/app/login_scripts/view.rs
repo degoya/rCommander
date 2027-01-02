@@ -8,13 +8,11 @@ use std::fmt;
 
 use iced::{
     Alignment, Color, Element, Length,
-    widget::{
-        Column, Space, button, column, container, pick_list, row, scrollable, stack, text,
-        text_input,
-    },
+    widget::{Column, Space, button, column, container, row, scrollable, stack, text},
 };
 use rc_engine::login_script::{Rehearsal, ScriptOutcome, TEMPLATES};
 use rc_vault::ExposeSecret as _;
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     Editor, Message, SecretWarning, SourceChoice, StepKind, StepRow, draft::template_name,
@@ -95,13 +93,17 @@ impl Editor {
         let mut form = column![
             layout::captioned_beside(
                 t!("login_scripts.name"),
-                text_input("", &draft.name).on_input(Message::Name)
+                input::field(Marked::parse(t!("login_scripts.name")), &draft.name)
+                    .look(theme::cubes::window_field())
+                    .on_input(Message::Name)
             ),
             row![
                 caption(step_timeout, None),
                 keyed(
                     focus::Stop::field(
-                        text_input("", &draft.step_timeout).on_input(Message::StepTimeout),
+                        input::field(Marked::parse(step_timeout), &draft.step_timeout)
+                            .look(theme::cubes::window_field())
+                            .on_input(Message::StepTimeout),
                         step_timeout
                     ),
                     step_timeout
@@ -109,7 +111,9 @@ impl Editor {
                 caption(total_timeout, None),
                 keyed(
                     focus::Stop::field(
-                        text_input("", &draft.total_timeout).on_input(Message::TotalTimeout),
+                        input::field(Marked::parse(total_timeout), &draft.total_timeout)
+                            .look(theme::cubes::window_field())
+                            .on_input(Message::TotalTimeout),
                         total_timeout
                     ),
                     total_timeout
@@ -137,8 +141,9 @@ impl Editor {
             ),
             layout::captioned(
                 t!("login_scripts.sample"),
-                text_input(t!("login_scripts.sample_hint"), &self.sample)
-                    .style(theme::text_field)
+                input::field(Marked::parse(t!("login_scripts.sample")), &self.sample)
+                    .placeholder(t!("login_scripts.sample_hint"))
+                    .look(theme::cubes::window_field())
                     .on_input(Message::Sample)
             ),
             secondary_icon_button(
@@ -193,22 +198,18 @@ impl Editor {
         // A pattern, a text and the choice of a secret get the card's whole width, on a line of
         // their own under the step's kind (RC-120-76).
         let field: Option<Element<'_, Message>> = match step.kind {
-            StepKind::WaitFor => Some(
-                // field-label: the step's kind over it (Wait for); the placeholder is a hint
-                text_input(t!("login_scripts.pattern"), &step.text)
-                    .style(theme::text_field)
-                    .on_input(move |value| Message::Text(at, value))
-                    .width(Length::Fill)
-                    .into(),
-            ),
-            StepKind::SendText => Some(
-                // field-label: the step's kind over it (Send text); the placeholder is a hint
-                text_input(t!("login_scripts.text"), &step.text)
-                    .style(theme::text_field)
-                    .on_input(move |value| Message::Text(at, value))
-                    .width(Length::Fill)
-                    .into(),
-            ),
+            StepKind::WaitFor | StepKind::SendText => {
+                let hint = match step.kind {
+                    StepKind::WaitFor => t!("login_scripts.pattern"),
+                    _ => t!("login_scripts.text"),
+                };
+                // field-label: the step's kind over it; the placeholder is a hint
+                let field = input::field(step.kind.label(), &step.text)
+                    .placeholder(hint)
+                    .look(theme::cubes::window_field())
+                    .on_input(move |value| Message::Text(at, value));
+                Some(field.into())
+            }
             StepKind::SendSecret => Some(self.source(at, step.source)),
             _ => None,
         };
@@ -216,9 +217,13 @@ impl Editor {
             StepKind::WaitFor => line
                 .push(layout::captioned_beside(
                     t!("login_scripts.timeout_hint"),
-                    text_input("", &step.timeout)
-                        .on_input(move |value| Message::Timeout(at, value))
-                        .width(90),
+                    input::field(
+                        Marked::parse(t!("login_scripts.timeout_hint")),
+                        &step.timeout,
+                    )
+                    .look(theme::cubes::window_field())
+                    .on_input(move |value| Message::Timeout(at, value))
+                    .width(90),
                 ))
                 .push(Space::new().width(Length::Fill)),
             StepKind::SendText | StepKind::SendSecret => line
@@ -232,7 +237,8 @@ impl Editor {
             StepKind::Sleep => line
                 .push(layout::captioned_beside(
                     t!("login_scripts.sleep_hint"),
-                    text_input("", &step.ms)
+                    input::field(Marked::parse(t!("login_scripts.sleep_hint")), &step.ms)
+                        .look(theme::cubes::window_field())
                         .on_input(move |value| Message::Sleep(at, value))
                         .width(120),
                 ))
@@ -333,10 +339,12 @@ impl Editor {
             .cloned();
         let pick = move |source: Source| Message::Source(at, source.choice);
         let moves = focus::moves(&options, selected.as_ref(), &pick);
-        let list = pick_list(options, selected, pick)
+        let label = t!("login_scripts.step.send_secret");
+        let list = Select::new(label, options, selected, pick)
+            .look(theme::cubes::window_choice())
             .placeholder(t!("login_scripts.choose_secret"))
             .width(Length::Fill);
-        focus::Stop::pick(list, t!("login_scripts.step.send_secret"), moves).into()
+        focus::Stop::pick(list, label, moves).into()
     }
 
     fn secrets(&self, tokens: &'static Tokens) -> Column<'_, Message> {
@@ -354,6 +362,8 @@ impl Editor {
             .align_y(Alignment::Center)
             .into()
         });
+        let name = t!("login_scripts.secret_label");
+        let value = t!("login_scripts.secret_value");
         let mut section = column![
             section(
                 t!("login_scripts.secrets"),
@@ -363,13 +373,16 @@ impl Editor {
             Column::with_children(stored).spacing(4),
             row![
                 layout::captioned_beside(
-                    t!("login_scripts.secret_label"),
-                    text_input("", &self.secret_label).on_input(Message::SecretLabel)
+                    name,
+                    input::field(Marked::parse(name), &self.secret_label)
+                        .look(theme::cubes::window_field())
+                        .on_input(Message::SecretLabel)
                 ),
                 layout::captioned_beside(
-                    t!("login_scripts.secret_value"),
-                    text_input("", self.secret_value.expose_secret())
-                        .secure(true)
+                    value,
+                    input::field(Marked::parse(value), self.secret_value.expose_secret())
+                        .look(theme::cubes::window_field())
+                        .secret()
                         .on_input(|value| Message::SecretValue(value.into()))
                 ),
                 secondary_icon_button(

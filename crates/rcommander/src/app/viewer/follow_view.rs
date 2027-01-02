@@ -3,8 +3,9 @@
 
 use iced::{
     Alignment, Element, Length,
-    widget::{checkbox, container, row},
+    widget::{container, row},
 };
+use rcubes::input;
 
 use super::{ViewerMessage, follow::State, keys::ListerKey, lister::Lister, wrap};
 use crate::{
@@ -20,11 +21,8 @@ pub fn beside<'a>(lister: &Lister, title: Element<'a, Message>) -> Element<'a, M
     }
     let label = t!("viewer.follow");
     let pressed = wrap(ViewerMessage::Key(lister.id, ListerKey::Follow));
-    let clicked = pressed.clone();
-    let switch = checkbox(lister.follow.is_on())
-        .label(label)
-        .text_size(theme::TEXT_SIZE)
-        .on_toggle(move |_| clicked.clone());
+    let switch = input::checkbox(label, lister.follow.is_on(), Some(pressed.clone()))
+        .look(theme::cubes::window_check().text(theme::TEXT_SIZE));
     row![
         container(title).width(Length::Fill).clip(true),
         focus::toggle(switch, label, Some(pressed)),

@@ -1,7 +1,7 @@
 use iced::{Rectangle, Size};
 use rc_engine::PanelId;
 
-use super::{Button, MARGIN, card_height, id, place};
+use super::{Button, MARGIN, card_height, fixed, id, place};
 use crate::theme;
 
 const WINDOW: Size = Size {
@@ -73,6 +73,17 @@ fn the_card_s_height_grows_with_its_lines_up_to_its_limit() {
     assert_eq!(card_height(0, 440.0), one, "an empty menu shows one line");
     assert_eq!(card_height(3, 440.0), one + 2.0 * theme::ROW_HEIGHT);
     assert_eq!(card_height(100, 440.0), 440.0);
+}
+
+/// Opened by the keyboard: over the panel's half under the bars, no wider than it.
+#[test]
+fn a_menu_without_a_button_stands_over_its_panels_half() {
+    let left = fixed(PanelId::Left, CARD, WINDOW);
+    assert_eq!((left.x, left.y), (16.0, 70.0));
+    assert_eq!(left.size(), CARD);
+    assert_eq!(fixed(PanelId::Right, CARD, WINDOW).x, 600.0);
+    let small = fixed(PanelId::Left, CARD, Size::new(632.0, 200.0));
+    assert_eq!(small.size(), Size::new(300.0, 114.0));
 }
 
 /// Every button has an id of its own, per panel; the same button the same id each frame.

@@ -11,6 +11,7 @@
 //! `keys.underline_access_keys` says so ([`set_always`]).
 
 mod events;
+mod over;
 mod scope;
 
 use std::{
@@ -33,6 +34,11 @@ static ALT_HELD: AtomicBool = AtomicBool::new(false);
 /// Whether the access keys are underlined always, or only while Alt is held.
 pub fn set_always(on: bool) {
     ALWAYS.store(on, Ordering::Relaxed);
+}
+
+/// Whether the access keys are underlined always.
+pub fn always() -> bool {
+    ALWAYS.load(Ordering::Relaxed)
 }
 
 /// The modifiers changed: the underline follows Alt.

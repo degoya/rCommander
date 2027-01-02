@@ -7,13 +7,14 @@
 use iced::{
     Alignment, Background, Color, Element, Length,
     alignment::Horizontal,
-    widget::{Column, Space, center, checkbox, column, container, mouse_area, row, sensor, text},
+    widget::{Column, Space, center, column, container, mouse_area, row, sensor, text},
 };
 use rc_engine::{
     VfsPath,
     compare::{CompareSide, FileComparison, RowKind, TextDiff, TextFile},
     shown_path,
 };
+use rcubes::input;
 
 use super::{CompareMsg, DiffOption, DiffWindow, EditMsg, Shown, edit_view, structure_view, wrap};
 use crate::{
@@ -303,12 +304,7 @@ pub(super) fn flag<'a>(
     message: impl Fn(bool) -> Message + 'a,
 ) -> Element<'a, Message> {
     let label = label.into_fragment();
-    let toggled = message(!on);
-    let check = checkbox(on)
-        .label(label.clone())
-        .on_toggle(message)
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT);
-    focus::toggle(check, &label, Some(toggled))
+    let toggled = Some(message(!on));
+    let check = input::checkbox(&*label, on, toggled.clone()).look(theme::cubes::check());
+    focus::toggle(check, &label, toggled)
 }

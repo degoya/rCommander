@@ -8,13 +8,15 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, Row, Space, button, column, container, pick_list, row, text},
+    widget::{Column, Row, Space, button, column, container, row, text},
 };
 
-use super::{keyed, marked_icon_button, secondary_button};
+use rcubes::float::Select;
+
+use super::{dialog_stop, secondary_button};
 use crate::{
     i18n::{error_text, t},
-    theme::{self, TEXT_SIZE, Tokens, fit, focus, icon::Icon, settle},
+    theme::{self, Tokens, cubes, fit, focus, icon::Icon, settle},
 };
 
 /// The space between the list and the form of an editor window.
@@ -166,8 +168,8 @@ where
         .cloned();
     let pick = move |picked: Labeled<T>| on_select(picked.0);
     let moves = focus::moves(&options, selected.as_ref(), &pick);
-    let list = pick_list(options, selected, pick)
-        .text_size(TEXT_SIZE)
+    let list = Select::new(label, options, selected, pick)
+        .look(cubes::choice())
         .width(width);
     focus::Stop::pick(list, label, moves)
 }
@@ -205,11 +207,8 @@ pub fn small_icon_button<'a, Message: Clone + 'a>(
     title: &'a str,
     message: Option<Message>,
 ) -> Element<'a, Message> {
-    let face = button(marked_icon_button(icon, title))
-        .padding([4, 10])
-        .style(button::secondary)
-        .on_press_maybe(message.clone());
-    keyed(focus::Stop::button(face, title, message), title)
+    let look = cubes::button(button::secondary).padding([4, 10]);
+    dialog_stop(icon, title, look, message).into()
 }
 
 #[cfg(test)]

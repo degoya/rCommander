@@ -4,9 +4,10 @@
 
 use iced::{
     Alignment, Color, Element, Length,
-    widget::{Row, Space, checkbox, column, container, pick_list, row},
+    widget::{Row, Space, column, container, row},
 };
 use rc_engine::MaskField;
+use rcubes::float::Select;
 
 use super::{
     CaseChoice, Field, Flag, MrMsg, MultiRenameDialog, Placeholder, PresetChoice, Preview, Status,
@@ -77,12 +78,20 @@ fn masks(dialog: &MultiRenameDialog, danger: Color) -> Element<'_, Message> {
         _ => None,
     };
     // field-label: the masks' captions before them (`multi_rename.name_mask`, `extension_mask`)
-    let mut name = column![mask_field(&form.name_mask, Field::NameMask, "[N]", locked)].spacing(2);
+    let mut name = column![mask_field(
+        t!("multi_rename.name_mask"),
+        &form.name_mask,
+        Field::NameMask,
+        "[N]",
+        locked
+    )]
+    .spacing(2);
     if let Some(error) = error(MaskField::Name) {
         name = name.push(fit::prose(error).color(danger));
     }
     // field-label: its caption before it (`multi_rename.extension_mask`)
     let mut extension = column![mask_field(
+        t!("multi_rename.extension_mask"),
         &form.extension_mask,
         Field::ExtensionMask,
         "[E]",
@@ -117,10 +126,15 @@ fn placeholders(dialog: &MultiRenameDialog) -> Element<'_, Message> {
         ));
     }
     let insert = |placeholder| wrap(MrMsg::Insert(placeholder));
-    let more = pick_list(Placeholder::MORE, None::<Placeholder>, insert)
-        .placeholder(t!("multi_rename.more_placeholders"))
-        .text_size(theme::TEXT_SIZE)
-        .width(260);
+    let more = Select::new(
+        t!("multi_rename.more_placeholders"),
+        Placeholder::MORE,
+        None::<Placeholder>,
+        insert,
+    )
+    .look(theme::cubes::choice())
+    .placeholder(t!("multi_rename.more_placeholders"))
+    .width(260);
     let more = focus::pick(
         more,
         t!("multi_rename.more_placeholders"),
@@ -143,9 +157,19 @@ fn search(dialog: &MultiRenameDialog) -> Element<'_, Message> {
         labelled(
             t!("multi_rename.find"),
             row![
-                field(&form.find, Field::Find, t!("multi_rename.find_hint")),
+                field(
+                    t!("multi_rename.find"),
+                    &form.find,
+                    Field::Find,
+                    t!("multi_rename.find_hint")
+                ),
                 line(t!("multi_rename.replace")),
-                field(&form.replace, Field::Replace, ""),
+                field(
+                    t!("multi_rename.replace"),
+                    &form.replace,
+                    Field::Replace,
+                    ""
+                ),
             ]
             .spacing(8)
             .align_y(Alignment::Center)
@@ -175,6 +199,8 @@ fn search(dialog: &MultiRenameDialog) -> Element<'_, Message> {
                 ),
             ]
             .spacing(16)
+            .wrap()
+            .vertical_spacing(6)
         ),
     ]
     .spacing(6)
@@ -191,10 +217,13 @@ fn case_and_counter(dialog: &MultiRenameDialog) -> Element<'_, Message> {
         t!("multi_rename.case"),
         row![
             focus::pick(
-                pick_list(CaseChoice::ALL, Some(form.case), |case| wrap(MrMsg::Case(
-                    case
-                )))
-                .text_size(theme::TEXT_SIZE)
+                Select::new(
+                    t!("multi_rename.case"),
+                    CaseChoice::ALL,
+                    Some(form.case),
+                    |case| wrap(MrMsg::Case(case))
+                )
+                .look(theme::cubes::choice())
                 .width(260),
                 t!("multi_rename.case"),
                 &CaseChoice::ALL,
@@ -234,7 +263,7 @@ fn number<'a>(
     field: Field,
     invalid: Option<Field>,
 ) -> Element<'a, Message> {
-    let mut parts = row![line(label), field_sized(value, field, NUMBER_WIDTH)]
+    let mut parts = row![line(label), field_sized(label, value, field, NUMBER_WIDTH)]
         .spacing(6)
         .align_y(Alignment::Center);
     if invalid == Some(field) {
@@ -262,14 +291,24 @@ fn presets(dialog: &MultiRenameDialog) -> Element<'_, Message> {
         t!("multi_rename.presets"),
         row![
             Element::from(focus::Stop::pick(
-                pick_list(choices, Some(dialog.preset.clone()), choose)
-                    .text_size(theme::TEXT_SIZE)
-                    .width(220),
+                Select::new(
+                    t!("multi_rename.presets"),
+                    choices,
+                    Some(dialog.preset.clone()),
+                    choose
+                )
+                .look(theme::cubes::choice())
+                .width(220),
                 t!("multi_rename.presets"),
                 moves,
             )),
             line(t!("multi_rename.preset_name")),
-            field(&dialog.preset_name, Field::PresetName, ""),
+            field(
+                t!("multi_rename.preset_name"),
+                &dialog.preset_name,
+                Field::PresetName,
+                ""
+            ),
             layout::secondary_icon_button(
                 Icon::Save,
                 t!("multi_rename.preset_save"),
@@ -292,22 +331,15 @@ fn presets(dialog: &MultiRenameDialog) -> Element<'_, Message> {
 }
 
 fn log(dialog: &MultiRenameDialog) -> Element<'_, Message> {
-    let toggle = checkbox(dialog.log)
-        .label(t!("multi_rename.log"))
-        .on_toggle(|on| wrap(MrMsg::Log(on)))
-        .size(14)
-        .text_size(theme::TEXT_SIZE)
-        .font(theme::UI_FONT);
-    let toggle = focus::toggle(
-        toggle,
-        t!("multi_rename.log"),
-        Some(wrap(MrMsg::Log(!dialog.log))),
-    );
+    let toggle = layout::check(t!("multi_rename.log"), dialog.log, true, |on| {
+        wrap(MrMsg::Log(on))
+    });
     indented(
         row![
             toggle,
             // field-label: the Log checkbox before it; the placeholder is a hint
             field(
+                t!("multi_rename.log_path"),
                 &dialog.log_path,
                 Field::LogPath,
                 t!("multi_rename.log_path")

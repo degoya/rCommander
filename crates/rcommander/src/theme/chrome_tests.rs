@@ -1,6 +1,8 @@
 use iced::{Background, widget::button::Status};
+use rcubes::look::TabStatus;
 
-use super::{alternate_when, drive_line, drive_line_rule, header_cell, striped_row, tab};
+use super::{alternate_when, drive_line, drive_line_rule, header_cell, striped_row};
+use crate::theme::cubes::folder_tab;
 use crate::theme::tokens;
 
 fn fill(background: Option<Background>) -> Option<iced::Color> {
@@ -44,19 +46,20 @@ fn cursor_and_selection_win_over_the_stripe() {
 #[test]
 fn the_active_tab_has_the_list_s_colour_and_the_others_fill_on_hover() {
     let tokens = tokens(true);
-    assert_eq!(
-        fill(tab(tokens, true, Status::Active).background),
-        Some(tokens.surface)
-    );
-    assert_eq!(fill(tab(tokens, false, Status::Active).background), None);
-    assert_eq!(
-        fill(tab(tokens, false, Status::Hovered).background),
-        Some(tokens.cursor_fill_inactive)
-    );
-    assert_eq!(
-        tab(tokens, false, Status::Active).text_color,
-        tokens.text_secondary
-    );
+    let resting = TabStatus::default();
+    let tab = |status| folder_tab(tokens, status);
+    let chosen = TabStatus {
+        chosen: true,
+        ..resting
+    };
+    let hovered = TabStatus {
+        hovered: true,
+        ..resting
+    };
+    assert_eq!(fill(tab(chosen).ground), Some(tokens.surface));
+    assert_eq!(fill(tab(resting).ground), None);
+    assert_eq!(fill(tab(hovered).ground), Some(tokens.cursor_fill_inactive));
+    assert_eq!(tab(resting).text, tokens.text_secondary);
     assert_eq!(fill(header_cell(tokens, Status::Active).background), None);
     assert!(header_cell(tokens, Status::Hovered).background.is_some());
 }

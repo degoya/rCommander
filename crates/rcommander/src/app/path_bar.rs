@@ -15,12 +15,13 @@ use std::path::{Component, Path, PathBuf};
 
 use iced::{
     Element, Length,
-    widget::{Space, column, container, mouse_area, row, text, text_input},
+    widget::{Space, column, container, mouse_area, row, text},
 };
 use rc_engine::{
     Command, DEVICE_SCHEME, Drive, DriveGroup, FTP_SCHEME, PanelId, SFTP_SCHEME, VfsPath,
 };
 use rc_vfs::BackendId;
+use rcubes::input;
 
 use super::{
     App, Effect, Message,
@@ -388,13 +389,11 @@ pub(super) fn prompt_field<'a>(label: &'static str, value: &'a str) -> Element<'
     row![
         text(label).size(theme::TEXT_SIZE).font(theme::UI_FONT),
         // field-label: the prompt's label before it
-        text_input("", value)
+        input::field(label, value)
+            .look(theme::cubes::field().padding([1, 4]))
             .id(PROMPT_ID)
             .on_input(Message::PromptInput)
-            .on_submit(Message::PromptSubmit)
-            .size(theme::TEXT_SIZE)
-            .font(theme::UI_FONT)
-            .padding([1, 4]),
+            .on_submit(Message::PromptSubmit),
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center)

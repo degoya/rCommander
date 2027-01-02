@@ -6,9 +6,10 @@
 
 use iced::{
     Alignment, Element,
-    widget::{Column, Row, button, row},
+    widget::{Column, button, row},
 };
 use rc_mcp::Rule;
+use rcubes::input;
 
 use super::{
     SettingsMessage,
@@ -19,7 +20,7 @@ use super::{
 use crate::{
     app::{Message, mcp_confirm::class_title},
     i18n::t,
-    theme::{Tokens, focus, icon::Icon, layout},
+    theme::{self, Tokens, focus, icon::Icon, layout},
 };
 
 fn rule_title(rule: Rule) -> &'static str {
@@ -36,11 +37,8 @@ fn token_button<'a>(
     title: &'static str,
     message: SettingsMessage,
 ) -> Element<'a, Message> {
-    let face = button(layout::marked_icon_button(icon, title))
-        .padding([6, 12])
-        .style(button::secondary)
-        .on_press(wrap(message.clone()));
-    layout::keyed(focus::Stop::button(face, title, Some(wrap(message))), title)
+    let look = theme::cubes::button(button::secondary).padding([6, 12]);
+    layout::dialog_stop(icon, title, look, Some(wrap(message))).into()
 }
 
 /// The rule of each tool class.
@@ -51,21 +49,22 @@ pub(super) fn rules<'a>(draft: &'a Draft, tokens: &'static Tokens) -> Element<'a
         .push(hint(t!("settings.mcp.rights.help"), tokens));
     for class in POLICY_CLASSES {
         let current = rule_of(&draft.policy, class);
-        let choices = rules_for(class).iter().map(|&rule| {
-            iced::widget::radio(rule_title(rule), rule, Some(current), move |rule| {
-                wrap(SettingsMessage::Rule(class, rule))
-            })
-            .into()
-        });
+        let choose = move |rule| wrap(SettingsMessage::Rule(class, rule));
+        let choices = rules_for(class)
+            .iter()
+            .map(|&rule| (rule, rule_title(rule)));
+        let choices = input::radio(class_title(class), choices, Some(current))
+            .on_choose(choose)
+            .look(theme::cubes::setting_options())
+            .beside(16.0)
+            .bare();
         // A class's rules are one stop of the ring; the arrows choose (RC-080-16).
         let group = focus::pick(
-            Row::with_children(choices)
-                .spacing(16)
-                .align_y(Alignment::Center),
+            choices,
             class_title(class),
             rules_for(class),
             Some(&current),
-            move |rule| wrap(SettingsMessage::Rule(class, rule)),
+            choose,
         );
         rules = rules.push(
             row![label(class_title(class)).width(120), group]

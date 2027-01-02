@@ -12,6 +12,17 @@ without anything a user notices says only: Maintenance release: internal changes
 in behaviour.
 -->
 
+## 0.60.0
+
+- Please read this before you update: most of the user interface was rebuilt for this version. There may be problems that earlier versions did not have.
+- Rebuilt: buttons, menus, tabs, lists, dialogs and bars now come from rCubes, a kit by the same author. Your settings, connections, keys and stored passwords stay as they are.
+- You may notice: long button texts end in dots, menus without room scroll, clicks in the command palette count after a short moment, and a tab opens when you let go.
+- Something wrong? Please tell us at https://github.com/degoya/rCommander/issues with your system and what you did.
+- To go back: set "Install updates automatically" to Off, close rCommander and unpack 0.59.0 over the program files. It opens the same data. Themes new in 0.60 show as Fluent there.
+- While you drag files, a sign shows whether they are copied or moved, and where to. Hold Shift to move them.
+- Linux: dialog windows are no longer stretched on Wayland, and with Num Lock on the comma of the keypad no longer counts as Delete.
+- A server or network drive that does not answer no longer blocks the other panel. New themes: Midnight, OLED black and Sand.
+
 ## 0.59.0
 
 - Before the first start: make a backup in 0.58 with "Back up the database". 0.59 converts the database when it first starts, and 0.58 cannot open it after that.

@@ -7,9 +7,10 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{Column, button, column, pick_list, row, text_input},
+    widget::{Column, button, column, row},
 };
 use rc_engine::{Align, columns::ContentCatalogue};
+use rcubes::{float::Select, input};
 
 use super::{
     ColumnsMsg, ColumnsPage, Editor,
@@ -166,16 +167,18 @@ fn editor_view<'a>(
         .then(|| page_message(ColumnsMsg::AddRow));
     column![
         label(t!("settings.columns.name")),
-        text_input(t!("settings.columns.name"), &editor.name)
-            .style(theme::text_field)
+        input::field(t!("settings.columns.name"), &editor.name)
+            .placeholder(t!("settings.columns.name"))
+            .look(theme::cubes::window_field())
             .on_input(|text| page_message(ColumnsMsg::Name(text)))
             .width(320),
         label(t!("settings.columns.columns")),
         table,
         secondary_icon_button(Icon::Add, t!("settings.columns.add"), more),
         label(t!("settings.columns.masks")),
-        text_input(t!("settings.columns.masks_placeholder"), &editor.masks)
-            .style(theme::text_field)
+        input::field(t!("settings.columns.masks"), &editor.masks)
+            .placeholder(t!("settings.columns.masks_placeholder"))
+            .look(theme::cubes::window_field())
             .on_input(|text| page_message(ColumnsMsg::Masks(text)))
             .width(Length::Fill),
         hint(t!("settings.columns.masks_help"), tokens),
@@ -200,12 +203,16 @@ fn column_row<'a>(
     let (fields, field) = fields::choices(column.field, plugins);
     let on_field = move |choice: FieldChoice| page_message(ColumnsMsg::Field(at, choice.field));
     let field_moves = focus::moves(&fields, Some(&field), &on_field);
-    let field_pick = pick_list(fields, Some(field), on_field).width(170);
+    let field_pick = Select::new(t!("settings.columns.field"), fields, Some(field), on_field)
+        .look(theme::cubes::window_choice())
+        .width(170);
     let aligns = [AlignChoice(Align::Left), AlignChoice(Align::Right)];
     let align = AlignChoice(column.align);
     let on_align = move |choice: AlignChoice| page_message(ColumnsMsg::Align(at, choice.0));
     let align_moves = focus::moves(&aligns, Some(&align), &on_align);
-    let align_pick = pick_list(aligns, Some(align), on_align).width(110);
+    let align_pick = Select::new(t!("settings.columns.align"), aligns, Some(align), on_align)
+        .look(theme::cubes::window_choice())
+        .width(110);
     row![
         focus::Stop::pick(
             field_pick,
@@ -213,12 +220,14 @@ fn column_row<'a>(
             field_moves
         ),
         // field-label: the table's header over its column (Title); the placeholder is a hint
-        text_input(t!("settings.columns.title_placeholder"), &column.title)
-            .style(theme::text_field)
+        input::field(t!("settings.columns.title"), &column.title)
+            .placeholder(t!("settings.columns.title_placeholder"))
+            .look(theme::cubes::window_field())
             .on_input(move |text| page_message(ColumnsMsg::Title(at, text)))
             .width(Length::Fill),
         // field-label: the table's header over its column (Width)
-        text_input("", &column.width)
+        input::field(t!("settings.columns.width"), &column.width)
+            .look(theme::cubes::window_field())
             .on_input(move |text| page_message(ColumnsMsg::Width(at, text)))
             .width(70),
         focus::Stop::pick(

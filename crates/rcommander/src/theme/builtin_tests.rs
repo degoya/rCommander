@@ -153,6 +153,9 @@ fn the_palette_themes_have_their_terminals() {
         "kanagawa",
         "ayu",
         "slate",
+        "midnight",
+        "oled",
+        "sand",
     ] {
         let light = look(&format!("{family}-light"), DEFAULT_ACCENT.light).expect("a look");
         let dark = look(&format!("{family}-dark"), DEFAULT_ACCENT.dark).expect("a look");
@@ -176,13 +179,22 @@ fn the_palette_themes_have_their_terminals() {
     );
 }
 
-/// RC-120-67: Slate reads at 4.5:1 on every fill of a list row, as the rows are drawn: a row
+/// RC-120-67, RC-130-109: Slate and the designs of rCubes read at 4.5:1 on every fill of a list row, as the rows are drawn: a row
 /// without a mark in the cursor's or the list's text with its other columns in the secondary one,
 /// a marked row in the marked colour whatever fill it has (`chrome.rs`), and the accent on the
 /// active cursor's fill (the chosen page of a dialog).
 #[test]
-fn slate_reads_on_every_fill_of_a_row() {
-    for id in ["slate-light", "slate-dark"] {
+fn slate_and_the_shared_designs_read_on_every_fill_of_a_row() {
+    for id in [
+        "slate-light",
+        "slate-dark",
+        "midnight-light",
+        "midnight-dark",
+        "oled-light",
+        "oled-dark",
+        "sand-light",
+        "sand-dark",
+    ] {
         let tokens = look(id, DEFAULT_ACCENT.light).expect("a look");
         let check = |what: &str, text: iced::Color, fill: iced::Color| {
             let ratio = contrast(text, over(fill, tokens.list_fill));

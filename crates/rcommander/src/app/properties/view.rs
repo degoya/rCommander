@@ -3,9 +3,10 @@
 
 use iced::{
     Alignment, Element,
-    widget::{column, container, mouse_area, row, text, text_input},
+    widget::{column, container, mouse_area, row, text},
 };
 use rc_engine::{ApplyTo, DirUsage, EntryKind, ItemProperties, LinkKind, PropertiesReport};
+use rcubes::{focus::Marked, input};
 
 use super::{
     DialogKind, LinkForm, Phase, PropsDialog, PropsMsg,
@@ -333,11 +334,9 @@ fn link_fields<'a>(link: &'a LinkForm, tokens: &'static Tokens) -> Element<'a, M
         |kind| Message::Properties(PropsMsg::LinkKind(kind)),
     );
     let place_label = t!("props.link_place");
-    let place = text_input(&Label::parse(place_label).text, &link.link)
-        .style(theme::text_field)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([6, 8])
+    let place = input::field(Marked::parse(place_label), &link.link)
+        .placeholder(Label::parse(place_label).text)
+        .look(theme::cubes::field().padding([6, 8]))
         .on_input(|path| Message::Properties(PropsMsg::LinkPath(path)));
     column![
         path_fact(
@@ -365,11 +364,9 @@ fn comment_field(dialog: &PropsDialog) -> Element<'_, Message> {
         line(name),
         layout::captioned(
             t!("props.comment"),
-            text_input(t!("props.comment_placeholder"), &dialog.comment)
-                .style(theme::text_field)
-                .font(theme::UI_FONT)
-                .size(theme::TEXT_SIZE)
-                .padding([6, 8])
+            input::field(Marked::parse(t!("props.comment")), &dialog.comment)
+                .placeholder(t!("props.comment_placeholder"))
+                .look(theme::cubes::field().padding([6, 8]))
                 .on_input(|text| Message::Properties(PropsMsg::Comment(text))),
         ),
     ]
@@ -457,10 +454,8 @@ fn field<'a>(
     enabled: bool,
     message: fn(String) -> FormMsg,
 ) -> Element<'a, Message> {
-    let input = text_input("", value)
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([4, 8])
+    let input = input::field(Marked::parse(label), value)
+        .look(theme::cubes::field().padding([4, 8]))
         .width(220);
     if !enabled {
         return layout::label_row(LABEL_WIDTH, line(Label::parse(label).text), input);

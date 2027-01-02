@@ -276,12 +276,6 @@ pub struct Settled {
     pub questions: usize,
 }
 
-/// Whether `state`, offered to an operation, is a question's.
-#[cfg(test)]
-pub fn is_question(state: &mut dyn std::any::Any) -> bool {
-    state.is::<Guard>()
-}
-
 #[cfg(test)]
 impl Operation for Settled {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {

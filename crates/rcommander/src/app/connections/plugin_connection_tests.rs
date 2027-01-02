@@ -296,7 +296,7 @@ fn a_rename_and_a_move_send_the_place_alone() {
         })
     };
     let effects = manager.submit_name();
-    let Some(Effect::Connections(ConnJob::Run(Then::Select, command))) = effects.first() else {
+    let Some(Effect::Connections(ConnJob::Run(Then::Named(_), command))) = effects.first() else {
         panic!("a rename");
     };
     assert_eq!(**command, place("Pictures", None));

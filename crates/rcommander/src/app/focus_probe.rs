@@ -27,7 +27,7 @@ use rc_db::Db;
 use rc_engine::{Command, CursorTarget, OfferedKey, PanelId};
 use tempfile::TempDir;
 
-use super::{Cards, Focused, Survey};
+use super::{Cards, Focused, Survey, mark_probe};
 use crate::app::harness::open_engine;
 use crate::{
     app::{Message, harness::Harness},
@@ -99,12 +99,12 @@ impl<'a> Screen<'a> {
         let node = element
             .as_widget_mut()
             .layout(&mut tree, &renderer, &limits);
-        Self {
+        mark_probe::read(Self {
             element,
             tree,
             node,
             renderer,
-        }
+        })
     }
 
     pub fn run(&mut self, operation: &mut dyn Operation) {
@@ -214,7 +214,7 @@ impl<'a> Screen<'a> {
         self.deliver_at(event, mouse::Cursor::Unavailable)
     }
 
-    pub(super) fn deliver_at(&mut self, event: &Event, at: mouse::Cursor) -> (Vec<Message>, bool) {
+    pub fn deliver_at(&mut self, event: &Event, at: mouse::Cursor) -> (Vec<Message>, bool) {
         let mut messages = Vec::new();
         let captured = {
             let mut shell = Shell::new(&mut messages);

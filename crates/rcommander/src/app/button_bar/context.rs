@@ -5,11 +5,9 @@
 //! Symbol size with 16, 24, 32 and 48 pixels - the sizes of TC's own symbols - and Other..., which
 //! opens Settings > Appearance > Window, Flat buttons with its check mark, and Hide bar.
 //!
-//! It is every drawn menu (`app/popup.rs`, as the Themes tab's): the same width and card, the
-//! arrows wrap at the end, Home and End, a letter takes or moves (`menu_letter`), Enter or Space
-//! take the entry, Escape, Shift+F10 and the menu key close it; every other key is swallowed.
-//! Symbol size opens its sizes in the same card - Enter, Space or Right -, and Escape or Left go
-//! back.
+//! It is every drawn menu (`popup/menu.rs`): a letter takes or moves, Enter or Space take the
+//! entry, Escape, Shift+F10 and the menu key close it. Symbol size opens its sizes beside it - the
+//! pointer, Enter, Space or Right -, and Left goes back.
 //! The menu stands under the button (beside it in the vertical bar), or under the bar's start
 //! for a click beside the buttons, kept inside the bar's length ([`spot`]). Drawn by
 //! `context_view.rs`. Each entry is reached by the menu's own keys, as in every menu rCommander
@@ -29,7 +27,8 @@ use super::{App, BarSettings, BbMsg, Effect, view, wrap};
 use crate::{
     app::{
         Message,
-        popup::{self, Key, Menu},
+        escape::escape,
+        popup,
         settings::{SettingsMessage, Tab},
     },
     i18n::t,
@@ -65,88 +64,55 @@ pub enum Entry {
     OtherSize,
 }
 
-/// Which entries the card shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Level {
-    Main,
-    Sizes,
-}
-
-/// One entry as the card shows it.
+/// One entry as the menu shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub entry: Entry,
     pub label: String,
-    /// The check mark: flat buttons on, the size in force.
-    pub checked: bool,
-    /// It opens more entries (`>`).
-    pub opens: bool,
-}
-
-impl popup::Entry for Item {
-    fn label(&self) -> Option<&str> {
-        Some(&self.label)
-    }
+    /// Whether it has its check mark - flat buttons on, the size in force -, of one that can.
+    pub checked: Option<bool>,
+    /// The entries of the menu it opens beside it.
+    pub inside: Vec<Item>,
 }
 
 /// The open menu.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BarMenu {
     /// The bar it was opened on.
     pub place: BarPlace,
     pub bar: ButtonBarId,
     /// The button it was opened for; `None` beside the buttons.
     pub button: Option<usize>,
-    pub level: Level,
-    /// The entry the keyboard or the pointer is on.
-    pub cursor: usize,
     /// Its top-left corner in the window; `None` until measured.
     pub at: Option<Point>,
 }
 
-/// What the menu's entries and its layer say.
+/// What the menu's entries say.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CtxMsg {
     /// Where the menu stands; `None` when the bar is not shown.
     Placed(Option<Point>),
-    /// The pointer is over this entry.
-    Hover(usize),
-    /// A click on this entry.
-    Pick(usize),
-    /// A click beside the menu.
+    /// This entry of this menu was chosen; after [`CtxMsg::Close`].
+    Pick(BarMenu, Entry),
+    /// The menu closed.
     Close,
 }
 
-/// What a key does to the open menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuKey {
-    /// It stays open; the cursor or the level may have changed.
-    Stay,
-    Close,
-    /// This entry runs.
-    Run(usize),
+/// The entries for a menu opened on a button (`button`) or beside the buttons.
+pub fn entries(button: bool) -> Vec<Entry> {
+    let own: &[Entry] = if button {
+        &[Entry::Change, Entry::Delete, Entry::Insert]
+    } else {
+        &[]
+    };
+    let bar = [Entry::EditBar, Entry::IconSize, Entry::Flat, Entry::Hide];
+    own.iter().copied().chain(bar).collect()
 }
 
-/// The entries of `level` for a menu opened on a button (`button`) or beside the buttons.
-pub fn entries(button: bool, level: Level) -> Vec<Entry> {
-    match level {
-        Level::Main => {
-            let own: &[Entry] = if button {
-                &[Entry::Change, Entry::Delete, Entry::Insert]
-            } else {
-                &[]
-            };
-            own.iter()
-                .copied()
-                .chain([Entry::EditBar, Entry::IconSize, Entry::Flat, Entry::Hide])
-                .collect()
-        }
-        Level::Sizes => SIZES
-            .iter()
-            .map(|&size| Entry::Size(size))
-            .chain([Entry::OtherSize])
-            .collect(),
-    }
+/// The entries of Symbol size.
+fn sizes() -> impl Iterator<Item = Entry> {
+    let sizes = SIZES.iter().map(|&size| Entry::Size(size));
+    sizes.chain([Entry::OtherSize])
 }
 
 /// The words of `entry` in the bar at `place`.
@@ -167,102 +133,46 @@ fn label(entry: Entry, place: BarPlace) -> String {
     }
 }
 
-/// The entries of `level` as the card shows them, with the marks `settings` give.
-pub fn items(place: BarPlace, button: bool, level: Level, settings: &BarSettings) -> Vec<Item> {
-    entries(button, level)
-        .into_iter()
-        .map(|entry| Item {
-            entry,
-            label: label(entry, place),
-            checked: match entry {
-                Entry::Flat => settings.flat,
-                Entry::Size(size) => settings.icon_size == size,
-                Entry::OtherSize => !SIZES.contains(&settings.icon_size),
-                _ => false,
-            },
-            opens: entry == Entry::IconSize,
-        })
-        .collect()
-}
-
 impl BarMenu {
     pub fn new(place: BarPlace, bar: ButtonBarId, button: Option<usize>) -> Self {
         Self {
             place,
             bar,
             button,
-            level: Level::Main,
-            cursor: 0,
             at: None,
         }
     }
 
-    /// The entries the card shows now.
+    /// The entries as the menu shows them, with the marks `settings` give.
     pub fn items(&self, settings: &BarSettings) -> Vec<Item> {
-        items(self.place, self.button.is_some(), self.level, settings)
+        let item = |entry, inside| Item {
+            entry,
+            label: label(entry, self.place),
+            checked: match entry {
+                Entry::Flat => Some(settings.flat),
+                Entry::Size(size) => Some(settings.icon_size == size),
+                Entry::OtherSize => Some(!SIZES.contains(&settings.icon_size)),
+                _ => None,
+            },
+            inside,
+        };
+        let entries = entries(self.button.is_some()).into_iter();
+        entries
+            .map(|entry| match entry {
+                Entry::IconSize => {
+                    item(entry, sizes().map(|size| item(size, Vec::new())).collect())
+                }
+                _ => item(entry, Vec::new()),
+            })
+            .collect()
     }
-
-    /// The sizes, on the one in force, else on Other....
-    pub fn open_sizes(&mut self, settings: &BarSettings) {
-        self.level = Level::Sizes;
-        self.cursor = SIZES
-            .iter()
-            .position(|&size| size == settings.icon_size)
-            .unwrap_or(SIZES.len());
-    }
-
-    /// Back from the sizes, on Symbol size.
-    fn back(&mut self) {
-        self.level = Level::Main;
-        self.cursor = entries(self.button.is_some(), Level::Main)
-            .iter()
-            .position(|entry| *entry == Entry::IconSize)
-            .unwrap_or(0);
-    }
-
-    /// A key while the menu is open, as every drawn menu takes it (`app/popup.rs`); `items` what
-    /// it shows. Right opens the sizes, Escape and Left go back from them.
-    pub fn key(&mut self, chord: &Chord, items: &[Item]) -> MenuKey {
-        let plain = chord.is_plain();
-        let sizes = self.level == Level::Sizes;
-        match chord.key.as_str() {
-            "Escape" | "ArrowLeft" if plain && sizes => {
-                self.back();
-                return MenuKey::Stay;
-            }
-            "ArrowRight" if plain => {
-                let opens = items.get(self.cursor).is_some_and(|item| item.opens);
-                return if opens {
-                    MenuKey::Run(self.cursor)
-                } else {
-                    MenuKey::Stay
-                };
-            }
-            _ => {}
-        }
-        let mut menu = Menu::at(items.iter().collect(), self.cursor);
-        let key = menu.letter(chord).unwrap_or_else(|| menu.key(chord));
-        self.cursor = menu.cursor;
-        match key {
-            Key::Stay | Key::Pass => MenuKey::Stay,
-            Key::Close => MenuKey::Close,
-            Key::Take(at) => MenuKey::Run(at),
-        }
-    }
-}
-
-/// The most entries the card shows, which the place keeps room for.
-fn most_entries() -> usize {
-    entries(true, Level::Main)
-        .len()
-        .max(entries(true, Level::Sizes).len())
 }
 
 /// Where the menu stands for the bar at `place`, laid out at `bar`, opened for the button at
 /// `button` or beside the buttons: under the button (beside it in the vertical bar), else at the
 /// bar's start; kept inside the bar's length.
 pub fn spot(place: BarPlace, bar: Rectangle, button: Option<Rectangle>) -> Point {
-    let card = popup::card_height(most_entries());
+    let card = popup::card_height(entries(true).len());
     match place {
         BarPlace::Horizontal => {
             let (x, y) = match button {
@@ -352,63 +262,38 @@ impl App {
     /// A message of the open context menu.
     pub(super) fn on_bar_context(&mut self, message: CtxMsg) -> Vec<Effect> {
         let ui = &mut self.button_bar;
-        let Some(menu) = ui.context.as_mut() else {
-            return Vec::new();
-        };
         match message {
-            CtxMsg::Placed(Some(at)) => menu.at = Some(at),
-            // The bar is not shown, or a click beside the menu.
-            CtxMsg::Placed(None) | CtxMsg::Close => ui.context = None,
-            CtxMsg::Hover(at) => {
-                if at < menu.items(&ui.settings).len() {
-                    menu.cursor = at;
+            CtxMsg::Pick(menu, entry) => return self.run_context_entry(menu, entry),
+            CtxMsg::Close => self.menu_shut |= ui.context.take().is_some(),
+            CtxMsg::Placed(Some(at)) => {
+                if let Some(menu) = &mut ui.context {
+                    menu.at = Some(at);
                 }
             }
-            CtxMsg::Pick(at) => return self.run_context_entry(at),
+            // The bar is not shown.
+            CtxMsg::Placed(None) => ui.context = None,
         }
         Vec::new()
     }
 
-    /// A key while the context menu is open: every key is the menu's.
+    /// A key that the open menu did not take itself: before it is drawn, or F10 as Escape.
     pub(super) fn bar_context_key(&mut self, chord: &Chord) -> Vec<Effect> {
-        let ui = &mut self.button_bar;
-        let Some(menu) = ui.context.as_mut() else {
-            return Vec::new();
-        };
-        let items = menu.items(&ui.settings);
-        match menu.key(chord, &items) {
-            MenuKey::Stay => Vec::new(),
-            MenuKey::Close => {
-                ui.context = None;
-                Vec::new()
-            }
-            MenuKey::Run(at) => self.run_context_entry(at),
+        if *chord == escape() {
+            self.button_bar.context = None;
         }
+        Vec::new()
     }
 
-    /// The entry `at` of the open menu: Symbol size opens its sizes, every other entry closes
-    /// the menu and does what it says.
-    fn run_context_entry(&mut self, at: usize) -> Vec<Effect> {
-        let ui = &mut self.button_bar;
-        let Some(menu) = ui.context.as_mut() else {
-            return Vec::new();
-        };
-        let Some(item) = menu.items(&ui.settings).into_iter().nth(at) else {
-            return Vec::new();
-        };
-        if item.entry == Entry::IconSize {
-            menu.open_sizes(&ui.settings);
-            return Vec::new();
-        }
+    /// Does what `entry` of `menu` says.
+    fn run_context_entry(&mut self, menu: BarMenu, entry: Entry) -> Vec<Effect> {
         let BarMenu {
             place, bar, button, ..
-        } = *menu;
-        ui.context = None;
+        } = menu;
         let set = |key: &str, value: Value| Command::SetSetting {
             key: key.to_owned(),
             value,
         };
-        match (item.entry, button) {
+        match (entry, button) {
             (Entry::Change, Some(button)) => self.open_button_bar_window(Some((bar, Some(button)))),
             (Entry::Delete, Some(button)) => self.delete_button(bar, button),
             (Entry::Insert, Some(button)) => self.insert_in_bar_window(bar, button),
@@ -445,7 +330,7 @@ impl App {
                     vec![set(kind.setting_key(), Value::Bool(false))],
                 )]
             }
-            // A button's entry without a button is never shown.
+            // Symbol size only opens its sizes, and a button's entry needs a button.
             _ => Vec::new(),
         }
     }

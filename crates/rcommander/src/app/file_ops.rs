@@ -473,5 +473,8 @@ mod local_target_tests;
 #[path = "file_ops/moved_tests.rs"]
 mod moved_tests;
 #[cfg(test)]
+#[path = "file_ops/rename_field_tests.rs"]
+mod rename_field_tests;
+#[cfg(test)]
 #[path = "file_ops_tests.rs"]
 mod tests;

@@ -21,6 +21,7 @@
 mod column_sets;
 pub mod lists;
 pub mod menu_bar;
+mod open;
 pub mod reach;
 mod sections;
 mod settings_pages;
@@ -31,7 +32,9 @@ pub mod workspaces;
 
 use iced::widget::{Id, operation};
 use rc_engine::{BarKind, Chord, Command, Keymap};
+use rcubes::palette::Event;
 
+pub use self::open::{Palette, PaletteKey, key};
 use self::reach::{Reach, ReachRow};
 pub(super) use self::view::overlay;
 use super::{
@@ -51,7 +54,7 @@ pub const FIELD_ID: &str = "rcommander.palette";
 /// The window key that opens the palette.
 pub const OPEN_KEY: &str = "palette";
 
-/// How many rows a page is, for PageUp and PageDown and for drawing.
+/// How many rows a page is, for PageUp and PageDown and for drawing; less where the window is low.
 pub const PAGE: usize = 12;
 
 /// A dialog of the window without a key of its own.
@@ -107,23 +110,11 @@ fn sort_by_label(entries: &mut [Entry]) {
     entries.sort_by_key(|entry| entry.label.to_lowercase());
 }
 
-/// The open palette.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Palette {
-    pub query: String,
-    entries: Vec<Entry>,
-    /// The entries the query matches, by index, in the order shown.
-    pub shown: Vec<usize>,
-    /// The chosen row of `shown`.
-    pub selected: usize,
-}
-
 /// The palette's messages from its widgets.
 #[derive(Debug, Clone)]
 pub enum PaletteMsg {
-    Query(String),
-    /// A click on row `index` of the shown ones.
-    Pick(usize),
+    /// Its text changed, a click on one of the shown rows, or how many of them have room.
+    Find(Event),
     /// The menu bar: its setting read, an entry chosen (RC-080-18).
     MenuBar(menu_bar::MenuBarMsg),
     /// A menu entry's file or clipboard, read (RC-100-92, `panel_lists.rs`).
@@ -268,86 +259,6 @@ pub fn label(name: &str) -> String {
         .unwrap_or_else(|| i18n::code_text("keys", name))
 }
 
-impl Palette {
-    pub fn new(entries: Vec<Entry>) -> Self {
-        let mut palette = Self {
-            query: String::new(),
-            entries,
-            shown: Vec::new(),
-            selected: 0,
-        };
-        palette.filter();
-        palette
-    }
-
-    pub fn entry(&self, index: usize) -> Option<&Entry> {
-        self.entries.get(index)
-    }
-
-    /// The entries whose label or keys hold every word of the query, ignoring case.
-    fn filter(&mut self) {
-        let query = self.query.to_lowercase();
-        let words: Vec<&str> = query.split_whitespace().collect();
-        self.shown = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| {
-                let text =
-                    format!("{} {} {}", entry.label, entry.keys, entry.chords).to_lowercase();
-                words.iter().all(|word| text.contains(word))
-            })
-            .map(|(index, _)| index)
-            .collect();
-        self.selected = 0;
-    }
-
-    pub fn set_query(&mut self, query: String) {
-        self.query = query;
-        self.filter();
-    }
-
-    /// Moves the chosen row by `by`, staying in the list.
-    fn step(&mut self, by: isize) {
-        let last = self.shown.len().saturating_sub(1);
-        self.selected = self.selected.saturating_add_signed(by).min(last);
-    }
-
-    /// The action of shown row `index`.
-    pub(in crate::app) fn action(&self, index: usize) -> Option<Action> {
-        let entry = self.shown.get(index)?;
-        self.entries.get(*entry).map(|entry| entry.action.clone())
-    }
-}
-
-/// What a key does to the palette.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PaletteKey {
-    Stay,
-    Close,
-    Run(Action),
-}
-
-/// The palette's own keys; every other key stays with its field.
-pub fn key(palette: &mut Palette, chord: &Chord) -> PaletteKey {
-    let plain = chord.is_plain();
-    let page = PAGE as isize;
-    match chord.key.as_str() {
-        "Escape" => return PaletteKey::Close,
-        "Enter" if plain => {
-            return palette
-                .action(palette.selected)
-                .map_or(PaletteKey::Stay, PaletteKey::Run);
-        }
-        "ArrowDown" if plain => palette.step(1),
-        "ArrowUp" if plain => palette.step(-1),
-        "PageDown" if plain => palette.step(page),
-        "PageUp" if plain => palette.step(-page),
-        _ => {}
-    }
-    PaletteKey::Stay
-}
-
 impl App {
     /// Ctrl+Shift+P: the palette opens with every row - the themes as the window knows them
     /// now -, its field focused.
@@ -388,7 +299,7 @@ impl App {
             },
             // A key that typed while the field lost the keyboard still types into it.
             Message::CmdLine(CmdLineMsg::Typed(_, text)) => {
-                let query = format!("{}{text}", palette.query);
+                let query = format!("{}{text}", palette.finder.typed());
                 palette.set_query(query);
                 Some(vec![Effect::Task(operation::focus(Id::new(FIELD_ID)))])
             }
@@ -408,12 +319,11 @@ impl App {
             return Vec::new();
         };
         match message {
-            PaletteMsg::Query(query) => palette.set_query(query),
-            PaletteMsg::Pick(index) => {
-                if let Some(action) = palette.action(index) {
-                    return self.run_palette(action);
-                }
-            }
+            PaletteMsg::Find(event) => match palette.on_event(event) {
+                PaletteKey::Stay => {}
+                PaletteKey::Close => self.palette = None,
+                PaletteKey::Run(action) => return self.run_palette(action),
+            },
             PaletteMsg::MenuBar(_) | PaletteMsg::Lists(_) => {}
         }
         Vec::new()

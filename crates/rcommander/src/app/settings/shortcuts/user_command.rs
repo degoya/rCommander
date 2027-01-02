@@ -15,9 +15,10 @@ use std::fmt;
 
 use iced::{
     Alignment, Element, Length,
-    widget::{column, pick_list, row},
+    widget::{column, row},
 };
 use rc_engine::{StartItem, StartItemKind, UserCommand, own_command_key, start_key_name};
+use rcubes::{float::Select, focus::Marked};
 
 use super::{Recording, Selected, ShortcutsMsg, page_message};
 use crate::{
@@ -184,8 +185,8 @@ pub fn panel<'a>(
         ),
     };
     let moves = focus::moves(&options, selected.as_ref(), &pick);
-    let list = pick_list(options, selected, pick)
-        .text_size(theme::TEXT_SIZE)
+    let list = Select::new(Marked::parse(caption), options, selected, pick)
+        .look(theme::cubes::choice())
         .width(Length::Fill);
     let list = layout::keyed(focus::Stop::pick(list, caption, moves), caption);
     let message = |message| Some(page_message(ShortcutsMsg::Command(message)));

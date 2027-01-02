@@ -8,7 +8,7 @@ use std::fmt;
 use iced::{
     Alignment, Color, Element, Length,
     alignment::Horizontal,
-    widget::{Column, column, container, mouse_area, pick_list, row, sensor, stack, text_input},
+    widget::{Column, column, container, mouse_area, row, sensor, stack},
 };
 use rc_engine::{
     PluginField,
@@ -16,6 +16,7 @@ use rc_engine::{
         FieldVerdict, ItemKind, PairState, RowFilter, SyncAction, SyncItem, SyncMode, SyncSummary,
     },
 };
+use rcubes::{float::Select, focus::Marked, input};
 
 use super::{
     CompareMsg, Flag, Phase, SyncDialog,
@@ -113,10 +114,15 @@ fn form<'a>(dialog: &'a SyncDialog, tokens: &'static Tokens) -> Element<'a, Mess
         })
     };
     let choose = |mode: Mode| wrap(CompareMsg::SyncMode(mode.0));
-    let mode = pick_list(MODES, Some(Mode(form.mode)), choose)
-        .text_size(theme::TEXT_SIZE)
-        .width(230);
     let mode_label = t!("sync.mode");
+    let mode = Select::new(
+        Marked::parse(mode_label),
+        MODES,
+        Some(Mode(form.mode)),
+        choose,
+    )
+    .look(theme::cubes::choice())
+    .width(230);
     let mode = layout::keyed(
         focus::Stop::pick(
             mode,
@@ -126,23 +132,19 @@ fn form<'a>(dialog: &'a SyncDialog, tokens: &'static Tokens) -> Element<'a, Mess
         mode_label,
     );
     let (tolerance_label, masks_label) = (t!("sync.tolerance"), t!("sync.masks"));
-    let tolerance = text_input("2", &form.tolerance)
-        .style(theme::text_field)
+    let tolerance = input::field(Marked::parse(tolerance_label), &form.tolerance)
+        .placeholder("2")
+        .look(theme::cubes::field())
         .on_input(|text| wrap(CompareMsg::SyncTolerance(text)))
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8])
         .width(60);
     let tolerance = layout::keyed(
         focus::Stop::field(tolerance, tolerance_label),
         tolerance_label,
     );
-    let masks = text_input(t!("sync.masks_all"), &form.masks)
-        .style(theme::text_field)
-        .on_input(|text| wrap(CompareMsg::SyncMasks(text)))
-        .font(theme::UI_FONT)
-        .size(theme::TEXT_SIZE)
-        .padding([5, 8]);
+    let masks = input::field(Marked::parse(masks_label), &form.masks)
+        .placeholder(t!("sync.masks_all"))
+        .look(theme::cubes::field())
+        .on_input(|text| wrap(CompareMsg::SyncMasks(text)));
     let masks = layout::keyed(focus::Stop::field(masks, masks_label), masks_label);
     let tolerance_label = layout::caption(
         tolerance_label,
@@ -198,8 +200,8 @@ fn by_field(dialog: &SyncDialog) -> Option<Element<'_, Message>> {
     let choose = |choice: ByField| wrap(CompareMsg::SyncField(choice.0));
     let label = t!("sync.by_field");
     let moves = focus::moves(&options, chosen.as_ref(), &choose);
-    let pick = pick_list(options, chosen, choose)
-        .text_size(theme::TEXT_SIZE)
+    let pick = Select::new(Marked::parse(label), options, chosen, choose)
+        .look(theme::cubes::choice())
         .width(320);
     let pick = layout::keyed(focus::Stop::pick(pick, label, moves), label);
     let shown = row![layout::caption(label, None), pick]

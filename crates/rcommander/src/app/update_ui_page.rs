@@ -141,7 +141,7 @@ pub(in crate::app) fn page<'a>(
     if let Some(running) = &install.running {
         page = page.push(
             row![
-                theme::spinner::spinner(tokens.accent_text),
+                theme::cubes::spinner(install_line(running), tokens.accent_text),
                 prose(install_line(running)),
             ]
             .spacing(8)

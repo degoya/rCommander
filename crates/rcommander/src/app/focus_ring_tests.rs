@@ -5,11 +5,7 @@
 //! and no button of a dialog is left out of its ring but the X of its head. The other dialogs'
 //! rings are in the `focus_ring_*_tests.rs` beside this file.
 
-use iced::{
-    Element,
-    keyboard::key::Named,
-    widget::{Id, Space},
-};
+use iced::{Element, keyboard::key::Named, widget::Id};
 
 use super::probe::{Screen, harness, kinds, press_on, walk_round};
 use crate::{
@@ -152,7 +148,10 @@ async fn the_new_folder_dialog_walks_its_field_and_buttons() {
         harness.app.file_ops.dialog.is_some(),
         "F7 asks for the name"
     );
-    let base: Element<'_, Message> = Space::new().into();
+    let base: Element<'_, Message> = iced::widget::space()
+        .width(iced::Fill)
+        .height(iced::Fill)
+        .into();
     let layer = harness.app.file_ops_layer(base, theme::tokens(false));
     let mut screen = Screen::new(layer).await;
     let stops = walk_round(&mut screen, "new folder");
